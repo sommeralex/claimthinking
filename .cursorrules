@@ -61,6 +61,7 @@
 - `tests/` — Deterministic unit & integration tests (must run offline and pass before commits).
 - `docs/` — English-only architecture, source guide translation, `IDEA_LOG.md`, `FEATURES.md`, and strategy documents.
 - `examples/` — Safe, reproducible sample research vaults (`TLP:CLEAR` / synthetic demo corpus) for onboarding and testing.
+- `.claude/skills/` — Project procedures every agent MUST follow when they apply: `verify-ui` (browser check, §5.3), `tlp-guard` (privacy review of outbound data), `log-feature-idea` (§1.2–1.3 formats), `home-narrative-refresh` (§5.6), `plain-language-pass` (§4 wording). Agents without skill support read the `SKILL.md` files directly.
 - `.gitignore` MUST exclude private PDFs (`*.pdf` inside user vaults), local vector/SQLite indices (`*.db`, `*.sqlite`, `lancedb/`), `.venv/`, and secret files (`.env*`).
 
 ---

@@ -69,12 +69,14 @@ from .radar import evaluate_potential_radar
 from .search import SearchIndex
 from .sessions import (
     append_turn_to_session,
+    build_compaction_prompt,
     build_context_window_metrics,
     create_session,
     delete_session,
     estimate_tokens,
     list_sessions,
     load_session,
+    eligible_history,
     select_history_within_budget,
 )
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
@@ -118,6 +120,7 @@ def build_workspace_payload(
     vault_dir: Path,
     exclude_tlp_red: bool = False,
     space_id: str = "default",
+    include_copilot_sessions: bool = True,
 ) -> Dict[str, Any]:
     """Assemble the full deterministic workspace state JSON for the active Project Space."""
     try:
@@ -288,7 +291,12 @@ def build_workspace_payload(
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
         "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
-        "copilot_sessions": [] if exclude_tlp_red else list_sessions(space_dir, space_id=active_space["id"]),
+        # Chat transcripts are private working notes: never embed them in exported HTML snapshots.
+        "copilot_sessions": (
+            list_sessions(space_dir, space_id=active_space["id"])
+            if include_copilot_sessions and not exclude_tlp_red
+            else []
+        ),
         "maxims": vault.maxims,
         "papers": papers_payload,
         "claims": claims_payload,
@@ -318,14 +326,33 @@ def build_workspace_payload(
     }
 
 
+def _codebase_symbol_snippets(repo_root: Optional[Path], question: str) -> List[str]:
+    """Message-dependent detail: list symbols of modules the question names explicitly."""
+    if repo_root is None:
+        return []
+    src_pkg = repo_root / "src" / "claimthinking"
+    q_low = (question or "").lower()
+    out: List[str] = []
+    if not q_low or not src_pkg.exists():
+        return out
+    for pyf in sorted(src_pkg.glob("*.py")):
+        if pyf.stem.lower() in q_low or pyf.name.lower() in q_low:
+            try:
+                raw_txt = pyf.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            defs = [ln.strip() for ln in raw_txt.splitlines() if ln.strip().startswith(("def ", "class "))]
+            out.append(f"Symbols in {pyf.name}: {', '.join(defs[:20])}")
+    return out
+
+
 def _build_codebase_summary(repo_root: Optional[Path], question: str) -> str:
     """Summarize Claimthinking modules & relevant source files so Copilot answers codebase queries."""
     if repo_root is None:
         return ""
     lines: List[str] = ["CLAIMTHINKING REPOSITORY ARCHITECTURE:"]
     src_pkg = repo_root / "src" / "claimthinking"
-    q_low = (question or "").lower()
-    matched_snippets: List[str] = []
+    matched_snippets: List[str] = _codebase_symbol_snippets(repo_root, question)
     if src_pkg.exists():
         for pyf in sorted(src_pkg.glob("*.py")):
             first_doc = ""
@@ -333,10 +360,6 @@ def _build_codebase_summary(repo_root: Optional[Path], question: str) -> str:
                 head = pyf.read_text(encoding="utf-8", errors="replace").splitlines()[:12]
                 joined = " ".join(ln.strip().strip('"').strip("'") for ln in head[:4] if ln.strip())
                 first_doc = joined[:110]
-                if pyf.stem.lower() in q_low or pyf.name.lower() in q_low:
-                    raw_txt = pyf.read_text(encoding="utf-8", errors="replace")
-                    defs = [ln.strip() for ln in raw_txt.splitlines() if ln.strip().startswith(("def ", "class "))]
-                    matched_snippets.append(f"Symbols in {pyf.name}: {', '.join(defs[:20])}")
             except Exception:
                 pass
             lines.append(f"- src/claimthinking/{pyf.name}: {first_doc}")
@@ -364,8 +387,33 @@ def _build_copilot_context(
     message: str,
     proposed_hypothesis: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, TLPLevel]:
-    """Build complete, ground-truth Project Space + Codebase context for the AI assistant."""
+    """Full grounding text (stable workspace part + per-turn focus part) and its highest TLP."""
+    stable, focus, tlp_lvl = _build_copilot_context_parts(
+        vault, space_meta, repo_root, target_type, target_id, target_page, mode, message, proposed_hypothesis
+    )
+    return "\n\n".join(x for x in (stable, focus) if x), tlp_lvl
+
+
+def _build_copilot_context_parts(
+    vault: ResearchVault,
+    space_meta: Dict[str, Any],
+    repo_root: Optional[Path],
+    target_type: str,
+    target_id: str,
+    target_page: Any,
+    mode: str,
+    message: str,
+    proposed_hypothesis: Optional[Dict[str, Any]] = None,
+) -> Tuple[str, str, TLPLevel]:
+    """Build ground-truth Project Space + Codebase context for the AI assistant.
+
+    Returns `(stable, focus, highest_tlp)`. `stable` depends only on the vault and goes into the
+    system prompt, so it stays byte-identical between turns and Ollama can reuse its KV cache for
+    the whole prefix. `focus` depends on the selected artifact / current question and is attached
+    to the current user turn instead.
+    """
     parts: List[str] = []
+    focus_parts: List[str] = []
     highest_tlp = TLPLevel.CLEAR
 
     def _bump_tlp(tlp_val: TLPLevel) -> None:
@@ -445,7 +493,8 @@ def _build_copilot_context(
         pg_num = int(target_page) if target_page else 1
         pg = next((x for x in p.pages if x.page == pg_num), p.pages[0] if p.pages else None)
         if pg:
-            parts.append(f"FOCUSED PAPER PAGE ({p.id} p.{pg.page}):\n{pg.text[:2500]}")
+            _bump_tlp(p.tlp)
+            focus_parts.append(f"FOCUSED PAPER PAGE ({p.id} p.{pg.page}):\n{pg.text[:2500]}")
     elif (target_type == "hypothesis" or target_type == "consequence") and (target_id in vault.hypotheses or proposed_hypothesis):
         try:
             conseq = analyze_hypothesis_consequences(
@@ -453,7 +502,7 @@ def _build_copilot_context(
                 target_id or str((proposed_hypothesis or {}).get("id") or ""),
                 proposed=proposed_hypothesis,
             )
-            parts.append(
+            focus_parts.append(
                 "FOCUSED HYPOTHESIS CONSEQUENCE SIMULATION:\n"
                 f"- Target: {conseq['hypothesis_id']} ({conseq['simulated_status']}) -> Verdict: {conseq['verdict']} ({conseq['headline']})\n"
                 f"- Upstream papers/premises: {len(conseq['upstream'])}, Downstream affected: {len(conseq['downstream'])}\n"
@@ -463,16 +512,29 @@ def _build_copilot_context(
             pass
     elif target_type == "claim" and target_id in vault.claims:
         c = vault.claims[target_id]
-        parts.append(f"FOCUSED CLAIM {c.id} VERBATIM QUOTE ({c.source} p.{c.page}):\n\"{c.quote}\"")
+        focus_parts.append(f"FOCUSED CLAIM {c.id} VERBATIM QUOTE ({c.source} p.{c.page}):\n\"{c.quote}\"")
 
     # Codebase & Architecture awareness whenever asking about features, code, or repository
     code_kws = ("code", "repo", "module", "funktion", "feature", "bug", "server", "python", "api", "unit", "test", "arch", ".py", ".js")
     if mode in ("feature_gap", "code") or any(k in message.lower() for k in code_kws) or repo_root is not None:
-        cb = _build_codebase_summary(repo_root, message)
+        cb = _build_codebase_summary(repo_root, "")
         if cb:
             parts.append(cb)
+        focus_parts.extend(_codebase_symbol_snippets(repo_root, message))
 
-    return "\n\n".join(parts), highest_tlp
+    return "\n\n".join(parts), "\n\n".join(focus_parts), highest_tlp
+
+
+_LOCAL_OLLAMA_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+
+
+def _is_local_endpoint(url: str) -> bool:
+    """True if `url` points at this machine (TLP:RED may only be processed there)."""
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+    except Exception:
+        return False
+    return host in _LOCAL_OLLAMA_HOSTS or host.startswith("127.")
 
 
 def make_handler(vault_dir: Path):
@@ -685,6 +747,7 @@ def make_handler(vault_dir: Path):
                     vault_dir,
                     exclude_tlp_red=shareable,
                     space_id=space_id,
+                    include_copilot_sessions=False,
                 )
                 html = render_standalone_html(payload)
                 fname = f"claimthinking-{re.sub(r'[^a-zA-Z0-9_-]', '-', space_id)}.html"
@@ -1251,7 +1314,7 @@ def make_handler(vault_dir: Path):
                     create_if_missing=True,
                 )
                 repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
-                full_context, tlp_lvl = _build_copilot_context(
+                stable_context, focus_context, tlp_lvl = _build_copilot_context_parts(
                     vault=vault,
                     space_meta=space_meta,
                     repo_root=repo_root,
@@ -1262,6 +1325,7 @@ def make_handler(vault_dir: Path):
                     message=message,
                     proposed_hypothesis=proposed_hyp,
                 )
+                full_context = "\n\n".join(x for x in (stable_context, focus_context) if x)
 
                 saved_runs = merge_saved_benchmarks(
                     vault_dir / "benchmarks", vault_dir / ".claimthinking" / "benchmarks"
@@ -1289,19 +1353,78 @@ def make_handler(vault_dir: Path):
 
                 ctx_info = get_ollama_model_context_info(model=model)
                 ctx_limit = int(ctx_info["active_num_ctx"])
+                num_predict = 700
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                # TLP firewall: the grounding contains every artifact of the space. If anything is
+                # TLP:RED it may only be processed by a model running on this machine.
+                endpoint_blocked = tlp_lvl == TLPLevel.RED and not _is_local_endpoint(endpoint)
+                may_call_model = requests is not None and mode != "offline_only" and not endpoint_blocked
+
+                # Stable prefix (system + workspace grounding) stays byte-identical between turns so
+                # Ollama can reuse the KV cache; per-turn focus goes into the current user message.
                 system_with_grounding = (
                     f"{awareness['system_instruction']}\n\n"
-                    f"LIVE PROJECT SPACE GROUNDING (ALWAYS CURRENT):\n{full_context}"
+                    f"LIVE PROJECT SPACE GROUNDING (ALWAYS CURRENT):\n{stable_context}"
                 )
-                cur_user_turn = f"[TASK MODE: {mode}]\n{message}"
+                cur_user_turn = (
+                    f"[TASK MODE: {mode}]\n"
+                    + (f"[FOCUS FOR THIS QUESTION]\n{focus_context}\n[/FOCUS]\n" if focus_context else "")
+                    + message
+                )
 
-                # Reserve 75% of active num_ctx for system + workspace + prior history turns
-                fixed_est = estimate_tokens(system_with_grounding) + estimate_tokens(cur_user_turn) + 900
-                history_budget = max(1024, int(ctx_limit * 0.75) - fixed_est)
-                history_turns, _, trimmed_turns = select_history_within_budget(
-                    active_session.get("messages") or [],
-                    budget_tokens=history_budget,
+                # History may use what is left of num_ctx after the fixed prompt and the reply budget.
+                fixed_est = estimate_tokens(system_with_grounding) + estimate_tokens(cur_user_turn) + 64
+                history_budget = ctx_limit - num_predict - fixed_est
+                prior_messages = active_session.get("messages") or []
+                summary_text = str(active_session.get("compacted_summary") or "")
+                compacted_upto = int(active_session.get("compacted_upto") or 0)
+                summary_cost = estimate_tokens(summary_text) + 24 if summary_text else 0
+                history_turns, _, trimmed_turns, _ = select_history_within_budget(
+                    prior_messages,
+                    budget_tokens=history_budget - summary_cost,
+                    start_index=compacted_upto,
                 )
+
+                # Auto-compaction: when older turns no longer fit, fold them into a running summary
+                # (same local model) instead of silently forgetting them. Keep only ~50% of the budget
+                # as verbatim history afterwards so the next turns do not trigger compaction again.
+                compaction: Optional[Dict[str, Any]] = None
+                if trimmed_turns and may_call_model and history_budget > 0:
+                    keep_turns, _, _, keep_from = select_history_within_budget(
+                        prior_messages,
+                        budget_tokens=max(0, history_budget // 2 - 600),
+                        start_index=compacted_upto,
+                    )
+                    to_fold = [t for idx, t in eligible_history(prior_messages, compacted_upto) if idx < keep_from]
+                    if to_fold:
+                        try:
+                            c_resp = requests.post(
+                                f"{endpoint}/api/chat",
+                                json={
+                                    "model": model,
+                                    "stream": False,
+                                    "think": False,
+                                    "keep_alive": "10m",
+                                    "options": {"temperature": 0.0, "num_predict": 400, "num_ctx": ctx_limit},
+                                    "messages": build_compaction_prompt(summary_text, to_fold),
+                                },
+                                timeout=120,
+                            )
+                            c_resp.raise_for_status()
+                            new_summary = ((c_resp.json().get("message") or {}).get("content") or "").strip()
+                        except Exception:
+                            new_summary = ""
+                        if new_summary:
+                            compaction = {"summary": new_summary, "upto": keep_from, "turns": len(to_fold)}
+                            summary_text = new_summary
+                            history_turns = keep_turns
+                            trimmed_turns = 0
+
+                if summary_text:
+                    system_with_grounding += (
+                        "\n\nEARLIER CONVERSATION SUMMARY (auto-compacted by the local model; AI synthesis, "
+                        f"not verified evidence):\n{summary_text}"
+                    )
 
                 ollama_messages = (
                     [{"role": "system", "content": system_with_grounding}]
@@ -1314,8 +1437,7 @@ def make_handler(vault_dir: Path):
                 timing: Dict[str, Any] = {}
                 measured_prompt_tokens: Optional[int] = None
                 measured_eval_tokens: Optional[int] = None
-                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-                if requests is not None and mode != "offline_only":
+                if may_call_model:
                     t0 = time.perf_counter()
                     try:
                         resp = requests.post(
@@ -1327,7 +1449,7 @@ def make_handler(vault_dir: Path):
                                 "keep_alive": "10m",
                                 "options": {
                                     "temperature": 0.15,
-                                    "num_predict": 700,
+                                    "num_predict": num_predict,
                                     "num_ctx": ctx_limit,
                                 },
                                 "messages": ollama_messages,
@@ -1362,7 +1484,10 @@ def make_handler(vault_dir: Path):
                         + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
                         + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
                         + (
-                            "Tip: Start local Ollama (`ollama serve`) or click 'Warm Up' to generate live reflections over your hypotheses, papers, and codebase."
+                            "Blocked: this space contains TLP:RED items and OLLAMA_BASE_URL points to a non-local host "
+                            f"({endpoint}). Point it at localhost to get live answers."
+                            if endpoint_blocked
+                            else "Tip: Start local Ollama (`ollama serve`) or click 'Warm Up' to generate live reflections over your hypotheses, papers, and codebase."
                         )
                     )
 
@@ -1376,6 +1501,11 @@ def make_handler(vault_dir: Path):
                     measured_prompt_tokens=measured_prompt_tokens,
                     measured_eval_tokens=measured_eval_tokens,
                     trimmed_turns=trimmed_turns,
+                    sent_to_model=source_mode.startswith("ollama:"),
+                    reserved_output_tokens=num_predict,
+                    compacted_turns=int(active_session.get("compacted_turns") or 0)
+                    + (compaction["turns"] if compaction else 0),
+                    summary_text=summary_text,
                 )
 
                 updated_session = append_turn_to_session(
@@ -1388,6 +1518,7 @@ def make_handler(vault_dir: Path):
                     model=model,
                     timing=timing,
                     context_window=context_window,
+                    compaction=compaction,
                 )
 
                 researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")

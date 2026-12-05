@@ -4,7 +4,7 @@
 
 # Claimthinking
 
-> **Question every claim. Prove what holds.** — *Token-efficient AI with the best mix of free local and global models, optionally collaborative across isolated projects and shareable synthesis bridges.*
+> **Every hypothesis, tested on every page.** — *Yours, your collaborators' and the AI's, laid over one paper or a whole library. Local-first AI, frontier models only when you choose.*
 
 **Local-first open-source epistemic research workbench** combining integrated Mozilla `PDF.js` source reading, competing-hypothesis testing (`ACH` + Popper falsification + Consequence Graphs), deterministic citation/unit verification, and strict anti-scooping privacy (`TLP:RED`).
 

@@ -265,11 +265,11 @@
 
     $("privacyShieldChip").addEventListener("click", () => {
       const ws = state.workspace || { papers: [], hypotheses: [] };
-      const redP = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length;
-      const redH = (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+      const priv = countPrivateItems(ws);
       openModal(
-        "Traffic Light Protocol (TLP) Privacy Boundary",
-        `<p><strong>${redP + redH} confidential artifacts</strong> are currently marked <span class="badge badge-danger">TLP:RED</span>.</p>
+        "What stays private on this computer?",
+        `<p><strong>${priv.total} item(s)</strong> in this project are marked private (<span class="badge badge-danger">TLP:RED</span>): ${esc(priv.breakdown)}.</p>
+         <p class="muted" style="font-size:13px;">Typical examples: unpublished results and drafts before submission. Only AI running on your own computer (Ollama) may read them. They are never sent to cloud AI, external search services, or shared snapshots.</p>
          <ul style="padding-left:18px;font-size:13px;">
            <li><strong>TLP:RED:</strong> Strictly air-gapped on <code>localhost</code>. Never sent to cloud LLMs, external APIs, or public snapshots.</li>
            <li><strong>TLP:CLEAR:</strong> Public literature eligible for Frontier escalation &amp; MCP benchmarking.</li>
@@ -829,7 +829,7 @@
     const sel = $("activeSpaceSelect");
     sel.innerHTML = spaces.map((s) => {
       const tag = s.kind === "bridge" ? "Bridge" : "Project";
-      return `<option value="${esc(s.id)}">${esc(s.name)} (${tag} · ${s.hypothesis_count ?? 0}H / ${s.paper_count ?? 0}P)</option>`;
+      return `<option value="${esc(s.id)}">${esc(s.name)} (${tag} · ${s.hypothesis_count ?? 0} hypotheses · ${s.paper_count ?? 0} papers)</option>`;
     }).join("");
     sel.value = active.id;
 
@@ -957,7 +957,7 @@
     const projChecks = spaces.map((s) => `
       <label class="chip-check">
         <input type="checkbox" name="bridgeSrc" value="${esc(s.id)}" ${s.id === state.activeSpaceId ? "checked" : ""} />
-        <span>${esc(s.name)} (${s.hypothesis_count ?? 0}H / ${s.paper_count ?? 0}P)</span>
+        <span>${esc(s.name)} (${s.hypothesis_count ?? 0} hypotheses · ${s.paper_count ?? 0} papers)</span>
       </label>`).join("");
 
     openModal(
@@ -1036,9 +1036,10 @@
     if (savedUser) $("activeUserInput").value = savedUser;
     else if (env.default_user) $("activeUserInput").value = env.default_user;
 
-    const redPapers = ws.papers.filter((p) => p.tlp === "TLP:RED").length;
-    const redHyps = ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length;
-    $("tlpRedCount").textContent = String(redPapers + redHyps);
+    const priv = countPrivateItems(ws);
+    $("tlpRedCount").textContent = String(priv.total);
+    $("tlpRedLabel").textContent = priv.total === 1 ? "private item" : "private items";
+    $("privacyShieldChip").title = `${priv.total} item(s) marked private (TLP:RED): ${priv.breakdown}. Only AI on this computer may read them; they are never sent to cloud AI. Click for details.`;
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
@@ -1080,7 +1081,7 @@
 
     const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
     const totalClaims = (ws.claims || []).length;
-    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const redCount = countPrivateItems(ws).total;
 
     return [
       {
@@ -1117,7 +1118,7 @@
         idx: 2,
         category: gBench.cat || "Local & Frontier AI",
         eyebrow: "03 · TOKEN-EFFICIENT LOCAL & GLOBAL AI",
-        pillText: `${redCount} private files kept offline`,
+        pillText: `${redCount} private ${redCount === 1 ? "item" : "items"} stay on this computer`,
         pillKind: "badge-danger",
         headline: "The best mix of local & global AI — optionally collaborative.",
         pitch: "Work token-efficiently on free local AI for private drafts, PDF triage, and quote pulls. Combine global Frontier models and optional team bridges only when complex synthesis genuinely needs them.",
@@ -1169,7 +1170,7 @@
     const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
     const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
     const totalClaims = (ws.claims || []).length;
-    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const redCount = countPrivateItems(ws).total;
 
     if (ch.stageKind === "quotes") {
       return `
@@ -1228,7 +1229,7 @@
           <div class="kpi-grid" style="margin:8px 0 10px;grid-template-columns:1fr 1fr;">
             <div class="kpi-card">
               <div class="kpi-lbl">Private On-Device</div>
-              <div class="kpi-val" style="color:var(--bad);">${redCount} Local-Only</div>
+              <div class="kpi-val" style="color:var(--bad);">${redCount} private ${redCount === 1 ? "item" : "items"}</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-lbl">Cloud API Cost (Local AI)</div>
@@ -1326,11 +1327,11 @@
     const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
     const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
     const totalClaims = (ws.claims || []).length;
-    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const redCount = countPrivateItems(ws).total;
     const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
     const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
 
-    $("homeKickerPill").textContent = "Private Research Workbench · Token-Efficient AI · Optionally Collaborative";
+    $("homeKickerPill").textContent = "Local-first AI · Frontier models when you choose · Built for research teams";
     $("homePdfGuideLink").href = state.isSnapshot
       ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
       : "/api/docs/updated-guide.pdf";
@@ -1340,8 +1341,8 @@
     $("homeLiveMetrics").innerHTML = `
       <div class="scrolly-metric-chip"><strong>${verifiedClaims} / ${totalClaims} Quotes Checked</strong><span>Verified word-for-word against original paper pages</span></div>
       <div class="scrolly-metric-chip"><strong>${(ws.hypotheses || []).length} Competing Ideas</strong><span>Ranked by contradicting facts, not cherry-picking</span></div>
-      <div class="scrolly-metric-chip"><strong>${redCount} Local-Only Files</strong><span>Unpublished discoveries stay strictly on your computer</span></div>
-      <div class="scrolly-metric-chip"><strong>Local + Global AI Mix</strong><span>Token-efficient routing, optionally collaborative (${bestRun ? `${bestPct}% top` : "6 tasks"})</span></div>
+      <div class="scrolly-metric-chip"><strong>${redCount} Private ${redCount === 1 ? "Item" : "Items"}</strong><span>${redCount ? `${esc(countPrivateItems(ws).breakdown)} — read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}</span></div>
+      <div class="scrolly-metric-chip"><strong>Local + Frontier AI</strong><span>${bestRun ? `Best local model scored ${bestPct}% on our test tasks` : "Run the AI Model Guide to see which model fits which task"}</span></div>
     `;
 
     const chapters = buildHomeChapters(ps, ws);
@@ -3370,7 +3371,7 @@
     const tgt = state.copilotTarget;
     if (!tgt && $("copilotContextBadge")) {
       const spName = (ws.active_space && ws.active_space.name) || "Primary Project";
-      $("copilotContextBadge").textContent = `${spName} · ${(ws.hypotheses || []).length}H / ${(ws.papers || []).length}P + Codebase`;
+      $("copilotContextBadge").textContent = `Knows: ${spName} · ${(ws.hypotheses || []).length} hypotheses · ${(ws.papers || []).length} papers · code`;
     }
     let tlp = "TLP:CLEAR";
     if (tgt && tgt.type === "paper") {
@@ -3382,15 +3383,15 @@
     } else if (tgt && tgt.type === "claim") {
       const c = (ws.claims || []).find((x) => x.id === tgt.id);
       if (c) tlp = c.tlp;
-    } else if ((ws.papers || []).some((p) => p.tlp === "TLP:RED") || (ws.hypotheses || []).some((h) => h.tlp === "TLP:RED")) {
+    } else if (countPrivateItems(ws).total) {
       tlp = "TLP:RED";
     }
     const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
     const loc = runs.find((r) => r.model === model) || runs.find((r) => !String(r.origin || "").includes("frontier"));
     const isEdge = /7b|8b|3b|4b|edge|mini/i.test(model) && !/35b/i.test(model);
-    const localText = isEdge ? "Compact Edge (~50-65% est.)" : (loc ? `${loc.passed_cases}/${loc.total_cases} (${Math.round(loc.overall_score * 100)}%)` : "Local MoE");
+    const localText = isEdge ? "small model, est. 50–65% of test tasks" : (loc ? `passed ${loc.passed_cases} of ${loc.total_cases} test tasks` : "not benchmarked yet");
     const policy = tlp !== "TLP:CLEAR"
-      ? `<span class="badge badge-danger">${esc(tlp)} · Localhost Only</span>`
+      ? `<span class="badge badge-danger" title="${esc(tlp)}: this project contains private items">Private · this computer only</span>`
       : `<span class="badge badge-success">${esc(tlp)} · Cloud Eligible</span>`;
     const advice = tlp !== "TLP:CLEAR"
       ? "Confidential work stays strictly on local Ollama. Never escalated externally."
@@ -3399,11 +3400,23 @@
         : "Good for verbatim triage & reflection; escalate multi-paper formal schema extraction to Frontier.";
     $("copilotAwarenessBox").innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-        <strong>Self-Awareness: ${esc(model)} (${esc(localText)})</strong>
+        <strong title="Result of the AI Model Guide benchmark on this machine">${esc(model)} <span class="muted" style="font-weight:400;">· ${esc(localText)}</span></strong>
         ${policy}
       </div>
       <div class="muted">${esc(advice)}</div>
     `;
+  }
+
+  function countPrivateItems(ws) {
+    const isRed = (x) => x && x.tlp === "TLP:RED";
+    const papers = ((ws && ws.papers) || []).filter(isRed).length;
+    const claims = ((ws && ws.claims) || []).filter(isRed).length;
+    const hypotheses = ((ws && ws.hypotheses) || []).filter(isRed).length;
+    const parts = [];
+    if (papers) parts.push(`${papers} paper${papers === 1 ? "" : "s"}`);
+    if (claims) parts.push(`${claims} claim${claims === 1 ? "" : "s"}`);
+    if (hypotheses) parts.push(`${hypotheses} hypothes${hypotheses === 1 ? "is" : "es"}`);
+    return { total: papers + claims + hypotheses, papers, claims, hypotheses, breakdown: parts.join(", ") || "none" };
   }
 
   function copilotStorageKey() {
@@ -3433,6 +3446,7 @@
       state.copilotMessages = (chosen.messages || []).map((m) => ({
         role: m.role,
         text: m.content || m.text || "",
+        source: m.source || "",
         timing: m.timing,
         context_window: m.context_window,
       }));
@@ -3495,6 +3509,7 @@
     state.copilotMessages = (sess.messages || []).map((m) => ({
       role: m.role,
       text: m.content || m.text || "",
+      source: m.source || "",
       timing: m.timing,
       context_window: m.context_window,
     }));
@@ -3575,18 +3590,25 @@
 
     let used = 0;
     let measured = false;
+    let sent = true;
+    let overflow = false;
     let histTok = 0;
-    let wsTok = (state.copilotBaselineCtx && state.copilotBaselineCtx.used_tokens) || 950;
+    let wsTok = state.copilotBaselineCtx ? Number(state.copilotBaselineCtx.used_tokens || 0) : 0;
     let turnsCount = (state.copilotMessages || []).length;
     let trimmed = 0;
+    let compacted = 0;
 
     if (explicitMetrics && explicitMetrics.used_tokens) {
       used = Number(explicitMetrics.used_tokens) + draftTokens;
       measured = Boolean(explicitMetrics.measured);
+      sent = explicitMetrics.sent_to_model !== false;
+      overflow = Boolean(explicitMetrics.overflow);
       const bd = explicitMetrics.breakdown || {};
       wsTok = Number(bd.workspace_tokens_est || wsTok);
       histTok = Number(bd.history_tokens_est || 0);
       trimmed = Number(explicitMetrics.trimmed_turns || 0);
+      compacted = Number(explicitMetrics.compacted_turns || 0);
+      turnsCount = Math.max(0, Number(explicitMetrics.turns_in_window || 0) - 2);
     } else {
       histTok = (state.copilotMessages || []).reduce((acc, m) => acc + Math.ceil(String(m.text || "").length / 4) + 4, 0);
       used = wsTok + histTok + draftTokens;
@@ -3595,24 +3617,40 @@
     const pct = Math.min(100, (used / Math.max(1024, limit)) * 100);
     $("copilotCtxLabel").textContent = `${used.toLocaleString()} / ${limit.toLocaleString()} tokens`;
     const pctEl = $("copilotCtxPct");
-    pctEl.textContent = `${pct.toFixed(1)}%${measured ? " · measured" : " · est"}`;
-    pctEl.className = `mono badge ${pct > 85 ? "badge-danger" : pct > 65 ? "badge-warn" : "badge-muted"}`;
+    const kind = !sent ? "projected" : measured ? "measured" : "estimated";
+    pctEl.textContent = `${pct.toFixed(0)}% · ${kind}`;
+    pctEl.title = !sent
+      ? "The last answer did not come from a model, so nothing was sent. This shows what the next request would use."
+      : measured
+        ? "Exact token count reported by the local model."
+        : "Rough estimate (about 4 characters per token).";
+    pctEl.className = `mono badge ${overflow || pct > 85 ? "badge-danger" : pct > 65 ? "badge-warn" : "badge-muted"}`;
     const fill = $("copilotCtxFill");
     fill.style.width = `${Math.max(2, pct).toFixed(1)}%`;
-    fill.style.background = pct > 85 ? "var(--bad)" : pct > 65 ? "var(--warn)" : "var(--accent)";
-    $("copilotCtxDetail").textContent = `Space+Codebase: ~${wsTok} tok · Session history (${turnsCount} msgs): ~${histTok} tok${trimmed ? ` · Pruned ${trimmed} oldest turn(s)` : ""}`;
+    fill.style.background = overflow || pct > 85 ? "var(--bad)" : pct > 65 ? "var(--warn)" : "var(--accent)";
+    const notes = explicitMetrics
+      ? [`Last request: project data ~${wsTok.toLocaleString()} tok`, `${turnsCount} earlier msgs ~${histTok.toLocaleString()} tok`]
+      : [`Next request (estimate): project data ~${wsTok.toLocaleString()} tok`, `chat ~${histTok.toLocaleString()} tok`];
+    if (compacted) notes.push(`${compacted} older msgs summarized`);
+    if (trimmed) notes.push(`${trimmed} oldest msgs left out`);
+    if (overflow) notes.push("Too full: the model cuts off the start. Start a new chat.");
+    $("copilotCtxDetail").textContent = notes.join(" · ");
   }
 
   function renderCopilotMessages() {
     const msgs = state.copilotMessages || [];
     $("copilotMessagesBox").innerHTML = msgs.length
-      ? msgs.map((m) => `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? "You" : "Claimthinking AI"}:</strong>\n${esc(m.text)}</div>`).join("")
+      ? msgs.map((m) => {
+          const offline = m.role !== "user" && m.source && !String(m.source).startsWith("ollama:");
+          const who = m.role === "user" ? "You" : offline ? "Offline summary (no AI model reached)" : "Claimthinking AI";
+          return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${esc(m.text)}</div>`;
+        }).join("")
       : `<div class="muted" style="font-size:13px;padding:6px;">Start asking about hypotheses, papers, PDFs, consequences, or code — your multi-turn session persists automatically across page reloads.</div>`;
     $("copilotMessagesBox").scrollTop = $("copilotMessagesBox").scrollHeight;
   }
 
-  function appendCopilotMessage(role, text) {
-    state.copilotMessages.push({ role, text });
+  function appendCopilotMessage(role, text, source) {
+    state.copilotMessages.push({ role, text, source: source || "" });
     renderCopilotMessages();
   }
 
@@ -3691,7 +3729,7 @@
         state.workspace.copilot_sessions = res.sessions;
         state.copilotSessions = res.sessions;
       }
-      appendCopilotMessage("assistant", `${res.reply}${timingNote}`);
+      appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "");
       renderCopilotSessionBar();
       renderCopilotContextMeter(res.context_window || null);
       if (res.ollama_status) renderOllamaStatusPills(res.ollama_status);
@@ -3708,7 +3746,7 @@
       clearInterval(timer);
       bar.classList.add("hidden");
       btn.disabled = false;
-      btn.textContent = "Ask Self-Aware Assistant";
+      btn.textContent = "Send";
     }
   }
 

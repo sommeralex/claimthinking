@@ -51,9 +51,9 @@
           <span id="globalBenchText" style="cursor:pointer;">Bench 0/6</span>
           <button type="button" id="globalBenchCancelBtn" title="Cancel running benchmark">✕</button>
         </div>
-        <button type="button" class="privacy-chip" id="privacyShieldChip" title="Confidential items strictly isolated on your computer (TLP:RED)">
-          <span class="dot dot-red"></span>
-          <span><strong id="tlpRedCount">0</strong> Local-Only</span>
+        <button type="button" class="privacy-chip" id="privacyShieldChip" title="Items marked private (TLP:RED) are only read by AI on this computer. Click for details.">
+          <span class="dot dot-red" aria-hidden="true"></span>
+          <span><strong id="tlpRedCount">0</strong> <span id="tlpRedLabel">private items</span></span>
         </button>
         <button type="button" class="btn btn-primary btn-sm" id="copilotToggleBtn" title="Open self-aware AI assistant for documents and feature drafts">Ask Copilot</button>
         <details class="topbar-menu" id="topbarMenu">
@@ -116,12 +116,12 @@
               <path d="M34.8 9.2 L35.8 12.1 L38.7 13.1 L35.8 14.1 L34.8 17.0 L33.8 14.1 L30.9 13.1 L33.8 12.1 Z" fill="#fbbf24" />
             </svg>
           </div>
-          <div class="scrolly-kicker" id="homeKickerPill">Private Research Workbench · Token-Efficient AI · Optionally Collaborative</div>
+          <div class="scrolly-kicker" id="homeKickerPill">Local-first AI · Frontier models when you choose · Built for research teams</div>
           <h1 class="scrolly-headline">
-            Question every claim. <span class="scrolly-headline-accent">Prove what holds.</span>
+            Every hypothesis, <span class="scrolly-headline-accent">tested on every page.</span>
           </h1>
           <p class="scrolly-lead">
-            Work with AI token-efficiently using the best mix of free local and global models—optionally collaborative across shareable project bridges. Stress-test competing hypotheses, inspect every quote in source PDFs, and keep unpublished discoveries strictly on your computer.
+            Lay your own hypotheses, your collaborators' and the AI's over one paper or a whole library. Every quote is checked word-for-word against the original page, and contradictions weigh more than agreement. Unpublished work stays with AI on your own computer; frontier models join only when you choose.
           </p>
           <div class="scrolly-cta-row">
             <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeExploreStudioBtn">Explore Research Graph</button>
@@ -870,7 +870,7 @@
       <div id="copilotMessagesBox" class="copilot-messages"></div>
       <form id="copilotForm" style="display:flex;flex-direction:column;gap:8px;">
         <textarea id="copilotInput" rows="3" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
-        <button type="submit" class="btn btn-primary btn-sm" id="copilotSubmitBtn">Ask Self-Aware Assistant</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="copilotSubmitBtn">Send</button>
       </form>
       <div id="copilotFeatureDraftBox" class="profile-card hidden" style="margin-top:8px;border-left:4px solid var(--violet);">
         <div class="section-label" style="margin-top:0;">Safe Repo Evolution (Main Protected)</div>

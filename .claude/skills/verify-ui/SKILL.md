@@ -1,0 +1,30 @@
+---
+name: verify-ui
+description: Verify the Claimthinking Web Visualization Studio in a real headless browser after any change to src/claimthinking/viz/ui/ or to server endpoints the UI calls. Starts a throwaway server on the demo vault, visits every view in light and dark theme plus the Copilot drawer, and fails on console errors, exceptions, HTTP >= 400 or horizontal overflow (CLAUDE.md §4.4, §5.3).
+---
+
+# verify-ui
+
+Run this before calling any UI change done, and before marking a UI feature `verified` in `docs/FEATURES.md`.
+
+## Steps
+
+1. **Never reuse the researcher's running server or vault.** Port 8765 is usually their own server on their real vault. Copy the demo vault and use a free port:
+   ```bash
+   VAULT="$(mktemp -d)/vault" && cp -R examples/exoplanet_vault "$VAULT"
+   PYTHONPATH=src python3 -m claimthinking --vault "$VAULT" serve --port 8798   # run in background
+   ```
+   Wait until `curl -s -o /dev/null http://127.0.0.1:8798/` succeeds.
+2. Run the check (Node >= 22, Chrome/Chromium; set `CHROME=` if it is not found):
+   ```bash
+   node .claude/skills/verify-ui/scripts/check_ui.mjs http://127.0.0.1:8798/ "$(mktemp -d)/ui-check"
+   ```
+   Exit code 0 = no console errors, exceptions, HTTP errors or horizontal overflow across all `.nav-tab[data-view]` views in both themes and the Copilot drawer.
+3. **Look at the screenshots** of the views you changed (`light-<view>.png`, `dark-<view>.png`, `*-copilot.png`). The script cannot judge contrast, truncation, or unclear wording; you must.
+4. Stop the server.
+
+## Reporting
+
+- Report the script's last lines verbatim, plus what you saw in the screenshots.
+- If the script failed, say so with the problem lines. Do not mark anything `verified`.
+- The script does not send Copilot messages (that would hit the researcher's local Ollama). For Copilot changes, also send one message through the UI or `POST /api/assistant/chat` and check the persisted session under `<vault>/.claimthinking/sessions/`.

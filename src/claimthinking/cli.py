@@ -179,7 +179,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "export-html":
         html = render_standalone_html(
-            build_workspace_payload(args.vault, exclude_tlp_red=bool(args.exclude_tlp_red))
+            build_workspace_payload(
+                args.vault, exclude_tlp_red=bool(args.exclude_tlp_red), include_copilot_sessions=False
+            )
         )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(html, encoding="utf-8")

@@ -845,10 +845,11 @@ def get_ollama_model_context_info(
             resp.raise_for_status()
             data = resp.json() or {}
             mi = data.get("model_info") or {}
-            for k, v in mi.items():
-                if "context" in str(k).lower() and isinstance(v, int) and v > 0:
-                    arch_ctx = v
-                    break
+            # Prefer `<arch>.context_length`; avoid e.g. `rope.scaling.original_context_length`.
+            exact = [v for k, v in mi.items() if str(k).endswith(".context_length") and "original" not in str(k) and isinstance(v, int) and v > 0]
+            loose = [v for k, v in mi.items() if "context" in str(k).lower() and isinstance(v, int) and v > 0]
+            if exact or loose:
+                arch_ctx = (exact or loose)[0]
             _MODEL_CTX_CACHE[target] = arch_ctx
         except Exception:
             pass
@@ -936,10 +937,18 @@ def warmup_ollama_model(
     if requests is None:
         raise RuntimeError("Python 'requests' library is required to warm up Ollama.")
     endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
+    # Load with the same num_ctx the Copilot uses; a different num_ctx would force Ollama to reload
+    # the weights on the first real chat call and waste the warm-up.
+    ctx_info = get_ollama_model_context_info(model=target, base_url=endpoint)
     t0 = time.perf_counter()
     resp = requests.post(
         f"{endpoint}/api/chat",
-        json={"model": target, "messages": [], "keep_alive": "10m"},
+        json={
+            "model": target,
+            "messages": [],
+            "keep_alive": "10m",
+            "options": {"num_ctx": ctx_info["active_num_ctx"]},
+        },
         timeout=timeout,
     )
     resp.raise_for_status()

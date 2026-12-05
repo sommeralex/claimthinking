@@ -1425,6 +1425,9 @@ details.scrolly-nerdy-toggle > summary {
 .copilot-msg.assistant {
   border-left: 3px solid var(--good);
 }
+.copilot-msg.assistant.is-offline {
+  border-left: 3px dashed var(--warn);
+}
 .doc-page-pills {
   display: flex;
   gap: 6px;

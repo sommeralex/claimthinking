@@ -1,0 +1,39 @@
+---
+name: log-feature-idea
+description: Record work in docs/FEATURES.md and docs/IDEA_LOG.md in the format CLAUDE.md §1.2-1.3 requires. Use after building or changing a feature, when the researcher shares a hypothesis, design preference, naming nuance or strategic question, or when you uncover a trade-off or failure mode.
+---
+
+# log-feature-idea
+
+## IDEA_LOG.md entry
+
+Insert **above** `## Open Questions for Next Review`, newest last among entries, separated by `---`:
+
+```markdown
+## YYYY-MM-DD — <Short title naming the decision, not the activity>
+
+- **Date:** YYYY-MM-DD
+- **Active Model:** <human-readable name of the model you are, e.g. Claude Opus 5.5>
+- **Topic / Tags:** `tag-one`, `tag-two`
+- **User Prompt / Core Idea:** <what the researcher asked or proposed, in English, in their terms>
+- **Synthesis & Architectural Implications:**
+  - <decision and why>
+  - <bugs or risks found, honestly, including ones not fixed>
+- **Status / Linked Files:** `<status>` + [`file`](../path) links, feature ID(s).
+```
+
+Rules: English only, even if the conversation was in German. Record what was rejected and why, not only what was built. Never invent numbers; quote measured values with model tag and hardware.
+
+## FEATURES.md row
+
+One row per capability: `| **CT-xxx** | Name | module paths | status | what it does. Verify: <command>. Open gaps: <...> |`
+
+- New ID = highest existing `CT-` number + 1 (`grep -o 'CT-[0-9]*' docs/FEATURES.md | sort -t- -k2 -n | tail -1`).
+- Status ladder: `planned` → `in_progress` → `built_local` → `verified` → `released`.
+- `verified` only if the tests / checks / browser inspection ran **after the final edit** and passed completely. Tested only with mocks? Say so in "Open gaps".
+- `released` only after an explicit deployment the researcher triggered.
+
+## Also check
+
+- `<!-- home-narrative-sync: ... -->` anchor: if this work is a milestone, run the `home-narrative-refresh` skill.
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` must stay byte-identical: `md5 -q AGENTS.md CLAUDE.md GEMINI.md .cursorrules`.

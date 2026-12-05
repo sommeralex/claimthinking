@@ -311,6 +311,37 @@
 
 ---
 
+## 2026-12-05 — Copilot Sessions Review: Stateless Ollama, KV-Cache Prefix, Auto-Compaction & Plain-Language Privacy Labels
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `copilot-sessions`, `context-window`, `auto-compaction`, `kv-cache`, `tlp-firewall`, `ux-copy`
+- **User Prompt / Core Idea:** Asked whether local-model calls (qwen4:35b-a3b) are fire-and-forget or long sessions needing auto-compact, how chats survive page reloads, and pointed out the unexplained "2 Local-Only" label in the menu and on the Home page.
+- **Synthesis & Architectural Implications:**
+  - Ollama `/api/chat` keeps no conversation state; only the KV cache of a loaded model survives between calls (within `keep_alive`). A "session" is therefore our persisted transcript, re-sent every turn. Consequence: the system prompt must stay byte-identical between turns, otherwise the whole prompt is re-prefilled every turn. Per-turn focus (selected paper page, consequence simulation, module symbols) moved from the system prompt into the user turn.
+  - Auto-compaction is needed once history exceeds the `num_ctx` budget; silent sliding-window truncation loses decisions. Older turns are now folded into a running summary by the same local model, with hysteresis (keep ~50% of the budget verbatim) so it does not fire every turn. The summary is labelled AI synthesis, never evidence.
+  - Found and fixed: offline fallback summaries were replayed to the model as if it had said them; warm-up loaded the model with a different `num_ctx` than chat (forcing a reload); non-atomic session writes; `claimthinking export-html` embedded private chat transcripts; a TLP:RED space would send its full grounding to any `OLLAMA_BASE_URL`, including remote hosts.
+  - "2 Local-Only" was a number without a noun and also undercounted (claims were ignored). Replaced with "N private items" plus a breakdown ("1 paper, 1 claim, 1 hypothesis — read only by AI on this computer") from one shared `countPrivateItems()` helper. Replaced other shorthand ("4H / 6P", "Self-Awareness: (5/6 (83%))", "Ask Self-Aware Assistant").
+  - Open risk: grounding includes every claim of the space each turn; this does not scale past a few hundred claims and needs retrieval-based grounding.
+- **Status / Linked Files:** `built_local` + tests: [`sessions.py`](../src/claimthinking/sessions.py), [`server.py`](../src/claimthinking/server.py), [`benchmark.py`](../src/claimthinking/benchmark.py), [`app.js`](../src/claimthinking/viz/ui/app.js), [`test_spaces_consequences_and_copilot.py`](../tests/test_spaces_consequences_and_copilot.py), CT-034 in [`FEATURES.md`](FEATURES.md).
+
+---
+
+## 2026-12-05 — Motto: "Every hypothesis, tested on every page."
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `positioning`, `motto`, `hypothesis-overlay`, `local-first`, `hybrid-ai`, `collaboration`
+- **User Prompt / Core Idea:** The deployed tagline "Proof before fluent guesses" (and the later "Question every claim. Prove what holds.") is proof-only. The platform is equally about working locally / hybrid with local and frontier models, and about laying hypotheses — one's own, collaborators', and the AI's — over a single document and across many documents.
+- **Synthesis & Architectural Implications:**
+  - Headline: **"Every hypothesis, tested on every page."** It names the object (hypotheses, regardless of author), the method (testing, not confirming) and the scope (one page, one paper, a whole library). It deliberately does not carry the local/hybrid message: a headline with four ideas is not remembered.
+  - The local/hybrid and team message moved into the kicker ("Local-first AI · Frontier models when you choose · Built for research teams") and the lead ("Lay your own hypotheses, your collaborators' and the AI's over one paper or a whole library … frontier models join only when you choose").
+  - Rejected: "Every hypothesis. Every page. Your machine." (contradicts optional frontier use and collaboration); "Question every claim. Prove what holds." (claims-only, no hypotheses, no overlay).
+  - The live Vercel demo still shows the old tagline; it changes only on an explicit deployment (§5.5).
+- **Status / Linked Files:** `built_local`: [`index.html`](../src/claimthinking/viz/ui/index.html), [`app.js`](../src/claimthinking/viz/ui/app.js), [`README.md`](../README.md); project skills under `.claude/skills/`.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

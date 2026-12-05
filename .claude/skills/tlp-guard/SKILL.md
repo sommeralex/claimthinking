@@ -1,0 +1,39 @@
+---
+name: tlp-guard
+description: Privacy review for any change that sends data out of the process or writes it somewhere shareable - LLM calls (Ollama, frontier), connectors (Zotero, arXiv, Crossref, OpenAlex, Peacethinking, Quotethinking), HTML/static exports, Vercel demo builds, MCP tools, logs and git-tracked files. Checks that TLP:RED never leaves localhost and TLP:AMBER only goes to approved endpoints (CLAUDE.md §2.4, §2.8).
+---
+
+# tlp-guard
+
+Run this when a diff touches `requests.`, `urlopen`, `fetch(`, `OLLAMA_BASE_URL`, `build_workspace_payload`, `render_standalone_html`, `scripts/build_vercel_demo.py`, `mcp_server.py`, `connectors/`, or anything that writes files outside `.claimthinking/`.
+
+## 1. Find every outbound path in the diff
+
+```bash
+git diff main...HEAD -- src scripts | grep -nE '^\+.*(requests\.(get|post)|urlopen|fetch\(|OLLAMA_BASE_URL|_BASE_URL|https?://)'
+git diff main...HEAD --stat
+```
+
+For each hit, answer in writing:
+
+| Question | Required answer |
+|---|---|
+| What content can reach this call? | Name the fields (grounding, quotes, page text, hypothesis statements, chat history). |
+| What is the highest TLP of that content? | Compute it from the data, not from a UI flag. |
+| Is the destination this machine? | RED is allowed only if the host is loopback or `host.docker.internal` (see `_is_local_endpoint` in `server.py`). Env overrides such as `OLLAMA_BASE_URL` can point anywhere: guard them. |
+| Is AMBER going to an approved lab endpoint only? | Needs explicit approval and a config switch, never a default. |
+| What happens when the guard blocks? | A visible message, never a silent fallback that still sends. |
+
+## 2. Shareable artefacts
+
+- Exports (`export-html`, `/api/export/html`, Share Instance, Vercel demo build) must drop RED items **and** chat transcripts (`include_copilot_sessions=False`), and claims whose source paper was dropped.
+- Nothing from `<vault>/.claimthinking/` (sessions, indices, audit) may be embedded or committed. Check `.gitignore` still covers `.claimthinking/`, `*.db`, `*.sqlite`, `lancedb/`, `.env*`, vault PDFs.
+- Logs and the agent audit log hold summaries; check they do not copy full RED text.
+
+## 3. Tests
+
+Every new outbound path needs a test that a RED space with a non-local endpoint makes **zero** calls (pattern: `test_tlp_red_space_refuses_non_local_ollama_endpoint` in `tests/test_spaces_consequences_and_copilot.py`). Run `python3 -m unittest discover -s tests -v`.
+
+## Output
+
+List each outbound path with: content, max TLP, destination, guard, test. Mark any path without a guard as a blocking finding.
