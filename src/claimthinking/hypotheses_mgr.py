@@ -543,3 +543,143 @@ def analyze_hypothesis_consequences(
         "leader_changed": bool(leader_before and leader_after and leader_before != leader_after),
         "consequence_graph": {"nodes": nodes, "edges": edges},
     }
+
+
+def next_claim_id(vault: ResearchVault, prefix: str = "C") -> str:
+    """Return next unused sequential claim ID (`C-009`, `BC-001`, etc.)."""
+    clean_prefix = re.sub(r"[^A-Za-z0-9]", "", prefix or "C").upper() or "C"
+    max_num = 0
+    pat = re.compile(rf"^{re.escape(clean_prefix)}-(\d+)$", re.I)
+    for cid in vault.claims:
+        m = pat.match(cid)
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    return f"{clean_prefix}-{max_num + 1:03d}"
+
+
+def save_claim_from_passage(
+    vault: ResearchVault,
+    space_dir: Path,
+    payload: Dict[str, Any],
+    space_id: str = "default",
+) -> Dict[str, Any]:
+    """Create a plain-text verified Claim Markdown file anchored to a specific paper passage."""
+    from .models import ApprovalStatus, Claim, ProvenanceRecord
+    from .verifier import verify_quote_against_paper
+
+    source = str(payload.get("source") or "").strip()
+    paper = vault.papers.get(source)
+    if paper is None:
+        raise KeyError(f"Paper '{source}' not found in Project Space '{space_id}'.")
+
+    quote = str(payload.get("quote") or "").strip()
+    if not quote:
+        raise ValueError("Quote text must not be empty when pinning a passage.")
+
+    page = max(1, int(payload.get("page") or 1))
+    statement = str(payload.get("statement") or quote[:180]).strip()
+    title = str(payload.get("title") or statement[:64]).strip()
+    polarity = str(payload.get("polarity") or "supports").strip().lower()
+    hypothesis_id = str(payload.get("hypothesis_id") or "").strip()
+    new_hyp_title = str(payload.get("new_hypothesis_title") or "").strip()
+
+    created_hyp = None
+    if new_hyp_title:
+        hyp_res = save_hypothesis_markdown(
+            space_dir=space_dir,
+            payload={
+                "title": new_hyp_title,
+                "statement": str(payload.get("new_hypothesis_statement") or statement),
+                "status": "open",
+                "tlp": str(payload.get("tlp") or paper.tlp.value),
+                "falsification_criterion": str(
+                    payload.get("falsification_criterion")
+                    or f"Independent follow-up observation contradicting quote in {source} p.{page}."
+                ),
+                "counter_evidence_checked": False,
+                "toulmin": {"claim": statement, "grounds": [f"{source}, p. {page}"]},
+            },
+            vault=vault,
+            space_id=space_id,
+        )
+        hypothesis_id = hyp_res["id"]
+        created_hyp = hyp_res["id"]
+
+    cid = str(payload.get("id") or "").strip()
+    if not cid:
+        prefix = "BC" if vault.space_kind == "bridge" else "C"
+        cid = next_claim_id(vault, prefix=prefix)
+    safe_cid = re.sub(r"[^A-Za-z0-9_-]", "-", cid).strip("-")
+
+    supports: List[str] = [hypothesis_id] if (hypothesis_id and polarity != "contradicts") else []
+    contradicts: List[str] = [hypothesis_id] if (hypothesis_id and polarity == "contradicts") else []
+
+    tlp_str = str(payload.get("tlp") or paper.tlp.value).strip().upper()
+    if tlp_str not in {t.value for t in TLPLevel}:
+        tlp_str = paper.tlp.value
+    status_str = str(payload.get("status") or "approved").strip().lower()
+    if status_str not in ("approved", "candidate"):
+        status_str = "approved"
+    researcher = str(payload.get("researcher") or "researcher").strip() or "researcher"
+
+    meta = {
+        "id": safe_cid,
+        "title": title,
+        "source": source,
+        "page": page,
+        "quote": quote,
+        "statement": statement,
+        "kind": str(payload.get("kind") or "empirical"),
+        "status": status_str,
+        "tlp": tlp_str,
+        "project_id": space_id,
+        "supports": supports,
+        "contradicts": contradicts,
+        "extracted_by": researcher,
+        "approved_by": researcher if status_str == "approved" else None,
+        "approved_at": datetime.now(timezone.utc).isoformat() if status_str == "approved" else None,
+    }
+    body_lines = [statement, ""]
+    for sh in supports:
+        body_lines.append(f"supports: [[{sh}]]")
+    for ch in contradicts:
+        body_lines.append(f"contradicts: [[{ch}]]")
+
+    claims_dir = Path(space_dir) / "claims"
+    claims_dir.mkdir(parents=True, exist_ok=True)
+    out_file = claims_dir / f"{safe_cid}.md"
+    out_file.write_text(dump_frontmatter(meta, "\n".join(body_lines) + "\n"), encoding="utf-8")
+
+    # Deterministic verbatim verification right on save
+    temp_claim = Claim(
+        id=safe_cid,
+        title=title,
+        source=source,
+        page=page,
+        quote=quote,
+        statement=statement,
+        status=ApprovalStatus(status_str),
+        tlp=TLPLevel(tlp_str),
+        supports=supports,
+        contradicts=contradicts,
+        provenance=ProvenanceRecord(was_derived_from=source, locator=f"p. {page}"),
+        file_path=str(out_file),
+    )
+    v_res = verify_quote_against_paper(
+        quote=quote,
+        paper=paper,
+        cited_page=page,
+        citation_key=source,
+    )
+    return {
+        "id": safe_cid,
+        "file_path": str(out_file),
+        "hypothesis_id": hypothesis_id,
+        "hypothesis_created": created_hyp,
+        "polarity": polarity,
+        "verification": {
+            "status": v_res.status.value,
+            "verified": v_res.status == VerificationStatus.VERIFIED,
+            "reason": v_res.reason,
+        },
+    }

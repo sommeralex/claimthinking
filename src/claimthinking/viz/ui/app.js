@@ -2767,71 +2767,562 @@
   }
 
   /* =====================================================================
-     DOCUMENT READER (JUMP FROM GRAPH) & SELF-AWARE RESEARCH COPILOT
+     OPEN-SOURCE PDF.JS & HYPOTHESIS-ANNOTATED DOCUMENT READER
      ===================================================================== */
-  function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "") {
-    const ws = state.workspace || { papers: [], claims: [] };
+  let _pdfDocCache = new Map();
+  let _pdfRenderSeq = 0;
+
+  async function ensurePdfJs() {
+    if (!state.isSnapshot && !document.getElementById("ctPdfjsCss")) {
+      const link = document.createElement("link");
+      link.id = "ctPdfjsCss";
+      link.rel = "stylesheet";
+      link.href = "/vendor/pdfjs/pdf_viewer.css";
+      document.head.appendChild(link);
+    }
+    if (!window._ctPdfJsLib) {
+      const mod = await import("/vendor/pdfjs/pdf.min.mjs");
+      mod.GlobalWorkerOptions.workerSrc = "/vendor/pdfjs/pdf.worker.min.mjs";
+      window._ctPdfJsLib = mod;
+    }
+    return window._ctPdfJsLib;
+  }
+
+  function normPdfMatch(text) {
+    return String(text || "")
+      .toLowerCase()
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/[\u2013\u2014]/g, "-")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function collectPaperHypLinks(paper, ws) {
+    if (paper.hypothesis_links && paper.hypothesis_links.length) return paper.hypothesis_links;
+    const links = [];
+    const hypsById = new Map((ws.hypotheses || []).map((h) => [h.id, h]));
+    (ws.claims || []).filter((c) => c.source === paper.id).forEach((c) => {
+      (c.supports || []).forEach((hid) => {
+        const h = hypsById.get(hid);
+        links.push({
+          hypothesis_id: hid,
+          hypothesis_title: h ? h.title : hid,
+          hypothesis_status: h ? h.status : "open",
+          relation: "supports",
+          claim_id: c.id,
+          page: c.page || 1,
+          quote: c.quote,
+          statement: c.statement,
+          verified: Boolean(c.verified),
+          status: c.status,
+        });
+      });
+      (c.contradicts || []).forEach((hid) => {
+        const h = hypsById.get(hid);
+        links.push({
+          hypothesis_id: hid,
+          hypothesis_title: h ? h.title : hid,
+          hypothesis_status: h ? h.status : "open",
+          relation: "contradicts",
+          claim_id: c.id,
+          page: c.page || 1,
+          quote: c.quote,
+          statement: c.statement,
+          verified: Boolean(c.verified),
+          status: c.status,
+        });
+      });
+    });
+    return links;
+  }
+
+  function highlightParagraphHtml(paragraphText, pageClaims) {
+    const matches = [];
+    const pLow = paragraphText.toLowerCase();
+    pageClaims.forEach((c) => {
+      const q = String(c.quote || "").trim();
+      if (!q) return;
+      let start = paragraphText.indexOf(q);
+      let len = q.length;
+      if (start === -1) {
+        start = pLow.indexOf(q.toLowerCase());
+      }
+      if (start === -1 && q.length > 36) {
+        const prefix = q.slice(0, 36).toLowerCase();
+        const pIdx = pLow.indexOf(prefix);
+        if (pIdx !== -1) {
+          start = pIdx;
+          len = Math.min(paragraphText.length - pIdx, q.length);
+        }
+      }
+      if (start !== -1) {
+        const hasCon = (c.contradicts || []).length > 0;
+        const hasSup = (c.supports || []).length > 0;
+        const cls = !c.verified && c.status === "candidate" ? "hl-cand" : hasCon && !hasSup ? "hl-con" : "hl-sup";
+        matches.push({ start, end: start + len, cls, claim: c });
+      }
+    });
+    if (!matches.length) return { html: esc(paragraphText), matchedClaims: [] };
+
+    matches.sort((a, b) => a.start - b.start);
+    const nonOverlapping = [];
+    let cursor = 0;
+    matches.forEach((m) => {
+      if (m.start >= cursor) {
+        nonOverlapping.push(m);
+        cursor = m.end;
+      }
+    });
+    let out = "";
+    let pos = 0;
+    const matchedClaims = [];
+    nonOverlapping.forEach((m) => {
+      out += esc(paragraphText.slice(pos, m.start));
+      out += `<mark class="${m.cls}" data-doc-jump-claim="${esc(m.claim.id)}" title="${esc(m.claim.id)}: ${esc(m.claim.statement)}">${esc(paragraphText.slice(m.start, m.end))}</mark>`;
+      pos = m.end;
+      matchedClaims.push(m.claim);
+    });
+    out += esc(paragraphText.slice(pos));
+    return { html: out, matchedClaims };
+  }
+
+  async function renderPdfJsStage(stageHost, paper, pageNum, scale, pageClaims, onSelectPdfText) {
+    const seq = ++_pdfRenderSeq;
+    stageHost.innerHTML = `<div class="muted" style="color:#e5e7eb;padding:24px;">Loading open-source Mozilla PDF.js viewer…</div>`;
+    try {
+      const pdfjsLib = await ensurePdfJs();
+      if (seq !== _pdfRenderSeq) return;
+      let doc = _pdfDocCache.get(paper.pdf_url);
+      if (!doc) {
+        doc = await pdfjsLib.getDocument({ url: paper.pdf_url }).promise;
+        _pdfDocCache.set(paper.pdf_url, doc);
+      }
+      if (seq !== _pdfRenderSeq) return;
+      const safePg = Math.max(1, Math.min(doc.numPages || 1, pageNum));
+      const pdfPage = await doc.getPage(safePg);
+      if (seq !== _pdfRenderSeq) return;
+
+      const viewport = pdfPage.getViewport({ scale });
+      const dpr = window.devicePixelRatio || 1;
+      const pageWrap = document.createElement("div");
+      pageWrap.className = "pdf-page-stage";
+      pageWrap.style.width = `${Math.floor(viewport.width)}px`;
+      pageWrap.style.height = `${Math.floor(viewport.height)}px`;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      const textDiv = document.createElement("div");
+      textDiv.className = "textLayer";
+      textDiv.style.width = `${Math.floor(viewport.width)}px`;
+      textDiv.style.height = `${Math.floor(viewport.height)}px`;
+      textDiv.style.setProperty("--scale-factor", String(viewport.scale));
+
+      pageWrap.appendChild(canvas);
+      pageWrap.appendChild(textDiv);
+      stageHost.innerHTML = "";
+      stageHost.appendChild(pageWrap);
+
+      const ctx = canvas.getContext("2d");
+      await pdfPage.render({
+        canvasContext: ctx,
+        viewport,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+      }).promise;
+      if (seq !== _pdfRenderSeq) return;
+
+      const textLayer = new pdfjsLib.TextLayer({
+        textContentSource: await pdfPage.getTextContent(),
+        container: textDiv,
+        viewport,
+      });
+      await textLayer.render();
+      if (seq !== _pdfRenderSeq) return;
+
+      // Overlay direct hypothesis/claim highlights + margin callout pins on PDF spans
+      const spans = Array.from(textDiv.querySelectorAll("span")).filter((sp) => (sp.textContent || "").trim().length > 0);
+      const spanRanges = [];
+      let fullNorm = "";
+      spans.forEach((sp, sIdx) => {
+        const n = normPdfMatch(sp.textContent);
+        if (!n) return;
+        if (fullNorm) fullNorm += " ";
+        const start = fullNorm.length;
+        fullNorm += n;
+        spanRanges.push({ sIdx, sp, start, end: fullNorm.length });
+      });
+
+      const usedPinYs = [];
+      pageClaims.forEach((c) => {
+        const qNorm = normPdfMatch(c.quote);
+        if (!qNorm) return;
+        let idx = fullNorm.indexOf(qNorm);
+        let matchLen = qNorm.length;
+        if (idx === -1 && qNorm.length > 36) {
+          idx = fullNorm.indexOf(qNorm.slice(0, 36));
+          matchLen = Math.min(qNorm.length, 60);
+        }
+        if (idx === -1) return;
+        const mEnd = idx + matchLen;
+        const isCon = (c.contradicts || []).length > 0 && !(c.supports || []).length;
+        const isSup = (c.supports || []).length > 0;
+        const hlCls = !c.verified && c.status === "candidate" ? "ct-pdf-hl-cand" : isCon ? "ct-pdf-hl-con" : "ct-pdf-hl-sup";
+
+        let firstSpan = null;
+        spanRanges.forEach((sr) => {
+          if (sr.end >= idx && sr.start <= mEnd) {
+            sr.sp.classList.add(hlCls);
+            sr.sp.title = `${c.id}: ${c.statement}`;
+            sr.sp.addEventListener("click", () => openClaimProofModal(c.id));
+            if (!firstSpan) firstSpan = sr.sp;
+          }
+        });
+
+        if (firstSpan) {
+          let pinTop = Math.max(6, firstSpan.offsetTop);
+          while (usedPinYs.some((y) => Math.abs(y - pinTop) < 22)) pinTop += 22;
+          usedPinYs.push(pinTop);
+          const labels = [
+            ...(c.supports || []).map((h) => `+ ${h}`),
+            ...(c.contradicts || []).map((h) => `- ${h}`),
+          ];
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = `pdf-margin-pin ${isCon ? "con" : isSup ? "sup" : "sup"}`;
+          pin.style.top = `${pinTop}px`;
+          pin.textContent = labels.length ? labels.join(" ") : c.id;
+          pin.title = `${c.id} (p.${c.page}): ${c.statement}`;
+          pin.addEventListener("click", () => openClaimProofModal(c.id));
+          pageWrap.appendChild(pin);
+        }
+      });
+
+      pageWrap.addEventListener("mouseup", () => {
+        const selText = (window.getSelection() ? window.getSelection().toString() : "").trim();
+        if (selText.length >= 12 && onSelectPdfText) {
+          onSelectPdfText(selText, safePg);
+        }
+      });
+    } catch (err) {
+      if (seq === _pdfRenderSeq) {
+        stageHost.innerHTML = `<div class="profile-card" style="background:var(--bg-surface);color:var(--ink);">PDF.js viewer unavailable (${esc(err.message)}). Switch to <strong>Annotated Passages</strong> to read &amp; annotate extracted pages.</div>`;
+      }
+    }
+  }
+
+  function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
+    const ws = state.workspace || { papers: [], claims: [], hypotheses: [] };
     const paper = (ws.papers || []).find((p) => p.id === paperId);
     if (!paper) {
       showToast(`Document '${paperId}' not found in vault.`, "warn");
       return;
     }
+
     const pages = paper.pages || [];
     const curPgObj = pages.find((pg) => pg.page === activePage) || pages[0] || { page: 1, text: "No text extracted." };
-    let textHtml = esc(curPgObj.text);
-    const linkedClaims = (ws.claims || []).filter((c) => c.source === paper.id);
-    const pageClaims = linkedClaims.filter((c) => c.page === curPgObj.page);
-    const needle = highlightQuote || (pageClaims[0] && pageClaims[0].verified ? pageClaims[0].quote : "");
-    if (needle) {
-      const idx = curPgObj.text.indexOf(needle);
-      if (idx !== -1) {
-        textHtml = esc(curPgObj.text.slice(0, idx)) + `<mark>${esc(curPgObj.text.slice(idx, idx + needle.length))}</mark>` + esc(curPgObj.text.slice(idx + needle.length));
+    const hasPdf = Boolean(paper.has_pdf && paper.pdf_url && !state.isSnapshot);
+    const readerMode = opts.mode || (hasPdf ? "split" : "passages");
+    const pdfScale = Number(opts.scale || 1.15);
+    const focusHyp = opts.focusHypothesis || "ALL";
+
+    const hypLinks = collectPaperHypLinks(paper, ws);
+    const allLinkedHypIds = [...new Set(hypLinks.map((l) => l.hypothesis_id))];
+    const linkedClaimsAll = (ws.claims || []).filter((c) => c.source === paper.id);
+    const pageClaims = linkedClaimsAll.filter((c) => {
+      if ((c.page || 1) !== curPgObj.page) return false;
+      if (focusHyp === "ALL") return true;
+      return (c.supports || []).includes(focusHyp) || (c.contradicts || []).includes(focusHyp);
+    });
+
+    // Build Document-Level Hypothesis Origin Map (Supports vs. Contradicts grouped cleanly)
+    const groupedHyps = new Map();
+    hypLinks.forEach((l) => {
+      const k = `${l.relation}:${l.hypothesis_id}`;
+      if (!groupedHyps.has(k)) {
+        groupedHyps.set(k, {
+          hypothesis_id: l.hypothesis_id,
+          hypothesis_title: l.hypothesis_title,
+          relation: l.relation,
+          pages: new Set([l.page || 1]),
+          firstPage: l.page || 1,
+          firstQuote: l.quote || "",
+        });
+      } else {
+        groupedHyps.get(k).pages.add(l.page || 1);
       }
-    }
+    });
+    const supOrigin = [...groupedHyps.values()].filter((g) => g.relation === "supports");
+    const conOrigin = [...groupedHyps.values()].filter((g) => g.relation === "contradicts");
+
+    const originRibbonHtml = `
+      <div class="reader-hyp-ribbon">
+        <div class="reader-hyp-row">
+          <span style="font-size:12px;font-weight:700;">Document Hypothesis Map:</span>
+          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet — click <strong>Pin Claim / Hypothesis</strong> on any paragraph below.</span>` : ""}
+          ${supOrigin.map((g) => `<button type="button" class="badge badge-success" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to supporting passage on p.${g.firstPage}">+ ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
+          ${conOrigin.map((g) => `<button type="button" class="badge badge-danger" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to contradicting passage on p.${g.firstPage}">− ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
+        </div>
+      </div>
+    `;
+
+    // Build paragraph-level annotated blocks
+    const rawParas = curPgObj.text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+    const paragraphs = rawParas.length ? rawParas : [curPgObj.text || "No text extracted on this page."];
+    const extraSearchClaims = highlightQuote && !pageClaims.some((c) => normPdfMatch(c.quote) === normPdfMatch(highlightQuote))
+      ? [{ id: "FOCUS", title: "Focused Quote", statement: "Jumped from Hypothesis / Proof Link", quote: highlightQuote, supports: [], contradicts: [], verified: true, status: "approved" }, ...pageClaims]
+      : pageClaims;
+
+    const passagesHtml = paragraphs.map((pText, pIdx) => {
+      const { html, matchedClaims } = highlightParagraphHtml(pText, extraSearchClaims);
+      const isFocused = highlightQuote && pText.toLowerCase().includes(highlightQuote.slice(0, 28).toLowerCase());
+      const hasSup = matchedClaims.some((c) => (c.supports || []).length > 0);
+      const hasCon = matchedClaims.some((c) => (c.contradicts || []).length > 0);
+      const cardCls = `reader-passage-card${hasSup ? " has-sup" : ""}${hasCon ? " has-con" : ""}`;
+      const badgeLinks = matchedClaims
+        .filter((c) => c.id !== "FOCUS")
+        .map((c) => {
+          const hTags = [
+            ...(c.supports || []).map((h) => `<span class="badge badge-success" data-open-hyp-editor="${esc(h)}" style="cursor:pointer;">+ ${esc(h)}</span>`),
+            ...(c.contradicts || []).map((h) => `<span class="badge badge-danger" data-open-hyp-editor="${esc(h)}" style="cursor:pointer;">− ${esc(h)}</span>`),
+          ].join(" ");
+          return `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}" style="padding:2px 6px;min-height:24px;"><strong>${esc(c.id)}</strong></button> ${hTags}`;
+        })
+        .join(" ");
+
+      return `
+        <div class="${cardCls}" data-para-idx="${pIdx}" ${isFocused ? 'data-para-focused="1"' : ""}>
+          <div style="white-space:pre-wrap;">${html}</div>
+          <div class="reader-passage-footer">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+              ${badgeLinks || `<span class="muted" style="font-size:11px;">Unannotated paragraph</span>`}
+            </div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">+ Pin Claim / Hyp</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">Ask Copilot</button>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+
+    const hypOpts = `<option value="">-- Link Existing Hypothesis (Optional) --</option>` + (ws.hypotheses || []).map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("");
+    const pinFormHtml = `
+      <div class="profile-card hidden" data-pin-form-box style="margin-top:8px;border-left:4px solid var(--accent);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong>Anchor Passage to Claim / Hypothesis (Page ${curPgObj.page})</strong>
+          <button type="button" class="btn btn-ghost btn-sm" data-pin-cancel>Cancel</button>
+        </div>
+        <form data-pin-form style="display:flex;flex-direction:column;gap:6px;">
+          <textarea name="quote" rows="2" placeholder="Verbatim quote on page ${curPgObj.page}…" required></textarea>
+          <input type="text" name="statement" placeholder="Concise claim summary / scientific takeaway…" required />
+          <div class="two-col-grid">
+            <select name="hypothesis_id">${hypOpts}</select>
+            <select name="polarity">
+              <option value="supports">Supports Hypothesis (+)</option>
+              <option value="contradicts">Contradicts Hypothesis (−)</option>
+            </select>
+          </div>
+          <input type="text" name="new_hypothesis_title" placeholder="Or create brand-new hypothesis title anchored here (optional)…" />
+          <button type="submit" class="btn btn-primary btn-sm">Verify Quote &amp; Pin to Space</button>
+        </form>
+      </div>
+    `;
+
+    const pdfPaneHtml = `
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <span class="badge badge-info">Open-Source Mozilla PDF.js (Apache-2.0 · Local)</span>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="out" style="min-height:26px;padding:2px 8px;">−</button>
+            <span class="mono" style="font-size:11.5px;">${Math.round(pdfScale * 100)}%</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="in" style="min-height:26px;padding:2px 8px;">+</button>
+            <a class="btn btn-ghost btn-sm" href="${esc(paper.pdf_url)}" target="_blank" rel="noopener noreferrer" style="min-height:26px;padding:2px 8px;">Raw PDF ↗</a>
+          </div>
+        </div>
+        <div class="pdf-viewer-shell" data-pdf-stage></div>
+        <div class="muted" style="font-size:11px;margin-top:4px;">Tip: Highlight any phrase on the PDF to pin it as a verified claim or hypothesis.</div>
+      </div>`;
+
+    const bodyLayoutHtml =
+      readerMode === "split" && hasPdf
+        ? `<div class="reader-split">${pdfPaneHtml}<div><div class="section-label" style="margin-top:0;">Paragraphs &amp; Hypothesis Links (Page ${curPgObj.page})</div><div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}</div></div>`
+        : readerMode === "pdf" && hasPdf
+          ? `${pdfPaneHtml}${pinFormHtml}`
+          : `<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}`;
+
+    const modeButtons = hasPdf
+      ? `<div class="segmented" data-reader-modes>
+           <button type="button" class="seg-btn${readerMode === "split" ? " active" : ""}" data-rmode="split">Split: PDF + Passages</button>
+           <button type="button" class="seg-btn${readerMode === "pdf" ? " active" : ""}" data-rmode="pdf">Original PDF (PDF.js)</button>
+           <button type="button" class="seg-btn${readerMode === "passages" ? " active" : ""}" data-rmode="passages">Annotated Passages</button>
+         </div>`
+      : `<span class="badge badge-muted">Extracted Pages Mode (Upload .pdf in Papers &amp; Search for visual PDF overlay)</span>`;
 
     openModal(
       `Document Reader — ${paper.id} (Page ${curPgObj.page}/${pages.length || 1})`,
       `
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-          <span class="badge ${paper.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(paper.tlp)}</span>
-          <span class="muted">${esc((paper.authors || []).join(", "))} (${esc(paper.year)}) · SHA-256 ${esc((paper.sha256 || "").slice(0, 12))}…</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="badge ${paper.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(paper.tlp)}</span>
+            ${hasPdf ? `<span class="badge badge-success">PDF Archived</span>` : ""}
+            <span class="muted" style="font-size:12px;">${esc((paper.authors || []).join(", "))} (${esc(paper.year)})</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <select data-reader-hyp-filter aria-label="Filter highlighted hypothesis" style="padding:3px 8px;font-size:12px;">
+              <option value="ALL">Highlight: All Hypotheses (${allLinkedHypIds.length})</option>
+              ${allLinkedHypIds.map((hid) => `<option value="${esc(hid)}" ${focusHyp === hid ? "selected" : ""}>Focus: ${esc(hid)}</option>`).join("")}
+            </select>
+            ${modeButtons}
+          </div>
         </div>
-        <h3 style="margin:0 0 6px;">${esc(paper.title)}</h3>
-        <div class="doc-page-pills">
-          ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">Page ${pg.page}</button>`).join("")}
+        <h3 style="margin:0 0 8px;">${esc(paper.title)}</h3>
+        ${originRibbonHtml}
+        <div class="reader-toolbar">
+          <div class="doc-page-pills" style="margin:0;">
+            ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">Page ${pg.page}</button>`).join("")}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Reflect Page ${curPgObj.page} (AI)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Hypothesis Matrix →</button>
+          </div>
         </div>
-        <div class="quote-box" style="max-height:240px;overflow-y:auto;white-space:pre-wrap;">${textHtml}</div>
-        <div class="section-label">Linked Claims on This Paper (${linkedClaims.length})</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          ${linkedClaims.length ? linkedClaims.map((c) => `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}">${esc(c.id)} (p.${esc(c.page)}) · ${esc(c.status)}</button>`).join("") : `<span class="muted">No claims extracted yet.</span>`}
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Generate / Reflect Hypotheses on Page ${curPgObj.page}</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Evaluate in ACH Matrix →</button>
-        </div>
-      `
+        ${bodyLayoutHtml}
+      `,
+      true
     );
 
-    $("modalBody").querySelectorAll("[data-doc-pg]").forEach((btn) => {
-      btn.addEventListener("click", () => openDocumentReaderModal(paper.id, Number(btn.dataset.docPg || 1), ""));
+    const mb = $("modalBody");
+    const openPinWithText = (quoteText) => {
+      const box = mb.querySelector("[data-pin-form-box]");
+      if (!box) return;
+      box.classList.remove("hidden");
+      box.querySelector("textarea[name='quote']").value = quoteText;
+      box.querySelector("input[name='statement']").value = quoteText.slice(0, 140);
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+
+    if (hasPdf && (readerMode === "split" || readerMode === "pdf")) {
+      const stageHost = mb.querySelector("[data-pdf-stage]");
+      if (stageHost) {
+        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => openPinWithText(selQuote));
+      }
+      mb.querySelectorAll("[data-pdf-zoom]").forEach((zb) => {
+        zb.addEventListener("click", () => {
+          const nextScale = zb.dataset.pdfZoom === "in" ? Math.min(2.2, pdfScale + 0.2) : Math.max(0.7, pdfScale - 0.2);
+          openDocumentReaderModal(paper.id, curPgObj.page, highlightQuote, { ...opts, mode: readerMode, scale: nextScale, focusHypothesis: focusHyp });
+        });
+      });
+    }
+
+    mb.querySelectorAll("[data-rmode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openDocumentReaderModal(paper.id, curPgObj.page, highlightQuote, { ...opts, mode: btn.dataset.rmode, scale: pdfScale, focusHypothesis: focusHyp });
+      });
     });
-    $("modalBody").querySelectorAll("[data-doc-jump-claim]").forEach((btn) => {
+
+    const hypFilterSel = mb.querySelector("[data-reader-hyp-filter]");
+    if (hypFilterSel) {
+      hypFilterSel.addEventListener("change", () => {
+        openDocumentReaderModal(paper.id, curPgObj.page, "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: hypFilterSel.value });
+      });
+    }
+
+    mb.querySelectorAll("[data-jump-hyp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openDocumentReaderModal(paper.id, Number(btn.dataset.jumpPg || 1), btn.dataset.jumpQ || "", {
+          ...opts,
+          mode: readerMode,
+          scale: pdfScale,
+          focusHypothesis: btn.dataset.jumpHyp,
+        });
+      });
+    });
+
+    mb.querySelectorAll("[data-doc-pg]").forEach((btn) => {
+      btn.addEventListener("click", () => openDocumentReaderModal(paper.id, Number(btn.dataset.docPg || 1), "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp }));
+    });
+    mb.querySelectorAll("[data-doc-jump-claim]").forEach((btn) => {
       btn.addEventListener("click", () => openClaimProofModal(btn.dataset.docJumpClaim));
     });
-    const copBtn = $("modalBody").querySelector("[data-doc-copilot]");
+    mb.querySelectorAll("[data-open-hyp-editor]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const hid = btn.dataset.openHypEditor;
+        closeModal();
+        switchView("ach");
+        activateAchSubTab("ach-hypotheses");
+        openHypEditor(hid);
+        await runConsequenceSimulation(hid, null);
+      });
+    });
+    mb.querySelectorAll("[data-pin-para]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.pinPara || 0);
+        openPinWithText(paragraphs[idx] || curPgObj.text);
+      });
+    });
+    mb.querySelectorAll("[data-para-copilot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.paraCopilot || 0);
+        const snippet = (paragraphs[idx] || "").slice(0, 320);
+        closeModal();
+        openCopilotForTarget("paper", paper.id, curPgObj.page);
+        $("copilotInput").value = `Analyze this paragraph from ${paper.id} p.${curPgObj.page}: "${snippet}". Which hypothesis does it support or contradict, or what new hypothesis emerges?`;
+      });
+    });
+    const pinCancel = mb.querySelector("[data-pin-cancel]");
+    if (pinCancel) {
+      pinCancel.addEventListener("click", () => mb.querySelector("[data-pin-form-box]").classList.add("hidden"));
+    }
+    const pinForm = mb.querySelector("[data-pin-form]");
+    if (pinForm) {
+      pinForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(pinForm);
+        try {
+          const res = await apiPost("/api/claims/create", {
+            space_id: state.activeSpaceId || "default",
+            source: paper.id,
+            page: curPgObj.page,
+            quote: String(fd.get("quote") || ""),
+            statement: String(fd.get("statement") || ""),
+            hypothesis_id: String(fd.get("hypothesis_id") || ""),
+            polarity: String(fd.get("polarity") || "supports"),
+            new_hypothesis_title: String(fd.get("new_hypothesis_title") || ""),
+            researcher: $("activeUserInput").value.trim() || "researcher",
+          });
+          state.workspace = res.workspace;
+          renderAll();
+          showToast(
+            `Pinned ${res.created.id} (${res.created.verification.status})${res.created.hypothesis_created ? ` + created ${res.created.hypothesis_created}` : ""}`,
+            res.created.verification.verified ? "success" : "warn"
+          );
+          openDocumentReaderModal(paper.id, curPgObj.page, String(fd.get("quote") || ""), { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    }
+
+    const copBtn = mb.querySelector("[data-doc-copilot]");
     if (copBtn) {
       copBtn.addEventListener("click", () => {
         closeModal();
         openCopilotForTarget("paper", paper.id, curPgObj.page);
       });
     }
-    const achBtn = $("modalBody").querySelector("[data-doc-ach]");
+    const achBtn = mb.querySelector("[data-doc-ach]");
     if (achBtn) {
       achBtn.addEventListener("click", () => {
         closeModal();
         switchView("ach");
       });
     }
+
+    const focusedCard = mb.querySelector("[data-para-focused='1']");
+    if (focusedCard) focusedCard.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function populateCopilotModels() {
@@ -3010,8 +3501,18 @@
     }
   }
 
-  function openModal(title, html) { $("modalTitle").textContent = title; $("modalBody").innerHTML = html; $("modalBackdrop").classList.remove("hidden"); }
-  function closeModal() { $("modalBackdrop").classList.add("hidden"); }
+  function openModal(title, html, wide = false) {
+    $("modalTitle").textContent = title;
+    $("modalBody").innerHTML = html;
+    const dlg = $("modalBackdrop").querySelector(".modal-dialog");
+    if (dlg) dlg.classList.toggle("is-reader-wide", Boolean(wide));
+    $("modalBackdrop").classList.remove("hidden");
+  }
+  function closeModal() {
+    $("modalBackdrop").classList.add("hidden");
+    const dlg = $("modalBackdrop").querySelector(".modal-dialog");
+    if (dlg) dlg.classList.remove("is-reader-wide");
+  }
 
   document.addEventListener("DOMContentLoaded", init);
 })();

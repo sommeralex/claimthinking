@@ -143,6 +143,7 @@ class PaperDocument:
     pages: List[PageText] = field(default_factory=list)
     raw_markdown: str = ""
     file_path: str = ""
+    pdf_path: str = ""
     origin_project: str = ""
     provenance: ProvenanceRecord = field(default_factory=ProvenanceRecord)
 

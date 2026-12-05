@@ -55,7 +55,11 @@ from .dms import (
     parse_tlp,
 )
 from .graph import ResearchVault, load_vault
-from .hypotheses_mgr import analyze_hypothesis_consequences, save_hypothesis_markdown
+from .hypotheses_mgr import (
+    analyze_hypothesis_consequences,
+    save_claim_from_passage,
+    save_hypothesis_markdown,
+)
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import PageText, TLPLevel, VerificationStatus
@@ -189,23 +193,84 @@ def build_workspace_payload(
             }
         )
 
-    papers_payload = [
-        {
-            "id": p.id,
-            "title": p.title,
-            "authors": p.authors,
-            "year": p.year,
-            "venue": p.venue,
-            "doi": p.doi,
-            "arxiv_id": p.arxiv_id,
-            "tlp": p.tlp.value,
-            "abstract": p.abstract,
-            "sha256": p.sha256,
-            "origin_project": p.origin_project or active_space["id"],
-            "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages],
-        }
-        for p in sorted(papers_list, key=lambda x: x.id)
-    ]
+    papers_payload = []
+    for p in sorted(papers_list, key=lambda x: x.id):
+        has_pdf = bool(p.pdf_path and Path(p.pdf_path).exists())
+        pdf_url = (
+            f"/api/papers/{urllib.parse.quote(p.id, safe='')}/pdf?space={urllib.parse.quote(active_space['id'], safe='')}"
+            if has_pdf
+            else ""
+        )
+        hyp_links: List[Dict[str, Any]] = []
+        seen_links = set()
+        for c in sorted(vault.claims.values(), key=lambda x: x.id):
+            if c.source != p.id:
+                continue
+            verified = c.verification is not None and c.verification.status == VerificationStatus.VERIFIED
+            for hid in c.supports:
+                hobj = vault.hypotheses.get(hid)
+                key = (hid, "supports", c.id)
+                if key in seen_links:
+                    continue
+                seen_links.add(key)
+                hyp_links.append(
+                    {
+                        "hypothesis_id": hid,
+                        "hypothesis_title": hobj.title if hobj else hid,
+                        "hypothesis_status": (
+                            (hobj.status.value if hobj.counter_evidence_checked else "untested") if hobj else "open"
+                        ),
+                        "relation": "supports",
+                        "claim_id": c.id,
+                        "page": c.page or 1,
+                        "quote": c.quote,
+                        "statement": c.statement,
+                        "verified": verified,
+                        "status": c.status.value,
+                    }
+                )
+            for hid in c.contradicts:
+                hobj = vault.hypotheses.get(hid)
+                key = (hid, "contradicts", c.id)
+                if key in seen_links:
+                    continue
+                seen_links.add(key)
+                hyp_links.append(
+                    {
+                        "hypothesis_id": hid,
+                        "hypothesis_title": hobj.title if hobj else hid,
+                        "hypothesis_status": (
+                            (hobj.status.value if hobj.counter_evidence_checked else "untested") if hobj else "open"
+                        ),
+                        "relation": "contradicts",
+                        "claim_id": c.id,
+                        "page": c.page or 1,
+                        "quote": c.quote,
+                        "statement": c.statement,
+                        "verified": verified,
+                        "status": c.status.value,
+                    }
+                )
+
+        papers_payload.append(
+            {
+                "id": p.id,
+                "title": p.title,
+                "authors": p.authors,
+                "year": p.year,
+                "venue": p.venue,
+                "doi": p.doi,
+                "arxiv_id": p.arxiv_id,
+                "tlp": p.tlp.value,
+                "abstract": p.abstract,
+                "sha256": p.sha256,
+                "has_pdf": has_pdf,
+                "pdf_url": pdf_url,
+                "hypothesis_links": hyp_links,
+                "origin_project": p.origin_project or active_space["id"],
+                "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages],
+            }
+        )
 
     return {
         "vault_root": str(vault_dir),
@@ -436,6 +501,51 @@ def make_handler(vault_dir: Path):
                 return
             if path == "/logo.svg":
                 self._send_bytes(200, (_UI_DIR / "logo.svg").read_bytes(), "image/svg+xml; charset=utf-8")
+                return
+
+            if path.startswith("/vendor/pdfjs/"):
+                rel_name = path[len("/vendor/pdfjs/") :]
+                if not rel_name or "/" in rel_name or ".." in rel_name:
+                    self._send_json(403, {"error": "Invalid vendor asset path"})
+                    return
+                vendor_root = (_UI_DIR / "vendor" / "pdfjs").resolve()
+                target = (vendor_root / rel_name).resolve()
+                if vendor_root not in target.parents or not target.exists() or not target.is_file():
+                    self._send_json(404, {"error": f"Vendor file not found: {rel_name}"})
+                    return
+                ctype = (
+                    "application/javascript; charset=utf-8"
+                    if target.suffix in (".mjs", ".js")
+                    else "text/css; charset=utf-8"
+                    if target.suffix == ".css"
+                    else "text/plain; charset=utf-8"
+                )
+                self._send_bytes(200, target.read_bytes(), ctype)
+                return
+
+            if path.startswith("/api/papers/") and path.endswith("/pdf"):
+                raw_pid = path[len("/api/papers/") : -len("/pdf")]
+                pid = urllib.parse.unquote(raw_pid).strip("/")
+                space_id = (qs.get("space") or ["default"])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                paper = vault.papers.get(pid)
+                if paper is None or not paper.pdf_path:
+                    self._send_json(404, {"error": f"Original PDF binary not archived for '{pid}'."})
+                    return
+                p_file = Path(paper.pdf_path)
+                if not p_file.exists():
+                    self._send_json(404, {"error": f"Archived PDF missing on disk for '{pid}'."})
+                    return
+                self._send_bytes(
+                    200,
+                    p_file.read_bytes(),
+                    "application/pdf",
+                    {"Content-Disposition": f'inline; filename="{re.sub(r"[^a-zA-Z0-9_-]", "_", pid)}.pdf"'},
+                )
                 return
 
             if path == "/api/workspace":
@@ -934,6 +1044,43 @@ def make_handler(vault_dir: Path):
                         "workspace": build_workspace_payload(vault_dir, space_id=space_id),
                     },
                 )
+                return
+
+            if parsed.path == "/api/claims/create":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "researcher")
+                body.setdefault("researcher", user)
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    created = save_claim_from_passage(
+                        vault=vault,
+                        space_dir=space_dir,
+                        payload=body,
+                        space_id=space_id,
+                    )
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=user,
+                        action="create_claim_from_passage",
+                        prompt_summary=(
+                            f"[{space_id}] Pinned {created['id']} ({created['polarity']} "
+                            f"{created['hypothesis_id'] or 'unlinked'}) from {body.get('source')} p.{body.get('page', 1)}"
+                        ),
+                        agent_client="pdf-reader",
+                        model_id="human-researcher",
+                        verified_outcome=created["verification"]["status"],
+                    )
+                    self._send_json(
+                        200,
+                        {
+                            "created": created,
+                            "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+                        },
+                    )
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
                 return
 
             if parsed.path == "/api/inbox":

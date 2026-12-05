@@ -273,6 +273,19 @@
 
 ---
 
+## 2026-12-05 — Integrated Open-Source Mozilla `PDF.js` Reader with Document & Paragraph Hypothesis Mapping
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `pdfjs`, `document-reader`, `hypothesis-provenance`, `paragraph-pinning`, `apache-2.0`
+- **User Prompt / Core Idea:** Asked whether Claimthinking includes an integrated open-source PDF reader and explicitly challenged us to pick the highest-usability architecture (vendored `PDF.js`) while surfacing hypothesis origins both at the document overview level ("above the document") and concretely inline at specific passages/paragraphs.
+- **Synthesis & Architectural Implications:**
+  - Vendored official Mozilla `PDF.js 4.10.38` (Apache-2.0: `pdf.min.mjs`, `pdf.worker.min.mjs`, `pdf_viewer.css`, `LICENSE`) under [`vendor/pdfjs/`](../src/claimthinking/viz/ui/vendor/pdfjs/) served strictly from `localhost` (zero external CDN calls so `TLP:RED` documents remain air-gapped).
+  - Updated [`dms.py`](../src/claimthinking/dms.py) to archive uploaded binary PDFs safely under gitignored `papers/_pdfs/<ID>.pdf` alongside plain-text Markdown AIPs and stream them via `GET /api/papers/<id>/pdf`.
+  - Upgraded `openDocumentReaderModal()` in [`app.js`](../src/claimthinking/viz/ui/app.js) with a **Document Hypothesis Map** ribbon at the top, a synchronized **Split (`PDF.js` Canvas + TextLayer highlights + margin pins | Annotated Passages)** workspace, and `POST /api/claims/create` ([`hypotheses_mgr.py`](../src/claimthinking/hypotheses_mgr.py)) to select any PDF/paragraph snippet and verify-pin it straight to an existing or brand-new hypothesis.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

@@ -226,6 +226,9 @@ def ingest_document_to_vault(
         if suffix == ".pdf":
             extracted_pages = extract_pdf_pages(source_path)
             source_format = "application/pdf"
+            pdfs_dir = vault_dir / "papers" / "_pdfs"
+            pdfs_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_path, pdfs_dir / f"{citation_key}.pdf")
         elif suffix == ".tex":
             extracted_pages = extract_latex_sections(source_path)
             source_format = "application/x-latex"
@@ -256,6 +259,8 @@ def ingest_document_to_vault(
         "tags": tags or [],
         "abstract": repair_mojibake(abstract),
     }
+    if source_format == "application/pdf":
+        meta["pdf_file"] = f"_pdfs/{citation_key}.pdf"
 
     body_parts = [f"# {meta['title']}\n"]
     if abstract:
@@ -289,6 +294,11 @@ def load_paper_markdown(path: Path) -> PaperDocument:
     cid = str(meta.get("id") or path.stem)
     pages = _parse_pages_from_body(body)
     sha = str(meta.get("sha256") or sha256_text(body))
+    pdf_path_str = ""
+    raw_pdf_rel = str(meta.get("pdf_file") or f"_pdfs/{cid}.pdf")
+    cand_pdf = (path.parent / raw_pdf_rel).resolve()
+    if path.parent.resolve() in cand_pdf.parents and cand_pdf.exists() and cand_pdf.is_file():
+        pdf_path_str = str(cand_pdf)
     return PaperDocument(
         id=cid,
         title=str(meta.get("title") or cid),
@@ -305,6 +315,7 @@ def load_paper_markdown(path: Path) -> PaperDocument:
         pages=pages,
         raw_markdown=raw,
         file_path=str(path),
+        pdf_path=pdf_path_str,
         provenance=ProvenanceRecord(
             was_derived_from=str(meta.get("doi") or meta.get("arxiv_id") or path.name),
             source_sha256=sha,

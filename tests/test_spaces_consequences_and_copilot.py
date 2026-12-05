@@ -1,3 +1,4 @@
+import base64
 import json
 import shutil
 import tempfile
@@ -313,6 +314,117 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
             self.assertTrue(cold["reachable"])
             self.assertFalse(cold["target_loaded"])
             self.assertTrue(cold["cold_load_likely"])
+
+    def test_pdfjs_vendor_pdf_preservation_and_passage_pinning(self):
+        sample_pdf = REPO_ROOT / "docs" / "assets" / "claimthinking-updated-guide-en.pdf"
+        self.assertTrue(sample_pdf.exists(), "Updated English PDF required for binary PDF integration test")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault"
+            shutil.copytree(EXO_VAULT, root)
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                # 1. Verify vendored Apache-2.0 Mozilla PDF.js files serve locally with valid MIME types
+                for vname, expected_mime in [
+                    ("pdf.min.mjs", "application/javascript"),
+                    ("pdf.worker.min.mjs", "application/javascript"),
+                    ("pdf_viewer.css", "text/css"),
+                    ("LICENSE", "text/plain"),
+                ]:
+                    with urlopen(f"http://127.0.0.1:{port}/vendor/pdfjs/{vname}", timeout=5) as r:
+                        self.assertEqual(r.status, 200)
+                        self.assertIn(expected_mime, r.headers.get("Content-Type", ""))
+                        self.assertGreater(len(r.read()), 500)
+
+                def _post_json(path, obj):
+                    req = Request(
+                        f"http://127.0.0.1:{port}{path}",
+                        data=json.dumps(obj).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(req, timeout=10) as resp:
+                        return json.loads(resp.read().decode("utf-8"))
+
+                # 2. Upload real PDF binary via /api/ingest/upload into TLP:RED private paper
+                pdf_b64 = base64.b64encode(sample_pdf.read_bytes()).decode("ascii")
+                up_res = _post_json(
+                    "/api/ingest/upload",
+                    {
+                        "space_id": "default",
+                        "tlp": "TLP:RED",
+                        "researcher": "Alexander",
+                        "files": [
+                            {
+                                "filename": "claimthinking_guide.pdf",
+                                "citation_key": "ctguide2026",
+                                "title": "Claimthinking Research Guide",
+                                "content_base64": pdf_b64,
+                            }
+                        ],
+                    },
+                )
+                self.assertIn("ctguide2026", up_res["ingested_ids"])
+                papers_by_id = {p["id"]: p for p in up_res["workspace"]["papers"]}
+                ct_paper = papers_by_id["ctguide2026"]
+                self.assertTrue(ct_paper["has_pdf"])
+                self.assertIn("/api/papers/ctguide2026/pdf", ct_paper["pdf_url"])
+
+                # 3. Verify archived binary PDF streams cleanly locally
+                with urlopen(f"http://127.0.0.1:{port}{ct_paper['pdf_url']}", timeout=5) as r:
+                    self.assertEqual(r.status, 200)
+                    self.assertEqual(r.headers.get_content_type(), "application/pdf")
+                    raw_stream = r.read()
+                    self.assertEqual(raw_stream, sample_pdf.read_bytes())
+
+                # 4. Create shareable bridge and verify TLP:RED PDF streaming is blocked (404) inside shareable bridge
+                br = _post_json(
+                    "/api/spaces",
+                    {
+                        "name": "Shareable PDF Bridge",
+                        "kind": "bridge",
+                        "source_projects": ["default"],
+                        "share_mode": "shareable_clear",
+                    },
+                )
+                with self.assertRaises(HTTPError) as br_err:
+                    urlopen(f"http://127.0.0.1:{port}/api/papers/ctguide2026/pdf?space={br['space']['id']}", timeout=5)
+                self.assertEqual(br_err.exception.code, 404)
+
+                # 5. Pin a passage verbatim quote from page 1 to a brand-new hypothesis via POST /api/claims/create
+                pg1_text = ct_paper["pages"][0]["text"]
+                snippet = next((ln.strip() for ln in pg1_text.splitlines() if len(ln.strip()) >= 18), "Claimthinking")
+                pin_res = _post_json(
+                    "/api/claims/create",
+                    {
+                        "space_id": "default",
+                        "source": "ctguide2026",
+                        "page": 1,
+                        "quote": snippet,
+                        "statement": "PDF-anchored epistemic guide premise.",
+                        "polarity": "supports",
+                        "new_hypothesis_title": "PDF-Anchored Verification Workflow",
+                        "researcher": "Alexander",
+                    },
+                )
+                self.assertTrue(pin_res["created"]["verification"]["verified"])
+                new_hid = pin_res["created"]["hypothesis_created"]
+                self.assertTrue(new_hid)
+
+                updated_paper = {p["id"]: p for p in pin_res["workspace"]["papers"]}["ctguide2026"]
+                self.assertTrue(
+                    any(
+                        hl["hypothesis_id"] == new_hid and hl["relation"] == "supports" and hl["page"] == 1
+                        for hl in updated_paper["hypothesis_links"]
+                    )
+                )
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 if __name__ == "__main__":
