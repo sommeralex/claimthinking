@@ -40,7 +40,7 @@ class TestLinterUnitsConstraints(unittest.TestCase):
     def test_tlp_privacy_leak_detected_and_clean_vault_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
             # Remove demo faulty claims & mark H-004 counter-checked to verify a clean vault
             (vdir / "claims" / "C-007.md").unlink()
             (vdir / "claims" / "C-005.md").unlink()

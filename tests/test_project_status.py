@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
 
-from claimthinking.project_status import get_project_status_payload
+from claimthinking.project_status import get_project_status_payload, parse_feature_statuses, parse_usp_matrix
 from claimthinking.server import make_handler
 
 
@@ -38,13 +38,38 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertEqual(ps["features"][0]["id"], "CT-001")
         self.assertEqual(ps["home_sync_status"]["threshold"], 20)
         self.assertIn("Claimthinking", ps["usp_comparison"]["columns"])
-        self.assertEqual(len(ps["usp_comparison"]["rows"]), 6)
+        self.assertGreaterEqual(len(ps["usp_comparison"]["rows"]), 6)
         self.assertTrue(all(r.get("feature_detail") for r in ps["usp_comparison"]["rows"]))
         self.assertFalse(any("None" in r.get("values", []) for r in ps["usp_comparison"]["rows"]))
         self.assertTrue(any("-" in r.get("values", []) for r in ps["usp_comparison"]["rows"]))
         self.assertTrue((REPO_ROOT / "CONTRIBUTING.md").exists())
         self.assertTrue((REPO_ROOT / ".github" / "pull_request_template.md").exists())
         self.assertTrue((REPO_ROOT / ".github" / "workflows" / "ci.yml").exists())
+
+    def test_comparison_table_follows_feature_tracker(self):
+        """Home comparison rows are bound to feature IDs; a new feature cannot be forgotten."""
+        features_md = REPO_ROOT / "docs" / "FEATURES.md"
+        usp = parse_usp_matrix(features_md)
+        statuses = parse_feature_statuses(features_md.read_text(encoding="utf-8"))
+        self.assertEqual(usp["columns"][-1], "Claimthinking")
+        for row in usp["rows"]:
+            self.assertTrue(row["feature_ids"], f"Row without feature IDs: {row['dimension']}")
+            self.assertEqual(row["unknown_ids"], [], f"Row names unknown features: {row['dimension']}")
+            self.assertEqual(len(row["values"]), len(usp["columns"]))
+            pending = [i for i in row["feature_ids"] if statuses[i] not in {"verified", "released", "built_local"}]
+            self.assertEqual(row["release"], "next_release" if pending else "available", row["dimension"])
+        self.assertGreaterEqual(usp["next_release_count"], 1)
+        linked = {i for r in usp["rows"] for i in r["feature_ids"]} | set(usp["exempt"])
+        main_features = {f for f in statuses if re.match(r"^CT-\d+$", f)}
+        missing = sorted(main_features - linked)
+        self.assertEqual(
+            missing,
+            [],
+            "Add these features to a row of '### 7. Comparison With Research Tools' in docs/FEATURES.md, "
+            "or list them in <!-- usp-exempt: ... --> if they are not worth comparing.",
+        )
+        # in_progress must survive parsing (underscores used to be stripped)
+        self.assertEqual(parse_feature_statuses("| **CT-B99** | x | `in_progress` | y |"), {"CT-B99": "in_progress"})
 
     def test_ui_dom_ids_match_app_js_selectors(self):
         html = (UI_DIR / "index.html").read_text(encoding="utf-8")

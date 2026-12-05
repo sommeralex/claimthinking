@@ -10,11 +10,11 @@
     ach:
       "Heuer's Analysis of Competing Hypotheses (ACH): ranks competing hypotheses by fewest hard contradictions rather than confirming hits. Toggle rows for live what-if evaluation or click cells to inspect the verbatim source.",
     linter:
-      "Deterministic rule verification without AI: checks verbatim quote existence, Popper falsification fields, untested echo-chamber risks, SI dimensional compatibility, numeric interval clashes, and TLP leaks.",
+      "Checks done by code, not AI: does every quote appear word-for-word on its page? Does every hypothesis say what would prove it wrong, and has anyone looked for counter-evidence? Do numbers with units agree once converted to the same unit? Are private items kept private?",
     benchmarks:
       "Contrasts curated reference profiles against live measured runs executed on your local Ollama instance (e.g., qwen4:35b-a3b) to show where local MoE models shine and where deterministic verifiers remain essential.",
     dms:
-      "Dual-track SQLite FTS5 + vector search enforcing strict Evidence vs. Synthesis separation, zero-guess threshold refusal, Maxim Counter-Probe comparison, multi-document ingestion, and ISO 15489 / Dublin Core exports.",
+      "Step 1 of your research. Add documents (PDF, LaTeX, Markdown, text, BibTeX), search them word for word, and open them in the reader to link paragraphs to hypotheses. Search shows only quotes that were found word-for-word; if nothing matches it says so instead of guessing. Every upload is logged and keeps a fingerprint (SHA-256) of the original file.",
     collab:
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
     project:
@@ -62,7 +62,7 @@
       .replace(/"/g, "&quot;");
   }
 
-  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings"];
+  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help"];
 
   // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
   const GLOSSARY = {
@@ -79,13 +79,18 @@
     ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
     frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
+    ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
+    bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
+    maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
+    searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
+    shacl: ["Rules for the knowledge graph (SHACL)", "Machine-checkable rules every claim and hypothesis must follow.", "SHACL is a W3C standard for checking linked data, for example 'every hypothesis needs a falsification condition' or 'every claim needs a page'. The Check step runs these rules without AI."],
     job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
   };
 
   function openGlossary(key) {
     const g = GLOSSARY[key];
     if (!g) return;
-    openModal(g[0], `<p style="font-size:15px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="settings">All explanations (Settings → Words used on this site)</button></p>`);
+    openModal(g[0], `<p style="font-size:15px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="help">All explanations (Help → Words used here)</button></p>`);
   }
 
   async function apiGet(path) {
@@ -207,6 +212,7 @@
     updateScrollyProgress();
     if (view === "constellation" && state.workspace) renderConstellationGraph();
     if (view === "settings") renderSettingsView();
+    if (view === "help") renderHelpView();
   }
 
   function switchView(view) {
@@ -238,7 +244,8 @@
       ["constellation", "3 Explore Graph · Navigate documents by hypothesis"],
       ["linter", "4 Check · Quotes, falsification conditions, units"],
       ["radar", "5 Challenge & Team · Colleagues, tasks, next steps"],
-      ["settings", "Settings · System check, models, jobs, editor"],
+      ["settings", "Settings · Local AI, models, jobs, editor, storage"],
+      ["help", "Help · Words used here, research steps, about"],
       ["benchmarks", "AI Model Guide · Local vs. frontier models"],
       ["project", "Roadmap & Features · What is built"],
     ];
@@ -724,44 +731,7 @@
       renderCollabPanels();
     });
 
-    $("multiUploadForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (state.isSnapshot) {
-        $("uploadStatusMsg").textContent = "Disk upload requires live local server (`claimthinking serve`).";
-        return;
-      }
-      const files = Array.from($("multiFileInput").files || []);
-      if (!files.length) {
-        $("uploadStatusMsg").textContent = "Select .pdf, .tex, .md, .txt, or .bib files first.";
-        return;
-      }
-      $("uploadStatusMsg").textContent = `Uploading & indexing ${files.length} file(s)…`;
-      const encoded = await Promise.all(
-        files.map(
-          (f) =>
-            new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve({ filename: f.name, content_base64: String(reader.result || "").split(",")[1] || "" });
-              reader.onerror = reject;
-              reader.readAsDataURL(f);
-            })
-        )
-      );
-      try {
-        const res = await apiPost("/api/ingest/upload", {
-          files: encoded,
-          space_id: state.activeSpaceId || "default",
-          tlp: $("uploadTlpSelect").value,
-          researcher: $("activeUserInput").value.trim() || "researcher",
-        });
-        state.workspace = res.workspace;
-        $("multiFileInput").value = "";
-        $("uploadStatusMsg").textContent = `Ingested ${res.ingested_ids.join(", ")} and updated thematic index.`;
-        renderAll();
-      } catch (err) {
-        $("uploadStatusMsg").textContent = `Upload error: ${err.message}`;
-      }
-    });
+    bindUploadControls();
 
     $("recomputeThematicBtn").addEventListener("click", async () => {
       if (state.isSnapshot) return;
@@ -770,8 +740,8 @@
         use_ollama_embeddings: false,
       });
       state.workspace.thematic_links = res.thematic_links;
-      $("uploadStatusMsg").textContent = `Indexed ${res.thematic_links.vector_count} vectors.`;
       renderDMSView();
+      showToast(`Found ${(res.thematic_links.paper_links || []).length} links between documents.`);
     });
 
     $("inboxCreateForm").addEventListener("submit", async (e) => {
@@ -901,7 +871,8 @@
     const sel = $("activeSpaceSelect");
     sel.innerHTML = spaces.map((s) => {
       const tag = s.kind === "bridge" ? "Bridge" : "Project";
-      return `<option value="${esc(s.id)}">${esc(s.name)} (${tag} · ${s.hypothesis_count ?? 0} hypotheses · ${s.paper_count ?? 0} papers)</option>`;
+      // Keep the option short: a <select> is as wide as its longest option, and long names pushed the bar off-screen.
+      return `<option value="${esc(s.id)}" title="${esc(s.name)} · ${tag} · ${s.hypothesis_count ?? 0} hypotheses · ${s.paper_count ?? 0} documents">${esc(s.name)}${s.kind === "bridge" ? " (merged)" : ""}</option>`;
     }).join("");
     sel.value = active.id;
 
@@ -909,10 +880,12 @@
     if (active.kind === "bridge") {
       const srcNames = (active.source_projects || []).join(" + ") || "linked projects";
       badge.className = "badge badge-violet";
-      badge.textContent = `Bridge (${srcNames}) · Originals Untouched`;
+      badge.textContent = "Merged project";
+      badge.title = `Combines ${srcNames}. The original projects are never changed.`;
     } else {
       badge.className = "badge badge-info";
-      badge.textContent = "Isolated Project Room";
+      badge.textContent = `${active.hypothesis_count ?? (ws.hypotheses || []).length} hypotheses · ${active.paper_count ?? (ws.papers || []).length} documents`;
+      badge.title = "A separate project: nothing leaks to or from other projects.";
     }
 
     renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
@@ -929,14 +902,16 @@
 
     if (!st.reachable) {
       topPill.className = "badge badge-muted";
-      topPill.textContent = "Local AI: Offline";
+      topPill.textContent = "Local AI: off";
+      topPill.title = "Ollama is not reachable on this computer. Settings → 1. Is local AI working? shows how to start it.";
       topBtn.classList.add("hidden");
       copPill.className = "badge badge-muted";
       copPill.textContent = "Ollama Offline (Rule Advisory Active)";
       copBtn.disabled = true;
     } else if (st.target_loaded) {
       topPill.className = "badge badge-success";
-      topPill.textContent = `Local AI (${model}): Warm in Memory`;
+      topPill.textContent = "Local AI: ready";
+      topPill.title = `${model} is loaded in memory and answers immediately.`;
       topBtn.classList.add("hidden");
       copPill.className = "badge badge-success";
       copPill.textContent = `${model}: Warm in VRAM (Instant)`;
@@ -944,7 +919,8 @@
       copBtn.textContent = "Keep Warm";
     } else {
       topPill.className = "badge badge-warn";
-      topPill.textContent = `Local AI (${model}): Cold (~10–25s load)`;
+      topPill.textContent = "Local AI: not loaded";
+      topPill.title = `${model} is installed but not in memory: the first answer takes about 10–25 s. Click "Load model" to prepare it now.`;
       topBtn.classList.remove("hidden");
       copPill.className = "badge badge-warn";
       copPill.textContent = `Cold · First reply loads weights (~10–25s)`;
@@ -1533,21 +1509,32 @@
 
     const usp = ps.usp_comparison || { columns: [], rows: [] };
     if (usp.columns && usp.columns.length) {
+      const others = usp.columns.slice(0, -1);
+      const cell = (v) => (v === "-" ? `<td class="usp-cell usp-none" aria-label="not offered">–</td>` : `<td class="usp-cell">${esc(v)}</td>`);
       $("homeComparisonTable").innerHTML = `
-        <thead><tr><th>What Claimthinking Does (Click to Explain)</th>${usp.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
-        <tbody>${(usp.rows || []).map((row) => `
-          <tr>
-            <td>
+        <thead><tr><th class="usp-dim">What you can do <span class="muted" style="font-weight:400;">(click a row for details)</span></th>${others.map((c) => `<th class="usp-cell">${esc(c)}</th>`).join("")}<th class="usp-cell usp-ours">Claimthinking</th></tr></thead>
+        <tbody>${(usp.rows || []).map((row) => {
+          const vals = row.values || [];
+          const ours = vals[vals.length - 1] || "";
+          const next = row.release === "next_release";
+          return `
+          <tr class="${next ? "usp-next" : ""}">
+            <td class="usp-dim">
               <details class="usp-details">
                 <summary>${esc(row.dimension)}</summary>
                 ${row.feature_detail ? `<p>${esc(row.feature_detail)}</p>` : ""}
+                <p class="mono" style="font-size:11px;">Features: ${(row.feature_ids || []).map(esc).join(", ")}</p>
               </details>
             </td>
-            ${(row.values || []).map((v, vIdx) => {
-              if (vIdx === row.values.length - 1) return `<td><span class="badge badge-success">${esc(v)}</span></td>`;
-              return v === "-" ? `<td class="muted" style="text-align:center;">-</td>` : `<td>${esc(v)}</td>`;
-            }).join("")}
-          </tr>`).join("")}</tbody>`;
+            ${vals.slice(0, -1).map(cell).join("")}
+            <td class="usp-cell usp-ours">${next
+              ? `<span class="badge badge-warn" title="Planned and tracked in docs/FEATURES.md; not built yet">Next release</span><div class="usp-ours-label">${esc(ours)}</div>`
+              : `<span class="badge badge-success">${esc(ours)}</span>`}</td>
+          </tr>`;
+        }).join("")}</tbody>`;
+      if ($("homeComparisonNote")) {
+        $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row switches from "Next release" to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
+      }
     }
 
     const sync = ps.home_sync_status || { commits_since_sync: 0, threshold: 20, refresh_due: false, status_label: "Home Synced", refresh_prompt: "" };
@@ -2601,41 +2588,93 @@
   function renderLinterView() {
     const l = state.workspace.linter, s = l.summary;
     $("linterKpiGrid").innerHTML = `
-      <div class="kpi-card"><div class="kpi-lbl">Health Score</div><div class="kpi-val" style="color:${l.healthy ? "var(--good)" : "var(--bad)"}">${l.score}/100</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Errors</div><div class="kpi-val" style="color:var(--bad)">${s.errors}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Warnings</div><div class="kpi-val" style="color:var(--warn)">${s.warnings}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Candidates</div><div class="kpi-val" style="color:var(--accent)">${s.info}</div></div>
+      <div class="kpi-card" title="100 = no findings. Each finding lowers it: must fix −18, should check −6, note −2."><div class="kpi-lbl">Overall score</div><div class="kpi-val" style="color:${l.healthy ? "var(--good)" : "var(--bad)"}">${l.score}/100</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Must fix</div><div class="kpi-val" style="color:var(--bad)">${s.errors}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Should check</div><div class="kpi-val" style="color:var(--warn)">${s.warnings}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Notes</div><div class="kpi-val" style="color:var(--accent)">${s.info}</div></div>
     `;
     renderIntervalPlots();
     renderLinterIssues();
   }
 
+  const humanizeQty = (q) => String(q || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const fmtNum = (v) => {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1000) return Math.round(v).toLocaleString("en-US");
+    if (a < 0.01) return v.toExponential(1);
+    return String(Number(v.toPrecision(3)));
+  };
+
   function renderIntervalPlots() {
     const groups = state.workspace.linter.quantity_intervals || {}, keys = Object.keys(groups);
-    if (!keys.length) { $("intervalPlotsContainer").innerHTML = `<p class="muted">No quantitative intervals.</p>`; return; }
+    if (!keys.length) { $("intervalPlotsContainer").innerHTML = `<p class="muted">No numbers with units found in your claims yet.</p>`; return; }
     $("intervalPlotsContainer").innerHTML = keys.map((qty) => {
-      const g = groups[qty], ms = g.measurements;
-      const lows = ms.map((m) => (m.low === null ? m.canonical_value : m.low)), highs = ms.map((m) => (m.high === null ? m.canonical_value : m.high));
-      const minV = Math.min(...lows), maxV = Math.max(...highs), span = maxV - minV || Math.abs(maxV) * 0.2 || 1;
-      const x0 = minV - span * 0.14, x1 = maxV + span * 0.14, toPct = (v) => ((v - x0) / (x1 - x0)) * 100;
-      const bars = ms.map((m) => {
-        const lo = m.low === null ? m.canonical_value : m.low, hi = m.high === null ? m.canonical_value : m.high;
-        const left = toPct(lo), width = Math.max(1.8, toPct(hi) - left);
-        return `<div style="margin:6px 0;"><div style="display:flex;justify-content:space-between;font-size:12px;"><strong>${esc(m.claim_id)} (${esc(m.source)})</strong><span class="mono">${esc(m.raw_value)} ± ${esc(m.raw_uncertainty)} ${esc(m.raw_unit)}</span></div><div style="position:relative;height:12px;background:var(--bg-sunken);border-radius:6px;margin-top:3px;"><div style="position:absolute;left:${left.toFixed(1)}%;width:${width.toFixed(1)}%;height:12px;background:${g.compatible ? "var(--good)" : "var(--bad)"};border-radius:6px;"></div></div></div>`;
+      const g = groups[qty], ms = g.measurements || [];
+      if (!ms.length) return "";
+      // Bars are drawn on one shared scale, in the unit of the first measurement.
+      const ref = ms.find((m) => m.canonical_value) || ms[0];
+      const factor = ref.canonical_value ? ref.raw_value / ref.canonical_value : 1;
+      const unit = ref.raw_unit || "";
+      const lo = (m) => (m.low === null ? m.canonical_value : m.low);
+      const hi = (m) => (m.high === null ? m.canonical_value : m.high);
+      const minV = Math.min(...ms.map(lo)), maxV = Math.max(...ms.map(hi));
+      const span = maxV - minV || Math.abs(maxV) * 0.2 || 1;
+      const x0 = minV - span * 0.15, x1 = maxV + span * 0.15;
+      const pct = (v) => ((v - x0) / (x1 - x0)) * 100;
+      const color = g.compatible ? "var(--good)" : "var(--bad)";
+      const rows = ms.map((m) => {
+        const l = pct(lo(m)), w = Math.max(1.5, pct(hi(m)) - l), c = pct(m.canonical_value);
+        return `
+          <div class="iv-label"><button type="button" class="btn btn-ghost btn-sm mono iv-claim" data-open-claim="${esc(m.claim_id)}" title="Open the quote">${esc(m.claim_id)}</button><span class="muted">${esc(m.source)}</span></div>
+          <div class="iv-track" role="img" aria-label="${esc(m.claim_id)}: ${esc(m.raw_value)} ± ${esc(m.raw_uncertainty)} ${esc(m.raw_unit)}">
+            <div class="iv-bar" style="left:${l.toFixed(1)}%;width:${w.toFixed(1)}%;background:${color};"></div>
+            <div class="iv-dot" style="left:${c.toFixed(1)}%;"></div>
+          </div>
+          <div class="iv-value mono">${esc(m.raw_value)} ± ${esc(m.raw_uncertainty)} ${esc(m.raw_unit)}</div>`;
       }).join("");
-      return `<div class="interval-group"><div style="display:flex;justify-content:space-between;"><strong>${esc(qty)}</strong><span class="badge ${g.compatible ? "badge-success" : "badge-danger"}">${g.compatible ? "Compatible" : "CONFLICT"}</span></div>${bars}</div>`;
+      const ticks = [x0 + (x1 - x0) * 0.1, (x0 + x1) / 2, x1 - (x1 - x0) * 0.1];
+      const axis = `
+          <div></div>
+          <div class="iv-axis">${ticks.map((t) => `<span style="left:${pct(t).toFixed(1)}%;">${esc(fmtNum(t * factor))}</span>`).join("")}</div>
+          <div class="iv-value muted">${esc(unit)}</div>`;
+      return `<div class="interval-group">
+        <div class="iv-head"><strong>${esc(humanizeQty(qty))}</strong><span class="badge ${g.compatible ? "badge-success" : "badge-danger"}">${g.compatible ? "Can all be true" : "Contradict each other"}</span></div>
+        <div class="iv-grid">${rows}${axis}</div>
+      </div>`;
     }).join("");
+    $("intervalPlotsContainer").querySelectorAll("[data-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.openClaim)));
   }
+
+  // Plain-language titles for checker codes (the code stays visible in the details for experts).
+  const FINDING_TITLES = {
+    "SHACL-PENDING-CANDIDATE": "Claim waiting for your approval",
+    "PROV-QUOTE-MISMATCH": "Quote not found word-for-word on the cited page",
+    "ECHO-UNTESTED-HYPOTHESIS": "Hypothesis never tested against counter-evidence",
+    "TOULMIN-INCOMPLETE": "Argument is missing parts (reason, backing or limits)",
+    "Z3-INTERVAL-CONTRADICTION": "Measurements contradict each other",
+  };
+  const findingTitle = (code) => FINDING_TITLES[code] || String(code || "").toLowerCase().replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const SEVERITY_LABEL = { error: "Must fix", warning: "Should check", info: "Note" };
 
   function renderLinterIssues() {
     const issues = state.workspace.linter.issues.filter((i) => state.linterSeverity === "ALL" || i.severity === state.linterSeverity);
+    const sevBadge = (s) => (s === "error" ? "badge-danger" : s === "warning" ? "badge-warn" : "badge-info");
     $("linterIssuesList").innerHTML = issues.length
-      ? issues.map((i) => `
-          <details class="disclosure sev-${esc(i.severity)}" style="border-left:4px solid ${i.severity === "error" ? "var(--bad)" : i.severity === "warning" ? "var(--warn)" : "var(--accent)"};">
-            <summary><span class="mono">${esc(i.code)} · ${esc(i.target_id)}</span><span class="badge ${i.severity === "error" ? "badge-danger" : i.severity === "warning" ? "badge-warn" : "badge-info"}">${esc(i.severity)}</span></summary>
-            <div>${esc(i.message)}</div>
-          </details>`).join("")
-      : `<p class="muted">No issues in this filter.</p>`;
+      ? issues.map((i) => {
+          const tid = String(i.target_id || "");
+          const open = /^H-/.test(tid)
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-hyp-card="${esc(tid)}">Open ${esc(tid)}</button>`
+            : /^C-/.test(tid) ? `<button type="button" class="btn btn-secondary btn-sm" data-open-claim="${esc(tid)}">Open ${esc(tid)}</button>` : "";
+          return `
+          <details class="disclosure finding sev-${esc(i.severity)}">
+            <summary><span class="finding-title">${esc(findingTitle(i.code))} <span class="muted mono finding-target">${esc(tid)}</span></span><span class="badge ${sevBadge(i.severity)}">${esc(SEVERITY_LABEL[i.severity] || i.severity)}</span></summary>
+            <p style="margin:0 0 8px;">${esc(i.message)}</p>
+            <div class="finding-foot">${open}<span class="muted mono" style="font-size:11px;">Rule: ${esc(i.code)}</span></div>
+          </details>`;
+        }).join("")
+      : `<p class="muted">No findings in this filter.</p>`;
+    $("linterIssuesList").querySelectorAll("[data-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.openClaim)));
   }
 
   /* =====================================================================
@@ -2901,36 +2940,299 @@
   function renderSearchPayload(res) {
     const r = res.search;
     const renderHits = (arr) => arr.length
-      ? arr.map((h) => `<div class="mini-link-item"><strong>${esc(h.doc_id)} · ${esc(h.citation_key)} p.${esc(h.page)}</strong> <span class="badge ${h.verified ? "badge-success" : "badge-danger"}">${h.verified ? "VERIFIED" : "UNVERIFIED"}</span><div class="quote-box">${esc(h.quote)}</div></div>`).join("")
+      ? arr.map((h) => `<div class="mini-link-item"><strong>${esc(h.doc_id)} · ${esc(h.citation_key)} p.${esc(h.page)}</strong> <span class="badge ${h.verified ? "badge-success" : "badge-danger"}" title="${h.verified ? "The quote was found word-for-word on this page" : "The quote was NOT found word-for-word on this page"}">${h.verified ? "Quote verified" : "Quote not verified"}</span><div class="quote-box">${esc(h.quote)}</div></div>`).join("")
       : `<div class="quote-box">Nothing found above the evidence threshold.</div>`;
-    let html = `<div class="two-col-grid"><div><div class="section-label">Verified Evidence</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Synthesis</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
+    let html = `<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
     if (res.counter_probe) {
       const cp = res.counter_probe;
-      html += `<details class="disclosure"><summary><span>Maxim Counter-Probe</span><span class="badge badge-info">${cp.order_changed ? "Ranking Shifted" : "Invariant"}</span></summary><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With Maxims</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without Maxims</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
+      html += `<details class="disclosure"><summary><span>With vs. without your <span class="term" data-term="maxims">method rules</span></span><span class="badge ${cp.order_changed ? "badge-warn" : "badge-info"}">${cp.order_changed ? "Ranking changed" : "Same ranking"}</span></summary><p class="muted" style="font-size:12.5px;margin:0 0 8px;">${cp.order_changed ? "Your method rules change which results come first. Check that they do not hide inconvenient evidence." : "Your method rules do not change the order of results."}</p><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With method rules</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without method rules</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
     }
     $("searchResultsContainer").innerHTML = html;
   }
 
+  /* =====================================================================
+     UPLOAD: drop zone, per-file progress, results, "Add the PDF" (CT-042)
+     Rules mirror src/claimthinking/uploads.py; tests/test_uploads.py keeps them in sync.
+     ===================================================================== */
+  const UPLOAD_RULES = {
+    allowed: [".pdf", ".tex", ".md", ".txt", ".bib"],
+    labels: { ".pdf": "PDF", ".tex": "LaTeX", ".md": "Markdown", ".txt": "Plain text", ".bib": "BibTeX" },
+    maxBytes: 100 * 1024 * 1024,
+  };
+  const TLP_PLAIN = { "TLP:RED": "Private", "TLP:AMBER": "My lab", "TLP:GREEN": "Collaborators", "TLP:CLEAR": "Public" };
+  const fileSuffix = (name) => { const m = /\.[^.]+$/.exec(String(name || "")); return m ? m[0].toLowerCase() : ""; };
+  const humanSize = (n) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+  function clientCheckFile(f, onlyPdf = false) {
+    const suf = fileSuffix(f.name);
+    const allowed = onlyPdf ? [".pdf"] : UPLOAD_RULES.allowed;
+    if (!allowed.includes(suf)) return `${suf || "Files without an extension"} ${suf ? "files are" : "are"} not supported. Allowed: ${allowed.join(", ")}.`;
+    if (!f.size) return "The file is empty.";
+    if (f.size > UPLOAD_RULES.maxBytes) return `${humanSize(f.size)} is larger than the limit of 100 MB per file.`;
+    return "";
+  }
+
+  function readFileBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+      reader.onerror = () => reject(new Error("The file could not be read from your disk."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // XMLHttpRequest instead of fetch: only XHR reports upload progress.
+  function postJsonWithProgress(path, body, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", path);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+      xhr.upload.onload = () => onProgress && onProgress(1);
+      xhr.onload = () => {
+        let json = null;
+        try { json = JSON.parse(xhr.responseText || "{}"); } catch (_) { json = { error: xhr.responseText }; }
+        resolve({ status: xhr.status, json });
+      };
+      xhr.onerror = () => reject(new Error("Connection to the local server failed. Is it still running?"));
+      xhr.send(JSON.stringify(body));
+    });
+  }
+
+  function selectedUploadTlp() {
+    const r = document.querySelector('input[name="uploadTlp"]:checked');
+    return r ? r.value : "TLP:RED";
+  }
+
+  const UP_STATE_TEXT = { waiting: "Waiting", reading: "Reading file", sending: "Sending", processing: "Reading the text…", done: "Added", warn: "Added, with a warning", rejected: "Not added", error: "Failed" };
+
+  function renderUploadProgress(rows) {
+    $("uploadProgressList").innerHTML = rows.map((r) => {
+      const pct = r.state === "sending" ? Math.round((r.pct || 0) * 100) : ["done", "warn", "rejected", "error", "processing"].includes(r.state) ? 100 : r.state === "reading" ? 5 : 0;
+      const label = r.state === "sending" ? `Sending ${pct} %` : UP_STATE_TEXT[r.state] || r.state;
+      return `<div class="up-row up-${esc(r.state)}">
+        <div class="up-name"><strong>${esc(r.file.name)}</strong> <span class="muted">${esc(humanSize(r.file.size))} · ${esc(UPLOAD_RULES.labels[fileSuffix(r.file.name)] || "unsupported type")}</span></div>
+        <div class="up-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(r.file.name)}"><div style="width:${pct}%;"></div></div>
+        <div class="up-state">${esc(label)}</div>
+        ${r.note ? `<div class="up-note">${esc(r.note)}</div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  function renderUploadResult(added, refused) {
+    const box = $("uploadResultBox");
+    if (!added.length && !refused.length) { box.classList.add("hidden"); return; }
+    const first = added[0];
+    box.innerHTML = `
+      <div class="up-result-head"><strong>${added.length ? `${added.length} document${added.length === 1 ? "" : "s"} added` : "Nothing was added"}</strong>${refused.length ? ` · <span class="text-bad">${refused.length} file${refused.length === 1 ? "" : "s"} not added</span>` : ""}</div>
+      ${added.length ? `<ul class="up-added">${added.map((d) => `
+        <li>
+          <div class="up-added-main">
+            <div><strong>${esc(d.title)}</strong> <span class="muted mono">${esc(d.id)}</span>
+              <div class="muted" style="font-size:12px;">${esc(d.kind)} · ${d.pages} page${d.pages === 1 ? "" : "s"}${d.pages_without_text && d.pages_without_text.length ? ` · ${d.pages_without_text.length} without text` : ""}${d.has_pdf ? " · original PDF kept" : ""}</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(d.id)}">Open</button>
+          </div>
+          ${(d.warnings || []).map((w) => `<div class="up-warning">⚠ ${esc(w)}</div>`).join("")}
+        </li>`).join("")}</ul>` : ""}
+      ${added.length ? `<div class="next-step">
+        <div><strong>Next step: attach paragraphs to a hypothesis.</strong> Open a document, then use <em>+ Attach to hypothesis</em> next to a paragraph. The quote is saved word-for-word as evidence.</div>
+        <div class="next-step-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(first.id)}">Open “${esc(String(first.title).slice(0, 40))}”</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-goto-view="ach">Go to 2 Hypotheses</button>
+        </div>
+      </div>` : ""}`;
+    box.classList.remove("hidden");
+    box.querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, 1, "")));
+  }
+
+  async function uploadFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (state.isSnapshot) {
+      showToast("This is a read-only snapshot. Start the app on your computer (claimthinking serve) to add documents.", "warn");
+      return;
+    }
+    switchView("dms");
+    const rows = files.map((file) => ({ file, state: "waiting", pct: 0, note: "" }));
+    const added = [], refused = [];
+    renderUploadProgress(rows);
+    $("uploadResultBox").classList.add("hidden");
+    const tlp = selectedUploadTlp();
+    for (const r of rows) {
+      const problem = clientCheckFile(r.file);
+      if (problem) { r.state = "rejected"; r.note = problem; refused.push(r); renderUploadProgress(rows); continue; }
+      try {
+        r.state = "reading"; renderUploadProgress(rows);
+        const b64 = await readFileBase64(r.file);
+        r.state = "sending"; renderUploadProgress(rows);
+        const { status, json } = await postJsonWithProgress("/api/ingest/upload", {
+          files: [{ filename: r.file.name, content_base64: b64 }],
+          space_id: state.activeSpaceId || "default",
+          tlp,
+          refresh: false,
+          researcher: $("activeUserInput").value.trim() || "researcher",
+        }, (f) => {
+          r.pct = f;
+          if (f >= 1) r.state = "processing";
+          renderUploadProgress(rows);
+        });
+        const results = (json && json.results) || [];
+        const ok = results.filter((x) => x.status === "ok");
+        if (status >= 400 || !ok.length) {
+          r.state = status >= 500 ? "error" : "rejected";
+          r.note = (results[0] && results[0].error) || (json && json.error) || `Server answered ${status}.`;
+          refused.push(r);
+        } else {
+          added.push(...ok);
+          const warn = ok.some((x) => (x.warnings || []).length);
+          r.state = warn ? "warn" : "done";
+          r.note = ok.length > 1 ? `${ok.length} references imported.` : "";
+        }
+      } catch (err) {
+        r.state = "error"; r.note = err.message; refused.push(r);
+      }
+      renderUploadProgress(rows);
+    }
+    if (added.length) {
+      try {
+        const res = await apiPost("/api/ingest/finalize", { space_id: state.activeSpaceId || "default" });
+        state.workspace = res.workspace;
+        renderAll();
+      } catch (err) {
+        showToast(`Documents were added, but the search index could not be updated: ${err.message}`, "warn");
+      }
+    }
+    renderUploadResult(added, refused);
+    $("uploadResultBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function bindUploadControls() {
+    const zone = $("uploadDropZone"), input = $("multiFileInput");
+    $("chooseFilesBtn").addEventListener("click", (e) => { e.stopPropagation(); input.click(); });
+    zone.addEventListener("click", (e) => { if (e.target !== input) input.click(); });
+    input.addEventListener("change", () => { const fs = Array.from(input.files || []); input.value = ""; uploadFiles(fs); });
+    const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    // Global drag & drop: files dropped anywhere in the app go to the upload of the active project.
+    let depth = 0;
+    window.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth += 1; document.body.classList.add("is-dragging-files"); });
+    window.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; zone.classList.toggle("is-over", zone.contains(e.target)); });
+    window.addEventListener("dragleave", (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) { document.body.classList.remove("is-dragging-files"); zone.classList.remove("is-over"); } });
+    window.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      document.body.classList.remove("is-dragging-files");
+      zone.classList.remove("is-over");
+      closeModal();
+      uploadFiles(e.dataTransfer.files);
+    });
+    $("attachPdfInput").addEventListener("change", async () => {
+      const input2 = $("attachPdfInput");
+      const f = (input2.files || [])[0];
+      input2.value = "";
+      const target = state.attachPdfTarget;
+      if (!f || !target) return;
+      await attachPdfToDocument(target.id, f, target.reopenReader);
+    });
+  }
+
+  function startAttachPdf(paperId, reopenReader = false) {
+    if (state.isSnapshot) { showToast("Adding a PDF needs the app running on your computer.", "warn"); return; }
+    state.attachPdfTarget = { id: paperId, reopenReader };
+    $("attachPdfInput").click();
+  }
+
+  async function attachPdfToDocument(paperId, file, reopenReader) {
+    const problem = clientCheckFile(file, true);
+    if (problem) { showToast(`Not added: ${problem}`, "error"); return; }
+    showToast(`Adding ${file.name} to ${paperId}…`);
+    try {
+      const b64 = await readFileBase64(file);
+      const { status, json } = await postJsonWithProgress("/api/papers/attach_pdf", {
+        space_id: state.activeSpaceId || "default",
+        id: paperId,
+        filename: file.name,
+        content_base64: b64,
+        researcher: $("activeUserInput").value.trim() || "researcher",
+      });
+      if (status >= 400) { showToast(`PDF not added: ${(json && json.error) || status}`, "error"); return; }
+      state.workspace = json.workspace;
+      renderAll();
+      const quoteLine = json.quotes_checked ? `${json.quotes_found} of ${json.quotes_checked} quotes of this document were found in the PDF.` : "";
+      if ((json.warnings || []).length) {
+        openModal(`PDF added to ${paperId}, please check`, `
+          <p>The PDF is stored and shown in the reader. The document's text and its verified quotes stay unchanged.</p>
+          ${quoteLine ? `<p class="muted">${esc(quoteLine)}</p>` : ""}
+          ${json.warnings.map((w) => `<div class="up-warning">⚠ ${esc(w)}</div>`).join("")}
+          <p style="margin-top:12px;"><button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(paperId)}">Open in the reader</button></p>`);
+        $("modalBody").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(paperId, 1, "", { mode: "split" })));
+      } else {
+        showToast(`PDF added to ${paperId}. ${quoteLine}`, "success");
+        if (reopenReader) openDocumentReaderModal(paperId, 1, "", { mode: "split" });
+      }
+    } catch (err) {
+      showToast(`PDF not added: ${err.message}`, "error");
+    }
+  }
+
   function renderDMSView() {
-    const stores = state.workspace.store_capabilities || {};
-    if ($("storeStatusBadge") && stores.active_vector_backend) $("storeStatusBadge").textContent = `${stores.active_fts_backend} · ${stores.active_vector_backend}`;
-    const tl = state.workspace.thematic_links || { paper_links: [], hypothesis_affinities: [] };
+    const ws = state.workspace;
+    const papers = ws.papers || [];
+    const view = $("view-dms");
+    const empty = !papers.length;
+    view.classList.toggle("dms-empty", empty);
+    $("uploadEmptyHint").textContent = empty
+      ? "This project has no documents yet. Start with the papers you work with: several files at once are fine, up to 100 MB each."
+      : "Several files at once are fine. Up to 100 MB per file.";
+
+    const tl = ws.thematic_links || { paper_links: [], hypothesis_affinities: [] };
     $("thematicSummaryPill").textContent = `${(tl.paper_links || []).length} links`;
     $("thematicLinksBox").innerHTML = `
-      <div><div class="section-label">Cross-Paper Links</div>${(tl.paper_links || []).slice(0, 5).map((l) => `<div class="mini-link-item"><strong>${esc(l.source)} ↔ ${esc(l.target)}</strong> <span class="badge badge-info">${l.score}</span></div>`).join("") || "None"}</div>
-      <div><div class="section-label">Hypothesis Affinities</div>${(tl.hypothesis_affinities || []).slice(0, 5).map((a) => `<div class="mini-link-item"><strong>${esc(a.paper_id)} → ${esc(a.hypothesis_id)}</strong> <span class="badge ${a.already_linked_via_claim ? "badge-success" : "badge-warn"}">${a.score}</span></div>`).join("") || "None"}</div>
+      <div><div class="section-label">Documents on similar topics</div>${(tl.paper_links || []).slice(0, 5).map((l) => `<div class="mini-link-item"><strong>${esc(l.source)} ↔ ${esc(l.target)}</strong> <span class="badge badge-info" title="Similarity from 0 to 1">${l.score}</span></div>`).join("") || `<p class="muted">None yet.</p>`}</div>
+      <div><div class="section-label">Documents that may fit a hypothesis</div>${(tl.hypothesis_affinities || []).slice(0, 5).map((a) => `<div class="mini-link-item"><strong>${esc(a.paper_id)} → ${esc(a.hypothesis_id)}</strong> <span class="badge ${a.already_linked_via_claim ? "badge-success" : "badge-warn"}" title="${a.already_linked_via_claim ? "Already linked through a quoted claim" : "Not linked yet: worth a look"}">${a.score}</span></div>`).join("") || `<p class="muted">None yet.</p>`}</div>
     `;
-    const manifest = state.workspace.dms_manifest || [];
-    $("dmsCountPill").textContent = `${manifest.length} papers`;
-    $("dmsTable").innerHTML = `<thead><tr><th>Citekey</th><th>Title</th><th>Year</th><th>TLP</th><th>SHA-256</th></tr></thead><tbody>${manifest.map((m) => `<tr><td class="mono"><button type="button" class="btn btn-ghost btn-sm mono" data-open-doc="${esc(m.record_id)}"><strong>${esc(m.record_id)}</strong></button></td><td>${esc(m.title)}</td><td class="mono">${esc(m.year)}</td><td><span class="badge ${m.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(m.tlp)}</span></td><td class="mono">${esc(m.sha256.slice(0, 12))}…</td></tr>`).join("")}</tbody>`;
-    $("dmsTable").querySelectorAll("[data-open-doc]").forEach((btn) => {
-      btn.addEventListener("click", () => openDocumentReaderModal(btn.dataset.openDoc, 1, ""));
-    });
+
+    const activeId = state.activeSpaceId || "default";
+    $("dmsCountPill").textContent = `${papers.length} document${papers.length === 1 ? "" : "s"}`;
+    const limit = state.showAllDocs ? papers.length : 50;
+    const row = (p) => {
+      const own = !p.origin_project || p.origin_project === activeId;
+      const noText = p.pages_without_text || 0;
+      const pdfCell = p.has_pdf
+        ? `<span class="badge badge-success" title="The original PDF is stored and shown in the reader">PDF</span>`
+        : state.isSnapshot || !own
+          ? `<span class="muted" title="${own ? "Only the extracted text is stored" : "Belongs to another project; add the PDF there"}">Text only</span>`
+          : `<button type="button" class="btn btn-ghost btn-sm" data-attach-pdf="${esc(p.id)}" title="Add the PDF for this document. Its text and quotes stay unchanged.">+ Add PDF</button>`;
+      return `<tr>
+        <td><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" title="SHA-256 ${esc(String(p.sha256 || "").slice(0, 16))}…">${esc(p.title)}</button><div class="muted mono" style="font-size:11px;">${esc(p.id)}${own ? "" : ` · from ${esc(p.origin_project)}`}</div></td>
+        <td class="mono">${p.year ? esc(p.year) : "–"}</td>
+        <td><span class="badge ${p.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}" title="${esc(p.tlp)}">${esc(TLP_PLAIN[p.tlp] || p.tlp)}</span></td>
+        <td class="num">${esc(p.page_count ?? 0)}${noText ? ` <span class="badge badge-warn" title="Pages without a text layer (scans or images) cannot be searched or quoted">${noText} without text</span>` : ""}</td>
+        <td>${pdfCell}</td>
+        <td class="num"><button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(p.id)}">Open</button></td>
+      </tr>`;
+    };
+    $("dmsTable").innerHTML = `<thead><tr><th>Document</th><th>Year</th><th>Who may read it</th><th class="num">Pages</th><th>Original</th><th class="num"><span class="visually-hidden">Open</span></th></tr></thead><tbody>${papers.slice(0, limit).map(row).join("")}</tbody>`;
+    $("dmsTableMore").innerHTML = papers.length > limit ? `<button type="button" class="btn btn-ghost btn-sm" data-show-all-docs>Show all ${papers.length} documents</button>` : "";
+    const moreBtn = $("dmsTableMore").querySelector("[data-show-all-docs]");
+    if (moreBtn) moreBtn.addEventListener("click", () => { state.showAllDocs = true; renderDMSView(); });
+    $("dmsTable").querySelectorAll("[data-open-doc]").forEach((btn) => btn.addEventListener("click", () => openDocumentReaderModal(btn.dataset.openDoc, 1, "")));
+    $("dmsTable").querySelectorAll("[data-attach-pdf]").forEach((btn) => btn.addEventListener("click", () => startAttachPdf(btn.dataset.attachPdf)));
+
+    renderStorageDetails();
+  }
+
+  // Settings → "Where your data is stored" (moved out of Collect & Read: it is for technical users).
+  function renderStorageDetails() {
+    const stores = state.workspace.store_capabilities || {};
     const st = stores.stats || {};
+    if ($("storeStatusBadge")) $("storeStatusBadge").textContent = stores.active_vector_backend ? `${stores.active_fts_backend} · ${stores.active_vector_backend}` : "–";
     const nosqlCols = Array.isArray(st.nosql_collections)
       ? st.nosql_collections
       : Object.entries(st.nosql_collections || {}).map(([k, v]) => `${k} (${v})`);
-    $("dbSummaryPill").textContent = `${st.fts_chunks ?? 0} chunks · ${st.vector_count ?? 0} vectors · ${nosqlCols.length} NoSQL`;
+    if ($("dbSummaryPill")) $("dbSummaryPill").textContent = `${st.fts_chunks ?? 0} text pieces indexed`;
+    if (!$("dbInspectorBox")) return;
     const adapterRows = Object.entries(stores.pluggable_adapters || {}).map(([name, info]) => {
       const ok = typeof info === "boolean" ? info : Boolean(info && (info.ready || info.available || info.configured || info.reachable || info.sdk_installed || info.installed));
       const note = typeof info === "object" && info !== null
@@ -3446,6 +3748,7 @@
     const pages = paper.pages || [];
     const curPgObj = pages.find((pg) => pg.page === activePage) || pages[0] || { page: 1, text: "No text extracted." };
     const hasPdf = Boolean(paper.has_pdf && paper.pdf_url && !state.isSnapshot);
+    const canAttachPdf = !hasPdf && !state.isSnapshot && (!paper.origin_project || paper.origin_project === (state.activeSpaceId || "default"));
     const readerMode = opts.mode || (hasPdf ? "split" : "passages");
     const pdfScale = Number(opts.scale || 1.15);
     const focusHyp = opts.focusHypothesis || "ALL";
@@ -3588,10 +3891,10 @@
            <button type="button" class="seg-btn${readerMode === "pdf" ? " active" : ""}" data-rmode="pdf">Original PDF (PDF.js)</button>
            <button type="button" class="seg-btn${readerMode === "passages" ? " active" : ""}" data-rmode="passages">Annotated Passages</button>
          </div>`
-      : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only (no PDF attached)</span>`;
+      : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only</span>${canAttachPdf ? ` <button type="button" class="btn btn-secondary btn-sm" data-reader-attach-pdf="${esc(paper.id)}">+ Add the PDF for this document</button>` : ""}`;
     const readerHelpHtml = hasPdf
       ? `<div class="reader-help"><strong>Two ways to link this document to a hypothesis:</strong> <em>+ Attach to hypothesis</em> saves a word-for-word quote as evidence (select text in the PDF or use the button next to a paragraph). <em>📌 Reference</em> just marks a paragraph, page or the whole document as a basis of a hypothesis.</div>`
-      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Link a paragraph to a hypothesis with <em>+ Attach to hypothesis</em> (saves a word-for-word quote as evidence) or <em>📌 Reference</em> (marks the paragraph, page or document as a basis). To see the original layout, add the PDF in <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dms">1 Collect &amp; Read</button>.</div>`;
+      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Link a paragraph to a hypothesis with <em>+ Attach to hypothesis</em> (saves a word-for-word quote as evidence) or <em>📌 Reference</em> (marks the paragraph, page or document as a basis). ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
 
     openModal(
       `Document Reader — ${paper.id} · page ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} pages with text)` : ""}`,
@@ -3650,6 +3953,10 @@
         });
       });
     }
+
+    mb.querySelectorAll("[data-reader-attach-pdf]").forEach((btn) => {
+      btn.addEventListener("click", () => startAttachPdf(btn.dataset.readerAttachPdf, true));
+    });
 
     mb.querySelectorAll("[data-rmode]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -3993,7 +4300,9 @@
     });
     const ds = (state.workspace && state.workspace.digest_status) || null;
     if (ds && $("digestStatusPill")) {
-      $("digestStatusPill").textContent = `${ds.digests} of ${ds.papers} documents summarized${ds.stale ? ` · ${ds.stale} outdated` : ""}`;
+      $("digestStatusPill").textContent = ds.digests
+        ? `${ds.digests} of ${ds.papers} documents summarized${ds.stale ? ` · ${ds.stale} outdated` : ""}`
+        : "No summaries yet";
     }
   }
 
@@ -4012,8 +4321,12 @@
   }
 
   /* ---------------- Settings ---------------- */
+  function renderHelpView() {
+    const entries = Object.entries(GLOSSARY).sort((x, y) => x[1][0].localeCompare(y[1][0]));
+    $("glossaryList").innerHTML = entries.map(([k, g]) => `<details class="disclosure" id="term-${esc(k)}"><summary><span>${esc(g[0])}</span></summary><p style="margin:6px 0 2px;"><strong>${esc(g[1])}</strong></p><p class="muted" style="margin:0;">${esc(g[2])}</p></details>`).join("");
+  }
+
   function renderSettingsView() {
-    $("glossaryList").innerHTML = Object.entries(GLOSSARY).map(([k, g]) => `<details class="disclosure"><summary><span>${esc(g[0])}</span></summary><p style="margin:6px 0 2px;"><strong>${esc(g[1])}</strong></p><p class="muted" style="margin:0;">${esc(g[2])}</p></details>`).join("");
     const drawMcp = (rt) => {
       const vault = (rt && rt.vault_root) || (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
       const server = { command: (rt && rt.python) || "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] };

@@ -58,7 +58,7 @@ Legacy notes.
 
 def _copy_vault(tmp: str) -> Path:
     root = Path(tmp) / "vault"
-    shutil.copytree(EXO_VAULT, root)
+    shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
     shutil.rmtree(root / ".claimthinking", ignore_errors=True)
     (root / "papers" / "para2025.md").write_text(TWO_PARAGRAPH_PAPER, encoding="utf-8")
     (root / "hypotheses" / "H-050.md").write_text(LEGACY_HYPOTHESIS, encoding="utf-8")

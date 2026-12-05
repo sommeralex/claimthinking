@@ -165,9 +165,82 @@ await expect("reader numbers paragraphs for precise references", `document.query
 await shot("interaction-reader");
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+// Upload is the primary action of step 1 (CLAUDE.md §4.1): visible without clicking anything.
+where = "interaction/upload";
+await evaluate(`location.hash = "#dms"`);
+await sleep(900);
+await evaluate(`window.scrollTo(0, 0)`);
+await expect("drop zone is visible in 1 Collect & Read without clicking", `(() => {
+  const z = document.getElementById("uploadDropZone"); if (!z) return false;
+  const r = z.getBoundingClientRect();
+  return r.height > 120 && r.top >= 0 && r.top < window.innerHeight * 0.6 && !z.closest("details:not([open])") && getComputedStyle(z).visibility !== "hidden";
+})()`);
+await expect("choose-files button is keyboard reachable", `(() => { const b = document.getElementById("chooseFilesBtn"); b.focus(); return document.activeElement === b; })()`);
+await expect("allowed file types are listed next to the drop zone", `/\.bib/.test((document.getElementById("uploadTypesBox") || {}).textContent || "") && /OCR/.test(document.getElementById("uploadTypesBox").textContent)`);
+await expect("privacy level is chosen before upload, private by default", `(document.querySelector('input[name="uploadTlp"]:checked') || {}).value === "TLP:RED"`);
+await expect("document list is visible (not in an accordion)", `(() => { const t = document.getElementById("dmsTable"); return !!t && t.getBoundingClientRect().height > 40 && !t.closest("details:not([open])"); })()`);
+await shot("interaction-upload");
+
+where = "interaction/check-plots";
+await evaluate(`location.hash = "#linter"`);
+await sleep(900);
+await expect("measurement plots have a labelled axis", `document.querySelectorAll("#intervalPlotsContainer .iv-axis span").length >= 3`);
+await shot("interaction-check");
+
+// Layout at common desktop widths with long names (CLAUDE.md §4.4): nothing in the top bars may be
+// pushed off-screen or clipped, and the floating Ask AI button must not cover the footer.
+for (const width of [1280, 1440, 1920]) {
+  where = `layout/${width}`;
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`location.hash = "#dms"`);
+  await sleep(700);
+  await evaluate(`(() => {
+    const sel = document.getElementById("activeSpaceSelect");
+    if (sel && sel.options[0]) sel.options[0].textContent = "Exoplanet S-42 Atmospheric Retrieval and Stellar Activity Cross-Check (Primary)";
+    const pill = document.getElementById("ollamaRuntimePill");
+    if (pill) pill.textContent = "Local AI: not loaded";
+    ["jobsPill", "ollamaTopWarmupBtn"].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.remove("hidden"); });
+  })()`);
+  await sleep(300);
+  const off = await evaluate(`(() => {
+    const vw = document.documentElement.clientWidth, out = [];
+    document.querySelectorAll(".topbar button, .topbar summary, .topbar .badge, .topbar .privacy-chip, .space-context-bar button, .space-context-bar select, .space-context-bar .badge").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || el.closest(".hidden") || el.closest(".topbar-menu-popover")) return;
+      if (r.right > vw + 0.5 || r.left < -0.5) out.push((el.id || el.textContent.trim().slice(0, 30)) + " off-screen");
+      if (el.matches(".badge, button, summary") && el.scrollWidth > el.clientWidth + 1) out.push((el.id || el.textContent.trim().slice(0, 30)) + " clipped");
+    });
+    return out;
+  })()`);
+  for (const o of off || []) problems.push(`[${where}] ${o}`);
+  await overflowCheck();
+  for (const [hash, height] of [["#dms", 900], ["#linter", 1400]]) {
+  // A tall window makes short pages fit without scrolling: the footer then sits right under the content.
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`location.hash = "${hash}"`);
+  await sleep(500);
+  await evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await sleep(300);
+  const covered = await evaluate(`(() => {
+    const fab = document.getElementById("copilotToggleBtn"); if (!fab) return [];
+    const f = fab.getBoundingClientRect(), hits = [];
+    document.querySelectorAll(".app-footer a, .app-footer strong").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width && !(r.right < f.left || r.left > f.right || r.bottom < f.top || r.top > f.bottom)) hits.push(el.textContent.trim());
+    });
+    return hits;
+  })()`);
+  for (const c of covered || []) problems.push(`[${where}${hash}@${height}] Ask AI button covers footer text "${c}"`);
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`window.scrollTo(0, 0)`);
+  await sleep(200);
+  await shot(`layout-${width}`);
+}
+
 ws.close();
 proc.kill();
-console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader interactions. Screenshots: ${OUT}`);
+console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
 if (problems.length) {
   console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));
   process.exit(1);

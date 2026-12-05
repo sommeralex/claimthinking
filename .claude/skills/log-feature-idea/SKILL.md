@@ -35,5 +35,6 @@ One row per capability: `| **CT-xxx** | Name | module paths | status | what it d
 
 ## Also check
 
+- Home comparison table (`docs/FEATURES.md` §7): link every new `CT-0xx` from a row (it then shows "Next release" until the feature is built) or add it to `<!-- usp-exempt: ... -->`. `tests/test_project_status.py` fails otherwise. Keep competitor cells neutral and factual.
 - `<!-- home-narrative-sync: ... -->` anchor: if this work is a milestone, run the `home-narrative-refresh` skill.
 - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` must stay byte-identical: `md5 -q AGENTS.md CLAUDE.md GEMINI.md .cursorrules`.

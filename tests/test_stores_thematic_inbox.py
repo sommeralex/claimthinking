@@ -23,7 +23,7 @@ class TestStoresThematicAndInbox(unittest.TestCase):
     def test_vector_and_nosql_stores_and_thematic_links(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
             vault = load_vault(vdir)
 
             res = build_thematic_links(vault)
@@ -44,7 +44,7 @@ class TestStoresThematicAndInbox(unittest.TestCase):
     def test_inbox_tlp_guard_and_mcp_handoff_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
 
             with self.assertRaises(PermissionError):
                 create_inbox_task(
@@ -103,7 +103,7 @@ class TestStoresThematicAndInbox(unittest.TestCase):
     def test_http_multi_upload_auto_link_and_claim_approval(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(vdir))
             port = server.server_address[1]
             t = threading.Thread(target=server.serve_forever, daemon=True)
@@ -154,7 +154,7 @@ class TestStoresThematicAndInbox(unittest.TestCase):
     def test_store_capabilities_reports_live_stats(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
             vault = load_vault(vdir)
             build_thematic_links(vault)
 

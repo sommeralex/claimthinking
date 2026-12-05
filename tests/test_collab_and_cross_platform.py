@@ -74,7 +74,7 @@ class TestCollabAndCrossPlatform(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             import shutil
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
             srv = ClaimthinkingMCPServer(vdir)
             resp = srv.handle_request(
                 {

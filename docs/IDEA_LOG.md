@@ -360,6 +360,26 @@
 
 ---
 
+## 2026-12-05 — Upload first, comparison table follows the tracker, Help apart from Settings, federation instead of P2P
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `upload`, `usability`, `plain-language`, `comparison-table`, `layout`, `collaboration`, `p2p`, `federation`, `privacy`
+- **User Prompt / Core Idea:** Researchers could not find where to upload documents or which file types work; the upload must be the obvious first action with allowed types, privacy level, progress, results and the next step, plus adding a PDF to an existing document. The Collect & Read, Check and Home comparison views looked chaotic (badges floating mid-row, bars without explanation, nothing aligned). The comparison table should show more of what we have, mark firmly planned items as "Next release", and update automatically when features are added. Settings mixed configuration with the glossary. Question: should Claimthinking become an optional peer-to-peer network where instances share projects or invite others to validate hypotheses, while anyone can stay fully private?
+- **Synthesis & Architectural Implications:**
+  - Upload rules live in one module (`uploads.py`); the browser checks the same rules first and a test keeps `accept`, `app.js` and the visible type list in sync. Files go one per request so progress is real; the search index is rebuilt once at the end.
+  - Found a data-loss bug: uploading a file whose name matched an existing citation key overwrote that document and its PDF without notice. Keys are now unique; nothing is ever overwritten.
+  - "Add the PDF" never replaces the archived text: existing quotes were verified against it. The PDF's own text is compared with the quotes to catch a wrong file, as a warning, not a block.
+  - Scanned PDFs are detected (pages with almost no text) and the UI says plainly that there is no OCR. The first draft named macOS Preview as an OCR tool; removed, because it cannot reliably export a searchable PDF.
+  - The comparison table moved from Python into FEATURES.md §7. Release state is derived from feature status; competitor columns stay human judgment, so "automatic" means: status updates itself, and a test forces a decision (row or exemption) for every new feature. Pejorative cells ("Hairball", "Opaque AI") were replaced by neutral wording.
+  - Root cause of floating badges: disclosure summaries used `space-between` with three children (title, badge, arrow). The Check view's "Candidates" tile actually counted info findings; renamed to match what it counts.
+  - Help (glossary, research steps, about) is separated from Settings (things you set up or check); the charter §4.5 was updated accordingly.
+  - The reported top-bar clipping at ~1440 px could not be reproduced with the current code at 1152–1920 px; the bars were made robust anyway (short select options, wrapping actions) and verify-ui now checks them with a long project name. The footer overlap by the Ask AI button was reproduced on short pages and fixed.
+  - P2P recommendation: do not build a peer-to-peer network (discovery, NAT traversal, always-on nodes and sync conflicts add attack surface for little gain). Prefer federation by signed, TLP-filtered challenge bundles with a priority timestamp first and a quarantine inbox on return; transport-agnostic, works offline, and private work simply shares nothing. Identity and sign-in (CT-B14) come first: today the server has no authentication. Honest limit: without the document text a colleague cannot check quotes, only logic and falsification.
+- **Status / Linked Files:** `verified`: CT-042, CT-043, CT-044 in [`FEATURES.md`](FEATURES.md); proposals CT-B14, CT-B15 `planned`; [`uploads.py`](../src/claimthinking/uploads.py), [`project_status.py`](../src/claimthinking/project_status.py), [`test_uploads.py`](../tests/test_uploads.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

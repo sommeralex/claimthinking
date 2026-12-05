@@ -64,6 +64,15 @@ from .hypotheses_mgr import (
     save_hypothesis_markdown,
 )
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
+from .uploads import (
+    MAX_REQUEST_BYTES,
+    UploadRejected,
+    attach_pdf_to_paper,
+    check_upload,
+    describe_ingested,
+    pages_without_text,
+    unique_citation_key,
+)
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
@@ -361,6 +370,7 @@ def _assemble_workspace_payload(
                 # offline HTML exports (no server) still embed them.
                 "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages] if include_page_text else [],
                 "page_count": len(p.pages),
+                "pages_without_text": len(pages_without_text(p.pages)),
                 "pages_lazy": not include_page_text,
             }
         )
@@ -696,6 +706,16 @@ def make_handler(vault_dir: Path):
             raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self._send_bytes(code, raw, "application/json; charset=utf-8")
 
+        def _refresh_after_ingest(self, space_id: str) -> Dict[str, Any]:
+            """Update the search index and related-document links after new documents arrived."""
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
+            idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+            return {
+                "thematic_links": build_thematic_links(vault),
+                "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+            }
+
         def do_GET(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
@@ -1006,6 +1026,11 @@ def make_handler(vault_dir: Path):
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_REQUEST_BYTES:
+                # Refuse before reading: never buffer an unbounded body in memory.
+                self.close_connection = True
+                self._send_json(413, {"error": f"Request too large ({length // (1024 * 1024)} MB). Upload one file at a time, up to 100 MB each."})
+                return
             raw_body = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw_body.decode("utf-8"))
@@ -1333,58 +1358,91 @@ def make_handler(vault_dir: Path):
                     self._send_json(400, {"error": "No files supplied"})
                     return
                 space_id = str(body.get("space_id") or "default")
-                space_dir, _ = resolve_space_dir(vault_dir, space_id)
+                try:
+                    space_dir, space_meta = resolve_space_dir(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
                 tlp_lvl = parse_tlp(body.get("tlp"), TLPLevel.RED)
                 user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                # refresh=False lets the browser send files one by one (real per-file progress) and
+                # rebuild the search index and related-document links once via /api/ingest/finalize.
+                refresh = body.get("refresh", True) is not False
                 ingested_ids: List[str] = []
+                results: List[Dict[str, Any]] = []
+                papers_dir = space_dir / "papers"
 
                 with tempfile.TemporaryDirectory(prefix="ct_upload_") as tmpdir:
                     for item in files:
                         fname = Path(str(item.get("filename") or "document.txt")).name
-                        suffix = Path(fname).suffix.lower()
-                        raw_bytes: bytes
-                        if item.get("content_base64"):
-                            raw_bytes = base64.b64decode(item["content_base64"])
-                        else:
-                            raw_bytes = str(item.get("text") or "").encode("utf-8")
-
-                        if suffix == ".bib":
-                            entries = parse_bibtex_entries(raw_bytes.decode("utf-8", errors="replace"))
-                            for ent in entries:
-                                ck = re.sub(r"[^a-zA-Z0-9_-]", "", str(ent.get("id") or "ref"))
-                                doc = ingest_document_to_vault(
-                                    vault_dir=space_dir,
-                                    citation_key=ck,
-                                    title=str(ent.get("title") or ck),
-                                    authors=ent.get("authors") or ["Unknown"],
-                                    year=int(ent.get("year") or 2026),
-                                    pages=[PageText(page=1, text=str(ent.get("abstract") or ent.get("title") or ck))],
-                                    venue=str(ent.get("journal") or ""),
-                                    doi=str(ent.get("doi") or ""),
-                                    tlp=tlp_lvl,
-                                    abstract=str(ent.get("abstract") or ""),
-                                )
-                                ingested_ids.append(doc.id)
+                        try:
+                            if item.get("content_base64"):
+                                raw_bytes = base64.b64decode(item["content_base64"], validate=True)
+                            else:
+                                raw_bytes = str(item.get("text") or "").encode("utf-8")
+                            suffix = check_upload(fname, raw_bytes)
+                        except UploadRejected as rej:
+                            results.append({"filename": fname, "status": "rejected", "code": rej.code, "http_status": rej.http_status, "error": str(rej)})
+                            continue
+                        except (ValueError, TypeError):
+                            results.append({"filename": fname, "status": "rejected", "code": "unreadable", "http_status": 400, "error": f"'{fname}' could not be decoded."})
                             continue
 
-                        tmp_path = Path(tmpdir) / fname
-                        tmp_path.write_bytes(raw_bytes)
-                        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
-                        doc = ingest_document_to_vault(
-                            vault_dir=space_dir,
-                            citation_key=str(item.get("citation_key") or stem),
-                            title=str(item.get("title") or Path(fname).stem.replace("_", " ").title()),
-                            authors=item.get("authors") or [user or "Researcher Upload"],
-                            year=int(item.get("year") or 2026),
-                            source_path=tmp_path,
-                            tlp=tlp_lvl,
-                        )
-                        ingested_ids.append(doc.id)
+                        try:
+                            if suffix == ".bib":
+                                entries = parse_bibtex_entries(raw_bytes.decode("utf-8", errors="replace"))
+                                if not entries:
+                                    results.append({"filename": fname, "status": "rejected", "code": "no_entries", "http_status": 400, "error": f"'{fname}' contains no BibTeX entries."})
+                                    continue
+                                for ent in entries:
+                                    wanted = re.sub(r"[^a-zA-Z0-9_-]", "", str(ent.get("id") or "ref")) or "ref"
+                                    ck = unique_citation_key(papers_dir, wanted)
+                                    doc = ingest_document_to_vault(
+                                        vault_dir=space_dir,
+                                        citation_key=ck,
+                                        title=str(ent.get("title") or ck),
+                                        authors=ent.get("authors") or ["Unknown"],
+                                        year=int(ent.get("year") or 0) if str(ent.get("year") or "").isdigit() else 0,
+                                        pages=[PageText(page=1, text=str(ent.get("abstract") or ent.get("title") or ck))],
+                                        venue=str(ent.get("journal") or ""),
+                                        doi=str(ent.get("doi") or ""),
+                                        tlp=tlp_lvl,
+                                        abstract=str(ent.get("abstract") or ""),
+                                    )
+                                    ingested_ids.append(doc.id)
+                                    results.append({"filename": fname, **describe_ingested(doc, suffix, wanted if ck != wanted else None)})
+                                continue
 
-                vault, _, _ = load_space_vault(vault_dir, space_id)
-                idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.sync(list(vault.papers.values()), list(vault.claims.values()))
-                thematic = build_thematic_links(vault)
+                            tmp_path = Path(tmpdir) / fname
+                            tmp_path.write_bytes(raw_bytes)
+                            stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
+                            wanted = re.sub(r"[^a-zA-Z0-9_-]", "_", str(item.get("citation_key") or stem)) or "doc"
+                            ck = unique_citation_key(papers_dir, wanted)
+                            doc = ingest_document_to_vault(
+                                vault_dir=space_dir,
+                                citation_key=ck,
+                                title=str(item.get("title") or Path(fname).stem.replace("_", " ").title()),
+                                authors=item.get("authors") or [user or "Researcher Upload"],
+                                year=int(item.get("year") or datetime.now().year),
+                                source_path=tmp_path,
+                                tlp=tlp_lvl,
+                            )
+                            ingested_ids.append(doc.id)
+                            results.append({"filename": fname, **describe_ingested(doc, suffix, wanted if ck != wanted else None)})
+                        except Exception as exc:  # damaged PDF, encrypted PDF, unreadable file
+                            results.append({
+                                "filename": fname,
+                                "status": "error",
+                                "code": "unreadable",
+                                "http_status": 422,
+                                "error": f"'{fname}' could not be read ({exc.__class__.__name__}). Is it damaged or password-protected?",
+                            })
+
+                if not ingested_ids:
+                    first = next((r for r in results if r.get("http_status")), {"http_status": 400, "error": "Nothing was added."})
+                    self._send_json(int(first["http_status"]), {"error": first["error"], "results": results, "ingested_ids": []})
+                    return
+
                 record_agent_event(
                     vault_dir=vault_dir,
                     researcher=user,
@@ -1394,14 +1452,71 @@ def make_handler(vault_dir: Path):
                     model_id="dms-ingestion",
                     tlp=tlp_lvl.value,
                 )
-                self._send_json(
-                    200,
-                    {
-                        "ingested_ids": ingested_ids,
-                        "thematic_links": thematic,
-                        "workspace": build_workspace_payload(vault_dir, space_id=space_id),
-                    },
+                payload: Dict[str, Any] = {"ingested_ids": ingested_ids, "results": results}
+                if refresh:
+                    payload.update(self._refresh_after_ingest(space_id))
+                self._send_json(200, payload)
+                return
+
+            if parsed.path == "/api/ingest/finalize":
+                space_id = str(body.get("space_id") or "default")
+                try:
+                    payload = self._refresh_after_ingest(space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                self._send_json(200, payload)
+                return
+
+            if parsed.path == "/api/papers/attach_pdf":
+                space_id = str(body.get("space_id") or "default")
+                paper_id = str(body.get("id") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                paper = vault.papers.get(paper_id)
+                if paper is None or not paper.file_path:
+                    self._send_json(404, {"error": f"Document '{paper_id}' not found in this project."})
+                    return
+                try:
+                    data = base64.b64decode(str(body.get("content_base64") or ""), validate=True)
+                except (ValueError, TypeError):
+                    self._send_json(400, {"error": "The file could not be decoded."})
+                    return
+                quotes = [c.quote for c in vault.claims.values() if c.source == paper_id and c.quote]
+                try:
+                    result = attach_pdf_to_paper(
+                        space_dir,
+                        Path(paper.file_path),
+                        data,
+                        quotes=quotes,
+                        filename=Path(str(body.get("filename") or "document.pdf")).name,
+                        replace=bool(body.get("replace")),
+                    )
+                except UploadRejected as rej:
+                    self._send_json(rej.http_status, {"error": str(rej), "code": rej.code})
+                    return
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                    return
+                except FileExistsError as exc:
+                    self._send_json(409, {"error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self._send_json(422, {"error": str(exc)})
+                    return
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=str(body.get("researcher") or ""),
+                    action="attach_pdf",
+                    prompt_summary=f"[{space_id}] Added PDF to {paper_id}",
+                    agent_client="web-ui",
+                    model_id="dms-ingestion",
+                    tlp=paper.tlp.value,
                 )
+                self._send_json(200, {**result, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
                 return
 
             if parsed.path == "/api/graph/auto-link":

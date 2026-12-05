@@ -56,7 +56,8 @@
         <button type="button" class="jobs-pill hidden" id="jobsPill" title="Background jobs: click to see progress">
           <span class="jobs-pill-spinner" aria-hidden="true"></span><span id="jobsPillText">1 job running</span>
         </button>
-        <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks project" title="System check, AI models, background jobs, editor connection, glossary">⚙ Settings</button>
+        <button type="button" class="nav-tab nav-settings" data-view="help" data-also="project" title="Explanations of the words used here, how the research steps fit together, and what this project is">? Help</button>
+        <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks" title="Is local AI working, which model for which task, background jobs, editor connection, where data is stored">⚙ Settings</button>
         <details class="topbar-menu" id="topbarMenu">
           <summary class="btn btn-secondary btn-sm">Tools ▾</summary>
           <div class="topbar-menu-popover">
@@ -82,16 +83,16 @@
     <div class="space-context-bar" id="spaceContextBar" aria-label="Active Research Project Space">
       <div class="space-bar-left">
         <label class="field-inline" style="font-size:12px;">
-          <span class="muted">Project Space:</span>
+          <span class="muted"><span class="term" data-term="space">Project</span>:</span>
           <select id="activeSpaceSelect" aria-label="Select active Project Space or Cross-Project Bridge"></select>
         </label>
         <span class="badge badge-info" id="activeSpaceKindBadge">Isolated Project</span>
-        <button type="button" class="btn btn-secondary btn-sm" id="newSpaceBtn" title="Create a new isolated project or connect multiple projects into a shareable Bridge Instance">+ New Project / Bridge</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="shareSpaceBtn" title="Download shareable HTML brief of this space (excludes private TLP:RED artifacts)">Share Instance</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="newSpaceBtn" title="Create a new isolated project or connect multiple projects into a shareable Bridge Instance">+ New project</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="shareSpaceBtn" title="Download a shareable HTML page of this project. Private items (TLP:RED) are left out.">Share</button>
       </div>
       <div class="space-bar-right">
         <span class="badge badge-muted" id="ollamaRuntimePill" title="Local Ollama model memory status">Local AI: Checking…</span>
-        <button type="button" class="btn btn-ghost btn-sm hidden" id="ollamaTopWarmupBtn" title="Preload local model weights into GPU/RAM">Warm Up Model</button>
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="ollamaTopWarmupBtn" title="Load the local AI model into memory now, so the first answer is fast">Load model</button>
       </div>
     </div>
 
@@ -153,12 +154,13 @@
           <div class="card-header">
             <div>
               <h3 style="margin:0;">Why Claimthinking? Comparison with Research Tools</h3>
-              <p class="muted" style="margin:2px 0 0;font-size:12.5px;">Click any capability row to see how private offline work, quote checking, and hypothesis testing work in practice.</p>
+              <p class="muted" style="margin:2px 0 0;font-size:12.5px;">What a researcher can do here compared with tools you may already use. Click a row for details.</p>
             </div>
           </div>
           <div class="table-scroll">
             <table class="data-table usp-table" id="homeComparisonTable"></table>
           </div>
+          <p class="muted usp-note" id="homeComparisonNote"></p>
         </div>
 
         <section class="why-section" aria-labelledby="whyHeading">
@@ -395,14 +397,14 @@
         <div class="view-toolbar">
           <div>
             <div class="toolbar-group">
-              <h2>Automated Fact, Quote &amp; SI Unit Check</h2>
+              <h2>Automatic Checks: Quotes, Numbers, Rules</h2>
               <button class="info-btn" data-info-key="linter" aria-label="About Fact and Unit Check">i</button>
             </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Zero-AI verification: checks verbatim quotes, Popper falsification rules, physical unit conversions, and local privacy leaks.</p>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Code, not AI, checks that quotes appear word-for-word, that every hypothesis says what would prove it wrong, that numbers with units agree, and that private items stay private.</p>
           </div>
           <div class="toolbar-group">
             <button class="btn btn-primary btn-sm" id="rerunLinterBtn">Run Checks Again</button>
-            <button class="btn btn-secondary btn-sm" id="viewShaclBtn">View Graph Rules (SHACL)</button>
+            <button class="btn btn-secondary btn-sm" id="viewShaclBtn">Show the rules (<span class="term" data-term="shacl">SHACL</span>)</button>
           </div>
         </div>
 
@@ -411,9 +413,9 @@
         <div class="two-col-grid">
           <div class="card">
             <div class="card-header">
-              <h3>Measurement Interval Plots</h3>
-              <span class="badge badge-muted">SI Normalized</span>
+              <h3>Numbers compared on one scale</h3>
             </div>
+            <p class="muted iv-legend">Each bar is a measured value ± its uncertainty, converted to the same unit; the dot is the value itself. Bars that overlap can all be true. Bars that do not overlap contradict each other: at least one measurement is wrong or measures something different.</p>
             <div id="intervalPlotsContainer" class="interval-plots"></div>
           </div>
 
@@ -422,9 +424,9 @@
               <h3>Findings</h3>
               <select id="linterSeverityFilter" aria-label="Filter severity">
                 <option value="ALL">All</option>
-                <option value="error">Errors</option>
-                <option value="warning">Warnings</option>
-                <option value="info">Info</option>
+                <option value="error">Must fix</option>
+                <option value="warning">Should check</option>
+                <option value="info">Notes</option>
               </select>
             </div>
             <div id="linterIssuesList" class="issues-list"></div>
@@ -554,95 +556,127 @@
         </div>
       </section>
 
-      <!-- VIEW 5: EVIDENCE SEARCH & DMS VAULT -->
+      <!-- VIEW 1: COLLECT & READ (upload first, then search, background tools, document list) -->
       <section class="view" id="view-dms">
         <div class="view-toolbar">
           <div>
             <div class="toolbar-group">
-              <h2>Literature Search, Paper Uploads &amp; Storage</h2>
-              <button class="info-btn" data-info-key="dms" aria-label="About Papers and Search">i</button>
+              <h2>Collect &amp; Read</h2>
+              <button class="info-btn" data-info-key="dms" aria-label="About Collect and Read">i</button>
             </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Search verbatim paper evidence, upload PDFs/LaTeX/BibTeX to auto-link topics, or inspect active SQLite, Vector &amp; NoSQL storage.</p>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Add your documents, search them word for word, and open them to link passages to your hypotheses.</p>
           </div>
-          <span id="storeStatusBadge" class="badge badge-info">SQLite FTS5 + Vector + NoSQL</span>
         </div>
 
-        <div class="card">
+        <!-- Step 1: add documents (primary action, never collapsed) -->
+        <div class="card upload-card" id="uploadCard">
+          <div class="upload-grid">
+            <div class="dropzone" id="uploadDropZone" aria-describedby="uploadTypesBox">
+              <div class="dropzone-icon" aria-hidden="true">⇪</div>
+              <div class="dropzone-title">Drop PDFs here or choose files</div>
+              <div class="dropzone-sub muted" id="uploadEmptyHint">Several files at once are fine. Up to 100 MB per file.</div>
+              <button type="button" class="btn btn-primary" id="chooseFilesBtn">Choose files…</button>
+              <input type="file" id="multiFileInput" multiple accept=".pdf,.tex,.md,.txt,.bib" class="visually-hidden" tabindex="-1" aria-hidden="true" />
+            </div>
+            <div class="upload-types" id="uploadTypesBox">
+              <div class="section-label" style="margin-top:0;">What you can add</div>
+              <ul class="type-list">
+                <li><strong>PDF</strong> <span class="muted">.pdf</span><div>Text is read page by page; the original is kept so you can view it in the reader. Scanned PDFs without a text layer give no text: there is no <span class="term" data-term="ocr">text recognition (OCR)</span> yet. You will get a warning.</div></li>
+                <li><strong>LaTeX</strong> <span class="muted">.tex</span><div>Each section becomes one page.</div></li>
+                <li><strong>Markdown or plain text</strong> <span class="muted">.md .txt</span><div>The whole file becomes one page.</div></li>
+                <li><strong><span class="term" data-term="bibtex">BibTeX</span></strong> <span class="muted">.bib</span><div>Only references and abstracts, <strong>no full text</strong>. Add the PDFs to read and quote them.</div></li>
+              </ul>
+              <div class="muted" style="font-size:12px;">Other file types (Word, images, …) are refused with a message.</div>
+            </div>
+          </div>
+          <fieldset class="privacy-choice" id="uploadPrivacyChoice">
+            <legend>Who may read the new documents? <span class="muted">(<span class="term" data-term="tlp">privacy level</span>)</span></legend>
+            <div class="segmented" role="radiogroup">
+              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:RED" checked /><span>Private · this computer only</span></label>
+              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:AMBER" /><span>My lab</span></label>
+              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:GREEN" /><span>Collaborators</span></label>
+              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:CLEAR" /><span>Public</span></label>
+            </div>
+            <details class="learn-more">
+              <summary>What is the difference?</summary>
+              <ul>
+                <li><strong>Private (TLP:RED)</strong>: unpublished or sensitive work. Only AI running on this computer may read it; it never goes to cloud AI and is left out of anything you share. Choose this when in doubt.</li>
+                <li><strong>My lab (TLP:AMBER)</strong>: may be used with your lab's own shared AI server, only after you approve it.</li>
+                <li><strong>Collaborators (TLP:GREEN)</strong>: preprint-ready; may be shared with trusted collaborators.</li>
+                <li><strong>Public (TLP:CLEAR)</strong>: already published; may be sent to cloud AI and outside search services.</li>
+              </ul>
+              <p class="muted" style="margin:0;">You can change the level of a document later in its file. New documents are private unless you choose otherwise.</p>
+            </details>
+          </fieldset>
+          <div id="uploadProgressList" class="upload-progress" aria-live="polite"></div>
+          <div id="uploadResultBox" class="upload-result hidden"></div>
+        </div>
+
+        <!-- Step 2: search -->
+        <div class="card dms-when-docs">
+          <div class="card-header"><h3 style="margin:0;">Search your documents</h3></div>
           <form id="evidenceSearchForm" class="search-bar">
-            <input type="text" id="searchQueryInput" placeholder="Search verified quotes & claims (e.g., photocenter shift)…" value="photocenter shift exoplanet" />
-            <label class="checkbox-inline">
-              <input type="checkbox" id="counterProbeToggle" checked />
-              <span>Counter-Probe</span>
-            </label>
+            <input type="text" id="searchQueryInput" aria-label="Search words" placeholder="Words to find in quotes and claims, e.g. photocenter shift" value="photocenter shift exoplanet" />
             <button type="submit" class="btn btn-primary">Search</button>
           </form>
+          <label class="checkbox-inline search-option">
+            <input type="checkbox" id="counterProbeToggle" checked />
+            <span>Also show how my <span class="term" data-term="maxims">method rules</span> change the ranking</span>
+          </label>
           <div id="searchResultsContainer" class="search-results"></div>
         </div>
 
-        <div class="card">
+        <!-- Step 3: background tools for large libraries -->
+        <div class="card dms-when-docs">
           <div class="card-header">
             <h3 style="margin:0;">Large libraries: tools that run in the background</h3>
-            <span class="badge badge-muted" id="digestStatusPill">0 summaries</span>
+            <button type="button" class="badge badge-muted badge-btn" id="digestStatusPill" data-term="digest" title="What is a summary? Click for an explanation.">No summaries yet</button>
           </div>
-          <p class="muted" style="margin:4px 0 10px;font-size:13px;">Searching is instant. These tools prepare a big library so search and the <span class="term" data-term="assistant">AI Assistant</span> find more. They run in the background: keep working, watch the progress bars.</p>
+          <p class="muted" style="margin:4px 0 10px;font-size:13px;">A <span class="term" data-term="digest">summary</span> is a short overview of one document with key points and a map of which pages cover what. Create them so deep search and the <span class="term" data-term="assistant">AI Assistant</span> find the right pages in a big library. Tools run in the <span class="term" data-term="job">background</span>: keep working and watch the progress bars. The <span class="term" data-term="searchindex">search index</span> updates by itself.</p>
           <div class="corpus-tools">
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" title="Short summary + key points + a map of which pages cover what, for every document. Offline, a few seconds per 100 documents.">Summarize all documents</button>
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" data-job-mode="llm" title="Better summaries written by your local AI model. Slow: roughly 20–60 s per document.">Summarize with local AI (slow)</button>
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="thematic_links" title="Find documents that cover similar topics, and documents that fit a hypothesis.">Find related documents</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-job-kind="index_sync" title="Only needed after editing files outside this app.">Update search index</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-job-kind="index_sync" title="The search index is a fast lookup table of every word in your documents. It updates by itself after uploads; only needed after editing files outside this app.">Update search index</button>
           </div>
           <details class="disclosure" style="margin-top:10px;">
             <summary><span>Deep search: also read the pages that summaries point to</span></summary>
             <p class="muted" style="font-size:12.5px;margin:6px 0;">When a normal search finds little, deep search uses each document's <span class="term" data-term="digest">summary</span> to find the pages that treat your topic in depth, then quotes those pages word-for-word.</p>
             <form id="deepSearchForm" class="search-bar">
-              <input type="text" id="deepSearchInput" placeholder="e.g., detector calibration drift" />
+              <input type="text" id="deepSearchInput" aria-label="Deep search words" placeholder="e.g., detector calibration drift" />
               <button type="submit" class="btn btn-primary btn-sm">Run deep search</button>
             </form>
           </details>
           <div id="jobsListCollect" class="jobs-list"></div>
         </div>
 
-        <details class="disclosure">
-          <summary>
-            <span>Multi-Document Upload &amp; Thematic Auto-Linking</span>
-            <span class="badge badge-muted" id="thematicSummaryPill">0 links</span>
-          </summary>
-          <form id="multiUploadForm" class="search-bar" style="margin-bottom:10px;">
-            <input type="file" id="multiFileInput" multiple accept=".pdf,.tex,.md,.txt,.bib" />
-            <select id="uploadTlpSelect">
-              <option value="TLP:RED" selected>TLP:RED (Local Only)</option>
-              <option value="TLP:AMBER">TLP:AMBER</option>
-              <option value="TLP:GREEN">TLP:GREEN</option>
-              <option value="TLP:CLEAR">TLP:CLEAR</option>
-            </select>
-            <button type="submit" class="btn btn-primary btn-sm">Upload &amp; Auto-Link</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="recomputeThematicBtn">Recompute</button>
-          </form>
-          <div id="uploadStatusMsg" class="muted" style="margin-bottom:8px;"></div>
-          <div id="thematicLinksBox" class="two-col-grid"></div>
-        </details>
-
-        <details class="disclosure">
-          <summary>
-            <span>Archival DMS Inventory &amp; Citation Exports</span>
-            <span class="badge badge-muted" id="dmsCountPill">0 papers</span>
-          </summary>
-          <div class="toolbar-group" style="margin-bottom:10px;">
-            <button class="btn btn-secondary btn-sm" data-export-fmt="bibtex">BibTeX</button>
-            <button class="btn btn-secondary btn-sm" data-export-fmt="csl">CSL-JSON</button>
-            <button class="btn btn-secondary btn-sm" data-export-fmt="ris">RIS</button>
+        <!-- Step 4: documents in this project (always visible) -->
+        <div class="card dms-when-docs">
+          <div class="card-header">
+            <h3 style="margin:0;">Documents in this project</h3>
+            <span class="badge badge-muted" id="dmsCountPill">0 documents</span>
           </div>
           <div class="table-scroll">
-            <table class="data-table" id="dmsTable"></table>
+            <table class="data-table doc-table" id="dmsTable"></table>
           </div>
-        </details>
-        <details class="disclosure mt-md">
-          <summary>
-            <span>Active Databases &amp; Storage Inspector</span>
-            <span class="badge badge-muted" id="dbSummaryPill">SQLite · Vectors · NoSQL</span>
-          </summary>
-          <div id="dbInspectorBox"></div>
-        </details>
+          <div id="dmsTableMore"></div>
+          <input type="file" id="attachPdfInput" accept=".pdf,application/pdf" class="visually-hidden" tabindex="-1" aria-hidden="true" />
+          <details class="disclosure">
+            <summary><span>Export the reference list (BibTeX, CSL-JSON, RIS)</span></summary>
+            <p class="muted" style="font-size:12.5px;margin:0 0 8px;">For Zotero, EndNote, Overleaf or your word processor. Contains only the references, not the documents.</p>
+            <div class="toolbar-group">
+              <button class="btn btn-secondary btn-sm" data-export-fmt="bibtex">BibTeX</button>
+              <button class="btn btn-secondary btn-sm" data-export-fmt="csl">CSL-JSON</button>
+              <button class="btn btn-secondary btn-sm" data-export-fmt="ris">RIS</button>
+            </div>
+          </details>
+          <details class="disclosure">
+            <summary><span>Related documents found automatically</span><span class="badge badge-muted" id="thematicSummaryPill">0 links</span></summary>
+            <p class="muted" style="font-size:12.5px;margin:0 0 8px;">Documents that use similar words, and documents that fit a hypothesis but are not linked to it yet. Updated after every upload.</p>
+            <div id="thematicLinksBox" class="two-col-grid"></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="recomputeThematicBtn" style="margin-top:8px;">Look again</button>
+          </details>
+        </div>
       </section>
 
       <!-- VIEW 6: COLLABORATION, AGENT GOVERNANCE & RADAR -->
@@ -866,7 +900,7 @@
         <div class="view-toolbar">
           <div>
             <h2>Settings &amp; System Check</h2>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Test that local AI works, compare models, see background jobs, connect your code editor.</p>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Things you set up or check: local AI, models, background jobs, your code editor, where your data is stored. Explanations of words are in <button type="button" class="link-btn" data-goto-view="help">Help</button>.</p>
           </div>
         </div>
         <div class="settings-grid">
@@ -896,11 +930,42 @@
             <button type="button" class="btn btn-ghost btn-sm" id="copyMcpConfigBtn">Copy configuration</button>
           </div>
           <div class="card">
-            <div class="card-header"><h3 style="margin:0;">5. Words used on this site</h3></div>
+            <div class="card-header"><h3 style="margin:0;">5. Where your data is stored</h3><span class="badge badge-muted" id="dbSummaryPill">–</span></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">Your documents, claims and hypotheses are plain text files in your project folder; that is the permanent copy. The databases below only speed up search and can always be rebuilt from those files.</p>
+            <details class="disclosure">
+              <summary><span>Technical details (search index, similarity index, extra data)</span><span class="badge badge-muted" id="storeStatusBadge">–</span></summary>
+              <div id="dbInspectorBox"></div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- HELP: explanations and orientation, kept apart from Settings -->
+      <section class="view" id="view-help">
+        <div class="view-toolbar">
+          <div>
+            <h2>Help</h2>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">What the words mean, how the five research steps fit together, and what this project is.</p>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">How the research steps fit together</h3></div>
+            <ol class="help-steps">
+              <li><button type="button" class="link-btn" data-goto-view="dms">1 Collect &amp; Read</button> Add documents, search them, open them and link paragraphs to hypotheses.</li>
+              <li><button type="button" class="link-btn" data-goto-view="ach">2 Hypotheses</button> Write hypotheses with a condition that would prove them wrong, and compare them.</li>
+              <li><button type="button" class="link-btn" data-goto-view="constellation">3 Explore Graph</button> See how documents, quotes and hypotheses connect.</li>
+              <li><button type="button" class="link-btn" data-goto-view="linter">4 Check</button> Code checks quotes, numbers and rules, without AI.</li>
+              <li><button type="button" class="link-btn" data-goto-view="radar">5 Challenge &amp; Team</button> Let others challenge your hypotheses and plan next steps.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">Words used here</h3></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">Every underlined word in the app opens its explanation. Here are all of them.</p>
             <div id="glossaryList" class="glossary-list"></div>
           </div>
           <div class="card">
-            <div class="card-header"><h3 style="margin:0;">6. About this project</h3></div>
+            <div class="card-header"><h3 style="margin:0;">About this project</h3></div>
             <p class="muted" style="font-size:13px;margin:4px 0 10px;">What is built, what is planned, and the Git history.</p>
             <button type="button" class="btn btn-secondary btn-sm" data-goto-view="project">Open Roadmap &amp; Features →</button>
           </div>
