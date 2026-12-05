@@ -253,7 +253,16 @@ where = "interaction/reader";
 await evaluate(`(() => { const b = document.querySelector("#consequenceDetailsBox [data-open-doc]"); if (b) b.click(); })()`);
 await sleep(1500);
 await expect("reader numbers paragraphs for precise references", `document.querySelectorAll("#modalBody .para-num").length > 0`);
+await expect("each paragraph has one menu instead of loose buttons", `(() => { const cards = document.querySelectorAll("#modalBody [data-para-idx]"); return cards.length > 0 && [...cards].every((c) => c.querySelectorAll("details.para-menu").length === 1); })()`);
+await evaluate(`document.querySelector("#modalBody details.para-menu").open = true`);
+await sleep(200);
+await expect("the paragraph menu offers a new hypothesis, a quote, a basis and Ask AI", `(() => { const t = document.querySelector("#modalBody details.para-menu[open]").textContent; return /Start a new hypothesis here/.test(t) && /Quote it as evidence/.test(t) && /Mark as basis/.test(t) && /Ask AI/.test(t); })()`);
 await shot("interaction-reader");
+await evaluate(`document.querySelector("#modalBody details.para-menu[open] [data-new-hyp-para]").click()`);
+await sleep(900);
+await expect("Start a new hypothesis here opens the editor with the paragraph as its source", `!document.getElementById("hypEditorCard").classList.contains("hidden") && document.getElementById("modalBackdrop").classList.contains("hidden") && !!document.querySelector("#hypEditRefs .ref-row [data-ref-para]") && document.querySelector("#hypEditRefs .ref-row [data-ref-para]").value !== ""`);
+await shot("interaction-reader-new-hypothesis");
+await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
 // 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
@@ -366,6 +375,63 @@ await busyCheck("Check → re-run (safety net)", `document.getElementById("rerun
 await sleep(HOLD_MS + 1200);
 await send("Fetch.disable");
 await expect("the safety-net spinner goes away after the answer", `!document.querySelector(".is-busy")`);
+
+// Combine hypotheses into new ones (CT-050). The AI answer is canned and held back 1.5 s: the
+// check never asks a model to generate text.
+where = "interaction/combine";
+await evaluate(`location.hash = "#ach"`);
+await sleep(900);
+await evaluate(`document.getElementById("combineHypothesesBtn").click()`);
+await sleep(500);
+await expect("Combine opens a dialog that lists hypotheses and verified findings", `document.getElementById("modalTitle").textContent === "Combine into a new hypothesis" && document.querySelectorAll("#combineForm input[data-kind='h']").length > 0 && document.querySelectorAll("#combineForm input[data-kind='c']").length > 0`);
+await evaluate(`document.querySelector("#combineForm input[data-kind='h']").click()`);
+await sleep(150);
+await evaluate(`document.getElementById("combineAskBtn").click()`);
+await sleep(200);
+await expect("asking with one item explains that two are needed", `/at least two/.test(document.getElementById("combineResult").textContent)`);
+await evaluate(`document.querySelector("#combineForm input[data-kind='c']").click()`);
+await sleep(150);
+await expect("the dialog says how many are chosen and who reads them", `/2 chosen/.test(document.getElementById("combinePrivacy").textContent) && /AI/.test(document.getElementById("combinePrivacy").textContent)`);
+const baseUrl = BASE.replace(/\/$/, "");
+const currentWs = await (await fetch(`${baseUrl}/api/workspace`)).json();
+const cannedProposal = {
+  id: "P-901", status: "pending", title: "Canned proposal from the UI check", statement: "Two of the chosen items share one cause.",
+  combines: ["H-001", "C-001"], bridging_assumption: "Both depend on the same star.", falsification_criterion: "A second star is ruled out by imaging.",
+  missing_evidence: "Nobody timed both.", cited_claims: ["C-001"], check_notes: [], tlp: "TLP:CLEAR", model: "canned-check", researcher_idea: "",
+};
+const cannedWs = { ...currentWs, hypothesis_proposals: [cannedProposal] };
+const cannedBody = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64");
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/synthesis\//.test(m.params.request.url)) return;
+  const decide = /decide/.test(m.params.request.url);
+  const body = decide
+    ? { proposal: { ...cannedProposal, status: "accepted" }, saved: { id: "H-901", meta: { title: cannedProposal.title } }, workspace: currentWs }
+    : { proposals: [cannedProposal], tlp: "TLP:CLEAR", model: "canned-check", seconds: 1.5, unusable_answer: false, workspace: cannedWs };
+  setTimeout(() => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: cannedBody(body) }), HOLD_MS);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/synthesis/*" }] });
+await busyCheck("Combine → Ask AI for proposals", `document.getElementById("combineAskBtn").click()`, `document.getElementById("combineAskBtn")`, /Asking/);
+await shot("interaction-combine-busy");
+await sleep(HOLD_MS + 1000);
+await expect("proposals appear in the dialog with Accept, Edit first and Reject", `(() => { const c = document.querySelector("#combineResult .proposal-card"); return !!c && !!c.querySelector("[data-proposal-accept]") && !!c.querySelector("[data-proposal-edit]") && !!c.querySelector("[data-proposal-reject]"); })()`);
+await expect("the dialog keeps one primary button", `document.querySelectorAll("#modalBody .btn-primary").length === 1`);
+await expect("proposals also wait in the Hypotheses list, one line each", `!document.getElementById("hypProposals").classList.contains("hidden") && !!document.querySelector('#hypProposals [data-open-proposal="P-901"]') && !document.querySelector("#hypProposals .proposal-card")`);
+await shot("interaction-combine-proposals");
+await evaluate(`document.querySelector("#combineResult [data-proposal-accept]").click()`);
+await sleep(HOLD_MS + 1000);
+await expect("accepting shows the new hypothesis where the user clicked", `/Saved P-901 as/.test(document.getElementById("combineResult").textContent)`);
+await send("Fetch.disable");
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+await evaluate(`document.getElementById("combineHypothesesBtn").click()`);
+await sleep(400);
+await evaluate(`document.querySelectorAll("#combineForm input[data-kind='h']").forEach((i, n) => { if (n < 2) i.click(); })`);
+await evaluate(`document.getElementById("combineOwnBtn").click()`);
+await sleep(700);
+await expect("Write my own opens the editor linked to the picks", `!document.getElementById("hypEditorCard").classList.contains("hidden") && /Combines H-/.test(document.getElementById("hypEditContext").value)`);
+await shot("interaction-combine-own");
+await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
+await sleep(200);
+await expect("no control is left busy after combining", `!document.querySelector(".is-busy")`);
 
 where = "interaction/check-plots";
 await evaluate(`location.hash = "#linter"`);

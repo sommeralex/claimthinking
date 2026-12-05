@@ -95,6 +95,8 @@ from .sessions import (
 )
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
+from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
+from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
 from .digests import digest_status, load_digests
@@ -416,6 +418,8 @@ def _assemble_workspace_payload(
         "whiteboard": load_whiteboard_notes(vault_dir),
         "store_capabilities": get_store_capabilities(space_dir),
         "thematic_links": load_thematic_links(vault),
+        # Pending AI proposals for new hypotheses (CT-050); decided ones stay in the folder only.
+        "hypothesis_proposals": load_proposals(space_dir, status="pending", exclude_tlp_red=exclude_tlp_red),
         "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
         "mcp_inbox": list_inbox_tasks(vault_dir),
         "project_status": get_project_status_payload(vault_dir),
@@ -1368,6 +1372,86 @@ def make_handler(vault_dir: Path):
                     self._send_json(403, {"error": str(exc)})
                 except Exception as exc:
                     self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/synthesis/propose":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "")
+                hyp_ids = [str(x) for x in (body.get("hypothesis_ids") or []) if str(x).strip()]
+                claim_ids = [str(x) for x in (body.get("claim_ids") or []) if str(x).strip()]
+                vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                try:
+                    result = propose_hypotheses(
+                        vault,
+                        space_dir,
+                        hyp_ids,
+                        claim_ids,
+                        researcher_idea=str(body.get("idea") or "")[:2000],
+                        model=str(body.get("model") or ""),
+                        requested_by=user,
+                    )
+                except SynthesisInputError as exc:
+                    self._send_json(400, {"code": "bad_selection", "error": str(exc)})
+                    return
+                except ModelCallRefused as exc:
+                    self._send_json(403, {"code": "privacy_refused", "error": str(exc)})
+                    return
+                except ModelCallFailed as exc:
+                    self._send_json(502, {"code": "model_failed", "error": str(exc)})
+                    return
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action="propose_hypotheses",
+                    prompt_summary=(
+                        f"[{space_id}] Combine {', '.join(hyp_ids + claim_ids)}: "
+                        f"{len(result['proposals'])} proposal(s)"
+                    ),
+                    agent_client="web-ui",
+                    model_id=result["model"],
+                    tlp=result["tlp"],
+                    verified_outcome="no_usable_answer" if result["unusable_answer"] else "proposals_checked",
+                )
+                result["workspace"] = build_workspace_payload(vault_dir, space_id=space_id)
+                self._send_json(200, result)
+                return
+
+            if parsed.path == "/api/synthesis/decide":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "researcher")
+                vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                try:
+                    proposal, saved = decide_proposal(
+                        vault,
+                        space_dir,
+                        str(body.get("id") or ""),
+                        str(body.get("decision") or ""),
+                        researcher=user,
+                        edits=body.get("edits") if isinstance(body.get("edits"), dict) else None,
+                        space_id=space_id,
+                    )
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                    return
+                except (ValueError, PermissionError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action=f"{proposal['status']}_proposal",
+                    prompt_summary=f"[{space_id}] {proposal['id']} {proposal['status']}"
+                    + (f" as {saved['id']}" if saved else ""),
+                    agent_client="web-ui",
+                    model_id="human-researcher",
+                    tlp=str(proposal.get("tlp") or "TLP:RED"),
+                    verified_outcome=proposal["status"],
+                )
+                self._send_json(200, {
+                    "proposal": proposal,
+                    "saved": saved,
+                    "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+                })
                 return
 
             if parsed.path == "/api/hypotheses/add_ref":

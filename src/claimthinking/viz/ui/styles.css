@@ -2316,3 +2316,32 @@ h4 { font-size: var(--fs-3); }
 .grid-table .link-title { text-align: left; font-weight: 600; min-height: var(--control-h); }
 /* Links that stand alone (footer, lists) get a 24 px target; links inside running text are exempt. */
 .app-footer .ext-link, .project-meta-strip .ext-link { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* Combine hypotheses into new ones (CT-050): picker, proposal cards, waiting list. */
+.form-error { margin: 0; color: var(--bad); font-size: var(--fs-2); }
+.pick-list { display: flex; flex-direction: column; gap: var(--space-1); max-height: 216px; overflow-y: auto; padding-right: var(--space-1); }
+.pick-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--r-control); font-size: var(--fs-2); cursor: pointer; }
+.pick-row:hover { background: var(--bg-sunken); }
+.pick-row input { flex: none; width: 16px; height: 16px; }
+.pick-row .mono { color: var(--muted); margin-right: var(--space-1); }
+.proposals-box { display: flex; flex-direction: column; gap: var(--space-4); margin-bottom: var(--space-4); }
+.proposals-title { margin: 0; font-size: var(--fs-4); }
+.proposal-card { border: 1px solid var(--border); border-left: 4px solid var(--violet); border-radius: var(--r-box); background: var(--bg-surface); padding: var(--space-4); }
+#combineResult .proposal-card + .proposal-card { margin-top: var(--space-4); }
+.proposal-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: var(--fs-4); }
+.proposal-statement { margin: var(--space-2) 0; font-size: var(--fs-3); }
+.proposal-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); font-size: var(--fs-2); }
+.proposal-facts dt { color: var(--muted); font-weight: 600; }
+.proposal-facts dd { margin: 0; color: var(--ink-2); }
+.check-notes { margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5); background: var(--warn-soft); border-radius: var(--r-control); font-size: var(--fs-2); color: var(--ink-2); }
+.check-ok { margin: 0 0 var(--space-2); font-size: var(--fs-2); color: var(--good); }
+.proposal-meta { margin: 0; font-size: var(--fs-1); color: var(--muted); }
+.proposal-done { margin: 0; }
+@media (max-width: 640px) { .proposal-facts { grid-template-columns: 1fr; } }
+.proposals-box { gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-left: 4px solid var(--violet); border-radius: var(--r-box); }
+.proposals-box .proposals-title { font-size: var(--fs-2); font-weight: 600; color: var(--ink-2); }
+.proposal-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.proposal-rows .link-title { min-height: var(--control-h); text-align: left; font-weight: 600; }
+.proposal-rows .link-title .mono { color: var(--muted); margin-right: var(--space-1); }
+.pick-row { flex: none; }
+.row-menu-popover.is-floating { position: fixed; right: auto; bottom: auto; z-index: 1200; }

@@ -318,6 +318,9 @@ for (const theme of ["light", "dark"]) {
     ["quick-jump", `document.getElementById("quickJumpBtn").click()`],
     ["hypothesis-card", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypTable [data-hyp-card]").click(), 600)`],
     ["reader", `location.hash = "#dms"; setTimeout(() => document.querySelector("#dmsTable [data-open-doc]").click(), 600)`],
+    ["combine", `location.hash = "#ach"; setTimeout(() => document.getElementById("combineHypothesesBtn").click(), 600)`],
+    ["proposal", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypProposals [data-open-proposal]").click(), 600)`],
+    ["edit-proposal", `location.hash = "#ach"; setTimeout(() => { document.querySelector("#hypProposals [data-open-proposal]").click(); setTimeout(() => document.querySelector("#modalBody [data-proposal-edit]").click(), 300); }, 600)`],
   ];
   for (const [label, open] of dialogs) {
     await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("toastRegion").replaceChildren()`);
@@ -355,7 +358,7 @@ for (const k of byKey.keys()) {
   byRule[r] = (byRule[r] || 0) + 1;
 }
 writeFileSync(join(OUT, "design-audit.txt"), [...byKey.entries()].map(([k, w]) => `${k} | ${[...w].join(", ")}`).join("\n") + "\n");
-console.log(`Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 8 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
+console.log(`Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 11 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
 if (notOpened.size) console.log(`Dialogs not available here, so not checked: ${[...notOpened].join("; ")}`);
 if (byKey.size) {
   console.log(`GUIDELINE VIOLATIONS (${byKey.size} distinct): ` + Object.entries(byRule).map(([r, n]) => `${r} ${n}`).join(", "));

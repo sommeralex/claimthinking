@@ -263,7 +263,10 @@
             <h2>Hypotheses</h2>
             <button class="info-btn" data-info-key="ach" aria-label="About this view">i</button>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="newHypothesisBtn">+ New Hypothesis</button>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-secondary btn-sm" id="combineHypothesesBtn" title="Pick two or more hypotheses or findings; the AI proposes new hypotheses that connect them, you decide">Combine into new</button>
+            <button type="button" class="btn btn-primary btn-sm" id="newHypothesisBtn">+ New Hypothesis</button>
+          </div>
         </div>
 
         <div class="card">
@@ -275,6 +278,7 @@
 
           <div class="sub-panel active" id="ach-hypotheses">
             <p class="muted hyp-default-note" id="hypDefaultNote"></p>
+            <section id="hypProposals" class="proposals-box hidden" aria-label="AI proposals waiting for your decision"></section>
             <div id="hypothesesOverviewList"></div>
             <div id="hypEditorCard" class="profile-card hidden" style="margin-top:12px;border-left:4px solid var(--accent);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
@@ -314,7 +318,7 @@
                   <textarea id="hypEditContext" rows="2" placeholder="What made you think of it, whom you discussed it with, what you are unsure about"></textarea>
                 </label>
                 <fieldset class="field"><legend>Based on which documents? <span class="muted">(optional)</span></legend>
-                  <p class="muted" style="margin:0;">A whole document, one page or one paragraph. In the reader, <em>Reference</em> next to a paragraph does the same.</p>
+                  <p class="muted" style="margin:0;">A whole document, one page or one paragraph. In the reader, <em>Use this paragraph</em> next to a paragraph does the same.</p>
                   <div id="hypEditRefs" class="ref-rows"></div>
                   <div><button type="button" class="btn btn-ghost btn-sm" id="hypAddRefBtn">+ Add document reference</button></div>
                 </fieldset>

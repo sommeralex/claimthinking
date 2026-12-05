@@ -136,7 +136,12 @@ def save_hypothesis_markdown(
         # Provenance: the creator never changes; every save records who edited, when and why.
         # Hypotheses written before provenance tracking keep an empty author ("unknown") rather than
         # crediting whoever happens to edit them first.
-        "author": (existing_hyp.author if existing_hyp is not None else editor) or ("unknown" if existing_hyp is None else ""),
+        # `created_by` lets a proposal accepted by the researcher credit the AI that wrote it; the
+        # researcher who accepted it is recorded as the editor.
+        "author": (
+            existing_hyp.author if existing_hyp is not None
+            else (str(payload.get("created_by") or "").strip() or editor)
+        ) or ("unknown" if existing_hyp is None else ""),
         "last_edited_by": editor or (existing_hyp.last_edited_by if existing_hyp is not None else "") or "unknown",
         "created_at": (existing_hyp.created_at if existing_hyp is not None else "") or (now_iso if existing_hyp is None else ""),
         "updated_at": now_iso,

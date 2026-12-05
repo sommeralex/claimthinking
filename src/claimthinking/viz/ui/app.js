@@ -10,6 +10,7 @@
     ach: [
       "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
       "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
+      "Combine into new: pick two or more hypotheses or verified findings and, if you like, add your own idea. The AI proposes new hypotheses that connect them; the app checks each proposal without AI (only your items, only verified quotes, a test that could prove it wrong) and you accept, edit or reject it. Accepted proposals start as untested.",
       "Compare (ACH) follows Richards Heuer's Analysis of Competing Hypotheses: hypotheses are ranked by fewest contradictions, not by most support, because supporting evidence is easy to find for almost any idea. Untick a row there to see what happens without that piece of evidence.",
     ],
     linter:
@@ -211,7 +212,17 @@
     });
     if (!res.ok) {
       const txt = await res.text();
-      throw new Error(txt || `HTTP ${res.status}`);
+      let msg = txt || `HTTP ${res.status}`;
+      let code = "";
+      try {
+        const data = JSON.parse(txt);
+        if (data && data.error) msg = String(data.error);
+        code = (data && data.code) || "";
+      } catch (_) { /* not JSON: keep the text */ }
+      const err = new Error(msg);
+      err.status = res.status;
+      err.code = code;
+      throw err;
     }
     return res.json();
   }
@@ -938,6 +949,7 @@
       activateAchSubTab("ach-hypotheses");
       openHypEditor(null);
     });
+    $("combineHypothesesBtn").addEventListener("click", () => openCombineDialog([]));
     $("hypEditCancelBtn").addEventListener("click", () => {
       state.editingHypId = null;
       $("hypEditorCard").classList.add("hidden");
@@ -2610,6 +2622,261 @@
       .filter((r) => r.paper_id);
   }
 
+  /* ---------------- Combine hypotheses and findings into new ones (CT-050) ----------------
+     The researcher picks two or more items and may add an idea; the AI proposes, deterministic
+     code checks each proposal on the server, and the researcher accepts, edits or rejects. */
+  const TLP_STRICT_ORDER = ["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"];
+  const strictestTlp = (levels) => TLP_STRICT_ORDER.find((l) => levels.includes(l)) || "TLP:CLEAR";
+  const chosenModel = () => ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+  // Elements of a dialog are created on demand, so they are looked up inside the open dialog.
+  const inModal = (id) => $("modalBody").querySelector(`#${id}`);
+
+  function combinePicks(root) {
+    const picked = Array.from(root.querySelectorAll("input[name='combinePick']:checked"));
+    return {
+      h: picked.filter((i) => i.dataset.kind === "h").map((i) => i.value),
+      c: picked.filter((i) => i.dataset.kind === "c").map((i) => i.value),
+      tlp: strictestTlp(picked.map((i) => i.dataset.tlp)),
+      n: picked.length,
+    };
+  }
+
+  function openCombineDialog(preselect = []) {
+    const ws = state.workspace || {};
+    const hyps = ws.hypotheses || [];
+    const findings = (ws.claims || []).filter((c) => c.verified && c.status !== "rejected");
+    const pre = new Set(preselect);
+    const pick = (kind, id, label, sub, tlp) => `
+      <label class="pick-row"><input type="checkbox" name="combinePick" data-kind="${kind}" value="${esc(id)}" data-tlp="${esc(tlp)}" ${pre.has(id) ? "checked" : ""} />
+        <span><span class="mono">${esc(id)}</span> ${esc(label)}${sub ? ` <span class="muted">· ${esc(sub)}</span>` : ""}</span></label>`;
+    openModal("Combine into a new hypothesis", `
+      <form id="combineForm" class="form-stack">
+        <p class="muted" style="margin:0;">Pick two or more. The AI proposes new <span class="term" data-term="hypothesis" role="button" tabindex="0">hypotheses</span> that connect them. You decide what to keep.</p>
+        <fieldset class="field"><legend>Hypotheses</legend>
+          <div class="pick-list">${hyps.map((h) => pick("h", h.id, h.title, "", h.tlp)).join("") || `<span class="muted">No hypotheses yet.</span>`}</div>
+        </fieldset>
+        <fieldset class="field"><legend>Findings from papers <span class="muted">(optional, quote verified word for word)</span></legend>
+          <div class="pick-list">${findings.map((c) => pick("c", c.id, c.statement || c.title, `${c.source}${c.page ? ` p.${c.page}` : ""}`, c.tlp)).join("") || `<span class="muted">No verified findings yet.</span>`}</div>
+        </fieldset>
+        <label class="field"><span>Your idea or question <span class="muted">(optional)</span></span>
+          <textarea id="combineIdea" rows="2" placeholder="e.g., Could the flares and the dips have the same cause?"></textarea>
+        </label>
+        <details class="learn-more"><summary>What happens with my choice?</summary>
+          <p>The AI reads only the items you pick and your idea, and proposes up to three new hypotheses. Before you see them, the app checks each one without AI: it may only combine items you picked, may only cite findings whose quote was found word for word, and must say what would prove it wrong. Problems are listed on the proposal.</p>
+          <p>Nothing is saved as a hypothesis until you accept it. An accepted proposal starts as <em>untested</em>, names the AI as its author and you as the person who accepted it. Rejected proposals stay on record in the project's <span class="mono">proposals</span> folder.</p>
+          <p><em>Write my own</em> opens the editor with your picks already linked, if you prefer to formulate it yourself.</p>
+        </details>
+        <p id="combinePrivacy" class="muted" style="margin:0;"></p>
+        <div id="combineResult" aria-live="polite"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="combineCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="combineOwnBtn">Write my own</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="combineAskBtn">Ask AI for proposals</button>
+        </div>
+      </form>`, false, "form");
+    const form = inModal("combineForm");
+    const out = inModal("combineResult");
+    const showPrivacy = () => {
+      const sel = combinePicks(form);
+      inModal("combinePrivacy").innerHTML = sel.n
+        ? `${sel.n} chosen. ${sel.tlp === "TLP:RED"
+            ? `Includes <span class="term" data-term="tlp" role="button" tabindex="0">private</span> items: only the AI on this computer may read them (${esc(chosenModel())}).`
+            : `Strictest <span class="term" data-term="tlp" role="button" tabindex="0">privacy level</span>: ${esc(TLP_PLAIN[sel.tlp] || sel.tlp)}. Read by your <span class="term" data-term="localai" role="button" tabindex="0">local AI</span> (${esc(chosenModel())}).`}`
+        : "Nothing chosen yet.";
+    };
+    form.addEventListener("change", showPrivacy);
+    showPrivacy();
+    inModal("combineCancelBtn").addEventListener("click", closeModal);
+    inModal("combineOwnBtn").addEventListener("click", () => {
+      const sel = combinePicks(form);
+      const claims = (ws.claims || []).filter((c) => sel.c.includes(c.id));
+      closeModal();
+      switchView("ach");
+      activateAchSubTab("ach-hypotheses");
+      openHypEditor(null);
+      state.hypDerivedFrom = sel.h;
+      $("hypEditTlp").value = sel.tlp === "TLP:AMBER" ? "TLP:RED" : sel.tlp;
+      const parts = [...sel.h, ...sel.c];
+      $("hypEditContext").value = parts.length ? `Combines ${parts.join(", ")}.` : "";
+      renderRefRows(claims.filter((c) => c.source).map((c) => ({ paper_id: c.source, page: c.page, note: c.id })));
+      $("hypEditStatusMsg").textContent = parts.length ? `Linked to ${parts.join(", ")}. Write the new statement and what would prove it wrong.` : "";
+      $("hypEditTitle").focus();
+    });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sel = combinePicks(form);
+      if (sel.n < 2) {
+        out.innerHTML = `<p class="form-error">Choose at least two items to combine.</p>`;
+        return;
+      }
+      if (state.isSnapshot) {
+        out.innerHTML = `<p class="muted">Asking the AI needs the app installed on your computer. This online demo is read-only. <em>Write my own</em> shows how a combined hypothesis is linked.</p>`;
+        showToast("Asking the AI needs the app installed on your computer. This online demo is read-only.", "info");
+        return;
+      }
+      await runBusy(inModal("combineAskBtn"), "Asking the AI…", async () => {
+        out.innerHTML = "";
+        try {
+          const res = await apiPost("/api/synthesis/propose", {
+            space_id: state.activeSpaceId || "default",
+            hypothesis_ids: sel.h,
+            claim_ids: sel.c,
+            idea: inModal("combineIdea").value.trim(),
+            model: chosenModel(),
+            researcher: $("activeUserInput").value.trim() || "researcher",
+          });
+          state.workspace = res.workspace;
+          renderAll();
+          out.innerHTML = res.proposals.length
+            ? `<p class="muted" style="margin:0 0 8px;">${res.proposals.length} proposal${res.proposals.length === 1 ? "" : "s"} from ${esc(res.model)} in ${res.seconds} s. They also wait in the Hypotheses list until you decide.</p>${res.proposals.map((p) => proposalCardHtml(p, false)).join("")}`
+            : `<p class="form-error">The AI gave no usable proposal. Try again, add your own idea, or choose another model in the AI Assistant.</p>`;
+          bindProposalActions(out);
+        } catch (err) {
+          out.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+        }
+        out.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    });
+  }
+
+  function proposalCardHtml(p, primary = true) {
+    const fact = (label, value) => (value ? `<dt>${label}</dt><dd>${value}</dd>` : "");
+    const notes = p.check_notes || [];
+    return `
+      <article class="proposal-card" data-proposal="${esc(p.id)}">
+        <div class="proposal-head"><strong>${esc(p.title)}</strong> <span class="badge badge-violet" title="Proposed by ${esc(p.model || "an AI")}. Not evidence.">AI proposal</span></div>
+        <p class="proposal-statement">${esc(p.statement)}</p>
+        <dl class="proposal-facts">
+          ${fact("Combines", esc((p.combines || []).join(" + ")))}
+          ${fact("Connecting idea", esc(p.bridging_assumption))}
+          ${fact(`Would be wrong if (<span class="term" data-term="falsification" role="button" tabindex="0">test</span>)`, p.falsification_criterion ? esc(p.falsification_criterion) : `<span class="badge badge-warn">no test given</span>`)}
+          ${fact("Not yet checked", esc(p.missing_evidence))}
+          ${fact("Cites", esc((p.cited_claims || []).join(", ")))}
+          ${p.researcher_idea ? fact("Your idea", esc(p.researcher_idea)) : ""}
+        </dl>
+        ${notes.length
+          ? `<ul class="check-notes">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`
+          : `<p class="check-ok">✓ Checked by the app: combines only your items and cites only verified findings.</p>`}
+        <p class="proposal-meta">${esc(p.id)} · proposed by ${esc(p.model || "an AI")} · ${esc(TLP_PLAIN[p.tlp] || p.tlp || "")}</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-proposal-reject="${esc(p.id)}">Reject</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-proposal-edit="${esc(p.id)}">Edit first</button>
+          <button type="button" class="btn ${primary ? "btn-primary" : "btn-secondary"} btn-sm" data-proposal-accept="${esc(p.id)}" ${p.falsification_criterion ? "" : `disabled title="Write what would prove it wrong first: use Edit first"`}>Accept as hypothesis</button>
+        </div>
+      </article>`;
+  }
+
+  function findProposal(pid) {
+    return ((state.workspace && state.workspace.hypothesis_proposals) || []).find((p) => p.id === pid);
+  }
+
+  async function decideProposal(btn, pid, decision, edits = null) {
+    if (state.isSnapshot) {
+      showToast("Saving needs the app installed on your computer. This online demo is read-only.", "info");
+      return null;
+    }
+    return runBusy(btn, decision === "accept" ? "Saving…" : "Rejecting…", async () => {
+      try {
+        const res = await apiPost("/api/synthesis/decide", {
+          space_id: state.activeSpaceId || "default",
+          id: pid,
+          decision,
+          edits,
+          researcher: $("activeUserInput").value.trim() || "researcher",
+        });
+        state.workspace = res.workspace;
+        renderAll();
+        const card = btn.isConnected ? btn.closest(".proposal-card") : null;
+        if (decision === "accept") {
+          const hid = res.saved.id;
+          if (card) card.outerHTML = `<p class="check-ok proposal-done">✓ Saved ${esc(pid)} as <button type="button" class="link-title" data-hyp-card="${esc(hid)}">${esc(hid)} ${esc(res.saved.meta.title)}</button>. It stays untested until someone searches for counter-evidence.</p>`;
+          showToast(`Saved as ${hid}. It stays untested until someone searches for counter-evidence.`, "success");
+        } else {
+          if (card) card.outerHTML = `<p class="muted proposal-done">Rejected ${esc(pid)}. The record stays in the proposals folder.</p>`;
+          showToast(`Rejected ${pid}. The record stays in the proposals folder.`, "info");
+        }
+        return res;
+      } catch (err) {
+        const card = btn.isConnected ? btn.closest(".proposal-card") : null;
+        if (card) {
+          let errEl = card.querySelector(".form-error");
+          if (!errEl) {
+            errEl = document.createElement("p");
+            errEl.className = "form-error";
+            card.querySelector(".form-actions").before(errEl);
+          }
+          errEl.textContent = err.message;
+        }
+        showToast(err.message, "error");
+        return null;
+      }
+    });
+  }
+
+  function openProposalEditor(pid) {
+    const p = findProposal(pid);
+    if (!p) {
+      showToast(`Proposal ${pid} is no longer waiting for a decision.`, "info");
+      return;
+    }
+    openModal(`Edit ${pid} before accepting`, `
+      <form id="proposalEditForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" id="propEditTitle" value="${esc(p.title)}" required /></label>
+        <label class="field"><span>Statement</span><textarea id="propEditStatement" rows="3" required>${esc(p.statement)}</textarea></label>
+        <label class="field"><span>What would prove it wrong? (<span class="term" data-term="falsification" role="button" tabindex="0">falsification condition</span>)</span>
+          <textarea id="propEditFalsification" rows="2" placeholder="e.g., Speckle imaging finds no companion within 2 arcsec." required>${esc(p.falsification_criterion || "")}</textarea></label>
+        <p class="muted" style="margin:0;">Combines ${esc((p.combines || []).join(" + ") || "your picks")}. The links to those items and the cited findings are kept.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="propEditCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="propEditSaveBtn">Accept as hypothesis</button>
+        </div>
+      </form>`, false, "form");
+    inModal("propEditCancelBtn").addEventListener("click", closeModal);
+    inModal("proposalEditForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await decideProposal(inModal("propEditSaveBtn"), pid, "accept", {
+        title: inModal("propEditTitle").value.trim(),
+        statement: inModal("propEditStatement").value.trim(),
+        falsification_criterion: inModal("propEditFalsification").value.trim(),
+      });
+      if (res) {
+        closeModal();
+        openHypothesisCard(res.saved.id);
+      }
+    });
+  }
+
+  function bindProposalActions(root) {
+    root.querySelectorAll("[data-proposal-accept]").forEach((b) => b.addEventListener("click", () => decideProposal(b, b.dataset.proposalAccept, "accept")));
+    root.querySelectorAll("[data-proposal-reject]").forEach((b) => b.addEventListener("click", () => decideProposal(b, b.dataset.proposalReject, "reject")));
+    root.querySelectorAll("[data-proposal-edit]").forEach((b) => b.addEventListener("click", () => openProposalEditor(b.dataset.proposalEdit)));
+  }
+
+  // The list shows one line per waiting proposal; the full card (with Accept / Edit first / Reject)
+  // opens in a dialog, like a hypothesis (CLAUDE.md §4.3).
+  function openProposalCard(pid) {
+    const p = findProposal(pid);
+    if (!p) {
+      showToast(`Proposal ${pid} is no longer waiting for a decision.`, "info");
+      return;
+    }
+    openModal(`Proposal ${p.id}`, proposalCardHtml(p, true));
+    bindProposalActions($("modalBody"));
+  }
+
+  function renderProposalsBox() {
+    const box = $("hypProposals");
+    if (!box) return;
+    const pending = (state.workspace && state.workspace.hypothesis_proposals) || [];
+    box.classList.toggle("hidden", !pending.length);
+    box.innerHTML = pending.length
+      ? `<p class="proposals-title">${pending.length} AI proposal${pending.length === 1 ? " waits" : "s wait"} for your decision</p>
+         <ul class="proposal-rows">${pending.map((p) => `<li><button type="button" class="link-title" data-open-proposal="${esc(p.id)}" title="Read it, then accept, edit or reject it"><span class="mono">${esc(p.id)}</span> ${esc(p.title)}</button></li>`).join("")}</ul>`
+      : "";
+    box.querySelectorAll("[data-open-proposal]").forEach((b) => b.addEventListener("click", () => openProposalCard(b.dataset.openProposal)));
+  }
+
+
   function renderACHView() {
     const ws = state.workspace || { hypotheses: [], ach: { hypotheses: [], rows: [] } };
     const ach = ws.ach, hyps = ach.hypotheses;
@@ -2676,6 +2943,7 @@
             <div class="row-menu-popover">
               <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-edit="${esc(h.id)}">${isRef ? "Copy into this project and edit" : "Edit"}</button>
               <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-conseq="${esc(h.id)}">What depends on it?</button>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-combine="${esc(h.id)}">Combine with others…</button>
               <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-reflect="${esc(h.id)}">Ask AI about it</button>
             </div>
           </details>
@@ -2715,6 +2983,10 @@
         activateAchSubTab("ach-consequence");
       });
     });
+    list.querySelectorAll("[data-hyp-combine]").forEach((b) => {
+      b.addEventListener("click", () => { closeMenus(); openCombineDialog([b.dataset.hypCombine]); });
+    });
+    renderProposalsBox();
     list.querySelectorAll("[data-hyp-reflect]").forEach((b) => {
       b.addEventListener("click", () => {
         closeMenus();
@@ -3280,7 +3552,7 @@
           ${(d.warnings || []).map((w) => `<div class="up-warning">⚠ ${esc(w)}</div>`).join("")}
         </li>`).join("")}</ul>` : ""}
       ${added.length ? `<div class="next-step">
-        <div><strong>Next step: attach paragraphs to a hypothesis.</strong> Open a document, then use <em>+ Attach to hypothesis</em> next to a paragraph. The quote is saved word-for-word as evidence.</div>
+        <div><strong>Next step: attach paragraphs to a hypothesis.</strong> Open a document, then choose <em>Use this paragraph</em> next to a paragraph: start a new hypothesis there, or quote it word for word as evidence.</div>
         <div class="next-step-actions">
           <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(first.id)}">Open “${esc(String(first.title).slice(0, 40))}”</button>
           <button type="button" class="btn btn-ghost btn-sm" data-goto-view="ach">Go to 2 Hypotheses</button>
@@ -4110,7 +4382,7 @@
       <div class="reader-hyp-ribbon">
         <div class="reader-hyp-row">
           <span style="font-size:12px;font-weight:700;">Document Hypothesis Map:</span>
-          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet — click <strong>+ Attach to hypothesis</strong> next to any paragraph below.</span>` : ""}
+          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet. Use <strong>Use this paragraph</strong> next to any paragraph below.</span>` : ""}
           ${supOrigin.map((g) => `<button type="button" class="badge badge-success" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to supporting passage on p.${g.firstPage}">+ ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
           ${conOrigin.map((g) => `<button type="button" class="badge badge-danger" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to contradicting passage on p.${g.firstPage}">− ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
         </div>
@@ -4155,11 +4427,17 @@
               ${paraRefs.map(refBadge).join(" ")}
               ${badgeLinks || (paraRefs.length ? "" : `<span class="muted" style="font-size:12px;">No hypothesis points here yet</span>`)}
             </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" title="Save this passage as a quoted claim and attach it to a hypothesis">+ Attach to hypothesis</button>` : ""}
-              ${!state.isSnapshot ? `<button type="button" class="btn btn-ghost btn-sm" data-ref-para="${pIdx}" title="Mark this paragraph as a basis of a hypothesis (no quote needed)">Reference</button>` : ""}
-              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}">Ask AI</button>
-            </div>
+            ${state.isSnapshot
+              ? `<button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}">Ask AI</button>`
+              : `<details class="row-menu para-menu">
+                  <summary class="btn btn-ghost btn-sm" aria-label="Use paragraph ${pIdx + 1} for a hypothesis">Use this paragraph ▾</summary>
+                  <div class="row-menu-popover">
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-new-hyp-para="${pIdx}" title="Open the hypothesis editor with this paragraph as its first source">Start a new hypothesis here</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-pin-para="${pIdx}" title="Save a word-for-word quote from this paragraph as evidence for or against a hypothesis">Quote it as evidence…</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-ref-para="${pIdx}" title="Note that a hypothesis is based on this paragraph, page or document (no quote needed)">Mark as basis of a hypothesis…</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-para-copilot="${pIdx}">Ask AI about it</button>
+                  </div>
+                </details>`}
           </div>
         </div>`;
     }).join("");
@@ -4217,8 +4495,8 @@
          </div>`
       : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only</span>${canAttachPdf ? ` <button type="button" class="btn btn-secondary btn-sm" data-reader-attach-pdf="${esc(paper.id)}">+ Add the PDF for this document</button>` : ""}`;
     const readerHelpHtml = hasPdf
-      ? `<div class="reader-help"><strong>Two ways to link this document to a hypothesis:</strong> <em>+ Attach to hypothesis</em> saves a word-for-word quote as evidence (select text in the PDF or use the button next to a paragraph). <em>Reference</em> just marks a paragraph, page or the whole document as a basis of a hypothesis.</div>`
-      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Link a paragraph to a hypothesis with <em>+ Attach to hypothesis</em> (saves a word-for-word quote as evidence) or <em>Reference</em> (marks the paragraph, page or document as a basis). ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
+      ? `<div class="reader-help"><strong>Link this document to a hypothesis:</strong> select text in the PDF to quote it as evidence, or switch to the text view and use <em>Use this paragraph</em> to start a new hypothesis, quote it, or mark it as a basis.</div>`
+      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. <em>Use this paragraph</em> next to each paragraph starts a new hypothesis there, saves a word-for-word quote as evidence, or marks the paragraph, page or document as a basis. ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
 
     openModal(
       `Document Reader — ${paper.id} · page ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} pages with text)` : ""}`,
@@ -4322,6 +4600,44 @@
         await runConsequenceSimulation(hid, null);
       });
     });
+    // One menu per paragraph; opening one closes the others, choosing an item closes it.
+    const paraMenus = mb.querySelectorAll("details.para-menu");
+    // The paragraph list scrolls inside the dialog, which would cut off a menu near its edges, so
+    // the menu is placed relative to the window (below its button, or above if there is no room)
+    // and closes as soon as anything scrolls.
+    const placeParaMenu = (d) => {
+      const pop = d.querySelector(".row-menu-popover");
+      const r = d.querySelector("summary").getBoundingClientRect();
+      pop.classList.add("is-floating");
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      const roomBelow = r.bottom + 4 + h <= window.innerHeight - 8;
+      pop.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+      pop.style.top = `${roomBelow ? r.bottom + 4 : Math.max(8, r.top - 4 - h)}px`;
+    };
+    paraMenus.forEach((d) => d.addEventListener("toggle", () => {
+      if (!d.open) return;
+      paraMenus.forEach((o) => o !== d && (o.open = false));
+      placeParaMenu(d);
+      document.addEventListener("scroll", () => { d.open = false; }, { capture: true, once: true });
+    }));
+    mb.querySelectorAll("details.para-menu .menu-item-btn").forEach((b) => b.addEventListener("click", () => {
+      const d = b.closest("details");
+      if (d) d.open = false;
+    }));
+    mb.querySelectorAll("[data-new-hyp-para]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.newHypPara || 0);
+        const ref = { paper_id: paper.id, page: curPgObj.page, paragraph: idx + 1, note: "" };
+        closeModal();
+        switchView("ach");
+        activateAchSubTab("ach-hypotheses");
+        openHypEditor(null);
+        if (paper.tlp) $("hypEditTlp").value = paper.tlp === "TLP:AMBER" ? "TLP:RED" : paper.tlp;
+        renderRefRows([ref]);
+        $("hypEditStatusMsg").textContent = `Based on ${paper.id} p.${curPgObj.page} ¶${idx + 1}. Write the statement and what would prove it wrong.`;
+        $("hypEditTitle").focus();
+      });
+    });
     mb.querySelectorAll("[data-pin-para]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.pinPara || 0);
@@ -4335,7 +4651,7 @@
         if (!cardEl || cardEl.querySelector(".ref-inline-form")) return;
         const own = (ws.hypotheses || []).filter((h) => !h.readonly_ref);
         if (!own.length) {
-          showToast("Create a hypothesis first (step 2 Hypotheses).", "info");
+          showToast("There is no hypothesis yet. Choose 'Start a new hypothesis here' in the same menu.", "info");
           return;
         }
         const form = document.createElement("form");
