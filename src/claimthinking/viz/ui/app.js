@@ -984,7 +984,14 @@
         <h3>${esc(ch.headline)}</h3>
         <p>${esc(ch.pitch)}</p>
         <div class="scrolly-feature-pills">
-          ${ch.features.map((f) => `<span class="scrolly-pill"><strong class="mono">${esc(f.id)}</strong> ${esc(f.feature.split("(")[0].trim())}</span>`).join("")}
+          ${ch.features.map((f) => `
+            <details class="scrolly-feature-item">
+              <summary><strong class="mono">${esc(f.id)}</strong> <span>${esc(f.feature.split("(")[0].trim())}</span></summary>
+              <div class="muted" style="margin-top:5px;font-size:12px;line-height:1.45;">
+                ${esc(f.notes)}
+                <div class="mono" style="margin-top:3px;font-size:11px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
+              </div>
+            </details>`).join("")}
         </div>
         <div>
           <button type="button" class="btn btn-secondary btn-sm" data-jump-view="${esc(ch.targetView)}">${esc(ch.ctaLabel)}</button>
@@ -999,6 +1006,10 @@
         e.stopPropagation();
         switchView(btn.dataset.jumpView);
       });
+    });
+
+    $("scrollyStepsContainer").querySelectorAll("details.scrolly-feature-item").forEach((det) => {
+      det.addEventListener("click", (e) => e.stopPropagation());
     });
 
     $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((card) => {
@@ -1041,11 +1052,19 @@
     const usp = ps.usp_comparison || { columns: [], rows: [] };
     if (usp.columns && usp.columns.length) {
       $("homeComparisonTable").innerHTML = `
-        <thead><tr><th>Capability</th>${usp.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+        <thead><tr><th>What Claimthinking Does (Click to Explain)</th>${usp.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
         <tbody>${(usp.rows || []).map((row) => `
           <tr>
-            <td><strong>${esc(row.dimension)}</strong></td>
-            ${(row.values || []).map((v, vIdx) => `<td>${vIdx === row.values.length - 1 ? `<span class="badge badge-success">${esc(v)}</span>` : esc(v)}</td>`).join("")}
+            <td>
+              <details class="usp-details">
+                <summary>${esc(row.dimension)}</summary>
+                ${row.feature_detail ? `<p>${esc(row.feature_detail)}</p>` : ""}
+              </details>
+            </td>
+            ${(row.values || []).map((v, vIdx) => {
+              if (vIdx === row.values.length - 1) return `<td><span class="badge badge-success">${esc(v)}</span></td>`;
+              return v === "-" ? `<td class="muted" style="text-align:center;">-</td>` : `<td>${esc(v)}</td>`;
+            }).join("")}
           </tr>`).join("")}</tbody>`;
     }
 

@@ -212,6 +212,18 @@
 
 ---
 
+## 2026-12-05 — Minimal Comparison Table (`-`) & Expandable Plain-English Feature Items on Home
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `usp-table`, `progressive-disclosure`, `scannability`, `expandable-features`
+- **User Prompt / Core Idea:** Replace repetitive `None` labels with concise `-` dashes in the Home comparison table and make both comparison capabilities and Home feature items cleanly expandable with plain-English explanations of what each feature actually does.
+- **Synthesis & Architectural Implications:**
+  - Updated [`get_competitive_usp_matrix()`](../src/claimthinking/project_status.py) to use concise dashes (`-`) and plain-language `feature_detail` explanations inside collapsible `<details class="usp-details">` rows.
+  - Turned static `.scrolly-pill` feature chips in `#scrollyStepsContainer` ([`app.js`](../src/claimthinking/viz/ui/app.js)) into expandable `<details class="scrolly-feature-item">` cards showing each capability's purpose, status, and module links without crowding default views.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

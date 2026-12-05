@@ -95,40 +95,46 @@ def parse_home_sync_status(features_path: Path, repo_root: Path, threshold: int 
 
 
 def get_competitive_usp_matrix() -> Dict[str, Any]:
-    """Return structured comparison of Claimthinking vs. typical research tools."""
+    """Return concise, self-explanatory comparison of Claimthinking vs. research tools."""
     return {
         "columns": [
-            "Zotero + AI",
+            "Zotero",
             "Obsidian",
-            "Elicit / Consensus",
+            "Elicit",
             "NotebookLM",
             "PaperQA2",
             "Claimthinking",
         ],
         "rows": [
             {
-                "dimension": "Anti-Scooping Firewall (TLP:RED Local Only)",
-                "values": ["Partial (local files)", "Local / cloud plugins", "Cloud SaaS", "Cloud SaaS", "API default", "Strict Localhost Firewall"],
+                "dimension": "Keep Unpublished Work Offline (TLP:RED)",
+                "feature_detail": "Marks sensitive pre-publication papers and hypotheses as TLP:RED and blocks them from leaving localhost, preventing cloud models or third-party platforms from absorbing unreleased ideas.",
+                "values": ["Partial", "Plugins", "Cloud", "Cloud", "API", "Localhost TLP:RED"],
             },
             {
-                "dimension": "Deterministic Verbatim Quote Check (Belegpflicht)",
-                "values": ["Manual", "Manual", "Opaque AI", "Clickable, no tamper check", "LLM-checked", "Character Checksum Proof"],
+                "dimension": "Verify Quotes Character-by-Character",
+                "feature_detail": "Every factual claim links to an exact PDF page and substring checked deterministically by Python (including line-break and encoding repair) so AI hallucinations cannot pass as verified evidence.",
+                "values": ["Manual", "Manual", "Opaque AI", "Link only", "LLM check", "Checksum Proof"],
             },
             {
-                "dimension": "Falsification-First (Popper + Heuer ACH + Toulmin)",
-                "values": ["None", "Manual templates", "Confirm-biased", "Summaries", "Q&A only", "Interactive ACH + Counter-Probe"],
+                "dimension": "Test Competing Hypotheses (ACH & Popper)",
+                "feature_detail": "Ranks alternative explanations strictly by fewest contradictions rather than confirming hits, enforces a Popper falsification criterion, and flags unchallenged hypotheses as UNTESTED.",
+                "values": ["-", "Templates", "-", "Summary", "-", "ACH + Counter-Probe"],
             },
             {
-                "dimension": "Deterministic SI Units & Interval Clash Checks",
-                "values": ["None", "None", "None", "None", "None", "Built-In SI & Bounds Solver"],
+                "dimension": "Catch Hidden Unit & Error-Bar Clashes (SI)",
+                "feature_detail": "Mathematically converts measurements across units (e.g., 1120 +/- 45 ppm vs. 0.091 +/- 0.0025 %) into canonical SI base units to spot incompatible intervals even when LLMs miss them.",
+                "values": ["-", "-", "-", "-", "-", "Zero-AI SI Solver"],
             },
             {
-                "dimension": "Self-Aware Local vs. Frontier Model Benchmarks",
-                "values": ["None", "None", "Fixed Cloud", "Fixed Cloud", "Config only", "Live Ollama vs. Frontier MCP"],
+                "dimension": "Self-Aware Local vs. Frontier Model Guide",
+                "feature_detail": "Benchmarks free local models (qwen4:35b-a3b) head-to-head against your Frontier subscription via MCP on real research tasks, advising researchers when local suffices vs. when to escalate.",
+                "values": ["-", "-", "Fixed Cloud", "Fixed Cloud", "Config", "Local vs. Frontier"],
             },
             {
-                "dimension": "Graph -> Document Reader & Safe AI Branches",
-                "values": ["Folder tree", "Hairball graph", "Tables", "Chat notes", "CLI only", "Jump-to-Page + Copilot + PR Branches"],
+                "dimension": "Jump Graph -> PDF Page & Safe AI Copilot",
+                "feature_detail": "Click any graph node or claim to jump directly to its archived source page, brainstorm hypotheses with a self-aware local Copilot, or save code feature drafts safely on isolated ai-draft/* branches.",
+                "values": ["Folders", "Hairball", "Tables", "Chat", "CLI", "Page Jump + Copilot"],
             },
         ],
     }
