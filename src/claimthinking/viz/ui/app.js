@@ -80,6 +80,15 @@
     bindSubTabs();
     bindControls();
 
+    const rawHash = (window.location.hash || "").replace(/^#/, "").trim();
+    const validViews = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+    if (validViews.has(rawHash)) {
+      state.activeView = rawHash;
+      applyActiveViewUI(rawHash, false);
+    } else if (!window.location.hash) {
+      history.replaceState(null, "", `#${state.activeView}`);
+    }
+
     const snapNode = $("claimthinking-snapshot");
     if (snapNode && snapNode.textContent.trim().startsWith("{")) {
       state.isSnapshot = true;
@@ -102,15 +111,6 @@
       } catch (_) {}
     } else {
       state.workspace = await apiGet("/api/workspace");
-    }
-
-    const rawHash = (window.location.hash || "").replace(/^#/, "").trim();
-    const validViews = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
-    if (validViews.has(rawHash)) {
-      state.activeView = rawHash;
-      applyActiveViewUI(rawHash, false);
-    } else if (!window.location.hash) {
-      history.replaceState(null, "", `#${state.activeView}`);
     }
 
     renderAll();
