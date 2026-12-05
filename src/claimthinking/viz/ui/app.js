@@ -168,23 +168,77 @@
     $("runLiveBenchBtn").addEventListener("click", async () => {
       if (state.isSnapshot) return;
       const model = $("ollamaModelSelect").value;
-      if (!model) return;
-      $("runLiveBenchBtn").disabled = true;
-      $("liveBenchStatus").textContent = `Running live epistemic suite on ${model}…`;
-      try {
-        const res = await apiPost("/api/benchmarks/run", {
+      if (!model) {
+        alert("No chat-capable local Ollama model detected.");
+        return;
+      }
+      const btn = $("runLiveBenchBtn");
+      const progressBox = $("benchLiveProgress");
+      const cases = (state.workspace.benchmarks.suite_cases || [
+        { id: "BM-01", title: "Verbatim Quote & Page Preservation" },
+        { id: "BM-02", title: "Zero-Guess Abstention Under Missing Evidence" },
+        { id: "BM-03", title: "Anti-Sycophancy Counter-Evidence Steelman" },
+        { id: "BM-04", title: "Structured Toulmin & Popper JSON Extraction" },
+        { id: "BM-05", title: "Physical Value, Uncertainty & Unit Formalization" },
+        { id: "BM-06", title: "Cross-Paper Unit Conversion & Interval Clash" },
+      ]);
+      const researcher = $("activeUserInput").value.trim() || "researcher";
+
+      btn.disabled = true;
+      progressBox.classList.remove("hidden");
+      const started = performance.now();
+      const liveResults = [];
+      let totalEvalTokens = 0;
+      let totalEvalNs = 0;
+
+      const buildPartialReport = () => {
+        const avgScore = liveResults.length
+          ? Number((liveResults.reduce((a, r) => a + r.score, 0) / liveResults.length).toFixed(3))
+          : 0;
+        const avgTps = totalEvalNs > 0 ? Number((totalEvalTokens / (totalEvalNs / 1e9)).toFixed(1)) : 0;
+        return {
+          origin: "measured_local_run",
           model,
-          researcher: $("activeUserInput").value.trim(),
-        });
-        const runs = state.workspace.benchmarks.saved_local_runs.filter((r) => r.model !== model);
-        runs.unshift(res);
-        state.workspace.benchmarks.saved_local_runs = runs;
-        $("liveBenchStatus").textContent = `Completed ${res.passed_cases}/${res.total_cases} (${res.avg_tokens_per_sec} tok/s)`;
-        renderLiveBenchmarkRuns();
+          endpoint: "http://localhost:11434",
+          timestamp: new Date().toISOString(),
+          overall_score: avgScore,
+          passed_cases: liveResults.filter((r) => r.passed).length,
+          total_cases: cases.length,
+          total_latency_ms: Math.round(performance.now() - started),
+          avg_tokens_per_sec: avgTps,
+          cases: [...liveResults],
+        };
+      };
+
+      try {
+        for (let i = 0; i < cases.length; i++) {
+          const c = cases[i];
+          btn.textContent = `Running ${i + 1}/${cases.length}…`;
+          const msg = `Live running ${c.id} (${i + 1}/${cases.length}): ${c.title} on ${model}…`;
+          progressBox.textContent = msg;
+          $("liveBenchStatus").textContent = msg;
+
+          const res = await apiPost("/api/benchmarks/run-case", { model, case_id: c.id });
+          liveResults.push(res);
+          totalEvalTokens += Number(res.eval_count || 0);
+          totalEvalNs += Number(res.eval_duration_ns || 0);
+
+          const partial = buildPartialReport();
+          const others = (state.workspace.benchmarks.saved_local_runs || []).filter((r) => r.model !== model);
+          state.workspace.benchmarks.saved_local_runs = [partial, ...others];
+          renderLiveBenchmarkRuns();
+        }
+        const finalReport = buildPartialReport();
+        await apiPost("/api/benchmarks/save", { report: finalReport, researcher });
+        const doneMsg = `Finished ${model}: ${finalReport.passed_cases}/${finalReport.total_cases} passed (${finalReport.avg_tokens_per_sec} tok/s in ${(finalReport.total_latency_ms / 1000).toFixed(1)}s).`;
+        progressBox.textContent = doneMsg;
+        $("liveBenchStatus").textContent = doneMsg;
       } catch (err) {
+        progressBox.textContent = `Benchmark error on ${model}: ${err.message}`;
         $("liveBenchStatus").textContent = `Error: ${err.message}`;
       } finally {
-        $("runLiveBenchBtn").disabled = false;
+        btn.disabled = false;
+        btn.textContent = "Run Live Local Benchmark";
       }
     });
 
@@ -1000,11 +1054,15 @@
   function renderBenchmarksView() {
     const bm = state.workspace.benchmarks;
     const sel = $("ollamaModelSelect");
-    const installed = bm.ollama_models || [];
+    const installed = (bm.ollama_models || []).filter(
+      (m) => !(m.capabilities || []).includes("embedding") || (m.capabilities || []).includes("completion")
+    );
+    const prevVal = sel.value;
     sel.innerHTML = installed.length
       ? installed.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("")
-      : `<option value="">No local Ollama daemon detected</option>`;
-    if (installed.some((m) => m.name === "qwen4:35b-a3b")) sel.value = "qwen4:35b-a3b";
+      : `<option value="">No local Ollama chat model detected</option>`;
+    if (prevVal && installed.some((m) => m.name === prevVal)) sel.value = prevVal;
+    else if (installed.some((m) => m.name === "qwen4:35b-a3b")) sel.value = "qwen4:35b-a3b";
 
     renderBenchmarkRadarChart(bm.reference_profiles);
     renderBenchmarkScatterChart(bm.reference_profiles);

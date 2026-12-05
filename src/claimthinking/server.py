@@ -16,10 +16,13 @@ from typing import Any, Dict, List, Optional
 
 from .agents import run_maxim_counter_probe
 from .benchmark import (
+    get_benchmark_suite,
     get_reference_model_profiles,
     list_ollama_models,
     load_saved_benchmarks,
     run_live_ollama_benchmark,
+    run_single_benchmark_case,
+    save_benchmark_report,
 )
 from .collab import (
     add_whiteboard_note,
@@ -171,6 +174,10 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
         },
         "radar": radar,
         "benchmarks": {
+            "suite_cases": [
+                {"id": c.id, "title": c.title, "dimension": c.dimension}
+                for c in get_benchmark_suite()
+            ],
             "reference_profiles": get_reference_model_profiles(),
             "saved_local_runs": (
                 load_saved_benchmarks(vault_dir / ".claimthinking" / "benchmarks")
@@ -316,6 +323,35 @@ def make_handler(vault_dir: Path):
                     self._send_json(200, report)
                 except Exception as exc:
                     self._send_json(502, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/benchmarks/run-case":
+                model = str(body.get("model") or "qwen4:35b-a3b")
+                case_id = str(body.get("case_id") or "")
+                try:
+                    result = run_single_benchmark_case(model=model, case_id=case_id)
+                    self._send_json(200, result)
+                except Exception as exc:
+                    self._send_json(502, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/benchmarks/save":
+                report = body.get("report")
+                if not isinstance(report, dict) or not report.get("model"):
+                    self._send_json(400, {"error": "Invalid benchmark report"})
+                    return
+                save_benchmark_report(report, vault_dir / ".claimthinking" / "benchmarks")
+                user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action="benchmark_run",
+                    prompt_summary=f"Live incremental benchmark on {report['model']}",
+                    agent_client="web-ui",
+                    model_id=f"ollama:{report['model']}",
+                    verified_outcome=f"{report.get('passed_cases')}/{report.get('total_cases')}",
+                )
+                self._send_json(200, {"saved": True})
                 return
 
             if parsed.path == "/api/collab/event":

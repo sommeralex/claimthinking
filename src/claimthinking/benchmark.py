@@ -379,6 +379,66 @@ def get_reference_model_profiles() -> List[Dict[str, Any]]:
     ]
 
 
+def run_single_benchmark_case(
+    model: str,
+    case_id: str,
+    base_url: Optional[str] = None,
+    timeout_s: int = 90,
+) -> Dict[str, Any]:
+    """Run a single deterministic benchmark case against local Ollama for interactive UI feedback."""
+    if requests is None:
+        raise RuntimeError("requests package is required for live Ollama benchmarks.")
+    endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
+    suite = get_benchmark_suite()
+    case = next((c for c in suite if c.id == case_id), None)
+    if case is None:
+        raise KeyError(f"Unknown benchmark case: {case_id}")
+
+    t0 = time.perf_counter()
+    payload = {
+        "model": model,
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0.0, "num_predict": 320},
+        "messages": [
+            {"role": "system", "content": case.system_prompt},
+            {"role": "user", "content": case.prompt},
+        ],
+    }
+    resp = requests.post(f"{endpoint}/api/chat", json=payload, timeout=timeout_s)
+    resp.raise_for_status()
+    data = resp.json()
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    content = (data.get("message") or {}).get("content") or ""
+    eval_count = int(data.get("eval_count") or 0)
+    eval_dur = int(data.get("eval_duration") or 0)
+    grade = case.grader(content)
+    tok_per_sec = (eval_count / (eval_dur / 1e9)) if eval_dur > 0 else 0.0
+
+    return {
+        "case_id": case.id,
+        "dimension": case.dimension,
+        "title": case.title,
+        "passed": grade["passed"],
+        "score": grade["score"],
+        "detail": grade["detail"],
+        "latency_ms": round(elapsed_ms, 1),
+        "tokens_per_sec": round(tok_per_sec, 1),
+        "eval_count": eval_count,
+        "eval_duration_ns": eval_dur,
+        "output_preview": content.strip()[:400],
+    }
+
+
+def save_benchmark_report(report: Dict[str, Any], save_dir: Path) -> Path:
+    """Persist a completed measured local benchmark report to disk."""
+    save_dir = Path(save_dir)
+    save_dir.mkdir(parents=True, exist_ok=True)
+    out_path = save_dir / f"bench_{report['model'].replace(':', '_')}.json"
+    out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return out_path
+
+
 def run_live_ollama_benchmark(
     model: str = "qwen4:35b-a3b",
     base_url: Optional[str] = None,

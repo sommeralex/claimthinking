@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from claimthinking.agents import evaluate_agent_traffic_light, simulate_shared_lab_economics
-from claimthinking.benchmark import get_benchmark_suite, get_reference_model_profiles
+from claimthinking.benchmark import get_benchmark_suite, get_reference_model_profiles, run_single_benchmark_case
 from claimthinking.connectors.peacethinking import PeacethinkingClient, PrivacyFirewallError
 from claimthinking.connectors.quotethinking import QuotethinkingClient
 from claimthinking.mcp_server import ClaimthinkingMCPServer
@@ -65,6 +65,8 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
         self.assertFalse(q_case.grader("The centroid shifted around 2 mas.")["passed"])
         profiles = get_reference_model_profiles()
         self.assertTrue(all(p["origin"] == "reference_baseline" for p in profiles))
+        with self.assertRaises(KeyError):
+            run_single_benchmark_case("qwen4:35b-a3b", "BM-NONEXISTENT")
 
     def test_mcp_server_jsonrpc_protocol(self):
         srv = ClaimthinkingMCPServer(DEMO_VAULT)
