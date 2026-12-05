@@ -18,6 +18,10 @@ UI_DIR = REPO_ROOT / "src" / "claimthinking" / "viz" / "ui"
 class TestProjectStatusAndUIConsistency(unittest.TestCase):
     def test_project_status_reads_features_ideas_and_git_history(self):
         ps = get_project_status_payload(DEMO_VAULT)
+        self.assertEqual(ps["repository_url"], "https://github.com/sommeralex/claimthinking")
+        linkedins = {a["linkedin"] for a in ps["authors"]}
+        self.assertIn("https://www.linkedin.com/in/sommeralex/", linkedins)
+        self.assertIn("https://www.linkedin.com/in/matthiasfrenzl/", linkedins)
         self.assertGreaterEqual(len(ps["features"]), 18)
         self.assertGreaterEqual(len(ps["ideas"]), 3)
         self.assertTrue(ps["git"]["available"])
@@ -27,6 +31,9 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
     def test_ui_dom_ids_match_app_js_selectors(self):
         html = (UI_DIR / "index.html").read_text(encoding="utf-8")
         js = (UI_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/sommeralex/claimthinking", html)
+        self.assertIn("https://www.linkedin.com/in/sommeralex/", html)
+        self.assertIn("https://www.linkedin.com/in/matthiasfrenzl/", html)
         html_ids = set(re.findall(r'id="([^"]+)"', html))
         js_ids = set(re.findall(r'\$\("([^"]+)"\)', js))
         self.assertEqual(sorted(js_ids - html_ids), [])

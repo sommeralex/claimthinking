@@ -152,11 +152,38 @@ def get_git_progress(repo_root: Path, max_commits: int = 20) -> Dict[str, Any]:
     }
 
 
+def get_project_metadata() -> Dict[str, Any]:
+    """Return canonical open-source repository and author attribution links."""
+    return {
+        "repository_url": "https://github.com/sommeralex/claimthinking",
+        "repository_label": "sommeralex/claimthinking",
+        "authors": [
+            {
+                "name": "Alexander Sommer",
+                "role": "Initiator & Architecture",
+                "linkedin": "https://www.linkedin.com/in/sommeralex/",
+            },
+            {
+                "name": "Matthias Frenzl",
+                "role": "Research Concept & Physics Domain",
+                "linkedin": "https://www.linkedin.com/in/matthiasfrenzl/",
+            },
+        ],
+    }
+
+
 def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
     """Assemble combined Feature Tracker, Idea Log, and Git Progress payload."""
+    meta = get_project_metadata()
     root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
     if root is None:
-        return {"features": [], "counts": {}, "ideas": [], "git": {"available": False, "commits": []}}
+        return {
+            **meta,
+            "features": [],
+            "counts": {},
+            "ideas": [],
+            "git": {"available": False, "commits": []},
+        }
 
     features = parse_features_markdown(root / "docs" / "FEATURES.md")
     counts: Dict[str, int] = {}
@@ -165,6 +192,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
         counts[st] = counts.get(st, 0) + 1
 
     return {
+        **meta,
         "repo_root": str(root),
         "features": features,
         "counts": counts,

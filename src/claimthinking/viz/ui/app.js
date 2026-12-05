@@ -1166,6 +1166,23 @@
   function renderProjectView() {
     const ps = state.workspace.project_status || { features: [], counts: {}, ideas: [], git: { available: false, commits: [] } };
     const counts = ps.counts || {}, git = ps.git || {};
+    const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
+    const authors = ps.authors || [
+      { name: "Alexander Sommer", role: "Initiator & Architecture", linkedin: "https://www.linkedin.com/in/sommeralex/" },
+      { name: "Matthias Frenzl", role: "Research Concept & Physics Domain", linkedin: "https://www.linkedin.com/in/matthiasfrenzl/" },
+    ];
+    if ($("projectMetaStrip")) {
+      $("projectMetaStrip").innerHTML = `
+        <div>
+          <strong>Repository:</strong>
+          <a class="ext-link mono" href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">${esc(ps.repository_label || "sommeralex/claimthinking")}</a>
+        </div>
+        <div class="footer-links">
+          <strong>Authors:</strong>
+          ${authors.map((a) => `<a class="ext-link" href="${esc(a.linkedin)}" target="_blank" rel="noopener noreferrer">${esc(a.name)}</a> <span class="muted">(${esc(a.role)})</span>`).join(" · ")}
+        </div>
+      `;
+    }
     $("projectKpiGrid").innerHTML = `
       <div class="kpi-card"><div class="kpi-lbl">Verified Features</div><div class="kpi-val" style="color:var(--good)">${counts.verified || 0}</div></div>
       <div class="kpi-card"><div class="kpi-lbl">Built Local</div><div class="kpi-val" style="color:var(--accent)">${counts.built_local || 0}</div></div>
@@ -1197,7 +1214,7 @@
     $("gitCommitsList").innerHTML = (git.commits || []).length
       ? git.commits.map((c) => `
           <div class="commit-item">
-            <div class="mono"><strong>${esc(c.hash)}</strong><div class="muted">${esc(c.date)}</div></div>
+            <div class="mono"><a class="ext-link" href="${esc(repoUrl)}/commit/${esc(c.hash)}" target="_blank" rel="noopener noreferrer"><strong>${esc(c.hash)}</strong></a><div class="muted">${esc(c.date)}</div></div>
             <div>
               <div><strong>${esc(c.subject)}</strong></div>
               <div class="muted" style="font-size:12px;">${esc(c.author)}${c.stat ? " · " + esc(c.stat) : ""}</div>

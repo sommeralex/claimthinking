@@ -90,6 +90,12 @@ Claimthinking does **not** proxy or bypass single-user subscription licenses (su
 - English Guide Translation (`paper-bibliothek.pdf`): [`docs/source-guide/research-system-guide.en.md`](docs/source-guide/research-system-guide.en.md)
 - Proposal Gap Review, DMS Spec & Market Strategy: [`docs/PROPOSAL_REVIEW_AND_STRATEGY.md`](docs/PROPOSAL_REVIEW_AND_STRATEGY.md)
 
+## Repository & Authors
+
+- **GitHub:** [github.com/sommeralex/claimthinking](https://github.com/sommeralex/claimthinking)
+- **Alexander Sommer** (Initiator & Architecture) — [LinkedIn (`sommeralex`)](https://www.linkedin.com/in/sommeralex/)
+- **Matthias Frenzl** (Research Concept & Physics Domain) — [LinkedIn (`matthiasfrenzl`)](https://www.linkedin.com/in/matthiasfrenzl/)
+
 ## License
 
 MIT License — see [`LICENSE`](LICENSE).
