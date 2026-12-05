@@ -66,15 +66,23 @@ html, body {
   z-index: 30;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(12px);
-  border-top: 2.5px solid transparent;
-  border-image: linear-gradient(90deg, var(--accent) 0%, var(--accent) 62%, #06b6d4 62%, #06b6d4 85%, #f59e0b 85%, #f59e0b 100%) 1;
   border-bottom: 1px solid var(--border);
-  padding: 8px 18px;
+  padding: 10px 16px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
+}
+.topbar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 62%, #06b6d4 62%, #06b6d4 85%, #f59e0b 85%, #f59e0b 100%);
+  pointer-events: none;
 }
 [data-theme="dark"] .topbar {
   background: rgba(17, 24, 39, 0.9);
@@ -83,7 +91,7 @@ html, body {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .brand-emblem {
@@ -111,36 +119,37 @@ html, body {
 
 .brand-title {
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .brand-sub {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted);
 }
 
 .nav-tabs {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   flex-wrap: wrap;
 }
 
 .nav-tab {
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 34px;
+  padding: 5px 8px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink-2);
   border-radius: 8px;
   cursor: pointer;
   font-weight: 500;
-  font-size: 13px;
+  font-size: 12.5px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
@@ -193,6 +202,10 @@ html, body {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .btn:hover { background: var(--bg-sunken); }
 .btn-primary {
@@ -845,8 +858,14 @@ details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; b
 .scrolly-hero {
   max-width: 920px;
   margin: 0 auto;
-  padding: 46px 12px 34px;
+  padding: 40px 12px 32px;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.scrolly-metrics-row {
+  width: 100%;
 }
 .scrolly-kicker {
   display: inline-flex;

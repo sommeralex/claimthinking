@@ -1613,7 +1613,7 @@
       })),
       ...measuredOverlays,
     ];
-    const cx = 230, cy = 180, rMax = 122;
+    const cx = 230, cy = 180, rMax = 104;
     let svg = "";
     [0.25, 0.5, 0.75, 1.0].forEach((lvl) => {
       const pts = axes.map((_, i) => { const a = -Math.PI / 2 + (i / axes.length) * Math.PI * 2; return `${(cx + Math.cos(a) * rMax * lvl).toFixed(1)},${(cy + Math.sin(a) * rMax * lvl).toFixed(1)}`; }).join(" ");
@@ -1621,8 +1621,12 @@
     });
     axes.forEach((ax, i) => {
       const a = -Math.PI / 2 + (i / axes.length) * Math.PI * 2;
-      svg += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * rMax).toFixed(1)}" y2="${(cy + Math.sin(a) * rMax).toFixed(1)}" stroke="currentColor" stroke-opacity="0.2" />`;
-      svg += `<text x="${(cx + Math.cos(a) * (rMax + 24)).toFixed(1)}" y="${(cy + Math.sin(a) * (rMax + 20)).toFixed(1)}" font-size="11" font-weight="600" fill="currentColor" text-anchor="middle">${esc(ax.label)}</text>`;
+      const cosA = Math.cos(a), sinA = Math.sin(a);
+      svg += `<line x1="${cx}" y1="${cy}" x2="${(cx + cosA * rMax).toFixed(1)}" y2="${(cy + sinA * rMax).toFixed(1)}" stroke="currentColor" stroke-opacity="0.2" />`;
+      const lx = cx + cosA * (rMax + 26);
+      const ly = cy + sinA * (rMax + 20) + (Math.abs(sinA) < 0.2 ? 4 : sinA > 0 ? 6 : -2);
+      const anchor = Math.abs(cosA) < 0.25 ? "middle" : cosA > 0 ? "start" : "end";
+      svg += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="11" font-weight="600" fill="currentColor" text-anchor="${anchor}">${esc(ax.label)}</text>`;
     });
     series.forEach((p) => {
       const pts = axes.map((ax, i) => { const a = -Math.PI / 2 + (i / axes.length) * Math.PI * 2; return `${(cx + Math.cos(a) * rMax * (p.scores[ax.key] || 0)).toFixed(1)},${(cy + Math.sin(a) * rMax * (p.scores[ax.key] || 0)).toFixed(1)}`; }).join(" ");
@@ -1636,14 +1640,17 @@
   }
 
   function renderBenchmarkScatterChart(profiles) {
-    const padL = 56, padB = 45, w = 460, h = 320, plotW = w - padL - 25, plotH = h - padB - 25;
-    let svg = `<line x1="${padL}" y1="20" x2="${padL}" y2="${h - padB}" stroke="currentColor" stroke-opacity="0.4" /><line x1="${padL}" y1="${h - padB}" x2="${w - 20}" y2="${h - padB}" stroke="currentColor" stroke-opacity="0.4" />`;
+    const padL = 56, padB = 45, w = 460, h = 320, plotW = w - padL - 25, plotH = h - padB - 30;
+    let svg = `<line x1="${padL}" y1="22" x2="${padL}" y2="${h - padB}" stroke="currentColor" stroke-opacity="0.4" /><line x1="${padL}" y1="${h - padB}" x2="${w - 20}" y2="${h - padB}" stroke="currentColor" stroke-opacity="0.4" />`;
+    svg += `<text x="${padL}" y="${h - 16}" font-size="10.5" fill="currentColor" opacity="0.65">€0 (Local Free)</text>`;
+    svg += `<text x="${w - 22}" y="${h - 16}" font-size="10.5" fill="currentColor" opacity="0.65" text-anchor="end">€12+ / 1M Tokens (Cloud)</text>`;
     const cols = { "qwen4:35b-a3b": "#2563eb", "edge-small-7b": "#d97706", "frontier-cloud": "#7c3aed", "hybrid-claimthinking-mesh": "#059669" };
     profiles.forEach((p) => {
       const vals = Object.values(p.scores), avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-      const x = padL + Math.min(1, p.marginal_cost_eur_per_1m_tokens / 14) * plotW, y = 20 + (1 - avg) * plotH;
+      const x = padL + Math.min(1, p.marginal_cost_eur_per_1m_tokens / 14) * plotW, y = 26 + (1 - avg) * plotH;
+      const dy = p.id === "hybrid-claimthinking-mesh" ? 18 : 4;
       svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${cols[p.id] || "#2563eb"}" stroke="#fff" stroke-width="2" />`;
-      svg += `<text x="${(x + (x > w - 130 ? -12 : 12)).toFixed(1)}" y="${(y + 4).toFixed(1)}" font-size="11" font-weight="600" fill="currentColor" text-anchor="${x > w - 130 ? "end" : "start"}">${esc(p.id)} (${Math.round(avg * 100)}%)</text>`;
+      svg += `<text x="${(x + (x > w - 150 ? -12 : 12)).toFixed(1)}" y="${(y + dy).toFixed(1)}" font-size="11" font-weight="600" fill="currentColor" text-anchor="${x > w - 150 ? "end" : "start"}">${esc(p.id)} (${Math.round(avg * 100)}%)</text>`;
     });
     $("benchmarkScatterSvg").innerHTML = svg;
   }
