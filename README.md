@@ -67,7 +67,8 @@ docker compose --profile with-ollama up --build
 # Build static single-file demo locally (zero third-party Python deps required)
 PYTHONPATH=src python3 scripts/build_vercel_demo.py
 
-# Or connect the repo directly to Vercel — vercel.json runs the build automatically.
+# Note: vercel.json disables automatic deploys on git push ("deploymentEnabled": false).
+# Deploy only when explicitly desired via Vercel CLI (`vercel --prod`) or manual dashboard Redeploy.
 # For real vaults containing confidential notes, strip TLP:RED artifacts:
 CLAIMTHINKING_EXCLUDE_TLP_RED=1 PYTHONPATH=src python3 scripts/build_vercel_demo.py
 ```

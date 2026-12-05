@@ -74,9 +74,12 @@
 
 ---
 
-## 5. Verification Before Every Commit
+## 5. Verification & Deployment Discipline
 
 1. Run the test suite: `python3 -m unittest discover -s tests -v` (or `pytest`).
 2. Verify MCP server tool listing & schema integrity.
 3. Verify the local Web Visualization Studio renders cleanly across views with zero console or HTTP errors when UI files are changed.
 4. Update `docs/FEATURES.md` and `docs/IDEA_LOG.md` when adding features or capturing major design decisions.
+5. **Explicit Deployment Only (No Auto-Deploy on Git Push):**
+   - Automatic Vercel deployments on `git push` MUST remain disabled (`"git": { "deploymentEnabled": false }` in `vercel.json`).
+   - A `git commit` or `git push` is NEVER an instruction to deploy; Vercel deployments happen **only when explicitly triggered** (`vercel --prod` or manual trigger in the Vercel dashboard).

@@ -110,6 +110,18 @@
 
 ---
 
+## 2026-12-05 — Explicit-Only Vercel Deployment Policy (No Auto-Deploy on Git Push)
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `vercel`, `deployment-policy`, `governance`, `agents-rules`
+- **User Prompt / Core Idea:** Do not trigger a Vercel deployment on every Git push; codify in agent rules that deployments occur only when explicitly triggered.
+- **Synthesis & Architectural Implications:**
+  - Configured `"git": { "deploymentEnabled": false }` in [`vercel.json`](../vercel.json) (matching `Quotethinking` discipline).
+  - Updated [`AGENTS.md`](../AGENTS.md) Section 5 (synced across `CLAUDE.md`, `GEMINI.md`, `.cursorrules`) and added an automated regression check in [`tests/test_project_status.py`](../tests/test_project_status.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

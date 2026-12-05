@@ -48,5 +48,10 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
             server.server_close()
 
 
+    def test_vercel_config_disables_auto_deploy_on_push(self):
+        vcfg = json.loads((REPO_ROOT / "vercel.json").read_text(encoding="utf-8"))
+        self.assertFalse(vcfg["git"]["deploymentEnabled"])
+
+
 if __name__ == "__main__":
     unittest.main()

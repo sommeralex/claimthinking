@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": {
+    "deploymentEnabled": false
+  },
   "installCommand": "echo 'Skipping package install for stdlib static build'",
   "buildCommand": "PYTHONPATH=src python3 scripts/build_vercel_demo.py",
   "outputDirectory": "dist-vercel",
