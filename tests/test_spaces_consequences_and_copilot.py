@@ -397,7 +397,14 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
                 self.assertEqual(br_err.exception.code, 404)
 
                 # 5. Pin a passage verbatim quote from page 1 to a brand-new hypothesis via POST /api/claims/create
-                pg1_text = ct_paper["pages"][0]["text"]
+                # Workspace payload no longer carries page text; it is loaded per document.
+                self.assertEqual(ct_paper["pages"], [])
+                self.assertTrue(ct_paper["pages_lazy"])
+                self.assertGreater(ct_paper["page_count"], 0)
+                with urlopen(f"http://127.0.0.1:{port}/api/papers/pages?space=default&id={ct_paper['id']}", timeout=5) as resp:
+                    pages_res = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(pages_res["pages"]), ct_paper["page_count"])
+                pg1_text = pages_res["pages"][0]["text"]
                 snippet = next((ln.strip() for ln in pg1_text.splitlines() if len(ln.strip()) >= 18), "Claimthinking")
                 pin_res = _post_json(
                     "/api/claims/create",

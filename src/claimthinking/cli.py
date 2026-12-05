@@ -131,7 +131,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "search":
         vault = load_vault(args.vault)
         idx = SearchIndex(args.vault / ".claimthinking" / "index.sqlite")
-        idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+        idx.sync(list(vault.papers.values()), list(vault.claims.values()))
         res = idx.search(args.query, include_candidates=args.include_candidates, maxims=vault.maxims)
         print(json.dumps({
             "query": res.query,
@@ -180,7 +180,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "export-html":
         html = render_standalone_html(
             build_workspace_payload(
-                args.vault, exclude_tlp_red=bool(args.exclude_tlp_red), include_copilot_sessions=False
+                args.vault, exclude_tlp_red=bool(args.exclude_tlp_red), include_copilot_sessions=False, include_page_text=True
             )
         )
         args.out.parent.mkdir(parents=True, exist_ok=True)

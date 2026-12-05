@@ -81,7 +81,10 @@ from .sessions import (
 )
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
-from .thematic import build_thematic_links, propose_claims_with_local_ollama
+from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
+from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
+from .digests import digest_status, load_digests
+from .jobs import get_job_manager
 from .utils import dump_frontmatter, parse_frontmatter
 from .viz.exporter import render_standalone_html
 
@@ -121,6 +124,7 @@ def build_workspace_payload(
     exclude_tlp_red: bool = False,
     space_id: str = "default",
     include_copilot_sessions: bool = True,
+    include_page_text: bool = False,
 ) -> Dict[str, Any]:
     """Assemble the full deterministic workspace state JSON for the active Project Space."""
     try:
@@ -282,7 +286,12 @@ def build_workspace_payload(
                 "pdf_url": pdf_url,
                 "hypothesis_links": hyp_links,
                 "origin_project": p.origin_project or active_space["id"],
-                "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages],
+                # Full page text of every paper made the payload grow with the corpus (hundreds of MB
+                # at a few thousand PDFs). The live UI loads pages per document via /api/papers/pages;
+                # offline HTML exports (no server) still embed them.
+                "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages] if include_page_text else [],
+                "page_count": len(p.pages),
+                "pages_lazy": not include_page_text,
             }
         )
 
@@ -320,7 +329,8 @@ def build_workspace_payload(
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),
         "store_capabilities": get_store_capabilities(space_dir),
-        "thematic_links": build_thematic_links(vault),
+        "thematic_links": load_thematic_links(vault),
+        "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
         "mcp_inbox": list_inbox_tasks(vault_dir),
         "project_status": get_project_status_payload(vault_dir),
     }
@@ -404,8 +414,14 @@ def _build_copilot_context_parts(
     mode: str,
     message: str,
     proposed_hypothesis: Optional[Dict[str, Any]] = None,
+    stable_budget_tokens: int = 0,
 ) -> Tuple[str, str, TLPLevel]:
     """Build ground-truth Project Space + Codebase context for the AI assistant.
+
+    With `stable_budget_tokens > 0` the stable part degrades gracefully for large spaces: claims,
+    then papers, then hypotheses are replaced by compact listings so the prompt never exceeds the
+    model's context window (a full listing of 400 papers + 1,500 claims is ~97k tokens). Detail
+    for the current question is then retrieved per turn (see `corpus.retrieve_for_question`).
 
     Returns `(stable, focus, highest_tlp)`. `stable` depends only on the vault and goes into the
     system prompt, so it stays byte-identical between turns and Ollama can reuse its KV cache for
@@ -414,6 +430,7 @@ def _build_copilot_context_parts(
     """
     parts: List[str] = []
     focus_parts: List[str] = []
+    compact: Dict[str, Tuple[int, str]] = {}  # section -> (index in parts, compact text)
     highest_tlp = TLPLevel.CLEAR
 
     def _bump_tlp(tlp_val: TLPLevel) -> None:
@@ -443,6 +460,14 @@ def _build_copilot_context_parts(
                 f"SupportsClaims: {h.supporting_claims or []} | ContradictsClaims: {h.contradicting_claims or []}"
             )
         parts.append("\n".join(h_lines))
+        compact["hypotheses"] = (
+            len(parts) - 1,
+            "HYPOTHESES IN ACTIVE SPACE (compact; ask for details of a specific ID):\n"
+            + "\n".join(
+                f"- {h.id} | {h.title[:90]} | {h.status.value if h.counter_evidence_checked else 'untested'} | {h.tlp.value}"
+                for h in (vault.hypotheses[k] for k in sorted(vault.hypotheses))
+            ),
+        )
     else:
         parts.append("HYPOTHESES IN ACTIVE SPACE: None created yet.")
 
@@ -456,6 +481,11 @@ def _build_copilot_context_parts(
                 f"- {p.id} ({p.year}, {p.tlp.value}, project={p.origin_project or space_meta.get('id')}): {p.title}"
             )
         parts.append("\n".join(p_lines))
+        compact["papers"] = (
+            len(parts) - 1,
+            f"PAPERS IN ACTIVE SPACE: {len(vault.papers)} papers. Too many to list; passages relevant to each "
+            "question are retrieved and attached to the question.",
+        )
 
     # Verified & pending claims digest
     if vault.claims:
@@ -470,6 +500,12 @@ def _build_copilot_context_parts(
                 f"supports={c.supports} contradicts={c.contradicts}"
             )
         parts.append("\n".join(c_lines))
+        n_ver = sum(1 for c in vault.claims.values() if c.verification and c.verification.status.value == "verified")
+        compact["claims"] = (
+            len(parts) - 1,
+            f"CLAIMS IN ACTIVE SPACE: {len(vault.claims)} claims ({n_ver} quotes verified). Relevant claims are "
+            "retrieved per question.",
+        )
 
     # ACH & Linter concise summary
     ach = vault.get_ach_matrix()
@@ -522,10 +558,38 @@ def _build_copilot_context_parts(
             parts.append(cb)
         focus_parts.extend(_codebase_symbol_snippets(repo_root, message))
 
+    if stable_budget_tokens > 0:
+        for section in ("claims", "papers", "hypotheses"):
+            if estimate_tokens("\n\n".join(parts)) <= stable_budget_tokens:
+                break
+            if section in compact:
+                idx_pos, text = compact[section]
+                parts[idx_pos] = text
+        total = estimate_tokens("\n\n".join(parts))
+        if total > stable_budget_tokens and "hypotheses" in compact:
+            # Still too large: keep as many compact hypothesis lines as fit, and say how many were cut.
+            idx_pos, text = compact["hypotheses"]
+            lines = text.split("\n")
+            others = total - estimate_tokens(text)
+            keep: List[str] = [lines[0]]
+            for ln in lines[1:]:
+                if others + estimate_tokens("\n".join(keep + [ln])) > stable_budget_tokens - 30:
+                    break
+                keep.append(ln)
+            cut = len(lines) - len(keep)
+            parts[idx_pos] = "\n".join(keep) + (f"\n- … {cut} more hypotheses not listed (ask by ID or topic)." if cut else "")
+
     return "\n\n".join(parts), "\n\n".join(focus_parts), highest_tlp
 
 
 _LOCAL_OLLAMA_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+
+
+def _ping_ollama(endpoint: str) -> bool:
+    try:
+        return requests.get(f"{endpoint}/api/version", timeout=2).ok  # type: ignore[union-attr]
+    except Exception:
+        return False
 
 
 def _is_local_endpoint(url: str) -> bool:
@@ -631,6 +695,73 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, {"spaces": list_spaces(vault_dir)})
                 return
 
+            if path == "/api/jobs":
+                space_id = (qs.get("space") or [None])[0]
+                self._send_json(200, {"jobs": get_job_manager(vault_dir).list(space_id=space_id)})
+                return
+
+            if path.startswith("/api/jobs/"):
+                job = get_job_manager(vault_dir).get(path.rsplit("/", 1)[-1])
+                if job is None:
+                    self._send_json(404, {"error": "Unknown job"})
+                else:
+                    self._send_json(200, {"job": job})
+                return
+
+            if path == "/api/system/check":
+                # Settings > System check: is Ollama reachable, which models exist, does a tiny prompt work?
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                model = (qs.get("model") or [""])[0]
+                hello = (qs.get("hello") or ["0"])[0] == "1"
+                out: Dict[str, Any] = {
+                    "ollama_endpoint": endpoint,
+                    "endpoint_is_local": _is_local_endpoint(endpoint),
+                    "python_requests": requests is not None,
+                }
+                t0 = time.perf_counter()
+                models = list_ollama_models(base_url=endpoint)
+                out["ollama_reachable"] = bool(models) or (requests is not None and _ping_ollama(endpoint))
+                out["ping_ms"] = round((time.perf_counter() - t0) * 1000)
+                out["models"] = models
+                if hello and out["ollama_reachable"] and models:
+                    target = model or str(models[0]["name"])
+                    t1 = time.perf_counter()
+                    try:
+                        r = requests.post(
+                            f"{endpoint}/api/chat",
+                            json={"model": target, "stream": False, "think": False, "options": {"num_predict": 12},
+                                  "messages": [{"role": "user", "content": "Reply with exactly: Hello World"}]},
+                            timeout=120,
+                        )
+                        r.raise_for_status()
+                        dj = r.json()
+                        out["hello_world"] = {
+                            "model": target,
+                            "ok": True,
+                            "reply": ((dj.get("message") or {}).get("content") or "").strip()[:80],
+                            "seconds": round(time.perf_counter() - t1, 2),
+                            "load_seconds": round((dj.get("load_duration") or 0) / 1e9, 2),
+                        }
+                    except Exception as exc:
+                        out["hello_world"] = {"model": target, "ok": False, "error": str(exc)[:200]}
+                self._send_json(200, out)
+                return
+
+            if path == "/api/papers/pages":
+                space_id = (qs.get("space") or ["default"])[0]
+                paper_id = (qs.get("id") or [""])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                paper = vault.papers.get(paper_id)
+                if paper is None:
+                    self._send_json(404, {"error": f"Unknown paper: {paper_id}"})
+                    return
+                self._send_json(200, {"id": paper.id, "pages": [{"page": pg.page, "text": pg.text} for pg in paper.pages]})
+                return
+
             if path == "/api/ollama/ps":
                 model = (qs.get("model") or ["qwen4:35b-a3b"])[0]
                 self._send_json(200, get_ollama_runtime_status(model=model))
@@ -682,7 +813,7 @@ def make_handler(vault_dir: Path):
                 user = (qs.get("user") or [self.headers.get("X-Claimthinking-User") or ""])[0]
                 vault, _, space_dir = load_space_vault(vault_dir, space_id)
                 idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+                idx.sync(list(vault.papers.values()), list(vault.claims.values()))
                 s_res = idx.search(q, maxims=vault.maxims)
                 record_agent_event(
                     vault_dir=vault_dir,
@@ -748,6 +879,7 @@ def make_handler(vault_dir: Path):
                     exclude_tlp_red=shareable,
                     space_id=space_id,
                     include_copilot_sessions=False,
+                    include_page_text=True,
                 )
                 html = render_standalone_html(payload)
                 fname = f"claimthinking-{re.sub(r'[^a-zA-Z0-9_-]', '-', space_id)}.html"
@@ -769,6 +901,45 @@ def make_handler(vault_dir: Path):
                 body = json.loads(raw_body.decode("utf-8"))
             except json.JSONDecodeError:
                 self._send_json(400, {"error": "Invalid JSON body"})
+                return
+
+            if parsed.path == "/api/jobs":
+                kind = str(body.get("kind") or "")
+                space_id = str(body.get("space_id") or "default")
+                params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                try:
+                    vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                if kind == "index_sync":
+                    fn, title = (lambda ctx: run_index_sync(ctx, vault, space_dir)), "Update search index"
+                elif kind == "thematic_links":
+                    fn, title = (lambda ctx: run_thematic(ctx, vault)), "Find related documents"
+                elif kind == "digests":
+                    mode = "llm" if params.get("mode") == "llm" else "extractive"
+                    model = str(params.get("model") or "qwen4:35b-a3b")
+                    fn = lambda ctx: run_digests(ctx, vault, space_dir, mode, model, endpoint, _is_local_endpoint, bool(params.get("rebuild_all")))
+                    title = "Summarize documents" + (f" with {model}" if mode == "llm" else "")
+                elif kind == "deep_search":
+                    query = str(params.get("query") or "").strip()
+                    if not query:
+                        self._send_json(400, {"error": "params.query must not be empty."})
+                        return
+                    fn = lambda ctx: deep_search(query, vault, space_dir, progress=ctx.progress, should_cancel=ctx.should_cancel)
+                    title = f"Deep search: {query[:60]}"
+                else:
+                    self._send_json(400, {"error": f"Unknown job kind: {kind}"})
+                    return
+                job = get_job_manager(vault_dir).submit(kind, fn, title=title, space_id=space_meta["id"], params=params)
+                self._send_json(200, {"job": job})
+                return
+
+            if parsed.path.startswith("/api/jobs/") and parsed.path.endswith("/cancel"):
+                job_id = parsed.path.split("/")[3]
+                ok = get_job_manager(vault_dir).cancel(job_id)
+                self._send_json(200 if ok else 409, {"cancelled": ok, "job": get_job_manager(vault_dir).get(job_id)})
                 return
 
             if parsed.path == "/api/benchmarks/run":
@@ -1081,7 +1252,7 @@ def make_handler(vault_dir: Path):
 
                 vault, _, _ = load_space_vault(vault_dir, space_id)
                 idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+                idx.sync(list(vault.papers.values()), list(vault.claims.values()))
                 thematic = build_thematic_links(vault)
                 record_agent_event(
                     vault_dir=vault_dir,
@@ -1314,6 +1485,8 @@ def make_handler(vault_dir: Path):
                     create_if_missing=True,
                 )
                 repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
+                ctx_info = get_ollama_model_context_info(model=model)
+                ctx_limit = int(ctx_info["active_num_ctx"])
                 stable_context, focus_context, tlp_lvl = _build_copilot_context_parts(
                     vault=vault,
                     space_meta=space_meta,
@@ -1324,7 +1497,11 @@ def make_handler(vault_dir: Path):
                     mode=mode,
                     message=message,
                     proposed_hypothesis=proposed_hyp,
+                    stable_budget_tokens=int(ctx_limit * 0.35),
                 )
+                retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15))
+                if retrieval:
+                    focus_context = "\n\n".join(x for x in (focus_context, retrieval) if x)
                 full_context = "\n\n".join(x for x in (stable_context, focus_context) if x)
 
                 saved_runs = merge_saved_benchmarks(
@@ -1351,8 +1528,6 @@ def make_handler(vault_dir: Path):
                     )
                 )
 
-                ctx_info = get_ollama_model_context_info(model=model)
-                ctx_limit = int(ctx_info["active_num_ctx"])
                 num_predict = 700
                 endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 # TLP firewall: the grounding contains every artifact of the space. If anything is

@@ -68,6 +68,14 @@
     return res.json();
   }
 
+  async function ensurePaperPages(paper) {
+    // Page text is loaded per document; the workspace payload only carries page counts.
+    if (!paper || !paper.pages_lazy || (paper.pages && paper.pages.length) || state.isSnapshot) return paper;
+    const res = await apiGet(`/api/papers/pages?space=${encodeURIComponent(state.activeSpaceId || "default")}&id=${encodeURIComponent(paper.id)}`);
+    paper.pages = res.pages || [];
+    return paper;
+  }
+
   async function apiPost(path, body, signal = undefined) {
     const res = await fetch(path, {
       method: "POST",
@@ -1755,9 +1763,9 @@
         <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="paper" data-reflect-id="${esc(p.id)}" data-reflect-page="1">Generate Hypotheses (Local AI)</button>
       </div>
       <details class="disclosure">
-        <summary><span>Archived Pages &amp; SHA-256 Fixity</span><span class="badge badge-muted">${p.pages.length}p</span></summary>
+        <summary><span>Archived Pages &amp; SHA-256 Fixity</span><span class="badge badge-muted">${p.page_count ?? p.pages.length}p</span></summary>
         <div class="mono" style="margin-bottom:8px;">SHA-256: ${esc(p.sha256.slice(0, 24))}…</div>
-        ${p.pages.map((pg) => `<div class="toulmin-card" style="margin-bottom:6px;"><div class="toulmin-role">Page ${pg.page}</div>${esc(pg.text)}</div>`).join("")}
+        ${p.pages.length ? p.pages.map((pg) => `<div class="toulmin-card" style="margin-bottom:6px;"><div class="toulmin-role">Page ${pg.page}</div>${esc(pg.text)}</div>`).join("") : `<div class="muted" style="font-size:12px;">Open the Document Reader to read the pages.</div>`}
       </details>
     `;
   }
@@ -2749,10 +2757,11 @@
   /* =====================================================================
      MODAL
      ===================================================================== */
-  function openClaimProofModal(claimId) {
+  async function openClaimProofModal(claimId) {
     const c = state.workspace.claims.find((x) => x.id === claimId);
     if (!c) return;
     const paper = state.workspace.papers.find((p) => p.id === c.source);
+    try { await ensurePaperPages(paper); } catch (err) { showToast(err.message, "error"); }
     const pageObj = paper ? paper.pages.find((pg) => pg.page === c.page) : null;
     let pageHtml = pageObj ? esc(pageObj.text) : "Source page not found.";
     if (pageObj && c.verified) {
@@ -3025,12 +3034,17 @@
     }
   }
 
-  function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
+  async function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
     const ws = state.workspace || { papers: [], claims: [], hypotheses: [] };
     const paper = (ws.papers || []).find((p) => p.id === paperId);
     if (!paper) {
       showToast(`Document '${paperId}' not found in vault.`, "warn");
       return;
+    }
+    try {
+      await ensurePaperPages(paper);
+    } catch (err) {
+      showToast(`Could not load pages: ${err.message}`, "error");
     }
 
     const pages = paper.pages || [];

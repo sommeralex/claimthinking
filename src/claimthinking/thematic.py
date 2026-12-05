@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .graph import ResearchVault
 from .models import TLPLevel
@@ -39,11 +40,16 @@ def build_thematic_links(
     vault: ResearchVault,
     use_ollama_embeddings: bool = False,
     min_score: float = 0.22,
+    top_k: int = 5,
+    progress: Optional[Callable[[int, int, str], None]] = None,
+    should_cancel: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
     """Compute cross-document thematic links across papers and hypotheses.
 
-    Populates the pluggable VectorStore + NoSQLDocumentStore deterministically and
-    discovers shared thematic clusters and paper-to-hypothesis affinity candidates.
+    Keeps only the `top_k` strongest neighbours per paper and per hypothesis: storing every
+    pair above a loose threshold grows quadratically (400 papers -> ~80k links) and floods
+    both the store and the browser. Results are written once per collection and read back
+    cheaply by `load_thematic_links()`; this function is meant to run as a background job.
     """
     embedder: Any = LocalHashEmbedder()
     if use_ollama_embeddings:
@@ -55,99 +61,149 @@ def build_thematic_links(
             embedder = LocalHashEmbedder()
 
     vstore = SQLiteVectorStore(vault.root / ".claimthinking" / "vectors.sqlite")
-    vstore.reset()
     nosql = JsonFileNoSQLStore(vault.root / ".claimthinking" / "nosql")
 
-    paper_texts: Dict[str, str] = {}
+    pids = sorted(vault.papers)
+    hids = sorted(vault.hypotheses)
+    total_steps = len(pids) * 2 + len(hids)
+    step = 0
+
+    def _tick(label: str) -> bool:
+        nonlocal step
+        step += 1
+        if progress:
+            progress(step, total_steps, label)
+        return bool(should_cancel and should_cancel())
+
     paper_kws: Dict[str, set] = {}
     paper_vecs: Dict[str, List[float]] = {}
-
-    for pid, p in sorted(vault.papers.items()):
+    vec_rows: List[Tuple[str, List[float], str, Dict[str, Any]]] = []
+    for pid in pids:
+        p = vault.papers[pid]
         full_txt = f"{p.title}. {p.abstract}. " + " ".join(pg.text for pg in p.pages)
-        paper_texts[pid] = full_txt
         paper_kws[pid] = _extract_keywords(full_txt)
         vec = embedder.embed(full_txt[:4000])
         paper_vecs[pid] = vec
-        vstore.upsert(
-            item_id=f"paper:{pid}",
-            vector=vec,
-            model_name=embedder.model_name,
-            payload={"kind": "paper", "id": pid, "title": p.title, "tlp": p.tlp.value},
-        )
+        vec_rows.append((f"paper:{pid}", vec, embedder.model_name, {"kind": "paper", "id": pid, "title": p.title, "tlp": p.tlp.value}))
+        if _tick(f"embed {pid}"):
+            return {"cancelled": True, "embedding_model": embedder.model_name, "paper_links": [], "hypothesis_affinities": []}
 
     hyp_vecs: Dict[str, List[float]] = {}
     hyp_kws: Dict[str, set] = {}
-    for hid, h in sorted(vault.hypotheses.items()):
+    for hid in hids:
+        h = vault.hypotheses[hid]
         htxt = f"{h.title}. {h.statement}. {h.falsification_criterion}"
         hyp_kws[hid] = _extract_keywords(htxt)
         vec = embedder.embed(htxt)
         hyp_vecs[hid] = vec
-        vstore.upsert(
-            item_id=f"hyp:{hid}",
-            vector=vec,
-            model_name=embedder.model_name,
-            payload={"kind": "hypothesis", "id": hid, "title": h.title, "tlp": h.tlp.value},
-        )
+        vec_rows.append((f"hyp:{hid}", vec, embedder.model_name, {"kind": "hypothesis", "id": hid, "title": h.title, "tlp": h.tlp.value}))
+        _tick(f"embed {hid}")
 
-    # 1. Paper <-> Paper thematic links
-    paper_links: List[Dict[str, Any]] = []
-    pids = sorted(vault.papers)
-    for i in range(len(pids)):
-        for j in range(i + 1, len(pids)):
-            a, b = pids[i], pids[j]
+    vstore.reset()
+    vstore.upsert_many(vec_rows)
+
+    # 1. Paper <-> Paper: top-k neighbours per paper, de-duplicated across both directions.
+    best: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for a in pids:
+        cands: List[Tuple[float, str, List[str]]] = []
+        for b in pids:
+            if a == b:
+                continue
+            inter = paper_kws[a] & paper_kws[b]
             sim = cosine_similarity(paper_vecs[a], paper_vecs[b])
-            shared = sorted(paper_kws[a] & paper_kws[b])[:8]
-            jaccard = len(paper_kws[a] & paper_kws[b]) / max(1, len(paper_kws[a] | paper_kws[b]))
+            jaccard = len(inter) / max(1, len(paper_kws[a] | paper_kws[b]))
             score = round(0.65 * sim + 0.35 * jaccard, 3)
-            if score >= min_score or len(shared) >= 3:
-                link = {
-                    "id": f"TL-{a}-{b}",
-                    "source": a,
-                    "target": b,
-                    "relation": "thematically_related",
-                    "score": score,
-                    "shared_terms": shared,
-                    "tlp_boundary": (
-                        "TLP:RED"
-                        if (vault.papers[a].tlp == TLPLevel.RED or vault.papers[b].tlp == TLPLevel.RED)
-                        else "TLP:CLEAR"
-                    ),
-                }
-                paper_links.append(link)
-                nosql.put("thematic_links", link["id"], link)
+            if score >= min_score:
+                cands.append((score, b, sorted(inter)[:8]))
+        cands.sort(key=lambda x: x[0], reverse=True)
+        for score, b, shared in cands[:top_k]:
+            key = (a, b) if a < b else (b, a)
+            if key in best:
+                continue
+            best[key] = {
+                "id": f"TL-{key[0]}-{key[1]}",
+                "source": key[0],
+                "target": key[1],
+                "relation": "thematically_related",
+                "score": score,
+                "shared_terms": shared,
+                "tlp_boundary": (
+                    "TLP:RED"
+                    if (vault.papers[key[0]].tlp == TLPLevel.RED or vault.papers[key[1]].tlp == TLPLevel.RED)
+                    else "TLP:CLEAR"
+                ),
+            }
+        if _tick(f"compare {a}"):
+            return {"cancelled": True, "embedding_model": embedder.model_name, "paper_links": [], "hypothesis_affinities": []}
+    paper_links = sorted(best.values(), key=lambda x: x["score"], reverse=True)
 
-    # 2. Paper <-> Hypothesis affinity proposals (highlights papers not yet linked via claims)
+    # 2. Paper <-> Hypothesis affinity: top-k papers per hypothesis.
     existing_paper_hyp_pairs = set()
     for c in vault.claims.values():
         for h in c.supports + c.contradicts:
             existing_paper_hyp_pairs.add((c.source, h))
 
     affinity_links: List[Dict[str, Any]] = []
-    for pid in pids:
-        for hid in sorted(vault.hypotheses):
+    for hid in hids:
+        cands_h: List[Dict[str, Any]] = []
+        for pid in pids:
             sim = cosine_similarity(paper_vecs[pid], hyp_vecs[hid])
             shared = sorted(paper_kws[pid] & hyp_kws[hid])[:6]
             score = round(0.70 * sim + 0.30 * (len(shared) / 6.0), 3)
-            if score >= min_score or len(shared) >= 2:
-                affinity = {
-                    "id": f"AFF-{pid}-{hid}",
-                    "paper_id": pid,
-                    "hypothesis_id": hid,
-                    "score": score,
-                    "shared_terms": shared,
-                    "already_linked_via_claim": (pid, hid) in existing_paper_hyp_pairs,
-                }
-                affinity_links.append(affinity)
-                nosql.put("hypothesis_affinities", affinity["id"], affinity)
-
-    paper_links.sort(key=lambda x: x["score"], reverse=True)
+            if score >= min_score:
+                cands_h.append(
+                    {
+                        "id": f"AFF-{pid}-{hid}",
+                        "paper_id": pid,
+                        "hypothesis_id": hid,
+                        "score": score,
+                        "shared_terms": shared,
+                        "already_linked_via_claim": (pid, hid) in existing_paper_hyp_pairs,
+                    }
+                )
+        cands_h.sort(key=lambda x: x["score"], reverse=True)
+        affinity_links.extend(cands_h[:top_k])
     affinity_links.sort(key=lambda x: x["score"], reverse=True)
 
-    return {
+    nosql.replace_collection("thematic_links", {l["id"]: l for l in paper_links})
+    nosql.replace_collection("hypothesis_affinities", {a["id"]: a for a in affinity_links})
+    meta = {
         "embedding_model": embedder.model_name,
-        "vector_count": vstore.count(),
-        "paper_links": paper_links,
-        "hypothesis_affinities": affinity_links,
+        "vector_count": len(vec_rows),
+        "paper_count": len(pids),
+        "hypothesis_count": len(hids),
+        "top_k": top_k,
+        "built_at": datetime.now(timezone.utc).isoformat(),
+    }
+    nosql.replace_collection("thematic_meta", {"latest": meta})
+
+    return {**meta, "paper_links": paper_links, "hypothesis_affinities": affinity_links}
+
+
+def load_thematic_links(vault: ResearchVault, max_links: int = 300) -> Dict[str, Any]:
+    """Read the last computed thematic links without recomputing (cheap; safe per request).
+
+    `stale` is True when nothing was computed yet or the paper/hypothesis count changed since.
+    """
+    nosql = JsonFileNoSQLStore(vault.root / ".claimthinking" / "nosql")
+    meta = (nosql.get("thematic_meta", "latest") or {})
+    links = [l for l in nosql.list_all("thematic_links") if l.get("source") in vault.papers and l.get("target") in vault.papers]
+    affs = [a for a in nosql.list_all("hypothesis_affinities") if a.get("paper_id") in vault.papers and a.get("hypothesis_id") in vault.hypotheses]
+    links.sort(key=lambda x: x.get("score", 0), reverse=True)
+    affs.sort(key=lambda x: x.get("score", 0), reverse=True)
+    stale = (
+        not meta
+        or meta.get("paper_count") != len(vault.papers)
+        or meta.get("hypothesis_count") != len(vault.hypotheses)
+    )
+    return {
+        "embedding_model": meta.get("embedding_model", ""),
+        "vector_count": meta.get("vector_count", 0),
+        "built_at": meta.get("built_at", ""),
+        "stale": stale,
+        "total_paper_links": len(links),
+        "paper_links": links[:max_links],
+        "hypothesis_affinities": affs[:max_links],
     }
 
 

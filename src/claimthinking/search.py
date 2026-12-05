@@ -9,13 +9,16 @@ Adheres strictly to three rules from the research guide:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
 import sqlite3
+import zlib
+from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .models import ApprovalStatus, Claim, PaperDocument, VerificationStatus
 from .utils import normalize_for_quote_match
@@ -65,19 +68,20 @@ class EvidenceSearchResponse:
 class LocalHashEmbedder:
     """Deterministic zero-dependency character/token trigram embedder fallback."""
 
-    model_name = "deterministic-hash-trigram-v1"
+    # v2: CRC32 instead of Python's per-process salted hash(); v1 vectors were not comparable
+    # across server restarts, which silently broke any persisted index.
+    model_name = "deterministic-hash-trigram-v2"
     dim = 128
 
     def embed(self, text: str) -> List[float]:
         vec = [0.0] * self.dim
         tokens = re.findall(r"[a-z0-9_]+", text.lower())
         for tok in tokens:
-            h = hash(tok) % self.dim
-            vec[h] += 1.0
+            vec[zlib.crc32(tok.encode("utf-8")) % self.dim] += 1.0
             if len(tok) >= 4:
                 for i in range(len(tok) - 2):
                     tri = tok[i : i + 3]
-                    vec[hash(tri) % self.dim] += 0.35
+                    vec[zlib.crc32(tri.encode("utf-8")) % self.dim] += 0.35
         norm = math.sqrt(sum(v * v for v in vec)) or 1.0
         return [v / norm for v in vec]
 
@@ -105,7 +109,7 @@ class OllamaEmbedder:
         return [float(v) / norm for v in vec]
 
 
-def cosine_similarity(a: List[float], b: List[float]) -> float:
+def cosine_similarity(a, b) -> float:
     """Compute cosine similarity between two equal-length normalized vectors."""
     if not a or not b or len(a) != len(b):
         return 0.0
@@ -126,8 +130,26 @@ class SearchIndex:
         conn.row_factory = sqlite3.Row
         return conn
 
+    SCHEMA_VERSION = "2"
+
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            row = conn.execute("SELECT value FROM index_meta WHERE key = 'schema_version'").fetchone()
+            if row is None or row["value"] != self.SCHEMA_VERSION:
+                # The index is disposable: drop anything from an older layout and rebuild lazily.
+                conn.executescript(
+                    """
+                    DROP TABLE IF EXISTS chunks;
+                    DROP TABLE IF EXISTS chunks_fts;
+                    DROP TABLE IF EXISTS embeddings;
+                    DROP TABLE IF EXISTS doc_fingerprints;
+                    """
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO index_meta (key, value) VALUES ('schema_version', ?)",
+                    (self.SCHEMA_VERSION,),
+                )
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS chunks (
@@ -154,84 +176,158 @@ class SearchIndex:
                 CREATE TABLE IF NOT EXISTS embeddings (
                     chunk_id TEXT PRIMARY KEY,
                     embedding_model TEXT NOT NULL,
-                    vector_json TEXT NOT NULL
+                    vector_blob BLOB NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS doc_fingerprints (
+                    doc_key TEXT PRIMARY KEY,
+                    fingerprint TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks (doc_type, doc_id);
                 """
             )
 
     def rebuild(self, papers: List[PaperDocument], claims: List[Claim]) -> Dict[str, int]:
         """Drop and rebuild the entire search index deterministically from plain-text files."""
         with self._connect() as conn:
-            conn.execute("DELETE FROM chunks")
-            conn.execute("DELETE FROM chunks_fts")
-            conn.execute("DELETE FROM embeddings")
-
-            paper_count = 0
-            claim_count = 0
-
-            for p in papers:
-                for page_obj in p.pages:
-                    chunk_id = f"paper:{p.id}:p{page_obj.page}"
-                    clean_text = normalize_for_quote_match(page_obj.text)
-                    if not clean_text:
-                        continue
-                    meta = {
-                        "title": p.title,
-                        "year": p.year,
-                        "authors": p.authors,
-                        "sha256": p.sha256,
-                    }
-                    self._insert_chunk(
-                        conn=conn,
-                        chunk_id=chunk_id,
-                        doc_type="paper_page",
-                        doc_id=p.id,
-                        citation_key=p.id,
-                        page=page_obj.page,
-                        tlp=p.tlp.value,
-                        text=f"{p.title}. {clean_text}",
-                        quote=clean_text[:280],
-                        verified=1,
-                        verification_status="canonical_source",
-                        claim_status=None,
-                        metadata=meta,
-                    )
-                    paper_count += 1
-
-            for c in claims:
-                chunk_id = f"claim:{c.id}"
-                is_verified = (
-                    c.verification is not None
-                    and c.verification.status == VerificationStatus.VERIFIED
-                )
-                v_status = c.verification.status.value if c.verification else "unverified"
-                meta = {
-                    "title": c.title,
-                    "kind": c.kind,
-                    "quantity": c.quantity,
-                    "value": c.value,
-                    "uncertainty": c.uncertainty,
-                    "unit": c.unit,
-                }
-                self._insert_chunk(
-                    conn=conn,
-                    chunk_id=chunk_id,
-                    doc_type="claim",
-                    doc_id=c.id,
-                    citation_key=c.source,
-                    page=c.page,
-                    tlp=c.tlp.value,
-                    text=f"{c.title}. {c.statement}. {c.quote}",
-                    quote=c.quote,
-                    verified=1 if is_verified else 0,
-                    verification_status=v_status,
-                    claim_status=c.status.value,
-                    metadata=meta,
-                )
-                claim_count += 1
-
+            for table in ("chunks", "chunks_fts", "embeddings", "doc_fingerprints"):
+                conn.execute(f"DELETE FROM {table}")
             conn.commit()
-        return {"paper_pages": paper_count, "claims": claim_count}
+        res = self.sync(papers, claims)
+        return {"paper_pages": res["paper_pages"], "claims": res["claims"]}
+
+    @staticmethod
+    def _paper_fingerprint(p: PaperDocument) -> str:
+        h = hashlib.sha1()
+        for part in (p.title, p.tlp.value, str(p.year), ",".join(p.authors or []), p.sha256 or ""):
+            h.update(str(part).encode("utf-8", "replace") + b"\x1f")
+        for pg in p.pages:
+            h.update(f"{pg.page}:".encode() + (pg.text or "").encode("utf-8", "replace") + b"\x1e")
+        return h.hexdigest()
+
+    @staticmethod
+    def _claim_fingerprint(c: Claim) -> str:
+        v_status = c.verification.status.value if c.verification else "unverified"
+        parts = (c.title, c.statement, c.quote, c.source, c.page, c.tlp.value, c.status.value, v_status,
+                 c.kind, c.quantity, c.value, c.uncertainty, c.unit)
+        return hashlib.sha1("\x1f".join(str(x) for x in parts).encode("utf-8", "replace")).hexdigest()
+
+    def _delete_doc(self, conn: sqlite3.Connection, doc_type: str, doc_id: str) -> None:
+        ids = [r["chunk_id"] for r in conn.execute(
+            "SELECT chunk_id FROM chunks WHERE doc_type = ? AND doc_id = ?", (doc_type, doc_id)
+        ).fetchall()]
+        for cid in ids:
+            conn.execute("DELETE FROM chunks_fts WHERE chunk_id = ?", (cid,))
+            conn.execute("DELETE FROM embeddings WHERE chunk_id = ?", (cid,))
+        conn.execute("DELETE FROM chunks WHERE doc_type = ? AND doc_id = ?", (doc_type, doc_id))
+
+    def sync(
+        self,
+        papers: List[PaperDocument],
+        claims: List[Claim],
+        progress: Optional[Callable[[int, int, str], None]] = None,
+        should_cancel: Optional[Callable[[], bool]] = None,
+    ) -> Dict[str, int]:
+        """Bring the index in line with the vault, re-indexing only documents that changed.
+
+        Re-indexing every page on every query does not scale past a few hundred papers; a
+        fingerprint per paper / claim makes unchanged documents free. Commits every 25 documents
+        so a cancelled or crashed sync keeps what it already finished.
+        """
+        stats = {"added": 0, "updated": 0, "removed": 0, "unchanged": 0, "paper_pages": 0, "claims": 0, "cancelled": 0}
+        wanted: Dict[str, Tuple[str, Any, str]] = {}
+        for p in papers:
+            wanted[f"paper_page:{p.id}"] = ("paper_page", p, self._paper_fingerprint(p))
+        for c in claims:
+            wanted[f"claim:{c.id}"] = ("claim", c, self._claim_fingerprint(c))
+        fp_suffix = f"|{self.embedder.model_name}"
+
+        with self._connect() as conn:
+            existing = {r["doc_key"]: r["fingerprint"] for r in conn.execute("SELECT doc_key, fingerprint FROM doc_fingerprints")}
+            for key in sorted(set(existing) - set(wanted)):
+                doc_type, doc_id = key.split(":", 1)
+                self._delete_doc(conn, doc_type, doc_id)
+                conn.execute("DELETE FROM doc_fingerprints WHERE doc_key = ?", (key,))
+                stats["removed"] += 1
+
+            todo = [(k, v) for k, v in wanted.items() if existing.get(k) != v[2] + fp_suffix]
+            stats["unchanged"] = len(wanted) - len(todo)
+            total = len(todo)
+            for n, (key, (doc_type, obj, fp)) in enumerate(todo, start=1):
+                if should_cancel and should_cancel():
+                    stats["cancelled"] = 1
+                    break
+                is_new = key not in existing
+                self._delete_doc(conn, doc_type, obj.id)
+                if doc_type == "paper_page":
+                    stats["paper_pages"] += self._index_paper(conn, obj)
+                else:
+                    self._index_claim(conn, obj)
+                    stats["claims"] += 1
+                conn.execute(
+                    "INSERT OR REPLACE INTO doc_fingerprints (doc_key, fingerprint) VALUES (?, ?)",
+                    (key, fp + fp_suffix),
+                )
+                stats["added" if is_new else "updated"] += 1
+                if n % 25 == 0:
+                    conn.commit()
+                if progress:
+                    progress(n, total, obj.id)
+            conn.commit()
+        return stats
+
+    def _index_paper(self, conn: sqlite3.Connection, p: PaperDocument) -> int:
+        count = 0
+        meta = {"title": p.title, "year": p.year, "authors": p.authors, "sha256": p.sha256}
+        for page_obj in p.pages:
+            clean_text = normalize_for_quote_match(page_obj.text)
+            if not clean_text:
+                continue
+            self._insert_chunk(
+                conn=conn,
+                chunk_id=f"paper:{p.id}:p{page_obj.page}",
+                doc_type="paper_page",
+                doc_id=p.id,
+                citation_key=p.id,
+                page=page_obj.page,
+                tlp=p.tlp.value,
+                text=f"{p.title}. {clean_text}",
+                quote=clean_text[:280],
+                verified=1,
+                verification_status="canonical_source",
+                claim_status=None,
+                metadata=meta,
+            )
+            count += 1
+        return count
+
+    def _index_claim(self, conn: sqlite3.Connection, c: Claim) -> None:
+        is_verified = c.verification is not None and c.verification.status == VerificationStatus.VERIFIED
+        self._insert_chunk(
+            conn=conn,
+            chunk_id=f"claim:{c.id}",
+            doc_type="claim",
+            doc_id=c.id,
+            citation_key=c.source,
+            page=c.page,
+            tlp=c.tlp.value,
+            text=f"{c.title}. {c.statement}. {c.quote}",
+            quote=c.quote,
+            verified=1 if is_verified else 0,
+            verification_status=c.verification.status.value if c.verification else "unverified",
+            claim_status=c.status.value,
+            metadata={
+                "title": c.title,
+                "kind": c.kind,
+                "quantity": c.quantity,
+                "value": c.value,
+                "uncertainty": c.uncertainty,
+                "unit": c.unit,
+            },
+        )
+
+    def chunk_count(self) -> int:
+        with self._connect() as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
 
     def _insert_chunk(
         self,
@@ -277,8 +373,8 @@ class SearchIndex:
         )
         vec = self.embedder.embed(text)
         conn.execute(
-            "INSERT INTO embeddings (chunk_id, embedding_model, vector_json) VALUES (?, ?, ?)",
-            (chunk_id, self.embedder.model_name, json.dumps(vec)),
+            "INSERT INTO embeddings (chunk_id, embedding_model, vector_blob) VALUES (?, ?, ?)",
+            (chunk_id, self.embedder.model_name, array("f", vec).tobytes()),
         )
 
     def search(
@@ -313,6 +409,7 @@ class SearchIndex:
                     SELECT chunk_id, bm25(chunks_fts) AS rank
                     FROM chunks_fts
                     WHERE chunks_fts MATCH ?
+                    ORDER BY rank
                     LIMIT 50
                     """,
                     (fts_terms,),
@@ -321,13 +418,24 @@ class SearchIndex:
                     # Convert negative/small BM25 rank into bounded positive score
                     fts_scores[row["chunk_id"]] = 1.0 / (1.0 + idx * 0.35)
 
-            emb_rows = conn.execute(
-                """
-                SELECT c.*, e.embedding_model, e.vector_json
-                FROM chunks c
-                JOIN embeddings e ON c.chunk_id = e.chunk_id
-                """
-            ).fetchall()
+            # Stage 1: cheap semantic score for every chunk (vector only, no text decoding).
+            sem_scores: Dict[str, float] = {}
+            for row in conn.execute(
+                "SELECT chunk_id, vector_blob FROM embeddings WHERE embedding_model = ?",
+                (self.embedder.model_name,),
+            ):
+                vec = array("f")
+                vec.frombytes(row["vector_blob"])
+                sem_scores[row["chunk_id"]] = max(0.0, cosine_similarity(q_vec, vec))
+
+            # Stage 2: full scoring only for keyword hits + best semantic candidates.
+            top_sem = sorted(sem_scores, key=sem_scores.get, reverse=True)[: max(200, limit * 20)]
+            candidate_ids = list(dict.fromkeys(list(fts_scores) + top_sem))
+            emb_rows = []
+            for start in range(0, len(candidate_ids), 400):
+                batch = candidate_ids[start : start + 400]
+                marks = ",".join("?" for _ in batch)
+                emb_rows.extend(conn.execute(f"SELECT * FROM chunks WHERE chunk_id IN ({marks})", batch).fetchall())
 
         scored: List[Tuple[float, SearchHit]] = []
         query_tokens = set(re.findall(r"[a-z0-9_]+", clean_query.lower()))
@@ -342,10 +450,7 @@ class SearchIndex:
 
             cid = row["chunk_id"]
             bm25 = fts_scores.get(cid, 0.0)
-            sem = 0.0
-            if row["embedding_model"] == self.embedder.model_name:
-                vec = json.loads(row["vector_json"])
-                sem = max(0.0, cosine_similarity(q_vec, vec))
+            sem = sem_scores.get(cid, 0.0)
 
             # Exact token overlap helps rerank precision for formulas/identifiers
             doc_tokens = set(re.findall(r"[a-z0-9_]+", row["text"].lower()))
@@ -374,7 +479,7 @@ class SearchIndex:
                 bm25_score=round(bm25, 4),
                 semantic_score=round(sem, 4),
                 quote=row["quote"],
-                excerpt=row["text"][:320],
+                excerpt=_excerpt_around(row["text"], query_tokens),
                 verified=bool(row["verified"]),
                 verification_status=row["verification_status"],
                 claim_status=row["claim_status"],
@@ -422,6 +527,19 @@ class SearchIndex:
             synthesis=synthesis,
             maxims_applied=maxims or [],
         )
+
+
+def _excerpt_around(text: str, query_tokens: set, width: int = 320) -> str:
+    """Excerpt centred on the first query-term occurrence (the first 320 chars often miss the hit)."""
+    if len(text) <= width:
+        return text
+    low = text.lower()
+    positions = [low.find(t) for t in query_tokens if len(t) >= 3 and low.find(t) >= 0]
+    if not positions:
+        return text[:width]
+    start = max(0, min(positions) - width // 3)
+    snippet = text[start : start + width]
+    return ("…" if start > 0 else "") + snippet + ("…" if start + width < len(text) else "")
 
 
 def _build_fts_or_query(query: str) -> str:

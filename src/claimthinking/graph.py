@@ -8,10 +8,12 @@ provides deterministic subgraph queries (hypothesis neighborhood, chronological 
 
 from __future__ import annotations
 
+import copy
 import re
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .dms import load_paper_markdown, parse_tlp
 from .models import (
@@ -281,6 +283,35 @@ class ResearchVault:
         }
 
 
+_PARSE_CACHE: Dict[str, Tuple[int, int, Any]] = {}
+_PARSE_CACHE_LOCK = threading.Lock()
+
+
+def _fresh_copy(obj: Any) -> Any:
+    """Shallow copy with fresh top-level lists/dicts so callers may mutate without poisoning the cache."""
+    dup = copy.copy(obj)
+    for name, val in list(vars(dup).items()):
+        if isinstance(val, list):
+            setattr(dup, name, list(val))
+        elif isinstance(val, dict):
+            setattr(dup, name, dict(val))
+    return dup
+
+
+def _cached_parse(path: Path, loader: Callable[[Path], Any]) -> Any:
+    """Parse a vault Markdown file once per (mtime, size); every request re-parsed all YAML before."""
+    st = path.stat()
+    key = str(path.resolve())
+    with _PARSE_CACHE_LOCK:
+        hit = _PARSE_CACHE.get(key)
+    if hit is not None and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return _fresh_copy(hit[2])
+    obj = loader(path)
+    with _PARSE_CACHE_LOCK:
+        _PARSE_CACHE[key] = (st.st_mtime_ns, st.st_size, obj)
+    return _fresh_copy(obj)
+
+
 def load_vault(vault_dir: Path) -> ResearchVault:
     """Load an entire plain-text Obsidian-compatible vault and verify all claims."""
     root = Path(vault_dir)
@@ -295,14 +326,14 @@ def load_vault(vault_dir: Path) -> ResearchVault:
     papers_dir = root / "papers"
     if papers_dir.exists():
         for md_file in sorted(papers_dir.glob("*.md")):
-            paper = load_paper_markdown(md_file)
+            paper = _cached_parse(md_file, load_paper_markdown)
             vault.papers[paper.id] = paper
 
     # 3. Load Claims
     claims_dir = root / "claims"
     if claims_dir.exists():
         for md_file in sorted(claims_dir.glob("*.md")):
-            claim = _load_claim_markdown(md_file)
+            claim = _cached_parse(md_file, _load_claim_markdown)
             vault.claims[claim.id] = claim
 
     # Deterministically verify every claim's verbatim quote against loaded papers
@@ -312,7 +343,7 @@ def load_vault(vault_dir: Path) -> ResearchVault:
     hyps_dir = root / "hypotheses"
     if hyps_dir.exists():
         for md_file in sorted(hyps_dir.glob("*.md")):
-            hyp = _load_hypothesis_markdown(md_file)
+            hyp = _cached_parse(md_file, _load_hypothesis_markdown)
             vault.hypotheses[hyp.id] = hyp
 
     # 5. Load Concepts
