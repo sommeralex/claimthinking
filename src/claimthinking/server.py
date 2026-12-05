@@ -45,6 +45,7 @@ from .graph import ResearchVault, load_vault
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import PageText, TLPLevel, VerificationStatus
+from .project_status import get_project_status_payload
 from .radar import evaluate_potential_radar
 from .search import SearchIndex
 from .stores import get_store_capabilities
@@ -191,6 +192,7 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
         "store_capabilities": get_store_capabilities(vault_dir),
         "thematic_links": build_thematic_links(vault),
         "mcp_inbox": list_inbox_tasks(vault_dir),
+        "project_status": get_project_status_payload(vault_dir),
     }
 
 
@@ -279,6 +281,10 @@ def make_handler(vault_dir: Path):
 
             if path == "/api/inbox":
                 self._send_json(200, {"tasks": list_inbox_tasks(vault_dir)})
+                return
+
+            if path == "/api/project":
+                self._send_json(200, get_project_status_payload(vault_dir))
                 return
 
             if path == "/api/export/html":

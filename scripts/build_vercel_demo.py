@@ -24,6 +24,8 @@ def main() -> int:
     payload = build_workspace_payload(vault_dir, exclude_tlp_red=exclude_red)
     # Strip host-specific filesystem path before publishing public static demo
     payload["vault_root"] = "examples/exoplanet_vault (Public Static Demo)"
+    if isinstance(payload.get("project_status"), dict):
+        payload["project_status"]["repo_root"] = "github.com/sommeralex/claimthinking"
 
     html = render_standalone_html(payload)
     out_file = out_dir / "index.html"

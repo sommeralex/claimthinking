@@ -622,3 +622,89 @@ select, input[type="text"] {
 .modal-header h3 { margin: 0; font-size: 16px; }
 .modal-body { padding: 16px; overflow-y: auto; }
 mark { background: var(--warn-soft); color: var(--ink); padding: 1px 3px; border-radius: 3px; }
+
+/* Progressive Disclosure & Calm Density Controls */
+details.disclosure {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  padding: 10px 14px;
+  margin-top: 10px;
+}
+
+details.disclosure > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+details.disclosure > summary::-webkit-details-marker { display: none; }
+details.disclosure > summary::after {
+  content: "▸";
+  color: var(--muted);
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}
+details.disclosure[open] > summary::after { transform: rotate(90deg); }
+details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+.info-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+}
+.info-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+.sub-tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--bg-sunken);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.sub-tab {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sub-tab.active {
+  background: var(--bg-surface);
+  color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.sub-panel { display: none; }
+.sub-panel.active { display: block; }
+
+.commit-item {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.commit-item:last-child { border-bottom: none; }
+

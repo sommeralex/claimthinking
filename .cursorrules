@@ -65,7 +65,16 @@
 
 ---
 
-## 4. Verification Before Every Commit
+## 4. UI Usability, Information Density & Progressive Disclosure Standards
+
+1. **Primary Visual First (Calm Hierarchy):** Every screen MUST center on one clear primary visual or interactive task (graph, matrix, chart, or search). Never flood the default viewport with walls of explanatory prose, stacked bullet lists, or developer telemetry all at once.
+2. **Progressive Disclosure by Default:** Secondary controls, long explanations (e.g., model limitations, SHACL specs, raw citations, multi-upload panels, audit logs, ecosystem bridges), and detailed metadata MUST reside inside clean collapsible `<details>` accordions, dropdown selectors, modal/drawer inspectors, or `ⓘ` info popovers—never dumped permanently open.
+3. **Scannable Card Budgets:** Keep card headers to a concise title + max 1 short status badge or single-line subtitle. Keep table cells scannable (ID, title, badge), offloading full verbatim quotes and multi-line context into clickable Proof Spotlights.
+4. **Cross-Viewport & Accessibility Discipline:** Ensure ≥ 38 px hit targets, crisp contrast in both Light and Dark themes, zero horizontal overflow, and consistent spacing.
+
+---
+
+## 5. Verification Before Every Commit
 
 1. Run the test suite: `python3 -m unittest discover -s tests -v` (or `pytest`).
 2. Verify MCP server tool listing & schema integrity.

@@ -1,0 +1,52 @@
+import json
+import re
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.request import urlopen
+
+from claimthinking.project_status import get_project_status_payload
+from claimthinking.server import make_handler
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEMO_VAULT = REPO_ROOT / "examples" / "exoplanet_vault"
+UI_DIR = REPO_ROOT / "src" / "claimthinking" / "viz" / "ui"
+
+
+class TestProjectStatusAndUIConsistency(unittest.TestCase):
+    def test_project_status_reads_features_ideas_and_git_history(self):
+        ps = get_project_status_payload(DEMO_VAULT)
+        self.assertGreaterEqual(len(ps["features"]), 18)
+        self.assertGreaterEqual(len(ps["ideas"]), 3)
+        self.assertTrue(ps["git"]["available"])
+        self.assertGreaterEqual(len(ps["git"]["commits"]), 2)
+        self.assertEqual(ps["features"][0]["id"], "CT-001")
+
+    def test_ui_dom_ids_match_app_js_selectors(self):
+        html = (UI_DIR / "index.html").read_text(encoding="utf-8")
+        js = (UI_DIR / "app.js").read_text(encoding="utf-8")
+        html_ids = set(re.findall(r'id="([^"]+)"', html))
+        js_ids = set(re.findall(r'\$\("([^"]+)"\)', js))
+        self.assertEqual(sorted(js_ids - html_ids), [])
+
+    def test_http_project_endpoint(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(DEMO_VAULT))
+        port = server.server_address[1]
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urlopen(f"http://127.0.0.1:{port}/api/project", timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                data = json.loads(r.read().decode("utf-8"))
+                self.assertIn("features", data)
+                self.assertIn("git", data)
+                self.assertGreaterEqual(len(data["git"]["commits"]), 2)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

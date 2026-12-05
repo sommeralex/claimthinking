@@ -95,6 +95,21 @@
 
 ---
 
+## 2026-12-05 — Progressive Disclosure Usability Standards & Live Project/Git Progress View
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `usability`, `information-density`, `progressive-disclosure`, `git-tracking`, `project-status`
+- **User Prompt / Core Ideas:**
+  1. Flagged excessive immediately visible text in the Visualization Studio ("alles ist gleich da, ohne Dropdowns/aufpoppende Zusatzinfos") and mandated modern **Information Density & Progressive Disclosure** rules directly in `AGENTS.md`.
+  2. Requested a dedicated **Project & Git Progress** page showing implemented features (`docs/FEATURES.md`) alongside real Git commit history and repo sync state.
+- **Synthesis & Architectural Implications:**
+  - Added **Section 4 (UI Usability, Information Density & Progressive Disclosure Standards)** to `AGENTS.md` (synced across `CLAUDE.md`, `GEMINI.md`, `.cursorrules`).
+  - Refactored all 6 existing views with `<details>` accordions, `ⓘ` info popovers, sub-tab panels, and a single-model dropdown inspector (cutting default visible text dramatically).
+  - Built [`src/claimthinking/project_status.py`](../src/claimthinking/project_status.py) + View 7 (`Project & Git`) exposing live feature status filters, `git log --shortstat`, remote ahead/behind counts, and collapsed `IDEA_LOG.md` timeline.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
