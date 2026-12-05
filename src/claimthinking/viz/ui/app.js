@@ -96,7 +96,7 @@
   function openGlossary(key) {
     const g = GLOSSARY[key];
     if (!g) return;
-    openModal(g[0], `<p style="font-size:15px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="help">All explanations (Help → Words used here)</button></p>`);
+    openModal(g[0], `<p style="font-size:14px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="help">All explanations (Help → Words used here)</button></p>`);
   }
 
   async function apiGet(path) {
@@ -1116,7 +1116,7 @@
 
   async function switchSpace(spaceId) {
     if (state.isSnapshot) {
-      showToast("Project Space switching requires local server (`claimthinking serve`).", "info");
+      showToast("Switching projects needs the app installed on your computer. This online demo shows one example project.", "info");
       return;
     }
     const target = spaceId || "default";
@@ -1141,7 +1141,7 @@
 
   function openNewSpaceModal() {
     if (state.isSnapshot) {
-      showToast("Creating Project Spaces or Bridges requires local server mode.", "info");
+      showToast("Creating projects needs the app installed on your computer. This online demo is read-only.", "info");
       return;
     }
     const spaces = (state.workspace && state.workspace.spaces) || [];
@@ -1153,15 +1153,17 @@
 
     openModal(
       "New project or merged project",
-      `<form id="createSpaceForm" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="section-label" style="margin-top:0;">1. What do you want to create?</div>
-        <select id="newSpaceKind">
-          <option value="project">New empty project (its own documents and hypotheses)</option>
-          <option value="bridge">Merge projects (combine 2 or more projects without changing them)</option>
-        </select>
-        <details class="disclosure">
-          <summary><span>What is the difference?</span></summary>
-          <table class="data-table" style="margin-top:6px;font-size:12.5px;">
+      `<form id="createSpaceForm" class="form-stack">
+        <div>
+          <label class="field"><span>What do you want to create?</span>
+            <select id="newSpaceKind">
+              <option value="project">A new, empty project</option>
+              <option value="bridge">A merged project (combines projects without changing them)</option>
+            </select>
+          </label>
+          <details class="learn-more">
+          <summary>What is the difference?</summary>
+          <table class="data-table" style="margin-top:6px;font-size:12px;">
             <thead><tr><th></th><th>New project</th><th>Merged project</th></tr></thead>
             <tbody>
               <tr><td>Starts with</td><td>Nothing</td><td>Read-only copies of the documents and hypotheses of the projects you pick</td></tr>
@@ -1171,25 +1173,32 @@
             </tbody>
           </table>
           <p class="muted" style="font-size:12px;margin:6px 0 0;">More: <span class="term" data-term="space">Project</span> · <span class="term" data-term="bridge">Merged project</span> · <span class="term" data-term="tlp">Private / shared levels</span></p>
-        </details>
-        <label class="field-inline"><span>Name</span><input type="text" id="newSpaceName" placeholder="e.g., Stellar Flare Archive or S-42 × Flare Synthesis" required style="flex:1;" /></label>
-        <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
-          <span>Goal / Description</span>
-          <input type="text" id="newSpaceDesc" placeholder="What hypothesis corpus does this space explore?" />
+          </details>
+        </div>
+        <label class="field"><span>Name</span><input type="text" id="newSpaceName" placeholder="e.g., Stellar flares 2026" required /></label>
+        <label class="field"><span>Goal <span class="muted">(optional)</span></span>
+          <input type="text" id="newSpaceDesc" placeholder="e.g., Find out what causes the dips in S-42" />
         </label>
-        <div id="bridgeConfigBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="section-label" style="margin-top:0;">2. Which projects should be merged? (they stay unchanged)</div>
-          <div class="chip-select-wrap">${projChecks}</div>
-          <label class="field-inline"><span>Private items</span>
-            <select id="newSpaceShareMode" style="flex:1;">
+        <div id="bridgeConfigBox" class="hidden form-stack">
+          <fieldset class="field"><legend>Which projects should be merged? They stay unchanged.</legend>
+            <div class="chip-select-wrap">${projChecks}</div>
+          </fieldset>
+          <label class="field"><span>Private items</span>
+            <select id="newSpaceShareMode">
               <option value="shareable_clear">Leave them out, so the merged project can be shared</option>
               <option value="private_local">Include them, and keep the merged project on this computer only</option>
             </select>
           </label>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">Create and open</button>
-      </form>`
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary">Create and open</button>
+        </div>
+      </form>`,
+      false,
+      "form"
     );
+    $("modalBody").querySelector("[data-close-modal]").addEventListener("click", closeModal);
 
     const spaceForm = $("modalBody").querySelector("#createSpaceForm");
     const kindSel = spaceForm.querySelector("#newSpaceKind");
@@ -1197,7 +1206,6 @@
     const syncKind = () => {
       const isBridge = kindSel.value === "bridge";
       bridgeBox.classList.toggle("hidden", !isBridge);
-      bridgeBox.style.display = isBridge ? "flex" : "none";
     };
     kindSel.addEventListener("change", syncKind);
     syncKind();
@@ -1566,7 +1574,7 @@
                   <summary><strong class="mono">${esc(f.id)}</strong> <span>${esc(f.feature.split("(")[0].trim())}</span></summary>
                   <div class="muted" style="margin-top:5px;font-size:12px;line-height:1.45;">
                     ${esc(f.notes)}
-                    <div class="mono" style="margin-top:3px;font-size:11px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
+                    <div class="mono" style="margin-top:3px;font-size:12px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
                   </div>
                 </details>`).join("")}
             </div>
@@ -1662,7 +1670,7 @@
               <details class="usp-details">
                 <summary>${esc(row.dimension)}</summary>
                 ${row.feature_detail ? `<p>${esc(row.feature_detail)}</p>` : ""}
-                <p class="mono" style="font-size:11px;">Features: ${(row.feature_ids || []).map(esc).join(", ")}</p>
+                <p class="mono" style="font-size:12px;">Features: ${(row.feature_ids || []).map(esc).join(", ")}</p>
               </details>
             </td>
             ${vals.slice(0, -1).map(cell).join("")}
@@ -2118,7 +2126,7 @@
   async function saveHypothesisFromEditor(e) {
     e.preventDefault();
     if (state.isSnapshot) {
-      showToast("Saving hypotheses requires local server mode (`claimthinking serve`).", "info");
+      showToast("Saving needs the app installed on your computer. This online demo is read-only.", "info");
       return;
     }
     const payload = collectHypFormPayload();
@@ -2310,7 +2318,7 @@
             : `<button type="button" class="btn btn-ghost btn-sm" data-hyp-card="${esc(u.id)}">Open hypothesis card</button>`}
         </div>
       </div>`;
-    }).join("") || `<div class="muted" style="font-size:12.5px;">No evidence linked yet. Attach a paragraph from a document to this hypothesis in the reader.</div>`;
+    }).join("") || `<div class="muted" style="font-size:12px;">No evidence linked yet. Attach a paragraph from a document to this hypothesis in the reader.</div>`;
 
     const downHtml = (conseq.downstream || []).map((d) => `
       <div class="profile-card cg-card" data-cg-card="${esc(d.id)}" tabindex="0">
@@ -2320,7 +2328,7 @@
         </div>
         <div class="muted" style="font-size:12px;margin-top:3px;">${esc(d.reason)}</div>
         <div class="toolbar-group" style="margin-top:6px;"><button type="button" class="btn btn-ghost btn-sm" data-hyp-card="${esc(d.id)}">Open hypothesis card</button></div>
-      </div>`).join("") || `<div class="muted" style="font-size:12.5px;">No other hypothesis is affected. Link them with 'Depends on' or 'Conflicts with' in the editor.</div>`;
+      </div>`).join("") || `<div class="muted" style="font-size:12px;">No other hypothesis is affected. Link them with 'Depends on' or 'Conflicts with' in the editor.</div>`;
 
     $("consequenceDetailsBox").innerHTML = `
       <div><div class="section-label" style="margin-top:0;">Contradictions and unit problems</div><div class="profiles-stack" style="margin-top:6px;">${warnHtml}</div></div>
@@ -2444,7 +2452,7 @@
     const evidence = [
       ...(h.supporting_claims || []).map((c) => claimRow(c, "supports")),
       ...(h.contradicting_claims || []).map((c) => claimRow(c, "contradicts")),
-    ].join("") || `<p class="muted" style="font-size:12.5px;">No quoted evidence yet.</p>`;
+    ].join("") || `<p class="muted" style="font-size:12px;">No quoted evidence yet.</p>`;
     const refs = (h.source_refs || []).map((r) => `<div class="hc-ref">
         <span class="badge badge-info">${esc(refLocatorText(r))}</span>
         <div class="hc-ref-body">
@@ -2453,7 +2461,7 @@
           ${!r.found ? `<div class="muted" style="font-size:12px;">⚠️ This document is not in the project (anymore).</div>` : !r.locator_valid ? `<div class="muted" style="font-size:12px;">⚠️ This page or paragraph does not exist in the archived text.</div>` : ""}
         </div>
         <div class="hc-ref-actions">${r.found ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(r.paper_id)}" data-hc-page="${esc(r.page || 1)}">Open</button>` : ""}</div>
-      </div>`).join("") || `<p class="muted" style="font-size:12.5px;">No document references. Add them in the editor or with <em>📌 Reference</em> in the reader.</p>`;
+      </div>`).join("") || `<p class="muted" style="font-size:12px;">No document references. Add them in the editor or with <em>Reference</em> in the reader.</p>`;
     const relChips = (ids) => (ids || []).map((x) => `<button type="button" class="chip-link" data-hyp-card="${esc(x)}">${esc(x)}</button>`).join(" ") || `<span class="muted">none</span>`;
     const t = h.toulmin || {};
     const isOwn = !h.readonly_ref;
@@ -2485,7 +2493,7 @@
             <dt>Qualifier</dt><dd>${esc(t.qualifier || "–")}</dd><dt>Rebuttal</dt><dd>${esc(t.rebuttal || "–")}</dd>
           </dl>
         </details>
-        <details class="disclosure" id="hcHistory"${versionIdx !== null ? " open" : ""}><summary><span>History: all versions</span></summary><div id="hcHistoryBody" data-hc-for="${esc(h.id)}" class="muted" style="font-size:12.5px;">${state.isSnapshot ? "History needs the local app." : "Loading…"}</div></details>
+        <details class="disclosure" id="hcHistory"${versionIdx !== null ? " open" : ""}><summary><span>History: all versions</span></summary><div id="hcHistoryBody" data-hc-for="${esc(h.id)}" class="muted" style="font-size:12px;">${state.isSnapshot ? "History needs the local app." : "Loading…"}</div></details>
         <div class="toolbar-group hc-actions">
           <button type="button" class="btn btn-primary btn-sm" data-hc-edit="${esc(h.id)}">${isOwn ? "Edit" : "Clone into this project"}</button>
           <button type="button" class="btn btn-secondary btn-sm" data-hc-conseq="${esc(h.id)}">What depends on it?</button>
@@ -2584,7 +2592,7 @@
       <input type="number" min="1" data-ref-page placeholder="page" aria-label="Page (optional)" value="${r.page ? esc(r.page) : ""}" />
       <input type="number" min="1" data-ref-para placeholder="¶" aria-label="Paragraph (optional)" value="${r.paragraph ? esc(r.paragraph) : ""}" title="Paragraph number on that page, as numbered in the reader" />
       <input type="text" data-ref-note placeholder="note (optional)" aria-label="Note (optional)" value="${esc(r.note || "")}" />
-      <button type="button" class="btn btn-ghost btn-sm" data-ref-remove aria-label="Remove reference">✕</button>`;
+      <button type="button" class="icon-btn" data-ref-remove aria-label="Remove reference" title="Remove reference">×</button>`;
     row.querySelector("[data-ref-remove]").addEventListener("click", () => row.remove());
     $("hypEditRefs").appendChild(row);
   }
@@ -2840,7 +2848,7 @@
           <details class="disclosure finding sev-${esc(i.severity)}">
             <summary><span class="finding-title">${esc(findingTitle(i.code))} <span class="muted mono finding-target">${esc(tid)}</span></span><span class="badge ${sevBadge(i.severity)}">${esc(SEVERITY_LABEL[i.severity] || i.severity)}</span></summary>
             <p style="margin:0 0 8px;">${esc(i.message)}</p>
-            <div class="finding-foot">${open}<span class="muted mono" style="font-size:11px;">Rule: ${esc(i.code)}</span></div>
+            <div class="finding-foot">${open}<span class="muted mono" style="font-size:12px;">Rule: ${esc(i.code)}</span></div>
           </details>`;
         }).join("")
       : `<p class="muted">No findings in this filter.</p>`;
@@ -2919,8 +2927,8 @@
           ${fmtRunPill("Local", sc.local_result, sc.case_id)}
           ${fmtRunPill("Frontier", sc.frontier_result, sc.case_id)}
         </div>
-        <div class="quote-box" style="margin:6px 0;font-size:12.5px;"><strong>Concrete Example:</strong> ${esc(sc.example_question)}</div>
-        <p class="muted" style="margin:4px 0 0;font-size:12.5px;"><strong>Why this matters in practice:</strong> ${esc(sc.why_plain)}</p>
+        <div class="quote-box" style="margin:6px 0;font-size:12px;"><strong>Concrete Example:</strong> ${esc(sc.example_question)}</div>
+        <p class="muted" style="margin:4px 0 0;font-size:12px;"><strong>Why this matters in practice:</strong> ${esc(sc.why_plain)}</p>
       </details>`).join("");
   }
 
@@ -3115,7 +3123,7 @@
     let html = `<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
     if (res.counter_probe) {
       const cp = res.counter_probe;
-      html += `<details class="disclosure"><summary><span>With vs. without your <span class="term" data-term="maxims">method rules</span></span><span class="badge ${cp.order_changed ? "badge-warn" : "badge-info"}">${cp.order_changed ? "Ranking changed" : "Same ranking"}</span></summary><p class="muted" style="font-size:12.5px;margin:0 0 8px;">${cp.order_changed ? "Your method rules change which results come first. Check that they do not hide inconvenient evidence." : "Your method rules do not change the order of results."}</p><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With method rules</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without method rules</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
+      html += `<details class="disclosure"><summary><span>With vs. without your <span class="term" data-term="maxims">method rules</span></span><span class="badge ${cp.order_changed ? "badge-warn" : "badge-info"}">${cp.order_changed ? "Ranking changed" : "Same ranking"}</span></summary><p class="muted" style="font-size:12px;margin:0 0 8px;">${cp.order_changed ? "Your method rules change which results come first. Check that they do not hide inconvenient evidence." : "Your method rules do not change the order of results."}</p><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With method rules</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without method rules</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
     }
     $("searchResultsContainer").innerHTML = html;
   }
@@ -3407,7 +3415,15 @@
     $("uploadStatusRefreshBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Checking…", refreshUploadStatus));
     $("uploadAiWarmBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Waking up…", triggerOllamaWarmup));
     zone.addEventListener("click", (e) => { if (e.target !== input) input.click(); });
-    input.addEventListener("change", () => { const fs = Array.from(input.files || []); input.value = ""; uploadFiles(fs); });
+    // The drop zone "swallows" what it is given (decorative; CSS turns it off for reduced motion).
+    const absorb = () => {
+      zone.classList.remove("is-absorbing");
+      void zone.offsetWidth; // restart the animation when files come in quick succession
+      zone.classList.add("is-absorbing");
+      clearTimeout(zone._absorbTimer);
+      zone._absorbTimer = setTimeout(() => zone.classList.remove("is-absorbing"), 1400);
+    };
+    input.addEventListener("change", () => { const fs = Array.from(input.files || []); input.value = ""; if (fs.length) absorb(); uploadFiles(fs); });
     const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
     // Global drag & drop: files dropped anywhere in the app go to the upload of the active project.
     let depth = 0;
@@ -3421,6 +3437,7 @@
       document.body.classList.remove("is-dragging-files");
       zone.classList.remove("is-over");
       closeModal();
+      if (e.dataTransfer.files && e.dataTransfer.files.length) absorb();
       uploadFiles(e.dataTransfer.files);
     });
     $("attachPdfInput").addEventListener("change", async () => {
@@ -3501,7 +3518,7 @@
           ? `<span class="muted" title="${own ? "Only the extracted text is stored" : "Belongs to another project; add the PDF there"}">Text only</span>`
           : `<button type="button" class="btn btn-ghost btn-sm" data-attach-pdf="${esc(p.id)}" title="Add the PDF for this document. Its text and quotes stay unchanged.">+ Add PDF</button>`;
       return `<tr>
-        <td><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" title="SHA-256 ${esc(String(p.sha256 || "").slice(0, 16))}…">${esc(p.title)}</button><div class="muted mono" style="font-size:11px;">${esc(p.id)}${own ? "" : ` · from ${esc(p.origin_project)}`}</div></td>
+        <td><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" title="SHA-256 ${esc(String(p.sha256 || "").slice(0, 16))}…">${esc(p.title)}</button><div class="muted mono" style="font-size:12px;">${esc(p.id)}${own ? "" : ` · from ${esc(p.origin_project)}`}</div></td>
         <td class="mono">${p.year ? esc(p.year) : "–"}</td>
         <td><span class="badge ${p.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}" title="${esc(p.tlp)}">${esc(TLP_PLAIN[p.tlp] || p.tlp)}</span></td>
         <td class="num">${esc(p.page_count ?? 0)}${noText ? ` <span class="badge badge-warn" title="Pages without a text layer (scans or images) cannot be searched or quoted">${noText} without text</span>` : ""}</td>
@@ -3530,7 +3547,7 @@
     if (!$("dbInspectorBox")) return;
     const inUse = `<span class="badge badge-success">In use</span>`;
     const row = (name, engine, purpose, size, where) => `<tr>
-        <td><strong>${esc(name)}</strong><div class="muted mono" style="font-size:11px;">${esc(engine)}</div></td>
+        <td><strong>${esc(name)}</strong><div class="muted mono" style="font-size:12px;">${esc(engine)}</div></td>
         <td>${esc(purpose)}</td>
         <td>${inUse}</td>
         <td class="mono nowrap">${esc(size)}</td>
@@ -3544,7 +3561,7 @@
         ? (url ? `Needs its own server at ${url}` : info.note || (info.sdk_installed ? "Software installed" : "Software not installed"))
         : String(info);
       return `<tr>
-        <td><strong>${esc(name)}</strong><div class="muted" style="font-size:11px;">optional, for very large libraries</div></td>
+        <td><strong>${esc(name)}</strong><div class="muted" style="font-size:12px;">optional, for very large libraries</div></td>
         <td class="muted">Alternative to the built-in store</td>
         <td><span class="badge ${ok ? "badge-info" : "badge-muted"}" title="${ok ? "Supported by this app; not checked whether the server is running" : "The required software is not installed"}">${ok ? "Can be connected" : "Not set up"}</span></td>
         <td></td>
@@ -3711,7 +3728,7 @@
                           <details>
                             <summary style="cursor:pointer;font-weight:600;">${esc(f.feature)}</summary>
                             <div class="muted" style="margin-top:4px;font-size:12px;">${esc(f.notes)}</div>
-                            <div class="mono" style="margin-top:2px;font-size:11px;">${esc((f.modules || []).join(", "))}</div>
+                            <div class="mono" style="margin-top:2px;font-size:12px;">${esc((f.modules || []).join(", "))}</div>
                           </details>
                         </td>
                         <td><span class="badge ${f.status === "verified" ? "badge-success" : f.status === "built_local" ? "badge-info" : "badge-warn"}">${esc(f.status)}</span></td>
@@ -4128,7 +4145,7 @@
             ...(c.supports || []).map((h) => `<span class="badge badge-success" data-hyp-card="${esc(h)}" style="cursor:pointer;" title="Open hypothesis card">+ ${esc(h)}</span>`),
             ...(c.contradicts || []).map((h) => `<span class="badge badge-danger" data-hyp-card="${esc(h)}" style="cursor:pointer;" title="Open hypothesis card">− ${esc(h)}</span>`),
           ].join(" ");
-          return `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}" style="padding:2px 6px;min-height:24px;"><strong>${esc(c.id)}</strong></button> ${hTags}`;
+          return `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}"><strong>${esc(c.id)}</strong></button> ${hTags}`;
         })
         .join(" ");
 
@@ -4139,12 +4156,12 @@
           <div class="reader-passage-footer">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
               ${paraRefs.map(refBadge).join(" ")}
-              ${badgeLinks || (paraRefs.length ? "" : `<span class="muted" style="font-size:11px;">No hypothesis points here yet</span>`)}
+              ${badgeLinks || (paraRefs.length ? "" : `<span class="muted" style="font-size:12px;">No hypothesis points here yet</span>`)}
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;" title="Save this passage as a quoted claim and attach it to a hypothesis">+ Attach to hypothesis</button>` : ""}
-              ${!state.isSnapshot ? `<button type="button" class="btn btn-ghost btn-sm" data-ref-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;" title="Mark this paragraph as a basis of a hypothesis (no quote needed)">📌 Reference</button>` : ""}
-              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">Ask AI</button>
+              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" title="Save this passage as a quoted claim and attach it to a hypothesis">+ Attach to hypothesis</button>` : ""}
+              ${!state.isSnapshot ? `<button type="button" class="btn btn-ghost btn-sm" data-ref-para="${pIdx}" title="Mark this paragraph as a basis of a hypothesis (no quote needed)">Reference</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}">Ask AI</button>
             </div>
           </div>
         </div>`;
@@ -4178,14 +4195,14 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
           <span class="badge badge-info">Open-Source Mozilla PDF.js (Apache-2.0 · Local)</span>
           <div style="display:flex;gap:4px;align-items:center;">
-            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="out" style="min-height:26px;padding:2px 8px;">−</button>
-            <span class="mono" style="font-size:11.5px;">${Math.round(pdfScale * 100)}%</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="in" style="min-height:26px;padding:2px 8px;">+</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="out">−</button>
+            <span class="mono" style="font-size:12px;">${Math.round(pdfScale * 100)}%</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="in">+</button>
             <a class="btn btn-ghost btn-sm" href="${esc(paper.pdf_url)}" target="_blank" rel="noopener noreferrer" style="min-height:26px;padding:2px 8px;">Raw PDF ↗</a>
           </div>
         </div>
         <div class="pdf-viewer-shell" data-pdf-stage></div>
-        <div class="muted" style="font-size:11px;margin-top:4px;">Tip: Highlight any phrase on the PDF to pin it as a verified claim or hypothesis.</div>
+        <div class="muted" style="font-size:12px;margin-top:4px;">Tip: Highlight any phrase on the PDF to pin it as a verified claim or hypothesis.</div>
       </div>`;
 
     const bodyLayoutHtml =
@@ -4203,8 +4220,8 @@
          </div>`
       : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only</span>${canAttachPdf ? ` <button type="button" class="btn btn-secondary btn-sm" data-reader-attach-pdf="${esc(paper.id)}">+ Add the PDF for this document</button>` : ""}`;
     const readerHelpHtml = hasPdf
-      ? `<div class="reader-help"><strong>Two ways to link this document to a hypothesis:</strong> <em>+ Attach to hypothesis</em> saves a word-for-word quote as evidence (select text in the PDF or use the button next to a paragraph). <em>📌 Reference</em> just marks a paragraph, page or the whole document as a basis of a hypothesis.</div>`
-      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Link a paragraph to a hypothesis with <em>+ Attach to hypothesis</em> (saves a word-for-word quote as evidence) or <em>📌 Reference</em> (marks the paragraph, page or document as a basis). ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
+      ? `<div class="reader-help"><strong>Two ways to link this document to a hypothesis:</strong> <em>+ Attach to hypothesis</em> saves a word-for-word quote as evidence (select text in the PDF or use the button next to a paragraph). <em>Reference</em> just marks a paragraph, page or the whole document as a basis of a hypothesis.</div>`
+      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Link a paragraph to a hypothesis with <em>+ Attach to hypothesis</em> (saves a word-for-word quote as evidence) or <em>Reference</em> (marks the paragraph, page or document as a basis). ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
 
     openModal(
       `Document Reader — ${paper.id} · page ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} pages with text)` : ""}`,
@@ -5063,7 +5080,7 @@
     const lastUser = [...state.copilotMessages].reverse().find((m) => m.role === "user");
     const rationale = (lastUser && lastUser.text) || title;
     if (state.isSnapshot) {
-      showToast("Branch creation is available in local server mode only.", "warn");
+      showToast("Creating a branch needs the app installed on your computer.", "warn");
       return;
     }
     try {
@@ -5074,7 +5091,7 @@
         create_branch: createBranch,
         researcher: $("activeUserInput").value.trim() || "researcher",
       });
-      $("copilotDraftOutput").innerHTML = `<strong>${esc(res.branch)}</strong> · ${esc(res.note)}<pre class="quote-box mono" style="margin-top:6px;white-space:pre-wrap;font-size:11px;">${esc(res.markdown)}</pre>`;
+      $("copilotDraftOutput").innerHTML = `<strong>${esc(res.branch)}</strong> · ${esc(res.note)}<pre class="quote-box mono" style="margin-top:6px;white-space:pre-wrap;font-size:12px;">${esc(res.markdown)}</pre>`;
       showToast(res.branch_created ? `Created isolated branch ${res.branch}` : `Generated preview for ${res.branch}`, "success");
     } catch (err) {
       $("copilotDraftOutput").textContent = err.message;
@@ -5082,17 +5099,21 @@
     }
   }
 
-  function openModal(title, html, wide = false) {
+  // size: "form" for dialogs that ask for input (560 px), default for reading (780 px); wide for the reader.
+  function openModal(title, html, wide = false, size = "") {
     $("modalTitle").textContent = title;
     $("modalBody").innerHTML = html;
     const dlg = $("modalBackdrop").querySelector(".modal-dialog");
-    if (dlg) dlg.classList.toggle("is-reader-wide", Boolean(wide));
+    if (dlg) {
+      dlg.classList.toggle("is-reader-wide", Boolean(wide));
+      dlg.classList.toggle("is-form", size === "form");
+    }
     $("modalBackdrop").classList.remove("hidden");
   }
   function closeModal() {
     $("modalBackdrop").classList.add("hidden");
     const dlg = $("modalBackdrop").querySelector(".modal-dialog");
-    if (dlg) dlg.classList.remove("is-reader-wide");
+    if (dlg) dlg.classList.remove("is-reader-wide", "is-form");
   }
 
   document.addEventListener("DOMContentLoaded", init);

@@ -57,7 +57,7 @@
           <span class="jobs-pill-spinner" aria-hidden="true"></span><span id="jobsPillText">1 job running</span>
         </button>
         <button type="button" class="nav-tab nav-settings" data-view="help" data-also="project" title="Explanations of the words used here, how the research steps fit together, and what this project is">? Help</button>
-        <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks" title="Is local AI working, which model for which task, background jobs, editor connection, where data is stored">⚙ Settings</button>
+        <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks" title="Is local AI working, which model for which task, background jobs, editor connection, where data is stored">Settings</button>
         <details class="topbar-menu" id="topbarMenu">
           <summary class="btn btn-secondary btn-sm">Tools ▾</summary>
           <div class="topbar-menu-popover">
@@ -82,7 +82,7 @@
 
     <div class="space-context-bar" id="spaceContextBar" aria-label="Active Research Project Space">
       <div class="space-bar-left">
-        <label class="field-inline" style="font-size:12px;">
+        <label class="toolbar-field">
           <span class="muted"><span class="term" data-term="space">Project</span>:</span>
           <select id="activeSpaceSelect" aria-label="Select active Project Space or Cross-Project Bridge"></select>
         </label>
@@ -118,7 +118,7 @@
               <path d="M34.8 9.2 L35.8 12.1 L38.7 13.1 L35.8 14.1 L34.8 17.0 L33.8 14.1 L30.9 13.1 L33.8 12.1 Z" fill="#fbbf24" />
             </svg>
           </div>
-          <h1 class="scrolly-headline">
+          <h1 class="scrolly-headline" data-ds="hero">
             Every hypothesis, <span class="scrolly-headline-accent">tested on every page.</span>
           </h1>
           <p class="scrolly-lead">
@@ -188,8 +188,8 @@
               <strong>Semi-Automatic Narrative Policy (20-Commit Rule)</strong>
               <span class="badge badge-muted" id="homeSyncCounterPill">0/20 commits</span>
             </div>
-            <p class="muted" style="margin:0 0 6px;font-size:12.5px;">Raw Git commit logs aren’t self-explanatory for researchers. Whenever 20 commits or major milestones ship, an LLM editorial pass refreshes these plain-language Home stories and USPs.</p>
-            <pre class="quote-box mono" id="homeSyncPromptPre" style="white-space:pre-wrap;font-size:0.8rem;"></pre>
+            <p class="muted" style="margin:0 0 6px;font-size:12px;">Raw Git commit logs aren’t self-explanatory for researchers. Whenever 20 commits or major milestones ship, an LLM editorial pass refreshes these plain-language Home stories and USPs.</p>
+            <pre class="quote-box mono" id="homeSyncPromptPre" style="white-space:pre-wrap;font-size:13px;"></pre>
           </div>
         </details>
 
@@ -281,67 +281,57 @@
                 <strong id="hypEditorHeading">Edit Hypothesis</strong>
                 <button type="button" class="btn btn-ghost btn-sm" id="hypEditCancelBtn">Close Editor</button>
               </div>
-              <form id="hypEditForm" style="display:flex;flex-direction:column;gap:8px;">
+              <form id="hypEditForm" class="form-stack">
                 <div class="two-col-grid">
-                  <label class="field-inline"><span>ID</span><input type="text" id="hypEditId" placeholder="H-005" style="flex:1;" /></label>
-                  <label class="field-inline"><span>Title</span><input type="text" id="hypEditTitle" placeholder="Short hypothesis title…" style="flex:1;" required /></label>
+                  <label class="field"><span>ID</span><input type="text" id="hypEditId" placeholder="H-005" /></label>
+                  <label class="field"><span>Title</span><input type="text" id="hypEditTitle" placeholder="e.g., Background eclipsing binary" required /></label>
                 </div>
                 <div class="two-col-grid">
-                  <label class="field-inline"><span>Status</span>
-                    <select id="hypEditStatus" style="flex:1;">
-                      <option value="open">Open / Active</option>
+                  <label class="field"><span><span class="term" data-term="hypstatus">Status</span></span>
+                    <select id="hypEditStatus">
+                      <option value="open">Open</option>
                       <option value="supported">Supported</option>
                       <option value="contested">Contested</option>
                       <option value="refuted">Refuted</option>
                       <option value="untested">Untested</option>
                     </select>
                   </label>
-                  <label class="field-inline"><span>Privacy (TLP)</span>
-                    <select id="hypEditTlp" style="flex:1;">
-                      <option value="TLP:CLEAR">TLP:CLEAR (Public Literature)</option>
-                      <option value="TLP:GREEN">TLP:GREEN (Collaborators)</option>
-                      <option value="TLP:RED">TLP:RED (Local-Only Private)</option>
+                  <label class="field"><span>Who may read it (<span class="term" data-term="tlp">privacy level</span>)</span>
+                    <select id="hypEditTlp">
+                      <option value="TLP:CLEAR">Public</option>
+                      <option value="TLP:GREEN">Collaborators</option>
+                      <option value="TLP:RED">Private · this computer only</option>
                     </select>
                   </label>
                 </div>
-                <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
-                  <span>Statement (Core Claim)</span>
-                  <textarea id="hypEditStatement" rows="2" placeholder="Clear testable scientific statement…" required></textarea>
+                <label class="field"><span>Statement</span>
+                  <textarea id="hypEditStatement" rows="2" placeholder="e.g., The dips in S-42 come from a background eclipsing binary." required></textarea>
                 </label>
-                <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
-                  <span>Popper Falsification Criterion (What observation would prove this wrong?)</span>
-                  <textarea id="hypEditFalsification" rows="2" placeholder="Measurable condition that would refute this hypothesis…"></textarea>
+                <label class="field"><span>What would prove it wrong? (<span class="term" data-term="falsification">falsification condition</span>)</span>
+                  <textarea id="hypEditFalsification" rows="2" placeholder="e.g., Speckle imaging finds no companion within 2 arcsec."></textarea>
                 </label>
-                <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
-                  <span>Why this idea? Your context (optional)</span>
-                  <textarea id="hypEditContext" rows="2" placeholder="What made you think of it, what you discussed with whom, what you are unsure about…"></textarea>
+                <label class="field"><span>Why this idea? <span class="muted">(optional)</span></span>
+                  <textarea id="hypEditContext" rows="2" placeholder="What made you think of it, whom you discussed it with, what you are unsure about"></textarea>
                 </label>
-                <div>
-                  <div class="section-label" style="margin-top:0;">Based on which documents? (optional)</div>
-                  <p class="muted" style="font-size:12px;margin:0 0 6px;">Point to a whole document, one page, or one paragraph. Leave page or paragraph empty for less precision. Tip: in the document reader, click <em>📌 Reference</em> next to a paragraph.</p>
+                <fieldset class="field"><legend>Based on which documents? <span class="muted">(optional)</span></legend>
+                  <p class="muted" style="margin:0;">A whole document, one page or one paragraph. In the reader, <em>Reference</em> next to a paragraph does the same.</p>
                   <div id="hypEditRefs" class="ref-rows"></div>
-                  <button type="button" class="btn btn-ghost btn-sm" id="hypAddRefBtn">+ Add document reference</button>
+                  <div><button type="button" class="btn btn-ghost btn-sm" id="hypAddRefBtn">+ Add document reference</button></div>
+                </fieldset>
+                <div class="two-col-grid">
+                  <fieldset class="field"><legend>Depends on</legend><div id="hypDependsChips" class="chip-select-wrap"></div></fieldset>
+                  <fieldset class="field"><legend>Conflicts with</legend><div id="hypConflictsChips" class="chip-select-wrap"></div></fieldset>
                 </div>
                 <div class="two-col-grid">
-                  <div>
-                    <div class="section-label" style="margin-top:0;">Depends On (Prerequisite Hypotheses)</div>
-                    <div id="hypDependsChips" class="chip-select-wrap"></div>
-                  </div>
-                  <div>
-                    <div class="section-label" style="margin-top:0;">Conflicts With (Incompatible Hypotheses)</div>
-                    <div id="hypConflictsChips" class="chip-select-wrap"></div>
-                  </div>
+                  <label class="field"><span>Competing group <span class="muted">(hypotheses that answer the same question)</span></span><input type="text" id="hypEditGroup" placeholder="e.g., S-42-origin" /></label>
+                  <label class="checkbox-inline" style="align-self:end;min-height:var(--control-h);"><input type="checkbox" id="hypEditCounterChecked" /><span>I searched for counter-evidence</span></label>
                 </div>
-                <div class="two-col-grid">
-                  <label class="field-inline"><span>Competing Group</span><input type="text" id="hypEditGroup" placeholder="e.g., S-42-origin" style="flex:1;" /></label>
-                  <label class="checkbox-inline"><input type="checkbox" id="hypEditCounterChecked" /><span>Counter-evidence checked</span></label>
-                </div>
-                <label class="field-inline"><span>What changed? (optional, kept in the history)</span><input type="text" id="hypEditChangeNote" placeholder="e.g., sharpened the falsification condition after the lab meeting" style="flex:1;" /></label>
-                <div class="toolbar-group" style="margin-top:4px;">
-                  <button type="button" class="btn btn-secondary btn-sm" id="hypEditPreviewConseqBtn">Simulate Consequence Graph</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="hypEditReflectBtn">Reflect Change (Local AI)</button>
-                  <button type="submit" class="btn btn-primary btn-sm" id="hypEditSaveBtn">Save to Active Space</button>
-                  <span id="hypEditStatusMsg" class="muted" style="font-size:12px;"></span>
+                <label class="field"><span>What changed? <span class="muted">(optional, kept in the history)</span></span><input type="text" id="hypEditChangeNote" placeholder="e.g., Sharpened the falsification condition after the lab meeting" /></label>
+                <div class="form-actions">
+                  <span id="hypEditStatusMsg" class="muted" style="margin-right:auto;align-self:center;"></span>
+                  <button type="button" class="btn btn-ghost btn-sm" id="hypEditReflectBtn">Ask AI about the change</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="hypEditPreviewConseqBtn">What depends on it?</button>
+                  <button type="submit" class="btn btn-primary btn-sm" id="hypEditSaveBtn">Save hypothesis</button>
                 </div>
               </form>
             </div>
@@ -515,14 +505,14 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="copyFrontierPromptBtn">Copy Frontier Benchmark Prompt</button>
                 <span id="copyFrontierStatus" class="muted"></span>
               </div>
-              <pre class="quote-box mono" id="frontierPromptPre" style="white-space:pre-wrap;font-size:0.8rem;"></pre>
+              <pre class="quote-box mono" id="frontierPromptPre" style="white-space:pre-wrap;font-size:13px;"></pre>
             </details>
           </div>
 
           <div class="sub-panel" id="bench-profiles">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-              <label class="field-inline">
-                <span>Inspect Model:</span>
+              <label class="toolbar-field">
+                <span>Model:</span>
                 <select id="profileDetailSelect"></select>
               </label>
               <span class="badge badge-muted">reference_baseline</span>
@@ -565,7 +555,21 @@
         <div class="card upload-card" id="uploadCard">
           <div class="upload-grid">
             <div class="dropzone" id="uploadDropZone" aria-describedby="uploadTypesBox">
-              <div class="dropzone-icon" aria-hidden="true">⇪</div>
+              <!-- Decorative: pages and quotes spiral in perspective into the core ("give me your document").
+                   Both layers are 0×0 boxes at the core's centre, so the vanishing point is the core. -->
+              <div class="dz-core" aria-hidden="true">
+                <div class="dz-vortex dz-calm">
+                  <span class="dz-ring"></span><span class="dz-ring"></span><span class="dz-ring"></span>
+                  <span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span>
+                  <span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span>
+                  <span class="dz-glyph">“</span><span class="dz-glyph">§</span><span class="dz-glyph">¶</span>
+                </div>
+                <div class="dz-vortex dz-rush">
+                  <span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span>
+                  <span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span><span class="dz-sheet"></span>
+                </div>
+                <svg class="dz-core-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+              </div>
               <div class="dropzone-title">Drop documents here or choose files</div>
               <div class="dropzone-sub muted" id="uploadEmptyHint">Several files at once are fine. Up to 100 MB per file.</div>
               <button type="button" class="btn btn-primary" id="chooseFilesBtn">Choose files…</button>
@@ -657,7 +661,7 @@
           </div>
           <details class="disclosure" style="margin-top:10px;">
             <summary><span>Deep search: also read the pages that summaries point to</span></summary>
-            <p class="muted" style="font-size:12.5px;margin:6px 0;">When a normal search finds little, deep search uses each document's <span class="term" data-term="digest">summary</span> to find the pages that treat your topic in depth, then quotes those pages word-for-word.</p>
+            <p class="muted" style="font-size:12px;margin:6px 0;">When a normal search finds little, deep search uses each document's <span class="term" data-term="digest">summary</span> to find the pages that treat your topic in depth, then quotes those pages word-for-word.</p>
             <form id="deepSearchForm" class="search-bar">
               <input type="text" id="deepSearchInput" aria-label="Deep search words" placeholder="e.g., detector calibration drift" />
               <button type="submit" class="btn btn-primary btn-sm">Run deep search</button>
@@ -679,7 +683,7 @@
           <input type="file" id="attachPdfInput" accept=".pdf,application/pdf" class="visually-hidden" tabindex="-1" aria-hidden="true" />
           <details class="disclosure">
             <summary><span>Export the reference list (BibTeX, CSL-JSON, RIS)</span></summary>
-            <p class="muted" style="font-size:12.5px;margin:0 0 8px;">For Zotero, EndNote, Overleaf or your word processor. Contains only the references, not the documents.</p>
+            <p class="muted" style="font-size:12px;margin:0 0 8px;">For Zotero, EndNote, Overleaf or your word processor. Contains only the references, not the documents.</p>
             <div class="toolbar-group">
               <button class="btn btn-secondary btn-sm" data-export-fmt="bibtex">BibTeX</button>
               <button class="btn btn-secondary btn-sm" data-export-fmt="csl">CSL-JSON</button>
@@ -688,7 +692,7 @@
           </details>
           <details class="disclosure">
             <summary><span>Related documents found automatically</span><span class="badge badge-muted" id="thematicSummaryPill">0 links</span></summary>
-            <p class="muted" style="font-size:12.5px;margin:0 0 8px;">Documents that use similar words, and documents that fit a hypothesis but are not linked to it yet. Updated after every upload.</p>
+            <p class="muted" style="font-size:12px;margin:0 0 8px;">Documents that use similar words, and documents that fit a hypothesis but are not linked to it yet. Updated after every upload.</p>
             <div id="thematicLinksBox" class="two-col-grid"></div>
             <button type="button" class="btn btn-ghost btn-sm" id="recomputeThematicBtn" style="margin-top:8px;">Look again</button>
           </details>
@@ -723,19 +727,23 @@
               </div>
               <details class="disclosure" style="margin-top:0;margin-bottom:10px;">
                 <summary><span>+ Queue New Research Task</span></summary>
-                <form id="inboxCreateForm" class="traffic-form">
-                  <select id="inboxTargetSelect"></select>
-                  <select id="inboxModeSelect">
-                    <option value="mcp_subscription_handoff">My Active Claude/IDE MCP Session</option>
-                    <option value="local_ollama">Local Ollama (qwen4:35b-a3b)</option>
-                    <option value="api_key_frontier">Official API Key Pool (TLP:CLEAR)</option>
-                  </select>
-                  <select id="inboxTlpSelect">
-                    <option value="TLP:CLEAR">TLP:CLEAR</option>
-                    <option value="TLP:RED">TLP:RED</option>
-                  </select>
-                  <input type="text" id="inboxPromptInput" placeholder="Prompt for MCP session or local model…" />
-                  <button type="submit" class="btn btn-primary btn-sm">Queue Task</button>
+                <form id="inboxCreateForm" class="form-stack">
+                  <label class="field"><span>About</span><select id="inboxTargetSelect"></select></label>
+                  <label class="field"><span>Who does the work</span>
+                    <select id="inboxModeSelect">
+                      <option value="mcp_subscription_handoff">The AI in my code editor</option>
+                      <option value="local_ollama">Local AI on this computer</option>
+                      <option value="api_key_frontier">Cloud AI with the lab's key (public items only)</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>Who may read it</span>
+                    <select id="inboxTlpSelect">
+                      <option value="TLP:CLEAR">Public</option>
+                      <option value="TLP:RED">Private · this computer only</option>
+                    </select>
+                  </label>
+                  <label class="field"><span>Task</span><input type="text" id="inboxPromptInput" placeholder="e.g., Find counter-evidence for H-002" /></label>
+                  <div class="form-actions"><button type="submit" class="btn btn-primary">Queue task</button></div>
                 </form>
               </details>
               <div id="inboxTasksList" class="issues-list"></div>
@@ -746,16 +754,20 @@
                 <h3>Multiplayer Whiteboard</h3>
                 <span class="badge badge-info">Attributed Notes</span>
               </div>
-              <form id="whiteboardForm" class="search-bar" style="margin-bottom:10px;">
-                <select id="wbTargetSelect"></select>
-                <select id="wbTypeSelect">
-                  <option value="observation">Observation</option>
-                  <option value="challenge">Challenge</option>
-                  <option value="question">Question</option>
-                  <option value="action">Action</option>
-                </select>
-                <input type="text" id="wbTextInput" placeholder="Post attributed note…" />
-                <button type="submit" class="btn btn-primary btn-sm">Post</button>
+              <form id="whiteboardForm" class="form-stack" style="margin-bottom:16px;">
+                <div class="two-col-grid">
+                  <label class="field"><span>About</span><select id="wbTargetSelect"></select></label>
+                  <label class="field"><span>Kind of note</span>
+                    <select id="wbTypeSelect">
+                      <option value="observation">Observation</option>
+                      <option value="challenge">Challenge</option>
+                      <option value="question">Question</option>
+                      <option value="action">Action</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field"><span>Note <span class="muted">(signed with your name)</span></span><input type="text" id="wbTextInput" placeholder="e.g., The 2025 centroid data contradicts H-001" /></label>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">Post note</button></div>
               </form>
               <div id="whiteboardList" class="issues-list"></div>
             </div>
@@ -778,15 +790,17 @@
                 <span class="badge badge-muted">Rule 10 Guardrail</span>
               </div>
               <div class="traffic-form">
-                <label>
-                  <span>Tasks / Papers: <strong id="tlItemsVal">8</strong></span>
+                <label class="field">
+                  <span>How many tasks or papers: <strong id="tlItemsVal">8</strong></span>
                   <input type="range" id="tlItemsRange" min="1" max="40" value="8" />
                 </label>
-                <select id="tlTlpSelect">
-                  <option value="TLP:RED">TLP:RED (Air-Gapped)</option>
-                  <option value="TLP:AMBER">TLP:AMBER</option>
-                  <option value="TLP:CLEAR" selected>TLP:CLEAR</option>
-                </select>
+                <label class="field"><span>Who may read them</span>
+                  <select id="tlTlpSelect">
+                    <option value="TLP:RED">Private · this computer only</option>
+                    <option value="TLP:AMBER">My lab</option>
+                    <option value="TLP:CLEAR" selected>Public</option>
+                  </select>
+                </label>
                 <label class="checkbox-inline">
                   <input type="checkbox" id="tlVerifierCheck" checked />
                   <span>Machine verifier active</span>
@@ -1006,7 +1020,7 @@
   <aside id="copilotDrawer" class="copilot-drawer hidden" aria-label="AI Assistant">
     <div class="modal-header">
       <div>
-        <strong style="font-size:14.5px;">AI Assistant</strong>
+        <strong style="font-size:14px;">AI Assistant</strong>
         <span class="badge badge-info" id="copilotContextBadge">General Vault</span>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
@@ -1030,7 +1044,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="copilotWarmupBtn">Warm Up Model</button>
       </div>
       <div id="copilotContextMeter" class="copilot-context-meter">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;">
           <span>Context Window: <strong id="copilotCtxLabel">0 / 32,768 tokens</strong></span>
           <span class="mono badge badge-muted" id="copilotCtxPct">0%</span>
         </div>
@@ -1050,9 +1064,9 @@
       </div>
       <div id="copilotAwarenessBox" class="profile-card" style="margin-bottom:8px;"></div>
       <div id="copilotMessagesBox" class="copilot-messages"></div>
-      <form id="copilotForm" style="display:flex;flex-direction:column;gap:8px;">
-        <textarea id="copilotInput" rows="3" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
-        <button type="submit" class="btn btn-primary btn-sm" id="copilotSubmitBtn">Send</button>
+      <form id="copilotForm" class="form-stack" style="gap:8px;">
+        <textarea id="copilotInput" rows="3" aria-label="Your question to the AI Assistant" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
+        <div class="form-actions" style="padding-top:0;"><button type="submit" class="btn btn-primary" id="copilotSubmitBtn">Send</button></div>
       </form>
       <button type="button" class="btn btn-ghost btn-sm" id="copilotHandoffBtn" style="margin-top:6px;" title="Copy this chat as a ready-made prompt for a frontier model (Claude, ChatGPT, Gemini…) when the local model reaches its limits">Continue in a frontier model ↗</button>
       <div id="copilotFeatureDraftBox" class="profile-card hidden" style="margin-top:8px;border-left:4px solid var(--violet);">
@@ -1072,7 +1086,7 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <h3 id="modalTitle">Details</h3>
-        <button class="btn btn-ghost btn-sm" id="closeModalBtn">Close</button>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close" title="Close (Esc)">×</button>
       </div>
       <div class="modal-body" id="modalBody"></div>
     </div>
@@ -1080,7 +1094,7 @@
 
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
   <button type="button" id="copilotToggleBtn" class="ask-ai-fab" title="Ask the AI Assistant about your project, a document or a hypothesis. Your chat is kept.">
-    <span aria-hidden="true">✦</span> Ask AI
+    <span class="fab-spark" aria-hidden="true">✦</span><span class="fab-label">Ask AI</span>
   </button>
   <button type="button" id="scrollTopBtn" class="btn btn-secondary btn-sm scroll-top-btn hidden" aria-label="Scroll back to top" title="Back to top">↑ Top</button>
 

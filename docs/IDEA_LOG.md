@@ -416,6 +416,39 @@
 
 ---
 
+## 2026-12-05 — The drop zone shows that it absorbs knowledge; Ask AI looks alive
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ui`, `upload`, `motion`, `ask-ai`, `responsive`
+- **User Prompt / Core Idea:** The researcher asked for an effect on the upload drop zone where documents and "knowledge" are pulled in perspective into it, so that the zone says by itself "I absorb knowledge, give me your document"; the Ask AI button should get a nice effect too; both fully responsive.
+- **Synthesis & Architectural Implications:**
+  - The vanishing point is the core above the title: the page layers are 0×0 boxes in the core centre with `perspective`, so `translateZ` alone makes pages shrink into the core. They spiral in from the zone edges (radius in `cqw`, the drop zone is an inline-size container), mostly from the sides because the zone is wide and short.
+  - Calm by default (CLAUDE.md §4.1): a slow stream; a faster stream fades in only on hover or while files are over the zone, the core gulps on drop. Hover never changes a running animation's duration (that jumps); a second, paused layer is shown instead.
+  - Stacking pitfall found while building: transforming the core would give it its own stacking context and lift the pages above the title text, so only its pseudo-elements and icon scale (`scale` property, which also runs alongside the rim's spin).
+  - Ask AI: orbiting conic border via a registered `@property` angle, spark rotating by 90° (four-fold symmetric, so no jump), and a light sweep every 9 s. `::before` is left free because the busy safety net (§4.9) draws its spinner there. The dark theme previously showed white text on `#60a5fa`; a fixed blue→violet fill fixes the contrast.
+  - Not fixed (found during the check): at 375 px the document table in Collect & Read makes the page scroll sideways; verify-ui does not test widths below 1280 px.
+- **Status / Linked Files:** `verified` (verify-ui after the final edit) — [`index.html`](../src/claimthinking/viz/ui/index.html), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`app.js`](../src/claimthinking/viz/ui/app.js), CT-042.
+
+---
+
+## 2026-12-05 — One design for the app and the public website, written down and measured
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `design-guideline`, `design-tokens`, `forms`, `dialogs`, `public-website`, `privacy`, `verification`
+- **User Prompt / Core Idea:** "The guideline should test our whole website right away" and "our website must use the same design layout."
+- **Synthesis & Architectural Implications:**
+  - The guideline ([`UI_GUIDELINES.md`](UI_GUIDELINES.md)) has only rules a browser can measure, plus three questions for the human look at the screenshots. Rules that cannot be measured are written as questions, not as rules, so the audit does not claim to check what it cannot see.
+  - Same design by construction, not by discipline: the public demo is built from the same `index.html`, `styles.css` and `app.js`, and the audit runs on both. A separate marketing site would need its own audit run and should reuse `styles.css`.
+  - Measure first, then fix: the first audit run found 818 distinct violations (mostly font sizes off the scale, labels beside fields, buttons below 38 px through inline overrides). A bulk token normalization fixed most of them; the rest needed pattern changes (form stack, icon close, one primary). Fixing pages one by one, as before, would not have converged.
+  - Two audit bugs found on the way, both of the "false pass" kind: decorative 3D artwork gave timing-dependent results (now exempt as `aria-hidden` decor), and a stopped server produced "all rules hold" with zero views checked (now exit 2). Lesson: every checker must fail when it saw nothing.
+  - Privacy finding while building the website for the audit: the demo build would have published uncommitted uploads from the demo vault and the local `git status` with private file names. Fixed and tested (CT-048). This also bears on the open owner decision whether `serve` should refuse uploads into the demo vault: with the fix the public build is safe either way, but the working copy still mixes demo and private files.
+  - Trade-off accepted: the 24 px minimum for small clickable things follows WCAG 2.2 (2.5.8); the stricter 38 px from the charter applies to buttons and fields only, otherwise inline badges and summaries would have to grow and add visual weight.
+- **Status / Linked Files:** `verified`: CT-047, CT-048 in [`FEATURES.md`](FEATURES.md); [`UI_GUIDELINES.md`](UI_GUIDELINES.md); charter section 4.10 in [`CLAUDE.md`](../CLAUDE.md); [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs); [`build_vercel_demo.py`](../scripts/build_vercel_demo.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
