@@ -62,6 +62,32 @@
       .replace(/"/g, "&quot;");
   }
 
+  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings"];
+
+  // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
+  const GLOSSARY = {
+    hypothesis: ["Hypothesis", "A testable idea that could explain your data.", "On this platform every hypothesis needs a condition that would prove it wrong (falsification condition). It stays 'untested' until someone has actively searched for counter-evidence."],
+    claim: ["Claim", "A statement from a paper, backed by a word-for-word quote and its page.", "A claim only counts as evidence when its quote is found word-for-word on the cited page. The check is done by code, not by AI."],
+    falsification: ["Falsification condition", "The observation that would prove a hypothesis wrong.", "Named after Karl Popper. If you cannot say what would refute an idea, it cannot really be tested. The Check step flags hypotheses without one."],
+    ach: ["Hypothesis Matrix (ACH)", "A table that compares competing hypotheses against the same evidence.", "ACH (Analysis of Competing Hypotheses, Richards Heuer) ranks ideas by how much evidence contradicts them, not by how much supports them, because supporting evidence is easy to find for almost any idea."],
+    tlp: ["Private / shared levels (TLP)", "How far an item may travel.", "Traffic Light Protocol: RED = private, only AI on this computer may read it. AMBER = your lab. GREEN = trusted collaborators. CLEAR = public, may be sent to cloud AI. Unpublished work should be RED."],
+    space: ["Project", "One isolated research project with its own documents and hypotheses.", "Nothing leaks between projects. Asking the AI inside one project never changes another project."],
+    bridge: ["Merged project (Bridge)", "A new project that combines two or more projects without changing them.", "Like a branch in version control: you can read the source projects' documents and hypotheses, add new hypotheses and ask questions, while the originals stay untouched. Private items can be filtered out so the merged project can be shared."],
+    digest: ["Document summary (digest)", "A short summary, key points and a map of which pages cover which topics.", "Created automatically for each document. It helps the AI and the deep search find the right pages in large libraries. It is a summary, not evidence: always check the source page."],
+    assistant: ["AI Assistant", "A chat that knows your project: documents, hypotheses and checks.", "By default it runs on a free local model (Ollama) on your computer. Your conversation is saved per project and survives page reloads. When a question is too hard for the local model, use 'Continue in a frontier model'."],
+    context: ["Context window", "How much text the AI model can consider at once.", "Measured in tokens (about 4 characters each). Every question re-sends the project overview and the chat so far. When the chat gets too long, older messages are summarized automatically so nothing important is lost."],
+    ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
+    frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
+    mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
+    job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
+  };
+
+  function openGlossary(key) {
+    const g = GLOSSARY[key];
+    if (!g) return;
+    openModal(g[0], `<p style="font-size:15px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="settings">All explanations (Settings → Words used on this site)</button></p>`);
+  }
+
   async function apiGet(path) {
     const res = await fetch(path);
     if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
@@ -97,7 +123,7 @@
     bindControls();
 
     const rawHash = (window.location.hash || "").replace(/^#/, "").trim();
-    const validViews = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+    const validViews = new Set(VALID_VIEWS);
     if (validViews.has(rawHash)) {
       state.activeView = rawHash;
       applyActiveViewUI(rawHash, false);
@@ -167,7 +193,7 @@
   function applyActiveViewUI(view, syncHash = true) {
     state.activeView = view;
     document.querySelectorAll(".nav-tab").forEach((b) => {
-      const match = b.dataset.view === view;
+      const match = b.dataset.view === view || (b.dataset.also || "").split(" ").includes(view);
       b.classList.toggle("active", match);
       b.setAttribute("aria-selected", match ? "true" : "false");
     });
@@ -180,6 +206,7 @@
     window.scrollTo({ top: 0 });
     updateScrollyProgress();
     if (view === "constellation" && state.workspace) renderConstellationGraph();
+    if (view === "settings") renderSettingsView();
   }
 
   function switchView(view) {
@@ -205,14 +232,15 @@
 
   function openQuickJumpModal() {
     const views = [
-      ["home", "Home · Overview & Tool Comparison"],
-      ["constellation", "Evidence Graph · Network Map & Chronology"],
-      ["ach", "Hypothesis Matrix · Competing Explanations (ACH)"],
-      ["linter", "Fact & Unit Check · Quotes, Falsification & SI Units"],
-      ["benchmarks", "AI Model Guide · Which Model When?"],
-      ["dms", "Papers & Search · Verbatim Search, Uploads & DBs"],
-      ["radar", "Team & Next Steps · Subscription Tasks & Research Gaps"],
-      ["project", "Roadmap & PDF · Built Features, PDF Checklist & Git"],
+      ["home", "Home · What this platform does"],
+      ["dms", "1 Collect & Read · Add PDFs, open documents, search"],
+      ["ach", "2 Hypotheses · Write, change and compare"],
+      ["constellation", "3 Explore Graph · Navigate documents by hypothesis"],
+      ["linter", "4 Check · Quotes, falsification conditions, units"],
+      ["radar", "5 Challenge & Team · Colleagues, tasks, next steps"],
+      ["settings", "Settings · System check, models, jobs, editor"],
+      ["benchmarks", "AI Model Guide · Local vs. frontier models"],
+      ["project", "Roadmap & Features · What is built"],
     ];
     openModal(
       "Quick Navigation & Shortcuts",
@@ -239,7 +267,7 @@
 
     window.addEventListener("hashchange", () => {
       const target = (window.location.hash || "").replace(/^#/, "").trim();
-      const valid = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+      const valid = new Set(VALID_VIEWS);
       if (valid.has(target) && target !== state.activeView) {
         applyActiveViewUI(target, false);
       }
@@ -348,6 +376,32 @@
   }
 
   function bindControls() {
+    document.addEventListener("click", (e) => {
+      const termEl = e.target.closest && e.target.closest("[data-term]");
+      if (termEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        openGlossary(termEl.dataset.term);
+        return;
+      }
+      const go = e.target.closest && e.target.closest("[data-goto-view]");
+      if (go) {
+        closeModal();
+        switchView(go.dataset.gotoView);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.term) {
+        e.preventDefault();
+        openGlossary(e.target.dataset.term);
+      }
+    });
+    document.querySelectorAll("[data-term]").forEach((el) => {
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("title", `What is "${el.textContent.trim()}"? Click for an explanation.`);
+    });
+    bindJobsAndSettings();
     document.querySelectorAll("#graphSubmodeGroup .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.submode = btn.dataset.submode;
@@ -969,29 +1023,42 @@
       </label>`).join("");
 
     openModal(
-      "New Project Space or Cross-Project Bridge",
+      "New project or merged project",
       `<form id="createSpaceForm" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="section-label" style="margin-top:0;">1. Choose Workspace Mode</div>
+        <div class="section-label" style="margin-top:0;">1. What do you want to create?</div>
         <select id="newSpaceKind">
-          <option value="project">Isolated Project Space (Own papers &amp; hypotheses — zero bleed)</option>
-          <option value="bridge">Cross-Project Bridge Instance (Connect multiple projects read-only to reflect &amp; share without altering originals)</option>
+          <option value="project">New empty project (its own documents and hypotheses)</option>
+          <option value="bridge">Merge projects (combine 2 or more projects without changing them)</option>
         </select>
+        <details class="disclosure">
+          <summary><span>What is the difference?</span></summary>
+          <table class="data-table" style="margin-top:6px;font-size:12.5px;">
+            <thead><tr><th></th><th>New project</th><th>Merged project</th></tr></thead>
+            <tbody>
+              <tr><td>Starts with</td><td>Nothing</td><td>Read-only copies of the documents and hypotheses of the projects you pick</td></tr>
+              <tr><td>Changes the originals?</td><td>–</td><td>Never. New hypotheses and questions stay in the merged project, like a branch.</td></tr>
+              <tr><td>Use it for</td><td>A new research question</td><td>Asking questions across projects, or sharing a combined view with colleagues</td></tr>
+              <tr><td>Private items</td><td>Your choice per item</td><td>Choose: leave them out (shareable) or include them (this computer only)</td></tr>
+            </tbody>
+          </table>
+          <p class="muted" style="font-size:12px;margin:6px 0 0;">More: <span class="term" data-term="space">Project</span> · <span class="term" data-term="bridge">Merged project</span> · <span class="term" data-term="tlp">Private / shared levels</span></p>
+        </details>
         <label class="field-inline"><span>Name</span><input type="text" id="newSpaceName" placeholder="e.g., Stellar Flare Archive or S-42 × Flare Synthesis" required style="flex:1;" /></label>
         <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
           <span>Goal / Description</span>
           <input type="text" id="newSpaceDesc" placeholder="What hypothesis corpus does this space explore?" />
         </label>
         <div id="bridgeConfigBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="section-label" style="margin-top:0;">2. Select Source Projects to Connect (Read-Only Import)</div>
+          <div class="section-label" style="margin-top:0;">2. Which projects should be merged? (they stay unchanged)</div>
           <div class="chip-select-wrap">${projChecks}</div>
-          <label class="field-inline"><span>Confidentiality Policy</span>
+          <label class="field-inline"><span>Private items</span>
             <select id="newSpaceShareMode" style="flex:1;">
-              <option value="shareable_clear">Shareable Synthesis (Filter out private TLP:RED items automatically)</option>
-              <option value="private_local">Local Private Only (Include TLP:RED locally, never share externally)</option>
+              <option value="shareable_clear">Leave them out, so the merged project can be shared</option>
+              <option value="private_local">Include them, and keep the merged project on this computer only</option>
             </select>
           </label>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">Create &amp; Open Space</button>
+        <button type="submit" class="btn btn-primary btn-sm">Create and open</button>
       </form>`
     );
 
@@ -1099,7 +1166,7 @@
         pillText: `${verifiedClaims}/${totalClaims} quotes verified`,
         pillKind: "badge-success",
         headline: "Check every quote against the original page.",
-        pitch: "Stop trusting AI summaries that sound plausible. Click any claim or graph node to jump directly to the exact archived paper page—verified word-for-word before it counts as proof.",
+        pitch: "A quote only counts when it is found word-for-word on the cited page.",
         techLabel: `Technical specs: search, checksums & storage (${gDoc.features.length})`,
         features: gDoc.features,
         verifiedCount: gDoc.verifiedCount,
@@ -1114,7 +1181,7 @@
         pillText: `${(ws.hypotheses || []).length} hypotheses weighed`,
         pillKind: "badge-info",
         headline: "Let contradictions decide, not confirmations.",
-        pitch: "Line up competing explanations side by side, require a clear condition that could prove each idea wrong, and automatically catch hidden conflicts between measurement numbers and units.",
+        pitch: "Compare competing ideas side by side; the one with the fewest contradictions leads.",
         techLabel: `Under the hood: Popper, Toulmin, ACH & unit checks (${gEpi.features.length})`,
         features: gEpi.features,
         verifiedCount: gEpi.verifiedCount,
@@ -1128,8 +1195,8 @@
         eyebrow: "03 · TOKEN-EFFICIENT LOCAL & GLOBAL AI",
         pillText: `${redCount} private ${redCount === 1 ? "item" : "items"} stay on this computer`,
         pillKind: "badge-danger",
-        headline: "The best mix of local & global AI — optionally collaborative.",
-        pitch: "Work token-efficiently on free local AI for private drafts, PDF triage, and quote pulls. Combine global Frontier models and optional team bridges only when complex synthesis genuinely needs them.",
+        headline: "Private by default, powerful when needed.",
+        pitch: "Free local AI handles private work; frontier models join only when you choose.",
         techLabel: `Under the hood: privacy firewall & benchmark tasks (${gBench.features.length})`,
         features: gBench.features,
         verifiedCount: gBench.verifiedCount,
@@ -1141,10 +1208,10 @@
         idx: 3,
         category: gStudio.cat || "Visualization Studio & Teamwork",
         eyebrow: "04 · VISUAL GRAPH & TEAMWORK",
-        pillText: "Page jump + Copilot",
+        pillText: "Page jump + AI",
         pillKind: "badge-info",
         headline: "Jump from connections directly into your papers.",
-        pitch: "Explore how papers, quotes, and hypotheses connect in an interactive map, open the exact source paragraph with one click, reflect with a local Copilot, and share notes with co-authors.",
+        pitch: "See how papers and hypotheses connect, and open the exact paragraph with one click.",
         techLabel: `Under the hood: studio UX, teamwork & safe drafts (${gStudio.features.length})`,
         features: gStudio.features,
         verifiedCount: gStudio.verifiedCount,
@@ -1159,7 +1226,7 @@
         pillText: `${(ps.counts && ps.counts.verified) || 0}/${features.length} specs verified`,
         pillKind: "badge-muted",
         headline: "Open source, plain text, and auditable from day one.",
-        pitch: "At the end of the stack for technical reviewers: all curated research stays in readable Markdown files with Git history, original PDF coverage audits, and branch-protected AI code drafts.",
+        pitch: "Everything is plain text with full history, so reviewers can audit every step.",
         techLabel: `View engineering specs & PDF checklist (${gGov.features.length})`,
         features: gGov.features,
         verifiedCount: gGov.verifiedCount,
@@ -1269,7 +1336,7 @@
           <rect x="26" y="24" width="100" height="32" rx="16" fill="#2563eb" /><text x="76" y="44" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Source Paper</text>
           <rect x="26" y="92" width="100" height="32" rx="16" fill="#dc2626" /><text x="76" y="112" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Counter-Paper</text>
           <circle cx="180" cy="74" r="24" fill="#d97706" /><text x="180" y="78" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">Idea</text>
-          <rect x="248" y="54" width="94" height="40" rx="10" fill="#059669" /><text x="295" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Open Page</text><text x="295" y="85" text-anchor="middle" fill="#e0f2fe" font-size="9">+ Ask Copilot</text>
+          <rect x="248" y="54" width="94" height="40" rx="10" fill="#059669" /><text x="295" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Open Page</text><text x="295" y="85" text-anchor="middle" fill="#e0f2fe" font-size="9">+ Ask AI</text>
         </svg>
         <div class="profile-card">
           <strong>Click Any Circle → Jump to Page</strong>
@@ -1411,23 +1478,30 @@
     });
 
     if (state.homeObserver) state.homeObserver.disconnect();
-    if ("IntersectionObserver" in window) {
-      state.homeObserver = new IntersectionObserver((entries) => {
-        if (state.activeView !== "home") return;
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const idx = Number(entry.target.dataset.stepIdx || 0);
-            syncActiveStepIfChanged(chapters, idx);
-          }
-        });
-      }, { threshold: [0.42, 0.7], rootMargin: "-15% 0px -25% 0px" });
-
-      $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((el) => state.homeObserver.observe(el));
-    }
-
-    function syncActiveStepIfChanged(chs, idx) {
-      if (state.homeChapter !== idx) syncHomeActiveChapter(chs, idx);
-    }
+    if (state.homeScrollHandler) window.removeEventListener("scroll", state.homeScrollHandler);
+    // Deterministic rule: a card becomes active once its top edge reaches the top edge of the
+    // sticky stage on the right (the old IntersectionObserver thresholds fired for several cards
+    // at once, so the stage switched at seemingly random moments). At the end of the page the
+    // last card wins even if it can never scroll that high.
+    let ticking = false;
+    state.homeScrollHandler = () => {
+      if (ticking || state.activeView !== "home") return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const stage = document.querySelector(".scrolly-sticky-wrap");
+        const cards = [...$("scrollyStepsContainer").querySelectorAll(".scrolly-step")];
+        if (!stage || !cards.length) return;
+        const line = stage.getBoundingClientRect().top + 8;
+        let idx = 0;
+        cards.forEach((c, i) => { if (c.getBoundingClientRect().top <= line) idx = i; });
+        const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        const lastRect = cards[cards.length - 1].getBoundingClientRect();
+        if (atEnd && lastRect.top < window.innerHeight) idx = cards.length - 1;
+        if (state.homeChapter !== idx) syncHomeActiveChapter(chapters, idx);
+      });
+    };
+    window.addEventListener("scroll", state.homeScrollHandler, { passive: true });
 
     syncHomeActiveChapter(chapters, state.homeChapter);
     $("homeCloseSub").textContent = "Explore the Evidence Graph, compare competing theories in the Hypothesis Matrix, or check which AI fits your task.";
@@ -1742,7 +1816,7 @@
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" id="openProofFromInspector">Source Spotlight</button>
         <button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(c.source)}" data-doc-page="${esc(c.page)}" data-doc-quote="${esc(c.quote)}">Open Full Document →</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-reflect-type="claim" data-reflect-id="${esc(c.id)}">Reflect (Copilot)</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-reflect-type="claim" data-reflect-id="${esc(c.id)}">Ask AI about this</button>
         ${!state.isSnapshot && c.status !== "approved" ? `<button class="btn btn-secondary btn-sm" data-set-claim-status="approved">Approve</button>` : ""}
         ${!state.isSnapshot && c.status !== "rejected" ? `<button class="btn btn-ghost btn-sm" data-set-claim-status="rejected">Reject</button>` : ""}
       </div>
@@ -3087,7 +3161,7 @@
       <div class="reader-hyp-ribbon">
         <div class="reader-hyp-row">
           <span style="font-size:12px;font-weight:700;">Document Hypothesis Map:</span>
-          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet — click <strong>Pin Claim / Hypothesis</strong> on any paragraph below.</span>` : ""}
+          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet — click <strong>+ Attach to hypothesis</strong> next to any paragraph below.</span>` : ""}
           ${supOrigin.map((g) => `<button type="button" class="badge badge-success" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to supporting passage on p.${g.firstPage}">+ ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
           ${conOrigin.map((g) => `<button type="button" class="badge badge-danger" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to contradicting passage on p.${g.firstPage}">− ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
         </div>
@@ -3126,8 +3200,8 @@
               ${badgeLinks || `<span class="muted" style="font-size:11px;">Unannotated paragraph</span>`}
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">+ Pin Claim / Hyp</button>` : ""}
-              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">Ask Copilot</button>
+              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;" title="Save this passage as a quoted claim and attach it to a hypothesis">+ Attach to hypothesis</button>` : ""}
+              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">Ask AI</button>
             </div>
           </div>
         </div>`;
@@ -3184,7 +3258,10 @@
            <button type="button" class="seg-btn${readerMode === "pdf" ? " active" : ""}" data-rmode="pdf">Original PDF (PDF.js)</button>
            <button type="button" class="seg-btn${readerMode === "passages" ? " active" : ""}" data-rmode="passages">Annotated Passages</button>
          </div>`
-      : `<span class="badge badge-muted">Extracted Pages Mode (Upload .pdf in Papers &amp; Search for visual PDF overlay)</span>`;
+      : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only (no PDF attached)</span>`;
+    const readerHelpHtml = hasPdf
+      ? `<div class="reader-help"><strong>How to annotate:</strong> select any text in the PDF, then choose the hypothesis it supports or contradicts. Or click <em>+ Attach to hypothesis</em> next to a paragraph.</div>`
+      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Annotate by clicking <em>+ Attach to hypothesis</em> next to a paragraph. To see the original layout, add the PDF in <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dms">1 Collect &amp; Read</button>.</div>`;
 
     openModal(
       `Document Reader — ${paper.id} (Page ${curPgObj.page}/${pages.length || 1})`,
@@ -3214,6 +3291,7 @@
             <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Hypothesis Matrix →</button>
           </div>
         </div>
+        ${readerHelpHtml}
         ${bodyLayoutHtml}
       `,
       true
@@ -3419,6 +3497,207 @@
       </div>
       <div class="muted">${esc(advice)}</div>
     `;
+  }
+
+  /* ---------------- Background jobs ---------------- */
+  function bindJobsAndSettings() {
+    document.querySelectorAll("[data-job-kind]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const params = {};
+        if (btn.dataset.jobMode) {
+          params.mode = btn.dataset.jobMode;
+          params.model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+        }
+        startJob(btn.dataset.jobKind, params);
+      });
+    });
+    $("deepSearchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = $("deepSearchInput").value.trim();
+      if (q) startJob("deep_search", { query: q });
+    });
+    $("jobsPill").addEventListener("click", () => switchView("settings"));
+    $("sysCheckBtn").addEventListener("click", () => runSystemCheck(false));
+    $("sysHelloBtn").addEventListener("click", () => runSystemCheck(true));
+    $("copyMcpConfigBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("mcpConfigSnippet").textContent);
+        showToast("MCP configuration copied.", "success");
+      } catch (_) {
+        showToast("Select the text and copy it manually.", "info");
+      }
+    });
+    $("copilotHandoffBtn").addEventListener("click", openFrontierHandoff);
+    if (!state.isSnapshot) refreshJobs();
+  }
+
+  async function startJob(kind, params = {}) {
+    if (state.isSnapshot) {
+      showToast("Background jobs need the local app (claimthinking serve).", "info");
+      return;
+    }
+    try {
+      const res = await apiPost("/api/jobs", { kind, space_id: state.activeSpaceId || "default", params });
+      showToast(`Started: ${res.job.title}. Progress is shown below and in the top bar.`, "success");
+      refreshJobs();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function refreshJobs() {
+    if (state.isSnapshot) return;
+    let jobs = [];
+    try {
+      jobs = (await apiGet(`/api/jobs?space=${encodeURIComponent(state.activeSpaceId || "default")}`)).jobs || [];
+    } catch (_) {
+      return;
+    }
+    const prevRunning = new Set((state.jobs || []).filter((j) => j.status === "running" || j.status === "queued").map((j) => j.id));
+    state.jobs = jobs;
+    renderJobs();
+    const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
+    const justFinished = jobs.filter((j) => prevRunning.has(j.id) && !(j.status === "running" || j.status === "queued"));
+    for (const j of justFinished) {
+      showToast(`${j.title}: ${j.status === "done" ? "finished" : j.status}.`, j.status === "done" ? "success" : "warn");
+      if (j.kind === "deep_search" && j.status === "done") showDeepSearchResult(j.id);
+    }
+    if (justFinished.some((j) => j.kind !== "deep_search")) loadWorkspace(state.activeSpaceId || "default");
+    clearTimeout(state.jobsTimer);
+    if (running.length) state.jobsTimer = setTimeout(refreshJobs, 1000);
+  }
+
+  function renderJobs() {
+    const jobs = state.jobs || [];
+    const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
+    const pill = $("jobsPill");
+    if (running.length) {
+      const pct = running[0].total ? Math.round((running[0].done / running[0].total) * 100) : 0;
+      $("jobsPillText").textContent = `${running.length} job${running.length === 1 ? "" : "s"} running · ${pct}%`;
+      pill.classList.remove("hidden");
+    } else {
+      pill.classList.add("hidden");
+    }
+    const html = jobs.length
+      ? jobs.slice(0, 8).map((j) => {
+          const pct = j.total ? Math.round((j.done / j.total) * 100) : (j.status === "done" ? 100 : 0);
+          const active = j.status === "running" || j.status === "queued";
+          const badge = { done: "badge-success", failed: "badge-danger", cancelled: "badge-muted", interrupted: "badge-warn" }[j.status] || "badge-info";
+          return `<div class="job-row">
+            <div class="job-row-head">
+              <strong>${esc(j.title)}</strong>
+              <span class="badge ${badge}">${esc(j.status)}</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="progress-fill" style="width:${Math.max(2, pct)}%;"></div></div>
+            <div class="job-row-meta muted">
+              <span>${j.total ? `${j.done} / ${j.total}` : ""} ${esc(j.error || j.message || "")}</span>
+              ${active ? `<button type="button" class="btn btn-ghost btn-sm" data-cancel-job="${esc(j.id)}">Cancel</button>` : ""}
+              ${j.kind === "deep_search" && j.status === "done" ? `<button type="button" class="btn btn-ghost btn-sm" data-show-job="${esc(j.id)}">Show results</button>` : ""}
+            </div>
+          </div>`;
+        }).join("")
+      : `<p class="muted" style="font-size:13px;">No background jobs yet.</p>`;
+    ["jobsListCollect", "jobsListSettings"].forEach((id) => {
+      const box = $(id);
+      if (!box) return;
+      box.innerHTML = html;
+      box.querySelectorAll("[data-cancel-job]").forEach((b) => b.addEventListener("click", async () => {
+        try { await apiPost(`/api/jobs/${encodeURIComponent(b.dataset.cancelJob)}/cancel`, {}); } catch (_) {}
+        refreshJobs();
+      }));
+      box.querySelectorAll("[data-show-job]").forEach((b) => b.addEventListener("click", () => showDeepSearchResult(b.dataset.showJob)));
+    });
+    const ds = (state.workspace && state.workspace.digest_status) || null;
+    if (ds && $("digestStatusPill")) {
+      $("digestStatusPill").textContent = `${ds.digests} of ${ds.papers} documents summarized${ds.stale ? ` · ${ds.stale} outdated` : ""}`;
+    }
+  }
+
+  async function showDeepSearchResult(jobId) {
+    let job;
+    try { job = (await apiGet(`/api/jobs/${encodeURIComponent(jobId)}`)).job; } catch (err) { showToast(err.message, "error"); return; }
+    const r = job.result || {};
+    const direct = (r.direct_hits || []).map((h) => `<div class="toulmin-card"><div class="toulmin-role">${esc(h.doc_id)} · p.${esc(h.page)}</div>${esc(h.excerpt)}</div>`).join("");
+    const drill = (r.drilldown || []).map((d) => d.passages.map((q) => `<div class="toulmin-card"><div class="toulmin-role">${esc(d.paper_id)} · p.${esc(q.page)} <span class="badge badge-info">found via summary</span></div>“${esc(q.quote)}”<div class="muted" style="font-size:12px;">More on pp. ${d.pages[0]}–${d.pages[1]} · <button type="button" class="btn btn-ghost btn-sm" data-open-doc="${esc(d.paper_id)}" data-doc-page="${q.page}">Open page</button></div></div>`).join("")).join("");
+    openModal(`Deep search: ${r.query || ""}`, `
+      <p class="muted">${esc(r.message || "")} · Searched ${r.papers ?? "?"} documents, ${r.digests_available ?? 0} with summaries.</p>
+      ${direct ? `<div class="section-label">Direct matches</div>${direct}` : ""}
+      ${drill ? `<div class="section-label">Found by following document summaries</div>${drill}` : ""}
+      ${!direct && !drill ? `<p><strong>Nothing found above the evidence threshold.</strong></p>` : ""}`);
+    $("modalBody").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, Number(b.dataset.docPage || 1), "")));
+  }
+
+  /* ---------------- Settings ---------------- */
+  function renderSettingsView() {
+    $("glossaryList").innerHTML = Object.entries(GLOSSARY).map(([k, g]) => `<details class="disclosure"><summary><span>${esc(g[0])}</span></summary><p style="margin:6px 0 2px;"><strong>${esc(g[1])}</strong></p><p class="muted" style="margin:0;">${esc(g[2])}</p></details>`).join("");
+    const vault = (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
+    $("mcpConfigSnippet").textContent = JSON.stringify({ mcpServers: { claimthinking: { command: "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] } } }, null, 2);
+    renderJobs();
+    refreshJobs();
+  }
+
+  async function runSystemCheck(hello) {
+    if (state.isSnapshot) {
+      $("sysCheckResult").innerHTML = `<p class="muted">The system check needs the local app (<code>claimthinking serve</code>).</p>`;
+      return;
+    }
+    const model = $("sysHelloModel").value;
+    $("sysCheckBadge").textContent = hello ? "Asking the model…" : "Checking…";
+    $("sysCheckBadge").className = "badge badge-info";
+    try {
+      const r = await apiGet(`/api/system/check?hello=${hello ? 1 : 0}&model=${encodeURIComponent(model)}`);
+      const ok = r.ollama_reachable;
+      $("sysCheckBadge").textContent = ok ? "Local AI reachable" : "Not reachable";
+      $("sysCheckBadge").className = `badge ${ok ? "badge-success" : "badge-danger"}`;
+      const models = r.models || [];
+      if (models.length) {
+        const prev = model;
+        $("sysHelloModel").innerHTML = models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("");
+        if (prev && models.some((m) => m.name === prev)) $("sysHelloModel").value = prev;
+        $("sysHelloBtn").disabled = false;
+      }
+      const hw = r.hello_world;
+      $("sysCheckResult").innerHTML = `
+        <ul class="check-list">
+          <li>${ok ? "✅" : "❌"} Ollama at <code>${esc(r.ollama_endpoint)}</code> ${ok ? `answered in ${r.ping_ms} ms` : "did not answer. Install it from ollama.com and start it with <code>ollama serve</code>."}</li>
+          <li>${r.endpoint_is_local ? "✅ Runs on this computer: private items may be used." : "⚠️ Not on this computer: private (TLP:RED) items will not be sent there."}</li>
+          <li>${models.length ? `✅ ${models.length} model(s) installed: ${models.map((m) => esc(m.name)).join(", ")}` : "❌ No models installed. Example: <code>ollama pull qwen4:35b-a3b</code>"}</li>
+          ${hw ? `<li>${hw.ok ? `✅ ${esc(hw.model)} replied “${esc(hw.reply)}” in ${hw.seconds} s${hw.load_seconds ? ` (${hw.load_seconds} s of that was loading the model into memory)` : ""}` : `❌ ${esc(hw.model)} failed: ${esc(hw.error)}`}</li>` : ""}
+        </ul>`;
+    } catch (err) {
+      $("sysCheckBadge").textContent = "Check failed";
+      $("sysCheckBadge").className = "badge badge-danger";
+      $("sysCheckResult").innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+    }
+  }
+
+  /* ---------------- Frontier hand-off ---------------- */
+  function openFrontierHandoff() {
+    const msgs = (state.copilotMessages || []).filter((m) => m.text);
+    if (!msgs.length) {
+      showToast("Ask the assistant something first; then you can hand the chat over.", "info");
+      return;
+    }
+    const priv = countPrivateItems(state.workspace || {});
+    const sp = (state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "my project";
+    const transcript = msgs.slice(-12).map((m) => `${m.role === "user" ? "Me" : "Local model"}: ${m.text.replace(/\n\n\[Time:[^\]]*\]$/, "")}`).join("\n\n");
+    const prompt = `I am working on a research project ("${sp}"). A local AI model helped me so far, but I need deeper reasoning.\n\nPlease: (1) check the local model's answers for errors, (2) answer my last question more thoroughly, (3) say clearly what you are unsure about. Do not invent quotes or citations; ask me for the source text instead.\n\nConversation so far:\n\n${transcript}`;
+    openModal("Continue in a frontier model", `
+      <p class="muted" style="margin-top:0;">This copies your recent chat as a ready-to-paste prompt for Claude, ChatGPT, Gemini or similar. Nothing is sent automatically.</p>
+      ${priv.total ? `<div class="profile-card" style="border-left:4px solid var(--bad);margin-bottom:8px;"><strong>This project contains ${priv.total} private item(s).</strong> The chat may quote unpublished work. Cloud models are outside your computer. Read the text below and remove anything unpublished before copying.<label class="checkbox-inline" style="margin-top:6px;"><input type="checkbox" id="handoffConfirm" /> <span>I checked it: the text contains nothing I may not share.</span></label></div>` : ""}
+      <textarea id="handoffText" rows="12" style="width:100%;">${esc(prompt)}</textarea>
+      <div class="toolbar-group" style="margin-top:8px;"><button type="button" class="btn btn-primary btn-sm" id="handoffCopyBtn" ${priv.total ? "disabled" : ""}>Copy prompt</button></div>`);
+    const confirm = $("modalBody").querySelector("#handoffConfirm");
+    const btn = $("modalBody").querySelector("#handoffCopyBtn");
+    if (confirm) confirm.addEventListener("change", () => { btn.disabled = !confirm.checked; });
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("modalBody").querySelector("#handoffText").value);
+        showToast("Prompt copied. Paste it into your frontier model.", "success");
+      } catch (_) {
+        showToast("Select the text and copy it manually.", "info");
+      }
+    });
   }
 
   function countPrivateItems(ws) {

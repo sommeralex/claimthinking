@@ -33,17 +33,15 @@
         </div>
       </a>
 
-      <nav class="nav-tabs" role="tablist" aria-label="Primary Workspace Views">
-        <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" title="Product overview and capabilities">Home</button>
-        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false" title="Interactive network of papers, quotes, and hypotheses">Evidence Graph</button>
-        <button class="nav-tab" data-view="ach" role="tab" aria-selected="false" title="Compare competing hypotheses by contradictions">Hypothesis Matrix</button>
-        <button class="nav-tab" data-view="linter" role="tab" aria-selected="false" title="Automated verbatim quote, falsification, and unit checks">
-          Fact &amp; Unit Check <span class="nav-pill" id="linterBadge">0</span>
+      <nav class="nav-tabs" role="tablist" aria-label="Research workflow">
+        <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" title="What this platform does and why">Home</button>
+        <button class="nav-tab" data-view="dms" role="tab" aria-selected="false" title="Step 1: add PDFs, open and read documents, search your whole library"><span class="nav-step">1</span>Collect &amp; Read</button>
+        <button class="nav-tab" data-view="ach" role="tab" aria-selected="false" title="Step 2: write, change and compare your hypotheses"><span class="nav-step">2</span>Hypotheses</button>
+        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false" title="Step 3: navigate your documents through the hypothesis graph"><span class="nav-step">3</span>Explore Graph</button>
+        <button class="nav-tab" data-view="linter" role="tab" aria-selected="false" title="Step 4: automatic checks of quotes, falsification conditions and units">
+          <span class="nav-step">4</span>Check <span class="nav-pill" id="linterBadge">0</span>
         </button>
-        <button class="nav-tab" data-view="benchmarks" role="tab" aria-selected="false" title="Which AI works best for which task (local vs. Frontier)">AI Model Guide</button>
-        <button class="nav-tab" data-view="dms" role="tab" aria-selected="false" title="Search papers, upload PDFs, and inspect databases">Papers &amp; Search</button>
-        <button class="nav-tab" data-view="radar" role="tab" aria-selected="false" title="Subscription tasks, team notes, and research gaps">Team &amp; Next Steps</button>
-        <button class="nav-tab" data-view="project" role="tab" aria-selected="false" title="Implemented features, original PDF gaps, and Git history">Roadmap &amp; PDF</button>
+        <button class="nav-tab" data-view="radar" role="tab" aria-selected="false" title="Step 5: let colleagues challenge your hypotheses, plan next steps"><span class="nav-step">5</span>Challenge &amp; Team</button>
       </nav>
 
       <div class="topbar-actions">
@@ -55,7 +53,10 @@
           <span class="dot dot-red" aria-hidden="true"></span>
           <span><strong id="tlpRedCount">0</strong> <span id="tlpRedLabel">private items</span></span>
         </button>
-        <button type="button" class="btn btn-primary btn-sm" id="copilotToggleBtn" title="Open self-aware AI assistant for documents and feature drafts">Ask Copilot</button>
+        <button type="button" class="jobs-pill hidden" id="jobsPill" title="Background jobs: click to see progress">
+          <span class="jobs-pill-spinner" aria-hidden="true"></span><span id="jobsPillText">1 job running</span>
+        </button>
+        <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks project" title="System check, AI models, background jobs, editor connection, glossary">⚙ Settings</button>
         <details class="topbar-menu" id="topbarMenu">
           <summary class="btn btn-secondary btn-sm">Tools ▾</summary>
           <div class="topbar-menu-popover">
@@ -159,6 +160,20 @@
             <table class="data-table usp-table" id="homeComparisonTable"></table>
           </div>
         </div>
+
+        <section class="why-section" aria-labelledby="whyHeading">
+          <h2 id="whyHeading">Why we built this</h2>
+          <p class="why-lead">AI makes it easy to mine every published paper. We think researchers should test their ideas with trusted colleagues first, and publish their discoveries themselves.</p>
+          <details class="disclosure why-details">
+            <summary><span>Read our reasoning</span></summary>
+            <div class="why-body">
+              <p><strong>Our working hypothesis.</strong> Because frontier AI providers continuously read the literature and can turn it into new results, researchers will become more careful about putting raw data and early ideas online. They will want to reflect on hypotheses inside their own group first, then publish their own findings.</p>
+              <p><strong>What follows for the tool.</strong> Your unpublished work stays on your computer and is read only by local AI. You decide what to share, with whom, and when: a colleague, your lab, or everyone, including frontier AI providers if you choose to open a project to them.</p>
+              <p><strong>We test this hypothesis too.</strong> It would be wrong if researchers keep sharing raw data openly at the same rate, or if they gain nothing from reflecting in closed groups first. We track this like any other hypothesis on the platform.</p>
+              <p><a href="https://github.com/sommeralex/claimthinking/blob/main/docs/PHILOSOPHY.md" target="_blank" rel="noopener">Full text: docs/PHILOSOPHY.md</a></p>
+            </div>
+          </details>
+        </section>
 
         <details class="disclosure usp-section" id="homeTechDetails">
           <summary>
@@ -545,6 +560,29 @@
           <div id="searchResultsContainer" class="search-results"></div>
         </div>
 
+        <div class="card">
+          <div class="card-header">
+            <h3 style="margin:0;">Large libraries: tools that run in the background</h3>
+            <span class="badge badge-muted" id="digestStatusPill">0 summaries</span>
+          </div>
+          <p class="muted" style="margin:4px 0 10px;font-size:13px;">Searching is instant. These tools prepare a big library so search and the <span class="term" data-term="assistant">AI Assistant</span> find more. They run in the background: keep working, watch the progress bars.</p>
+          <div class="corpus-tools">
+            <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" title="Short summary + key points + a map of which pages cover what, for every document. Offline, a few seconds per 100 documents.">Summarize all documents</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" data-job-mode="llm" title="Better summaries written by your local AI model. Slow: roughly 20–60 s per document.">Summarize with local AI (slow)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-job-kind="thematic_links" title="Find documents that cover similar topics, and documents that fit a hypothesis.">Find related documents</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-job-kind="index_sync" title="Only needed after editing files outside this app.">Update search index</button>
+          </div>
+          <details class="disclosure" style="margin-top:10px;">
+            <summary><span>Deep search: also read the pages that summaries point to</span></summary>
+            <p class="muted" style="font-size:12.5px;margin:6px 0;">When a normal search finds little, deep search uses each document's <span class="term" data-term="digest">summary</span> to find the pages that treat your topic in depth, then quotes those pages word-for-word.</p>
+            <form id="deepSearchForm" class="search-bar">
+              <input type="text" id="deepSearchInput" placeholder="e.g., detector calibration drift" />
+              <button type="submit" class="btn btn-primary btn-sm">Run deep search</button>
+            </form>
+          </details>
+          <div id="jobsListCollect" class="jobs-list"></div>
+        </div>
+
         <details class="disclosure">
           <summary>
             <span>Multi-Document Upload &amp; Thematic Auto-Linking</span>
@@ -805,6 +843,50 @@
         </div>
       </section>
 
+      <section class="view" id="view-settings">
+        <div class="view-toolbar">
+          <div>
+            <h2>Settings &amp; System Check</h2>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Test that local AI works, compare models, see background jobs, connect your code editor.</p>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">1. Is local AI working?</h3><span class="badge badge-muted" id="sysCheckBadge">Not checked</span></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">Checks whether <span class="term" data-term="ollama">Ollama</span> runs on this computer, which models are installed, and whether a model answers a tiny test question.</p>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-primary btn-sm" id="sysCheckBtn">Check connection</button>
+              <select id="sysHelloModel" aria-label="Model for the Hello World test" style="min-width:180px;"><option value="">Run check first…</option></select>
+              <button type="button" class="btn btn-secondary btn-sm" id="sysHelloBtn" disabled>Send “Hello World”</button>
+            </div>
+            <div id="sysCheckResult" class="sys-check-result"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">2. Which AI model for which task?</h3></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">Run the same research tasks on your local model and compare them with frontier models (Claude, GPT, Gemini). You see where the free local model is fully sufficient.</p>
+            <button type="button" class="btn btn-secondary btn-sm" data-goto-view="benchmarks">Open AI Model Guide →</button>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">3. Background jobs</h3></div>
+            <div id="jobsListSettings" class="jobs-list"><p class="muted" style="font-size:13px;">No jobs yet. Start one in Collect &amp; Read.</p></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">4. Use from VS Code, Claude Code or Cursor</h3></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 8px;">Your editor's AI can read and update this research vault through the <span class="term" data-term="mcp">MCP connection</span>: list hypotheses, search papers, pick up tasks you queued here. Add this to your editor's MCP settings:</p>
+            <pre class="mono code-block" id="mcpConfigSnippet"></pre>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyMcpConfigBtn">Copy configuration</button>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">5. Words used on this site</h3></div>
+            <div id="glossaryList" class="glossary-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">6. About this project</h3></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">What is built, what is planned, and the Git history.</p>
+            <button type="button" class="btn btn-secondary btn-sm" data-goto-view="project">Open Roadmap &amp; Features →</button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="app-footer">
@@ -821,10 +903,10 @@
   </div>
 
   <!-- Slide-Over Self-Aware Research Copilot & Feature Proposer Drawer -->
-  <aside id="copilotDrawer" class="copilot-drawer hidden" aria-label="Self-Aware Research Copilot">
+  <aside id="copilotDrawer" class="copilot-drawer hidden" aria-label="AI Assistant">
     <div class="modal-header">
       <div>
-        <strong style="font-size:14.5px;">Self-Aware Research Copilot</strong>
+        <strong style="font-size:14.5px;">AI Assistant</strong>
         <span class="badge badge-info" id="copilotContextBadge">General Vault</span>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
@@ -872,6 +954,7 @@
         <textarea id="copilotInput" rows="3" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
         <button type="submit" class="btn btn-primary btn-sm" id="copilotSubmitBtn">Send</button>
       </form>
+      <button type="button" class="btn btn-ghost btn-sm" id="copilotHandoffBtn" style="margin-top:6px;" title="Copy this chat as a ready-made prompt for a frontier model (Claude, ChatGPT, Gemini…) when the local model reaches its limits">Continue in a frontier model ↗</button>
       <div id="copilotFeatureDraftBox" class="profile-card hidden" style="margin-top:8px;border-left:4px solid var(--violet);">
         <div class="section-label" style="margin-top:0;">Safe Repo Evolution (Main Protected)</div>
         <input type="text" id="copilotDraftTitle" placeholder="Feature proposal title…" style="width:100%;margin-bottom:6px;" />
@@ -896,6 +979,9 @@
   </div>
 
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <button type="button" id="copilotToggleBtn" class="ask-ai-fab" title="Ask the AI Assistant about your project, a document or a hypothesis. Your chat is kept.">
+    <span aria-hidden="true">✦</span> Ask AI
+  </button>
   <button type="button" id="scrollTopBtn" class="btn btn-secondary btn-sm scroll-top-btn hidden" aria-label="Scroll back to top" title="Back to top">↑ Top</button>
 
   <script id="claimthinking-snapshot" type="application/json"></script>
