@@ -34,16 +34,16 @@
       </a>
 
       <nav class="nav-tabs" role="tablist" aria-label="Primary Workspace Views">
-        <button class="nav-tab active" data-view="home" role="tab" aria-selected="true">Home</button>
-        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false">Constellation</button>
-        <button class="nav-tab" data-view="ach" role="tab" aria-selected="false">ACH Matrix</button>
-        <button class="nav-tab" data-view="linter" role="tab" aria-selected="false">
-          Linter <span class="nav-pill" id="linterBadge">0</span>
+        <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" title="Product overview and capabilities">Home</button>
+        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false" title="Interactive network of papers, quotes, and hypotheses">Evidence Graph</button>
+        <button class="nav-tab" data-view="ach" role="tab" aria-selected="false" title="Compare competing hypotheses by contradictions">Hypothesis Matrix</button>
+        <button class="nav-tab" data-view="linter" role="tab" aria-selected="false" title="Automated verbatim quote, falsification, and unit checks">
+          Fact &amp; Unit Check <span class="nav-pill" id="linterBadge">0</span>
         </button>
-        <button class="nav-tab" data-view="benchmarks" role="tab" aria-selected="false">Benchmarks</button>
-        <button class="nav-tab" data-view="dms" role="tab" aria-selected="false">Search &amp; DMS</button>
-        <button class="nav-tab" data-view="radar" role="tab" aria-selected="false">Collab &amp; Radar</button>
-        <button class="nav-tab" data-view="project" role="tab" aria-selected="false">Project &amp; Git</button>
+        <button class="nav-tab" data-view="benchmarks" role="tab" aria-selected="false" title="Which AI works best for which task (local vs. Frontier)">AI Model Guide</button>
+        <button class="nav-tab" data-view="dms" role="tab" aria-selected="false" title="Search papers, upload PDFs, and inspect databases">Papers &amp; Search</button>
+        <button class="nav-tab" data-view="radar" role="tab" aria-selected="false" title="Subscription tasks, team notes, and research gaps">Team &amp; Next Steps</button>
+        <button class="nav-tab" data-view="project" role="tab" aria-selected="false" title="Implemented features, original PDF gaps, and Git history">Roadmap &amp; PDF</button>
       </nav>
 
       <div class="topbar-actions">
@@ -51,19 +51,26 @@
           <span id="globalBenchText" style="cursor:pointer;">Bench 0/6</span>
           <button type="button" id="globalBenchCancelBtn" title="Cancel running benchmark">✕</button>
         </div>
-        <label class="field-inline" title="Attributed researcher identity for prompts, whiteboard, and audit logs">
-          <span class="badge badge-info" id="osBadge">OS</span>
-          <input type="text" id="activeUserInput" value="Alexander" style="width:84px;" aria-label="Active researcher name" />
-        </label>
-        <button type="button" class="privacy-chip" id="privacyShieldChip" title="Inspect Traffic Light Protocol privacy rules">
+        <button type="button" class="privacy-chip" id="privacyShieldChip" title="Confidential items strictly isolated on your computer">
           <span class="dot dot-red"></span>
-          <span id="tlpRedCount">0</span> TLP:RED
+          <span>Privacy: <strong id="tlpRedCount">0</strong> Local-Only</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="copyViewLinkBtn" title="Copy direct link to active view">Link</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="quickJumpBtn" title="Quick jump palette (/)">⌘K</button>
-        <button type="button" class="btn btn-primary btn-sm" id="copilotToggleBtn" title="Self-aware local AI copilot & safe branch proposer">Copilot</button>
-        <button class="btn btn-secondary btn-sm" id="exportHtmlBtn" title="Download self-contained standalone HTML snapshot">Export</button>
-        <button class="btn btn-ghost btn-sm" id="themeToggleBtn" aria-label="Toggle color theme">Dark</button>
+        <button type="button" class="btn btn-primary btn-sm" id="copilotToggleBtn" title="Open self-aware AI assistant for documents and feature drafts">Ask Copilot</button>
+        <details class="topbar-menu" id="topbarMenu">
+          <summary class="btn btn-secondary btn-sm">Tools ▾</summary>
+          <div class="topbar-menu-popover">
+            <div class="menu-section-label">Researcher Profile</div>
+            <div class="menu-row">
+              <span class="badge badge-info" id="osBadge">macOS</span>
+              <input type="text" id="activeUserInput" value="Alexander" aria-label="Active researcher name" placeholder="Your name…" style="flex:1;min-width:130px;" />
+            </div>
+            <div class="menu-section-label">Navigation &amp; Tools</div>
+            <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="copyViewLinkBtn">Copy Link to Current Tab</button>
+            <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="quickJumpBtn">Quick View Switcher (⌘K / /)</button>
+            <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="exportHtmlBtn">Download Offline HTML Snapshot</button>
+            <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="themeToggleBtn" aria-label="Toggle color theme">Switch to Dark Mode</button>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -162,25 +169,26 @@
         <div class="view-toolbar">
           <div class="toolbar-group">
             <div class="segmented" id="graphSubmodeGroup">
-              <button class="seg-btn active" data-submode="graph">Graph</button>
-              <button class="seg-btn" data-submode="timeline">Timeline</button>
+              <button class="seg-btn active" data-submode="graph" title="Visual connections between papers, quotes, and hypotheses">Network Map</button>
+              <button class="seg-btn" data-submode="timeline" title="Year-by-year discovery sequence">Chronological Story</button>
             </div>
             <select id="focusHypSelect" aria-label="Focus Hypothesis"></select>
-            <select id="tlpFilterSelect" aria-label="TLP Filter">
-              <option value="ALL">All TLP</option>
-              <option value="TLP:RED">TLP:RED</option>
-              <option value="TLP:CLEAR">TLP:CLEAR</option>
+            <select id="tlpFilterSelect" aria-label="Confidentiality filter">
+              <option value="ALL">All Confidentiality Levels</option>
+              <option value="TLP:RED">TLP:RED (Local Private Only)</option>
+              <option value="TLP:CLEAR">TLP:CLEAR (Public Literature)</option>
             </select>
-            <label class="checkbox-inline">
+            <label class="checkbox-inline" title="Show unapproved AI-suggested draft claims">
               <input type="checkbox" id="showCandidatesToggle" checked />
-              <span>Candidates</span>
+              <span>Show Pending Drafts</span>
             </label>
           </div>
           <div class="toolbar-group">
             <button class="btn btn-secondary btn-sm" id="resetLayoutBtn">Re-center</button>
-            <button class="info-btn" data-info-key="constellation" aria-label="About Constellation View">i</button>
+            <button class="info-btn" data-info-key="constellation" aria-label="About Evidence Graph">i</button>
           </div>
         </div>
+        <p class="view-subtitle">Switch between <strong>Network Map</strong> (who supports or contradicts what) and <strong>Chronological Story</strong> (how evidence evolved over time). Click any node to read its source PDF page.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
@@ -211,14 +219,17 @@
       <!-- VIEW 2: INTERACTIVE HEUER ACH MATRIX -->
       <section class="view" id="view-ach">
         <div class="view-toolbar">
-          <div class="toolbar-group">
-            <h2>ACH Matrix</h2>
-            <button class="info-btn" data-info-key="ach" aria-label="About ACH Matrix">i</button>
+          <div>
+            <div class="toolbar-group">
+              <h2>Compare Competing Hypotheses (ACH Matrix)</h2>
+              <button class="info-btn" data-info-key="ach" aria-label="About Hypothesis Matrix">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Winning theories are ranked by <strong>fewest hard contradictions</strong> rather than confirming hits. Toggle rows to run live what-if checks.</p>
           </div>
           <div class="toolbar-group">
             <label class="checkbox-inline">
               <input type="checkbox" id="achIncludeCandidates" checked />
-              <span>Include Candidates</span>
+              <span>Include Unapproved Draft Claims</span>
             </label>
           </div>
         </div>
@@ -234,13 +245,16 @@
       <!-- VIEW 3: KNOWLEDGE LINTER & MEASUREMENT INTERVAL PLOTS -->
       <section class="view" id="view-linter">
         <div class="view-toolbar">
-          <div class="toolbar-group">
-            <h2>Deterministic Knowledge Linter</h2>
-            <button class="info-btn" data-info-key="linter" aria-label="About Knowledge Linter">i</button>
+          <div>
+            <div class="toolbar-group">
+              <h2>Automated Fact, Quote &amp; SI Unit Check</h2>
+              <button class="info-btn" data-info-key="linter" aria-label="About Fact and Unit Check">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Zero-AI verification: checks verbatim quotes, Popper falsification rules, physical unit conversions, and local privacy leaks.</p>
           </div>
           <div class="toolbar-group">
-            <button class="btn btn-primary btn-sm" id="rerunLinterBtn">Re-run</button>
-            <button class="btn btn-secondary btn-sm" id="viewShaclBtn">SHACL Shapes</button>
+            <button class="btn btn-primary btn-sm" id="rerunLinterBtn">Run Checks Again</button>
+            <button class="btn btn-secondary btn-sm" id="viewShaclBtn">View Graph Rules (SHACL)</button>
           </div>
         </div>
 
@@ -273,9 +287,12 @@
       <!-- VIEW 4: LOCAL VS FRONTIER BENCHMARK OBSERVATORY -->
       <section class="view" id="view-benchmarks">
         <div class="view-toolbar">
-          <div class="toolbar-group">
-            <h2>Model Benchmarks</h2>
-            <button class="info-btn" data-info-key="benchmarks" aria-label="About Model Benchmarks">i</button>
+          <div>
+            <div class="toolbar-group">
+              <h2>AI Model Guide &amp; Live Benchmarks</h2>
+              <button class="info-btn" data-info-key="benchmarks" aria-label="About AI Model Guide">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">See with concrete examples which tasks work safely on your free local AI vs. when switching to a Frontier model helps.</p>
           </div>
           <div class="toolbar-group" id="liveBenchControls">
             <select id="ollamaModelSelect" aria-label="Select local Ollama model"></select>
@@ -322,11 +339,12 @@
         <!-- Focused Sub-Panel Switcher (Progressive Disclosure) -->
         <div class="card mt-md">
           <div class="sub-tabs" id="benchSubTabs">
-            <button class="sub-tab active" data-subpanel="bench-guide">When to Use Which Model (Guide)</button>
-            <button class="sub-tab" data-subpanel="bench-live">Measured Raw Runs &amp; Prompt</button>
-            <button class="sub-tab" data-subpanel="bench-profiles">Model Strengths &amp; Limits</button>
-            <button class="sub-tab" data-subpanel="bench-economist">Lab €100/mo Simulator</button>
+            <button class="sub-tab active" data-subpanel="bench-guide" title="Plain-language decision playbook for researchers">1. Which Model When?</button>
+            <button class="sub-tab" data-subpanel="bench-live" title="Measured local runs & prompt to test Frontier models">2. Live Scores &amp; Frontier Prompt</button>
+            <button class="sub-tab" data-subpanel="bench-profiles" title="Detailed strengths, RAM needs, and blind spots">3. Model Speed &amp; Limits</button>
+            <button class="sub-tab" data-subpanel="bench-economist" title="Estimate shared lab savings from ~90% local AI">4. Team Budget (€100/mo)</button>
           </div>
+          <p class="subtab-hint">Use <strong>1. Which Model When?</strong> for daily choices, <strong>2. Live Scores</strong> to run your own tests, or <strong>4. Team Budget</strong> to plan costs.</p>
 
           <div class="sub-panel active" id="bench-guide">
             <div id="benchSummaryPlaybook" class="two-col-grid" style="margin-bottom:10px;"></div>
@@ -391,9 +409,12 @@
       <!-- VIEW 5: EVIDENCE SEARCH & DMS VAULT -->
       <section class="view" id="view-dms">
         <div class="view-toolbar">
-          <div class="toolbar-group">
-            <h2>Search &amp; DMS Vault</h2>
-            <button class="info-btn" data-info-key="dms" aria-label="About Search and DMS">i</button>
+          <div>
+            <div class="toolbar-group">
+              <h2>Literature Search, Paper Uploads &amp; Storage</h2>
+              <button class="info-btn" data-info-key="dms" aria-label="About Papers and Search">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Search verbatim paper evidence, upload PDFs/LaTeX/BibTeX to auto-link topics, or inspect active SQLite, Vector &amp; NoSQL storage.</p>
           </div>
           <span id="storeStatusBadge" class="badge badge-info">SQLite FTS5 + Vector + NoSQL</span>
         </div>
@@ -456,17 +477,21 @@
       <!-- VIEW 6: COLLABORATION, AGENT GOVERNANCE & RADAR -->
       <section class="view" id="view-radar">
         <div class="view-toolbar">
-          <div class="toolbar-group">
-            <h2>Collab, Agents &amp; Radar</h2>
-            <button class="info-btn" data-info-key="collab" aria-label="About Collaboration & Agents">i</button>
+          <div>
+            <div class="toolbar-group">
+              <h2>Team Collaboration, Next Research Steps &amp; Cost Guard</h2>
+              <button class="info-btn" data-info-key="collab" aria-label="About Team Collaboration">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Delegate tasks to your active IDE/Claude subscription (€0 extra API cost), spot high-value research gaps, and audit team activity.</p>
           </div>
         </div>
 
         <div class="sub-tabs" id="collabSubTabs">
-          <button class="sub-tab active" data-subpanel="collab-inbox">MCP Subscription Inbox &amp; Whiteboard</button>
-          <button class="sub-tab" data-subpanel="collab-radar">Potential Radar &amp; Traffic Light</button>
-          <button class="sub-tab" data-subpanel="collab-audit">Prompt Audit, Policy &amp; Bridges</button>
+          <button class="sub-tab active" data-subpanel="collab-inbox" title="Send tasks to your active IDE subscription + team notes">1. Subscription Tasks &amp; Notes</button>
+          <button class="sub-tab" data-subpanel="collab-radar" title="Open problems to publish next + multi-agent safety rule">2. Research Gaps &amp; Cost Guard</button>
+          <button class="sub-tab" data-subpanel="collab-audit" title="Prompt history, Terms-of-Service policy & Peacethinking/Quotethinking links">3. Activity Log &amp; External Tools</button>
         </div>
+        <p class="subtab-hint">Use <strong>1. Subscription Tasks</strong> to run work with existing tokens, <strong>2. Research Gaps</strong> to plan papers, or <strong>3. Activity Log</strong> to audit compliance.</p>
 
         <div class="sub-panel active" id="collab-inbox">
           <div class="two-col-grid">
@@ -584,9 +609,12 @@
       <!-- VIEW 7: PROJECT STATUS & LIVE GIT PROGRESS -->
       <section class="view" id="view-project">
         <div class="view-toolbar">
-          <div class="toolbar-group">
-            <h2>Project Progress &amp; PDF Alignment</h2>
-            <button class="info-btn" data-info-key="project" aria-label="About Project Status">i</button>
+          <div>
+            <div class="toolbar-group">
+              <h2>Project Roadmap, Original PDF Gaps &amp; Git History</h2>
+              <button class="info-btn" data-info-key="project" aria-label="About Roadmap and Status">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Track built capabilities by domain, see what is built vs. still missing from the original PDF guide, and inspect live Git commits.</p>
           </div>
           <div class="toolbar-group">
             <select id="featureCategoryFilter" aria-label="Filter by thematic area">
@@ -607,10 +635,11 @@
 
         <div class="card mt-md">
           <div class="sub-tabs" id="projectSubTabs">
-            <button class="sub-tab active" data-subpanel="proj-features">Features by Theme</button>
-            <button class="sub-tab" data-subpanel="proj-pdf">Original PDF Coverage &amp; Gaps</button>
-            <button class="sub-tab" data-subpanel="proj-git">Git History &amp; Idea Log</button>
+            <button class="sub-tab active" data-subpanel="proj-features" title="Capabilities organized by research domain">1. Built Features by Topic</button>
+            <button class="sub-tab" data-subpanel="proj-pdf" title="Line-by-line check against paper-bibliothek.pdf">2. Original PDF Checklist</button>
+            <button class="sub-tab" data-subpanel="proj-git" title="Git commits and captured design decisions">3. Git Changes &amp; Idea Log</button>
           </div>
+          <p class="subtab-hint">Inspect <strong>1. Built Features</strong> grouped by topic, <strong>2. Original PDF Checklist</strong> for open gaps, or <strong>3. Git Changes</strong> for recent progress.</p>
 
           <div class="sub-panel active" id="proj-features">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">

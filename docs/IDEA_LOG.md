@@ -235,6 +235,18 @@
 
 ---
 
+## 2026-12-05 — Self-Explanatory Menu Hierarchy, Uncluttered Topbar Popover & Submenu Hints
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `navigation-ux`, `self-explanatory`, `topbar-cleanup`, `submenu-clarity`, `layman-friendly`
+- **User Prompt / Core Idea:** Flagged cluttered top-right controls (`[Darwin] [researche|] [Link] [⌘K] ...`) and unclear developer jargon across navigation tabs and submenus; demanded self-explanatory menu labels and clear submenu guidance.
+- **Synthesis & Architectural Implications:**
+  - Consolidated 6 small top-right utility widgets into a single clean `Tools ▾` dropdown popover (`#topbarMenu`) keeping `Privacy: N Local-Only`, `Ask Copilot`, and `Tools ▾` at top right, with full-width author input and human-friendly OS labels (`macOS` instead of `Darwin`).
+  - Renamed technical nav & submenu tabs into plain-English researcher language (`Evidence Graph`, `Hypothesis Matrix`, `Fact & Unit Check`, `AI Model Guide`, `Papers & Search`, `Team & Next Steps`, `Roadmap & PDF`) with 1-line helper hints directly under every toolbar and sub-tab bar.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

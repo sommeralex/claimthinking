@@ -131,12 +131,13 @@
   function initTheme() {
     const saved = localStorage.getItem("ct_theme") || "light";
     document.documentElement.setAttribute("data-theme", saved);
-    $("themeToggleBtn").textContent = saved === "dark" ? "Light" : "Dark";
+    $("themeToggleBtn").textContent = saved === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
     $("themeToggleBtn").addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       localStorage.setItem("ct_theme", next);
-      $("themeToggleBtn").textContent = next === "dark" ? "Light" : "Dark";
+      $("themeToggleBtn").textContent = next === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
+      if ($("topbarMenu")) $("topbarMenu").open = false;
       renderBenchmarksView();
       renderConstellationGraph();
     });
@@ -183,14 +184,14 @@
 
   function openQuickJumpModal() {
     const views = [
-      ["home", "Home · Scrollytelling Overview"],
-      ["constellation", "Constellation · Graph & Timeline"],
-      ["ach", "ACH Matrix · Competing Hypotheses"],
-      ["linter", "Knowledge Linter · SI Units & SHACL"],
-      ["benchmarks", "Benchmarks · Local vs. Frontier Playbook"],
-      ["dms", "Search & DMS · Vault & Active DBs"],
-      ["radar", "Collab & Radar · MCP Inbox & Whiteboard"],
-      ["project", "Project & Git · Themes & PDF Coverage"],
+      ["home", "Home · Overview & Tool Comparison"],
+      ["constellation", "Evidence Graph · Network Map & Chronology"],
+      ["ach", "Hypothesis Matrix · Competing Explanations (ACH)"],
+      ["linter", "Fact & Unit Check · Quotes, Falsification & SI Units"],
+      ["benchmarks", "AI Model Guide · Which Model When?"],
+      ["dms", "Papers & Search · Verbatim Search, Uploads & DBs"],
+      ["radar", "Team & Next Steps · Subscription Tasks & Research Gaps"],
+      ["project", "Roadmap & PDF · Built Features, PDF Checklist & Git"],
     ];
     openModal(
       "Quick Navigation & Shortcuts",
@@ -227,6 +228,7 @@
     $("scrollTopBtn").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 
     $("copyViewLinkBtn").addEventListener("click", async () => {
+      $("topbarMenu").open = false;
       const url = window.location.href;
       try {
         await navigator.clipboard.writeText(url);
@@ -236,7 +238,17 @@
       }
     });
 
-    $("quickJumpBtn").addEventListener("click", openQuickJumpModal);
+    $("quickJumpBtn").addEventListener("click", () => {
+      $("topbarMenu").open = false;
+      openQuickJumpModal();
+    });
+
+    document.addEventListener("click", (e) => {
+      const menu = $("topbarMenu");
+      if (menu && menu.open && !menu.contains(e.target)) {
+        menu.open = false;
+      }
+    });
 
     $("privacyShieldChip").addEventListener("click", () => {
       const ws = state.workspace || { papers: [], hypotheses: [] };
@@ -275,6 +287,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        if ($("topbarMenu")) $("topbarMenu").open = false;
         if (!$("modalBackdrop").classList.contains("hidden")) {
           closeModal();
         } else {
@@ -558,6 +571,7 @@
     });
 
     $("exportHtmlBtn").addEventListener("click", () => {
+      $("topbarMenu").open = false;
       if (state.isSnapshot) {
         showToast("Static demo snapshot mode — export runs on local server.", "info");
         return;
@@ -731,7 +745,8 @@
   function renderAll() {
     const ws = state.workspace;
     const env = ws.runtime_env || {};
-    $("osBadge").textContent = env.in_docker ? `${env.os} (Docker)` : (env.os || "Local");
+    const osName = env.os === "Darwin" ? "macOS" : (env.os || "Local");
+    $("osBadge").textContent = env.in_docker ? `${osName} (Docker)` : osName;
     const savedUser = localStorage.getItem("ct_user");
     if (savedUser) $("activeUserInput").value = savedUser;
     else if (env.default_user) $("activeUserInput").value = env.default_user;
@@ -778,31 +793,31 @@
         headline = "Transparent engineering from day one.";
         pitch = "English-only repository specs, synced agent rules, original PDF gap tracking, and Matthias ↔ Alexander alignment in one place.";
         targetView = "project";
-        ctaLabel = "Open Project & PDF Tracker →";
+        ctaLabel = "Open Roadmap & PDF →";
         stageKind = "governance";
       } else if (lc.includes("epistemic") || lc.includes("graph") || lc.includes("lint")) {
         headline = "Contradictions decide, not confirmations.";
         pitch = "Popper falsification, Toulmin fields, Heuer ACH matrices, and zero-AI checks across SHACL shapes, SI units, and measurement intervals.";
         targetView = "constellation";
-        ctaLabel = "Explore Constellation Graph →";
+        ctaLabel = "Open Evidence Graph →";
         stageKind = "epistemic";
       } else if (lc.includes("document") || lc.includes("search") || lc.includes("storage")) {
         headline = "Verbatim proof. Embedded speed.";
         pitch = "ISO 15489 ingestion repairs mojibake, indexes SQLite FTS5 + Vector + NoSQL stores, and refuses to guess below evidence thresholds.";
         targetView = "dms";
-        ctaLabel = "Search & Inspect Databases →";
+        ctaLabel = "Open Papers & Search →";
         stageKind = "storage";
       } else if (lc.includes("benchmark") || lc.includes("privacy") || lc.includes("ai")) {
         headline = "Local privacy meets Frontier proof.";
         pitch = "TLP:RED hypotheses stay air-gapped on local Ollama models while identical BM-01..BM-06 tasks benchmark active Frontier agents via MCP.";
         targetView = "benchmarks";
-        ctaLabel = "Open Benchmark Observatory →";
+        ctaLabel = "Open AI Model Guide →";
         stageKind = "benchmarks";
       } else if (lc.includes("studio") || lc.includes("collab") || lc.includes("delivery")) {
         headline = "Calm workspace. Zero extra token fees.";
         pitch = "Progressive-disclosure Studio with multi-researcher whiteboard, Hybrid MCP subscription handoff, and air-gapped static snapshot builds.";
         targetView = "radar";
-        ctaLabel = "Open Collab & MCP Inbox →";
+        ctaLabel = "Open Team & Next Steps →";
         stageKind = "studio";
       }
 

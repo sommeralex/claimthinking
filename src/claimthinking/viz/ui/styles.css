@@ -1192,6 +1192,60 @@ button.privacy-chip {
 button.privacy-chip:hover {
   border-color: var(--bad);
 }
+.topbar-menu {
+  position: relative;
+}
+.topbar-menu summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+.topbar-menu summary::-webkit-details-marker { display: none; }
+.topbar-menu-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(300px, calc(100vw - 24px));
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.2);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.menu-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-item-btn {
+  text-align: left;
+  justify-content: flex-start;
+  width: 100%;
+}
+.view-subtitle,
+.subtab-hint {
+  margin: 0 0 12px 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.subtab-hint {
+  margin-top: -4px;
+  margin-bottom: 10px;
+}
 .toast-region {
   position: fixed;
   right: 18px;
