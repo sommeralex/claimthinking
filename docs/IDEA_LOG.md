@@ -78,6 +78,23 @@
 
 ---
 
+## 2026-12-05 — Pluggable NoSQL/Vector DB, Multi-Doc Thematic Linking & Subscription-Native MCP Task Inbox
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `vector-db`, `nosql`, `multi-upload`, `thematic-linking`, `hybrid-mcp-inbox`, `subscription-tokens`
+- **User Prompt / Core Ideas:**
+  1. Audited current database stack honestly (previously SQLite FTS5 + `vector_json` only; no dedicated NoSQL/Vector abstraction, no GUI multi-upload, no thematic auto-linker).
+  2. Requested pluggable **NoSQL + Vector DB** support while preserving plain-text Git files as source of truth.
+  3. Requested **multi-document GUI upload** with **thematic cross-document linking**.
+  4. Proposed a **legal hybrid execution model** where the local web instance bridges cleanly to the researcher's **active local subscription agent (`Claude Code` / `Antigravity` / `Cursor`) via MCP** so researchers utilize their own existing subscription tokens at €0 extra API fee alongside local Ollama (`qwen4:35b-a3b`).
+- **Synthesis & Architectural Implications:**
+  - Built [`src/claimthinking/stores.py`](../src/claimthinking/stores.py): `SQLiteVectorStore` + `JsonFileNoSQLStore` defaults, plus pluggable `QdrantVectorStore` REST adapter (and optional `qdrant` service profile in `docker-compose.yml`).
+  - Built [`src/claimthinking/thematic.py`](../src/claimthinking/thematic.py) + `POST /api/ingest/upload` + `POST /api/graph/auto-link`: multi-file batch upload (`.pdf`/`.tex`/`.md`/`.txt`/`.bib`) with automatic thematic clustering, Paper-to-Hypothesis affinity discovery, and optional local Ollama quote-verified claim extraction.
+  - Built [`src/claimthinking/inbox.py`](../src/claimthinking/inbox.py): **Hybrid MCP Task Inbox** (`list_pending_tasks`, `submit_task_result`, `claimthinking://inbox/pending`) enabling zero-API-cost handoff to the user's own active IDE/Claude subscription MCP session or instant dispatch to local Ollama.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

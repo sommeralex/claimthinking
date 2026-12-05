@@ -287,6 +287,26 @@
 
         <div class="card mt-md">
           <div class="card-header">
+            <h3>Multi-Document Upload, Vector/NoSQL Index &amp; Thematic Auto-Linking</h3>
+            <span id="storeStatusBadge" class="badge badge-info">SQLite FTS5 + Vector + NoSQL</span>
+          </div>
+          <form id="multiUploadForm" class="search-bar" style="margin-bottom:10px;">
+            <input type="file" id="multiFileInput" multiple accept=".pdf,.tex,.md,.txt,.bib" />
+            <select id="uploadTlpSelect">
+              <option value="TLP:RED" selected>TLP:RED (Private / Local Only)</option>
+              <option value="TLP:AMBER">TLP:AMBER (Lab Restricted)</option>
+              <option value="TLP:GREEN">TLP:GREEN (Preprint)</option>
+              <option value="TLP:CLEAR">TLP:CLEAR (Published Open)</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Upload &amp; Auto-Link Documents</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="recomputeThematicBtn">Recompute Thematic Links</button>
+          </form>
+          <div id="uploadStatusMsg" class="muted" style="margin-bottom:10px;"></div>
+          <div id="thematicLinksBox" class="two-col-grid"></div>
+        </div>
+
+        <div class="card mt-md">
+          <div class="card-header">
             <h3>Archival DMS Inventory &amp; Citation Exports</h3>
             <div class="toolbar-group">
               <button class="btn btn-secondary btn-sm" data-export-fmt="bibtex">BibTeX</button>
@@ -354,6 +374,31 @@
             <span class="badge badge-info">TLP:RED Outbound Blocked</span>
           </div>
           <div id="ecosystemBridgesBox" class="ecosystem-grid"></div>
+        </div>
+
+        <div class="card mt-md">
+          <div class="card-header">
+            <h3>Hybrid Execution &amp; MCP Subscription Task Inbox (€0 Extra API Cost)</h3>
+            <span class="badge badge-success">Use Your Own Claude/Antigravity/Cursor Subscription OR Local Ollama</span>
+          </div>
+          <p class="muted" style="margin-top:0;">
+            Queue epistemic tasks directly from the GUI. Your active <strong>Claude Code / Antigravity / Cursor</strong> session pulls them via Claimthinking's MCP server (<code>list_pending_tasks</code> → <code>submit_task_result</code>) using your existing subscription tokens—or dispatch immediately to local Ollama (<code>qwen4:35b-a3b</code>).
+          </p>
+          <form id="inboxCreateForm" class="search-bar" style="margin-bottom:10px;">
+            <select id="inboxTargetSelect"></select>
+            <select id="inboxModeSelect">
+              <option value="mcp_subscription_handoff">My Active Claude/IDE MCP Session (Subscription)</option>
+              <option value="local_ollama">Local Ollama (qwen4:35b-a3b, Air-Gapped)</option>
+              <option value="api_key_frontier">Official API Key Pool (TLP:CLEAR only)</option>
+            </select>
+            <select id="inboxTlpSelect">
+              <option value="TLP:CLEAR">TLP:CLEAR</option>
+              <option value="TLP:RED">TLP:RED</option>
+            </select>
+            <input type="text" id="inboxPromptInput" placeholder="Task prompt (e.g., Find strongest counter-evidence against H-002)…" />
+            <button type="submit" class="btn btn-primary btn-sm">Queue Task</button>
+          </form>
+          <div id="inboxTasksList" class="issues-list"></div>
         </div>
 
         <div class="two-col-grid mt-md">

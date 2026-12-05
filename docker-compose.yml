@@ -36,5 +36,15 @@ services:
     volumes:
       - ollama_models:/root/.ollama
 
+  # Optional dedicated Qdrant Vector DB sidecar: `docker compose --profile with-qdrant up`
+  qdrant:
+    image: qdrant/qdrant:latest
+    profiles: ["with-qdrant"]
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
 volumes:
   ollama_models:
+  qdrant_data:

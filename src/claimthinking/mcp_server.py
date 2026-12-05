@@ -19,10 +19,12 @@ from .benchmark import get_reference_model_profiles, list_ollama_models, load_sa
 from .collab import check_access_mode_policy, detect_runtime_environment, load_agent_audit, record_agent_event
 from .dms import build_dms_manifest, parse_tlp
 from .graph import ResearchVault, load_vault
+from .inbox import complete_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import TLPLevel
 from .radar import evaluate_potential_radar
 from .search import SearchIndex
+from .thematic import build_thematic_links
 from .verifier import verify_quote_against_paper
 
 
@@ -143,6 +145,40 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
                 "estimated_tokens": {"type": "integer", "default": 0},
             },
             "required": ["prompt_summary"],
+        },
+    },
+    {
+        "name": "suggest_thematic_links",
+        "description": "Compute cross-document thematic similarity links across papers and hypotheses using the pluggable Vector/NoSQL stores.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "use_ollama_embeddings": {"type": "boolean", "default": False},
+            },
+        },
+    },
+    {
+        "name": "list_pending_tasks",
+        "description": "List tasks queued in Claimthinking's Hybrid MCP Task Inbox for execution with your active subscription or local agent.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "default": "pending"},
+            },
+        },
+    },
+    {
+        "name": "submit_task_result",
+        "description": "Submit verified output for a queued Hybrid MCP Inbox task back to the Claimthinking workspace.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string"},
+                "result_text": {"type": "string"},
+                "completed_by": {"type": "string", "default": "claude-subscription-mcp"},
+                "citations_verified": {"type": "boolean", "default": False},
+            },
+            "required": ["task_id", "result_text"],
         },
     },
 ]
@@ -314,6 +350,23 @@ class ClaimthinkingMCPServer:
                 "policy": policy,
                 "audit_totals": load_agent_audit(self.vault_dir, limit=10)["by_researcher"],
             }
+        elif name == "suggest_thematic_links":
+            self.refresh_vault()
+            payload = build_thematic_links(
+                self.vault,
+                use_ollama_embeddings=bool(args.get("use_ollama_embeddings", False)),
+            )
+        elif name == "list_pending_tasks":
+            status_filter = args.get("status")
+            payload = {"tasks": list_inbox_tasks(self.vault_dir, status=status_filter)}
+        elif name == "submit_task_result":
+            payload = complete_inbox_task(
+                vault_dir=self.vault_dir,
+                task_id=str(args["task_id"]),
+                result_text=str(args.get("result_text") or ""),
+                completed_by=str(args.get("completed_by") or "claude-subscription-mcp"),
+                citations_verified=bool(args.get("citations_verified", False)),
+            )
         else:
             raise KeyError(f"Unknown MCP tool: {name}")
 
@@ -339,6 +392,11 @@ class ClaimthinkingMCPServer:
                 "name": "Active Methodological Maxims",
                 "mimeType": "text/markdown",
             },
+            {
+                "uri": "claimthinking://inbox/pending",
+                "name": "Pending Hybrid MCP Inbox Tasks",
+                "mimeType": "application/json",
+            },
         ]
         for hid in sorted(self.vault.hypotheses):
             resources.append(
@@ -360,6 +418,9 @@ class ClaimthinkingMCPServer:
         elif uri == "claimthinking://vault/maxims":
             text = "\n".join(f"- {m}" for m in self.vault.maxims)
             mime = "text/markdown"
+        elif uri == "claimthinking://inbox/pending":
+            text = json.dumps(list_inbox_tasks(self.vault_dir, status="pending"), indent=2)
+            mime = "application/json"
         elif uri.startswith("claimthinking://hypotheses/"):
             hid = uri.split("claimthinking://hypotheses/", 1)[1]
             text = json.dumps(self.vault.get_hypothesis_neighborhood(hid), indent=2)

@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import os
+import re
+import tempfile
 import urllib.parse
 from dataclasses import asdict
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from .agents import run_maxim_counter_probe
 from .benchmark import (
@@ -24,13 +29,30 @@ from .collab import (
     load_whiteboard_notes,
     record_agent_event,
 )
-from .dms import build_dms_manifest, export_bibtex, export_csl_json, export_ris, parse_tlp
+from .dms import (
+    build_dms_manifest,
+    export_bibtex,
+    export_csl_json,
+    export_ris,
+    ingest_document_to_vault,
+    parse_bibtex_entries,
+    parse_tlp,
+)
 from .graph import ResearchVault, load_vault
+from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
-from .models import TLPLevel, VerificationStatus
+from .models import PageText, TLPLevel, VerificationStatus
 from .radar import evaluate_potential_radar
 from .search import SearchIndex
+from .stores import get_store_capabilities
+from .thematic import build_thematic_links, propose_claims_with_local_ollama
+from .utils import dump_frontmatter, parse_frontmatter
 from .viz.exporter import render_standalone_html
+
+try:
+    import requests  # type: ignore
+except ImportError:  # pragma: no cover
+    requests = None
 
 
 _UI_DIR = Path(__file__).parent / "viz" / "ui"
@@ -159,6 +181,9 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
         "runtime_env": detect_runtime_environment(),
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),
+        "store_capabilities": get_store_capabilities(vault_dir),
+        "thematic_links": build_thematic_links(vault),
+        "mcp_inbox": list_inbox_tasks(vault_dir),
     }
 
 
@@ -245,6 +270,10 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, {"notes": load_whiteboard_notes(vault_dir)})
                 return
 
+            if path == "/api/inbox":
+                self._send_json(200, {"tasks": list_inbox_tasks(vault_dir)})
+                return
+
             if path == "/api/export/html":
                 html = render_standalone_html(build_workspace_payload(vault_dir))
                 self._send_bytes(
@@ -322,6 +351,189 @@ def make_handler(vault_dir: Path):
                     text=text,
                 )
                 self._send_json(200, {"note": note, "notes": load_whiteboard_notes(vault_dir)})
+                return
+
+            if parsed.path == "/api/ingest/upload":
+                files = body.get("files") or []
+                if not files:
+                    self._send_json(400, {"error": "No files supplied"})
+                    return
+                tlp_lvl = parse_tlp(body.get("tlp"), TLPLevel.RED)
+                user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                ingested_ids: List[str] = []
+
+                with tempfile.TemporaryDirectory(prefix="ct_upload_") as tmpdir:
+                    for item in files:
+                        fname = Path(str(item.get("filename") or "document.txt")).name
+                        suffix = Path(fname).suffix.lower()
+                        raw_bytes: bytes
+                        if item.get("content_base64"):
+                            raw_bytes = base64.b64decode(item["content_base64"])
+                        else:
+                            raw_bytes = str(item.get("text") or "").encode("utf-8")
+
+                        if suffix == ".bib":
+                            entries = parse_bibtex_entries(raw_bytes.decode("utf-8", errors="replace"))
+                            for ent in entries:
+                                ck = re.sub(r"[^a-zA-Z0-9_-]", "", str(ent.get("id") or "ref"))
+                                doc = ingest_document_to_vault(
+                                    vault_dir=vault_dir,
+                                    citation_key=ck,
+                                    title=str(ent.get("title") or ck),
+                                    authors=ent.get("authors") or ["Unknown"],
+                                    year=int(ent.get("year") or 2026),
+                                    pages=[PageText(page=1, text=str(ent.get("abstract") or ent.get("title") or ck))],
+                                    venue=str(ent.get("journal") or ""),
+                                    doi=str(ent.get("doi") or ""),
+                                    tlp=tlp_lvl,
+                                    abstract=str(ent.get("abstract") or ""),
+                                )
+                                ingested_ids.append(doc.id)
+                            continue
+
+                        tmp_path = Path(tmpdir) / fname
+                        tmp_path.write_bytes(raw_bytes)
+                        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
+                        doc = ingest_document_to_vault(
+                            vault_dir=vault_dir,
+                            citation_key=str(item.get("citation_key") or stem),
+                            title=str(item.get("title") or Path(fname).stem.replace("_", " ").title()),
+                            authors=item.get("authors") or [user or "Researcher Upload"],
+                            year=int(item.get("year") or 2026),
+                            source_path=tmp_path,
+                            tlp=tlp_lvl,
+                        )
+                        ingested_ids.append(doc.id)
+
+                vault = load_vault(vault_dir)
+                idx = SearchIndex(vault_dir / ".claimthinking" / "index.sqlite")
+                idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+                thematic = build_thematic_links(vault)
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action="multi_doc_upload",
+                    prompt_summary=f"Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
+                    agent_client="web-ui",
+                    model_id="dms-ingestion",
+                    tlp=tlp_lvl.value,
+                )
+                self._send_json(
+                    200,
+                    {
+                        "ingested_ids": ingested_ids,
+                        "thematic_links": thematic,
+                        "workspace": build_workspace_payload(vault_dir),
+                    },
+                )
+                return
+
+            if parsed.path == "/api/graph/auto-link":
+                vault = load_vault(vault_dir)
+                use_emb = bool(body.get("use_ollama_embeddings", False))
+                thematic = build_thematic_links(vault, use_ollama_embeddings=use_emb)
+                llm_proposals = None
+                if body.get("propose_with_ollama") and body.get("paper_id"):
+                    try:
+                        llm_proposals = propose_claims_with_local_ollama(
+                            vault=vault,
+                            paper_id=str(body["paper_id"]),
+                            model=str(body.get("model") or "qwen4:35b-a3b"),
+                            base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
+                        )
+                    except Exception as exc:
+                        llm_proposals = {"error": str(exc)}
+                self._send_json(200, {"thematic_links": thematic, "llm_proposals": llm_proposals})
+                return
+
+            if parsed.path == "/api/claims/status":
+                cid = str(body.get("claim_id") or "")
+                new_status = str(body.get("status") or "").lower()
+                if new_status not in ("approved", "rejected", "candidate"):
+                    self._send_json(400, {"error": "Invalid claim status"})
+                    return
+                vault = load_vault(vault_dir)
+                claim = vault.claims.get(cid)
+                if claim is None or not claim.file_path:
+                    self._send_json(404, {"error": f"Unknown claim: {cid}"})
+                    return
+                cpath = Path(claim.file_path)
+                meta, cbody = parse_frontmatter(cpath.read_text(encoding="utf-8"))
+                meta["status"] = new_status
+                user = str(body.get("researcher") or "researcher")
+                if new_status == "approved":
+                    meta["approved_by"] = user
+                    meta["approved_at"] = datetime.now(timezone.utc).isoformat()
+                cpath.write_text(dump_frontmatter(meta, cbody), encoding="utf-8")
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action=f"claim_{new_status}",
+                    prompt_summary=f"Set claim {cid} status -> {new_status}",
+                    agent_client="web-ui",
+                    model_id="human-reviewer",
+                    tlp=claim.tlp.value,
+                )
+                self._send_json(200, {"claim_id": cid, "status": new_status, "workspace": build_workspace_payload(vault_dir)})
+                return
+
+            if parsed.path == "/api/inbox":
+                try:
+                    task = create_inbox_task(
+                        vault_dir=vault_dir,
+                        title=str(body.get("title") or "Epistemic Research Task"),
+                        task_type=str(body.get("task_type") or "counter_evidence"),
+                        prompt=str(body.get("prompt") or ""),
+                        execution_mode=str(body.get("execution_mode") or "mcp_subscription_handoff"),
+                        tlp=str(body.get("tlp") or "TLP:CLEAR"),
+                        target_id=str(body.get("target_id") or ""),
+                        created_by=str(body.get("researcher") or "researcher"),
+                    )
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                    return
+                self._send_json(200, {"task": task, "tasks": list_inbox_tasks(vault_dir)})
+                return
+
+            if parsed.path == "/api/inbox/run-local":
+                if requests is None:
+                    self._send_json(500, {"error": "requests library required"})
+                    return
+                tid = str(body.get("task_id") or "")
+                model = str(body.get("model") or "qwen4:35b-a3b")
+                tasks = list_inbox_tasks(vault_dir)
+                target_task = next((t for t in tasks if t["id"] == tid), None)
+                if target_task is None:
+                    self._send_json(404, {"error": f"Task not found: {tid}"})
+                    return
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                try:
+                    resp = requests.post(
+                        f"{endpoint}/api/chat",
+                        json={
+                            "model": model,
+                            "stream": False,
+                            "think": False,
+                            "options": {"temperature": 0.1, "num_predict": 512},
+                            "messages": [
+                                {"role": "system", "content": "You are Claimthinking's local epistemic research assistant. Cite exact evidence and highlight counter-evidence."},
+                                {"role": "user", "content": target_task["prompt"]},
+                            ],
+                        },
+                        timeout=90,
+                    )
+                    resp.raise_for_status()
+                    out_txt = (resp.json().get("message") or {}).get("content") or ""
+                    done = complete_inbox_task(
+                        vault_dir=vault_dir,
+                        task_id=tid,
+                        result_text=out_txt,
+                        completed_by=f"ollama:{model}",
+                        citations_verified=False,
+                    )
+                    self._send_json(200, {"task": done, "tasks": list_inbox_tasks(vault_dir)})
+                except Exception as exc:
+                    self._send_json(502, {"error": str(exc)})
                 return
 
             self._send_json(404, {"error": f"Not found: {parsed.path}"})

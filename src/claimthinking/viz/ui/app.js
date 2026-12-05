@@ -270,6 +270,91 @@
     $("modalBackdrop").addEventListener("click", (e) => {
       if (e.target === $("modalBackdrop")) closeModal();
     });
+
+    $("multiUploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (state.isSnapshot) {
+        $("uploadStatusMsg").textContent = "Multi-document disk ingestion requires the live local server (`claimthinking serve` or Docker).";
+        return;
+      }
+      const files = Array.from($("multiFileInput").files || []);
+      if (!files.length) {
+        $("uploadStatusMsg").textContent = "Select one or more .pdf, .tex, .md, .txt, or .bib files first.";
+        return;
+      }
+      $("uploadStatusMsg").textContent = `Uploading & indexing ${files.length} document(s)…`;
+      const encoded = await Promise.all(
+        files.map(
+          (f) =>
+            new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                const b64 = String(reader.result || "").split(",")[1] || "";
+                resolve({ filename: f.name, content_base64: b64 });
+              };
+              reader.onerror = reject;
+              reader.readAsDataURL(f);
+            })
+        )
+      );
+      try {
+        const res = await apiPost("/api/ingest/upload", {
+          files: encoded,
+          tlp: $("uploadTlpSelect").value,
+          researcher: $("activeUserInput").value.trim() || "researcher",
+        });
+        state.workspace = res.workspace;
+        $("multiFileInput").value = "";
+        $("uploadStatusMsg").textContent = `Ingested ${res.ingested_ids.join(", ")} and rebuilt vector/FTS5 thematic index.`;
+        renderAll();
+      } catch (err) {
+        $("uploadStatusMsg").textContent = `Upload error: ${err.message}`;
+      }
+    });
+
+    $("recomputeThematicBtn").addEventListener("click", async () => {
+      if (state.isSnapshot) return;
+      $("uploadStatusMsg").textContent = "Computing cross-document vector & keyword affinities…";
+      const res = await apiPost("/api/graph/auto-link", { use_ollama_embeddings: false });
+      state.workspace.thematic_links = res.thematic_links;
+      $("uploadStatusMsg").textContent = `Indexed ${res.thematic_links.vector_count} vectors (${res.thematic_links.embedding_model}).`;
+      renderDMSView();
+    });
+
+    $("inboxCreateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const prompt = $("inboxPromptInput").value.trim();
+      if (!prompt) return;
+      const payload = {
+        title: prompt.slice(0, 60),
+        task_type: "research_query",
+        target_id: $("inboxTargetSelect").value,
+        execution_mode: $("inboxModeSelect").value,
+        tlp: $("inboxTlpSelect").value,
+        prompt,
+        researcher: $("activeUserInput").value.trim() || "researcher",
+      };
+      if (state.isSnapshot) {
+        const task = {
+          id: `TASK-${Date.now()}`,
+          status: "pending",
+          ...payload,
+          handoff_instruction: "Static demo mode: run local `claimthinking serve` + `claimthinking mcp` for live MCP execution.",
+        };
+        state.workspace.mcp_inbox = [task, ...(state.workspace.mcp_inbox || [])];
+        $("inboxPromptInput").value = "";
+        renderCollabPanels();
+        return;
+      }
+      try {
+        const res = await apiPost("/api/inbox", payload);
+        state.workspace.mcp_inbox = res.tasks;
+        $("inboxPromptInput").value = "";
+        renderCollabPanels();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
   }
 
   function renderAll() {
@@ -544,6 +629,19 @@
       box.innerHTML = renderClaimInspector(claim);
       const btn = box.querySelector("#openProofFromInspector");
       if (btn) btn.addEventListener("click", () => openClaimProofModal(claim.id));
+      box.querySelectorAll("[data-set-claim-status]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          if (state.isSnapshot) return;
+          const res = await apiPost("/api/claims/status", {
+            claim_id: claim.id,
+            status: b.dataset.setClaimStatus,
+            researcher: $("activeUserInput").value.trim() || "researcher",
+          });
+          state.workspace = res.workspace;
+          renderAll();
+          selectNode(claim.id);
+        });
+      });
     } else if (paper) {
       box.innerHTML = renderPaperInspector(paper);
     } else if (concept) {
@@ -640,8 +738,10 @@
              <div class="mono">${esc(c.quantity)} = ${esc(c.value)} ± ${esc(c.uncertainty ?? 0)} ${esc(c.unit)}</div>`
           : ""
       }
-      <div style="margin-top:12px;">
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" id="openProofFromInspector">Open Source Proof Spotlight</button>
+        ${!state.isSnapshot && c.status !== "approved" ? `<button class="btn btn-secondary btn-sm" data-set-claim-status="approved">Approve Claim</button>` : ""}
+        ${!state.isSnapshot && c.status !== "rejected" ? `<button class="btn btn-ghost btn-sm" data-set-claim-status="rejected">Reject</button>` : ""}
       </div>
     `;
   }
@@ -1193,6 +1293,24 @@
   }
 
   function renderDMSView() {
+    const stores = state.workspace.store_capabilities || {};
+    if ($("storeStatusBadge") && stores.active_vector_backend) {
+      $("storeStatusBadge").textContent = `${stores.active_fts_backend} · ${stores.active_vector_backend} · ${stores.active_nosql_backend}`;
+    }
+    const tl = state.workspace.thematic_links || { paper_links: [], hypothesis_affinities: [] };
+    if ($("thematicLinksBox")) {
+      const pLinks = (tl.paper_links || []).slice(0, 6).map(
+        (l) => `<div class="mini-link-item"><strong>${esc(l.source)} ↔ ${esc(l.target)}</strong> <span class="badge badge-info">sim ${l.score}</span><div class="muted">Shared terms: ${esc((l.shared_terms || []).join(", "))}</div></div>`
+      ).join("") || `<div class="muted">No cross-paper links above threshold.</div>`;
+      const hLinks = (tl.hypothesis_affinities || []).slice(0, 6).map(
+        (a) => `<div class="mini-link-item"><strong>${esc(a.paper_id)} → ${esc(a.hypothesis_id)}</strong> <span class="badge ${a.already_linked_via_claim ? "badge-success" : "badge-warn"}">${a.already_linked_via_claim ? "Linked by Claim" : "Suggested Match"} (${a.score})</span><div class="muted">Terms: ${esc((a.shared_terms || []).join(", "))}</div></div>`
+      ).join("") || `<div class="muted">No affinities computed.</div>`;
+      $("thematicLinksBox").innerHTML = `
+        <div><div class="section-label">Cross-Document Thematic Links (${(tl.paper_links || []).length})</div>${pLinks}</div>
+        <div><div class="section-label">Paper ↔ Hypothesis Affinities (${(tl.hypothesis_affinities || []).length})</div>${hLinks}</div>
+      `;
+    }
+
     const manifest = state.workspace.dms_manifest || [];
     $("dmsTable").innerHTML = `
       <thead><tr><th>Citekey</th><th>Title &amp; Authors</th><th>Year</th><th>TLP Boundary</th><th>OAIS Stage</th><th>SHA-256 Fixity</th></tr></thead>
@@ -1259,9 +1377,50 @@
     const ws = state.workspace;
     const targetSel = $("wbTargetSelect");
     const prevTarget = targetSel.value;
-    targetSel.innerHTML = `<option value="general">General Research</option>` +
+    const optsHtml = `<option value="general">General Research</option>` +
       ws.hypotheses.map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("");
+    targetSel.innerHTML = optsHtml;
     if (prevTarget) targetSel.value = prevTarget;
+    if ($("inboxTargetSelect")) {
+      const prevInboxTgt = $("inboxTargetSelect").value;
+      $("inboxTargetSelect").innerHTML = optsHtml;
+      if (prevInboxTgt) $("inboxTargetSelect").value = prevInboxTgt;
+    }
+
+    const tasks = ws.mcp_inbox || [];
+    if ($("inboxTasksList")) {
+      $("inboxTasksList").innerHTML = tasks.length
+        ? tasks.map((t) => `
+          <div class="issue-item sev-${t.status === "completed" ? "info" : "warning"}">
+            <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <strong>${esc(t.id)} · ${esc(t.title)}</strong>
+              <div style="display:flex;gap:4px;">
+                <span class="badge badge-muted">${esc(t.execution_mode)}</span>
+                <span class="badge ${t.status === "completed" ? "badge-success" : "badge-warn"}">${esc(t.status)}</span>
+              </div>
+            </div>
+            <div style="margin-top:4px;">${esc(t.prompt)}</div>
+            ${t.result ? `<div class="quote-box" style="margin-top:6px;"><strong>Completed by ${esc(t.completed_by)}:</strong>\n${esc(t.result.text)}</div>` : `<div class="muted" style="font-size:12px;margin-top:4px;">${esc(t.handoff_instruction)}</div>`}
+            ${!state.isSnapshot && t.status === "pending" ? `<div style="margin-top:6px;"><button class="btn btn-secondary btn-sm" data-run-local-task="${esc(t.id)}">Run via Local Ollama (qwen4:35b-a3b)</button></div>` : ""}
+          </div>
+        `).join("")
+        : `<p class="muted">No tasks queued yet. Queue an analysis task for your own Claude Code / Antigravity subscription session via MCP, or run it on local Ollama.</p>`;
+
+      $("inboxTasksList").querySelectorAll("[data-run-local-task]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          btn.textContent = "Running on local Ollama…";
+          try {
+            const res = await apiPost("/api/inbox/run-local", { task_id: btn.dataset.runLocalTask, model: "qwen4:35b-a3b" });
+            state.workspace.mcp_inbox = res.tasks;
+            renderCollabPanels();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = `Error: ${err.message}`;
+          }
+        });
+      });
+    }
 
     const notes = ws.whiteboard || [];
     $("whiteboardList").innerHTML = notes.length
