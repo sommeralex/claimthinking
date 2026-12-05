@@ -465,6 +465,22 @@
 
 ---
 
+## 2026-12-05 — Three ways to run it: own computer, own server, Vercel
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `deployment`, `vercel`, `docker`, `download`, `privacy`, `defaults`
+- **User Prompt / Core Idea:** Follow the recommendation: documents go into the researcher's own folder, not the example folder in the repository. Support all three ways to run it: "I want the product on Vercel, but it must also be possible to download it and run it locally on a PC or on an own server."
+- **Synthesis & Architectural Implications:**
+  - The three ways differ in what they may hold, not only in where they run. The charter says private (`TLP:RED`) items never leave the researcher's computer, so a shared server and Vercel hold lab, collaborator and public items only. This is stated in [`DEPLOYMENT.md`](DEPLOYMENT.md) and must be visible in the hosted upload page.
+  - Checking the existing setup for these three ways found five real problems, all now fixed and tested: Docker Compose published the studio (no sign-in) and the Qdrant vector store on every network interface; the image copied `examples/` including uncommitted uploads; the Vercel build (changed earlier today to read Git) would have failed on Vercel, which receives no `.git`, and the upload would still have carried the whole working copy; the installable package left out the PDF viewer. Lesson: "works on my machine in the repository" hid every one of them; the download test (clean venv, installed wheel, empty folder) is the check that found the packaging bug.
+  - Vercel now receives a page built on the researcher's computer, never source files. Simpler and safer than teaching Vercel which files are committed.
+  - `serve --host 0.0.0.0` is refused until sign-in exists (CT-B14). Reaching an own server goes through an SSH tunnel meanwhile. Trade-off: less convenient, but an open studio without sign-in would expose everything.
+  - The full hosted app (CT-B19) is a project of its own: online storage (Git repository per project keeps the plain-text principle), accounts and guests, cloud AI only, stateless request handlers.
+- **Status / Linked Files:** CT-049 `verified`; CT-B19, CT-B20 `planned`; CT-B01 updated in [`FEATURES.md`](FEATURES.md); [`DEPLOYMENT.md`](DEPLOYMENT.md); [`cli.py`](../src/claimthinking/cli.py); [`docker-compose.yml`](../docker-compose.yml); [`.vercelignore`](../.vercelignore).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

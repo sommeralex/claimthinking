@@ -32,6 +32,8 @@ Claimthinking empowers researchers who want strict scientific verification, inte
 
 ## Quick Start (Windows, Linux, macOS & Docker)
 
+> Three ways to run it (your computer, your own server, Vercel) and what each may hold: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
 ### Option A: Native Python (Windows / macOS / Linux, Python ≥ 3.9)
 
 ```bash
@@ -41,17 +43,20 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 # Windows PowerShell
 $env:PYTHONPATH="src"; python -m unittest discover -s tests -v
 
-# Launch the interactive Visualization Studio on the demo exoplanet vault
-PYTHONPATH=src python3 -m claimthinking serve --port 8765
+# Launch the studio on your own research folder (~/Claimthinking, created on first start)
+PYTHONPATH=src python3 -m claimthinking serve
 
-# Run the deterministic Knowledge Linter
-PYTHONPATH=src python3 -m claimthinking lint
+# ...or look at the example project (uploads there sit in this Git working tree: never commit them)
+PYTHONPATH=src python3 -m claimthinking --vault examples/exoplanet_vault serve
+
+# Run the deterministic Knowledge Linter (on the example project)
+PYTHONPATH=src python3 -m claimthinking --vault examples/exoplanet_vault lint
 
 # Evaluate the ACH Matrix
-PYTHONPATH=src python3 -m claimthinking ach
+PYTHONPATH=src python3 -m claimthinking --vault examples/exoplanet_vault ach
 
 # Export a zero-server standalone HTML snapshot
-PYTHONPATH=src python3 -m claimthinking export-html --out snapshot.html
+PYTHONPATH=src python3 -m claimthinking --vault examples/exoplanet_vault export-html --out snapshot.html
 
 # Run a live epistemic benchmark against local Ollama (e.g. qwen4:35b-a3b)
 PYTHONPATH=src python3 -m claimthinking bench --model qwen4:35b-a3b
@@ -60,7 +65,8 @@ PYTHONPATH=src python3 -m claimthinking bench --model qwen4:35b-a3b
 ### Option B: Docker Compose (Identical Across Windows, macOS & Linux)
 
 ```bash
-# Run Claimthinking Studio mounted to your vault, bridging to host Ollama
+# Run Claimthinking Studio on ~/Claimthinking (or CLAIMTHINKING_VAULT), bridging to host Ollama.
+# Published on 127.0.0.1 only; reach a server through an SSH tunnel (docs/DEPLOYMENT.md).
 docker compose up --build
 
 # Or start Claimthinking + an isolated Ollama container together
@@ -70,8 +76,9 @@ docker compose --profile with-ollama up --build
 ### Option C: Zero-Backend Public Demo on Vercel (`dist-vercel/`)
 
 ```bash
-# Build static single-file demo locally (zero third-party Python deps required)
+# Build the static single-file demo locally, from committed files only (needs a Git checkout)
 PYTHONPATH=src python3 scripts/build_vercel_demo.py
+# Vercel uploads only dist-vercel/ and vercel.json (.vercelignore); it builds nothing itself.
 
 # Note: vercel.json disables automatic deploys on git push ("deploymentEnabled": false).
 # Deploy only when explicitly desired via Vercel CLI (`vercel --prod`) or manual dashboard Redeploy.

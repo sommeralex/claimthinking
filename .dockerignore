@@ -1,10 +1,19 @@
+# The build context must never carry private or local files into an image.
 .git
-__pycache__
-*.pyc
-.venv
-venv
-*.sqlite
+.env
+.env.*
+!.env.example
+examples/
+dist-vercel/
+.vercel/
+.venv/
+venv/
+**/__pycache__/
+**/*.pdf
+**/.claimthinking/
 *.db
-.claimthinking
+*.sqlite
+*.sqlite3
+*.pyc
 screenshots
 tmp

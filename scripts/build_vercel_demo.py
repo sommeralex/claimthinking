@@ -25,6 +25,13 @@ def copy_tracked_vault(dest: Path) -> Path:
     The working copy may hold private or copyrighted uploads that were never committed; a public
     demo must never contain them, so the build reads the tracked files only.
     """
+    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, capture_output=True, text=True)
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        raise SystemExit(
+            "Build the demo from a Git checkout: only committed files may go into the public demo, "
+            "and without Git they cannot be told apart from private uploads. Deploy the result as a "
+            "prebuilt page (docs/DEPLOYMENT.md)."
+        )
     listed = subprocess.run(
         ["git", "ls-files", "-z", DEMO_VAULT], cwd=ROOT, check=True, capture_output=True
     ).stdout.decode("utf-8")

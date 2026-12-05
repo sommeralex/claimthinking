@@ -1,0 +1,6 @@
+# Upload only the prebuilt demo page. The demo is built locally from committed files
+# (scripts/build_vercel_demo.py); source code, the example folder and any uncommitted upload
+# never leave this computer during a deploy.
+/*
+!/vercel.json
+!/dist-vercel
