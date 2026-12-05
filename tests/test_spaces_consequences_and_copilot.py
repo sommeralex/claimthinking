@@ -198,6 +198,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
             self.assertIn("H-001", ctx)
             self.assertIn("H-002", ctx)
             self.assertIn("Primary Exoplanet Transit", ctx)
+            self.assertIn("foreground transiting exoplanet", ctx)
             self.assertIn("src/claimthinking/spaces.py", ctx)
             self.assertIn("Symbols in spaces.py", ctx)
 

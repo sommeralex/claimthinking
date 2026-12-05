@@ -459,10 +459,11 @@ def _load_hypothesis_markdown(path: Path) -> Hypothesis:
             return [str(x).strip() for x in val if str(x).strip()]
         return []
 
+    first_body_line = body.strip().splitlines()[0] if body.strip() else hid
     return Hypothesis(
         id=hid,
         title=str(meta.get("title") or hid),
-        statement=str(meta.get("statement") or body.strip().splitlines()[0] if body.strip() else hid),
+        statement=str(meta.get("statement") or first_body_line),
         status=status,
         tlp=parse_tlp(meta.get("tlp"), TLPLevel.CLEAR),
         falsification_criterion=str(meta.get("falsification_criterion") or ""),
