@@ -100,17 +100,17 @@
               <path d="M34.8 9.2 L35.8 12.1 L38.7 13.1 L35.8 14.1 L34.8 17.0 L33.8 14.1 L30.9 13.1 L33.8 12.1 Z" fill="#fbbf24" />
             </svg>
           </div>
-          <div class="scrolly-kicker" id="homeKickerPill">Loading live system status…</div>
+          <div class="scrolly-kicker" id="homeKickerPill">Private Research Workbench · Every Claim Checked</div>
           <h1 class="scrolly-headline">
-            Verification <span class="scrolly-headline-accent">before fluency.</span>
+            Proof <span class="scrolly-headline-accent">before fluent guesses.</span>
           </h1>
           <p class="scrolly-lead">
-            A local-first epistemic research workbench where verbatim quotes, competing hypotheses, SI units, and confidential breakthroughs are checked deterministically—not left to plausible guesses.
+            Compare competing hypotheses, verify every quote word-for-word against the original paper page, catch unit mistakes automatically, and keep unpublished discoveries private on your own computer.
           </p>
           <div class="scrolly-cta-row">
-            <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeExploreStudioBtn">Explore Live Studio</button>
-            <a class="btn btn-secondary scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Read Updated Guide (PDF)</a>
-            <button type="button" class="btn btn-ghost scrolly-cta-lg" id="homeOpenProjectBtn">Feature &amp; PDF Tracker</button>
+            <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeExploreStudioBtn">Explore Research Graph</button>
+            <a class="btn btn-secondary scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Read Overview Guide (PDF)</a>
+            <button type="button" class="btn btn-ghost scrolly-cta-lg" id="homeOpenProjectBtn">Roadmap &amp; PDF Progress</button>
           </div>
           <div class="scrolly-metrics-row" id="homeLiveMetrics"></div>
         </div>
@@ -125,7 +125,7 @@
               </div>
               <div class="scrolly-stage-body" id="scrollyStageBody"></div>
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--border);flex-wrap:wrap;">
-                <span class="muted" id="scrollyStageCaption" style="font-size:12px;">Scroll chapters on the left to inspect each live pillar.</span>
+                <span class="muted" id="scrollyStageCaption" style="font-size:12px;">Scroll through the workflow highlights on the left.</span>
                 <button type="button" class="btn btn-secondary btn-sm" id="scrollyStageJumpBtn">Open View →</button>
               </div>
             </div>
@@ -136,30 +136,38 @@
           <div class="card-header">
             <div>
               <h3 style="margin:0;">Why Claimthinking? Comparison with Research Tools</h3>
-              <p class="muted" style="margin:2px 0 0;font-size:12.5px;">Dedicated epistemic verification, TLP anti-scooping privacy, SI units, and self-aware local vs. Frontier routing.</p>
+              <p class="muted" style="margin:2px 0 0;font-size:12.5px;">Click any capability row to see how private offline work, quote checking, and hypothesis testing work in practice.</p>
             </div>
-            <span class="badge badge-info" id="homeSyncBadge">Home Synced</span>
           </div>
           <div class="table-scroll">
             <table class="data-table usp-table" id="homeComparisonTable"></table>
           </div>
-          <details class="disclosure" style="margin-top:10px;">
-            <summary>
-              <span>Semi-Automatic Narrative Policy (20-Commit Rule)</span>
-              <span class="badge badge-muted" id="homeSyncCounterPill">0/20 commits</span>
-            </summary>
-            <p class="muted" style="margin:4px 0 6px;">Raw git commit logs aren’t self-explanatory for researchers. Every 20 commits, an LLM editorial pass refreshes this Startpage narrative &amp; USPs in plain language.</p>
-            <pre class="quote-box mono" id="homeSyncPromptPre" style="white-space:pre-wrap;font-size:0.8rem;"></pre>
-          </details>
         </div>
 
+        <details class="disclosure usp-section" id="homeTechDetails">
+          <summary>
+            <span>For Engineers &amp; Power Users: Storage Engines, Git Progress &amp; Narrative Auto-Sync</span>
+            <span class="badge badge-info" id="homeSyncBadge">Home Synced</span>
+          </summary>
+          <div id="homeTechSummaryRow" style="margin-bottom:10px;"></div>
+          <div id="homeTechStorageRow" style="margin-bottom:10px;"></div>
+          <div class="profile-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <strong>Semi-Automatic Narrative Policy (20-Commit Rule)</strong>
+              <span class="badge badge-muted" id="homeSyncCounterPill">0/20 commits</span>
+            </div>
+            <p class="muted" style="margin:0 0 6px;font-size:12.5px;">Raw Git commit logs aren’t self-explanatory for researchers. Whenever 20 commits or major milestones ship, an LLM editorial pass refreshes these plain-language Home stories and USPs.</p>
+            <pre class="quote-box mono" id="homeSyncPromptPre" style="white-space:pre-wrap;font-size:0.8rem;"></pre>
+          </div>
+        </details>
+
         <div class="scrolly-close">
-          <h2>Self-updating from Git &amp; plain text.</h2>
-          <p class="muted" id="homeCloseSub" style="max-width:620px;margin:0 auto 16px;">Every metric and capability chapter above renders directly from the repository’s live feature registry and benchmark files.</p>
+          <h2>Ready to test your first hypothesis?</h2>
+          <p class="muted" id="homeCloseSub" style="max-width:620px;margin:0 auto 16px;">Open any view below to explore papers, compare competing ideas, or check which AI fits your task.</p>
           <div class="scrolly-cta-row" style="margin-bottom:0;">
-            <button type="button" class="btn btn-primary btn-sm" id="homeLaunchBenchBtn">Compare Local vs. Frontier</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchAchBtn">Inspect ACH Matrix</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchDmsBtn">Inspect Search &amp; DBs</button>
+            <button type="button" class="btn btn-primary btn-sm" id="homeLaunchBenchBtn">Compare Local vs. Cloud AI</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchAchBtn">Open Hypothesis Matrix</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchDmsBtn">Search &amp; Upload Papers</button>
           </div>
         </div>
       </section>

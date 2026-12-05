@@ -777,63 +777,101 @@
      VIEW 0: APPLE-STYLE SCROLLYTELLING HOME OVERVIEW (LIVE DATA-DRIVEN)
      ===================================================================== */
   function buildHomeChapters(ps, ws) {
-    const categories = ps.categories && ps.categories.length ? ps.categories : ["Core Platform"];
+    const categories = ps.categories && ps.categories.length ? ps.categories : [];
     const features = ps.features || [];
-    return categories.map((cat, idx) => {
-      const catFeatures = features.filter((f) => (f.category || "Core Platform") === cat);
-      const verifiedCount = catFeatures.filter((f) => f.status === "verified").length;
-      const lc = cat.toLowerCase();
-      let headline = cat;
-      let pitch = `${verifiedCount} of ${catFeatures.length} capabilities verified directly inside the repository.`;
-      let targetView = "project";
-      let ctaLabel = "Inspect in Tracker →";
-      let stageKind = "generic";
+    const pickCat = (needle) => {
+      const cat = categories.find((c) => c.toLowerCase().includes(needle)) || "";
+      const list = cat ? features.filter((f) => (f.category || "") === cat) : [];
+      return { cat, features: list, verifiedCount: list.filter((f) => f.status === "verified").length };
+    };
 
-      if (lc.includes("governance") || lc.includes("guide") || lc.includes("alignment")) {
-        headline = "Transparent engineering from day one.";
-        pitch = "English-only repository specs, synced agent rules, original PDF gap tracking, and Matthias ↔ Alexander alignment in one place.";
-        targetView = "project";
-        ctaLabel = "Open Roadmap & PDF →";
-        stageKind = "governance";
-      } else if (lc.includes("epistemic") || lc.includes("graph") || lc.includes("lint")) {
-        headline = "Contradictions decide, not confirmations.";
-        pitch = "Popper falsification, Toulmin fields, Heuer ACH matrices, and zero-AI checks across SHACL shapes, SI units, and measurement intervals.";
-        targetView = "constellation";
-        ctaLabel = "Open Evidence Graph →";
-        stageKind = "epistemic";
-      } else if (lc.includes("document") || lc.includes("search") || lc.includes("storage")) {
-        headline = "Verbatim proof. Embedded speed.";
-        pitch = "ISO 15489 ingestion repairs mojibake, indexes SQLite FTS5 + Vector + NoSQL stores, and refuses to guess below evidence thresholds.";
-        targetView = "dms";
-        ctaLabel = "Open Papers & Search →";
-        stageKind = "storage";
-      } else if (lc.includes("benchmark") || lc.includes("privacy") || lc.includes("ai")) {
-        headline = "Local privacy meets Frontier proof.";
-        pitch = "TLP:RED hypotheses stay air-gapped on local Ollama models while identical BM-01..BM-06 tasks benchmark active Frontier agents via MCP.";
-        targetView = "benchmarks";
-        ctaLabel = "Open AI Model Guide →";
-        stageKind = "benchmarks";
-      } else if (lc.includes("studio") || lc.includes("collab") || lc.includes("delivery")) {
-        headline = "Calm workspace. Zero extra token fees.";
-        pitch = "Progressive-disclosure Studio with multi-researcher whiteboard, Hybrid MCP subscription handoff, and air-gapped static snapshot builds.";
-        targetView = "radar";
-        ctaLabel = "Open Team & Next Steps →";
-        stageKind = "studio";
-      }
+    const gDoc = pickCat("document");
+    const gEpi = pickCat("epistemic");
+    const gBench = pickCat("benchmark");
+    const gStudio = pickCat("studio");
+    const gGov = pickCat("governance");
 
-      return {
-        idx,
-        category: cat,
-        eyebrow: `0${idx + 1} · ${cat}`,
-        headline,
-        pitch,
-        features: catFeatures,
-        verifiedCount,
-        targetView,
-        ctaLabel,
-        stageKind,
-      };
-    });
+    const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
+    const totalClaims = (ws.claims || []).length;
+    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+
+    return [
+      {
+        idx: 0,
+        category: gDoc.cat || "Document Management & Search",
+        eyebrow: "01 · ZERO HALLUCINATIONS",
+        pillText: `${verifiedClaims}/${totalClaims} quotes verified`,
+        pillKind: "badge-success",
+        headline: "Check every quote against the original page.",
+        pitch: "Stop trusting AI summaries that sound plausible. Click any claim or graph node to jump directly to the exact archived paper page—verified word-for-word before it counts as proof.",
+        techLabel: `Technical specs: search, checksums & storage (${gDoc.features.length})`,
+        features: gDoc.features,
+        verifiedCount: gDoc.verifiedCount,
+        targetView: "dms",
+        ctaLabel: "Open Papers & Search →",
+        stageKind: "quotes",
+      },
+      {
+        idx: 1,
+        category: gEpi.cat || "Epistemic Verification",
+        eyebrow: "02 · FAIR HYPOTHESIS TESTING",
+        pillText: `${(ws.hypotheses || []).length} hypotheses weighed`,
+        pillKind: "badge-info",
+        headline: "Let contradictions decide, not confirmations.",
+        pitch: "Line up competing explanations side by side, require a clear condition that could prove each idea wrong, and automatically catch hidden conflicts between measurement numbers and units.",
+        techLabel: `Under the hood: Popper, Toulmin, ACH & unit checks (${gEpi.features.length})`,
+        features: gEpi.features,
+        verifiedCount: gEpi.verifiedCount,
+        targetView: "ach",
+        ctaLabel: "Open Hypothesis Matrix →",
+        stageKind: "hypotheses",
+      },
+      {
+        idx: 2,
+        category: gBench.cat || "Local & Frontier AI",
+        eyebrow: "03 · PRIVATE & COST-SMART AI",
+        pillText: `${redCount} private files kept offline`,
+        pillKind: "badge-danger",
+        headline: "Free local AI where it shines. Cloud AI only when safe.",
+        pitch: "Keep unpublished discoveries locked on your computer for €0 API cost. For public papers, clear task examples show when your local AI works well and when a Frontier model genuinely helps.",
+        techLabel: `Under the hood: privacy firewall & benchmark tasks (${gBench.features.length})`,
+        features: gBench.features,
+        verifiedCount: gBench.verifiedCount,
+        targetView: "benchmarks",
+        ctaLabel: "Open AI Model Guide →",
+        stageKind: "privacy",
+      },
+      {
+        idx: 3,
+        category: gStudio.cat || "Visualization Studio & Teamwork",
+        eyebrow: "04 · VISUAL GRAPH & TEAMWORK",
+        pillText: "Page jump + Copilot",
+        pillKind: "badge-info",
+        headline: "Jump from connections directly into your papers.",
+        pitch: "Explore how papers, quotes, and hypotheses connect in an interactive map, open the exact source paragraph with one click, reflect with a local Copilot, and share notes with co-authors.",
+        techLabel: `Under the hood: studio UX, teamwork & safe drafts (${gStudio.features.length})`,
+        features: gStudio.features,
+        verifiedCount: gStudio.verifiedCount,
+        targetView: "constellation",
+        ctaLabel: "Open Evidence Graph →",
+        stageKind: "graph",
+      },
+      {
+        idx: 4,
+        category: gGov.cat || "Open-Source Governance",
+        eyebrow: "05 · FOR ENGINEERS & REVIEWERS",
+        pillText: `${(ps.counts && ps.counts.verified) || 0}/${features.length} specs verified`,
+        pillKind: "badge-muted",
+        headline: "Open source, plain text, and auditable from day one.",
+        pitch: "At the end of the stack for technical reviewers: all curated research stays in readable Markdown files with Git history, original PDF coverage audits, and branch-protected AI code drafts.",
+        techLabel: `View engineering specs & PDF checklist (${gGov.features.length})`,
+        features: gGov.features,
+        verifiedCount: gGov.verifiedCount,
+        targetView: "project",
+        ctaLabel: "Open Roadmap & PDF →",
+        stageKind: "engineering",
+      },
+    ];
   }
 
   function renderHomeStageMarkup(ch, ps, ws) {
@@ -842,18 +880,119 @@
     const latest = commits[0] || {};
     const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
     const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
+    const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
+    const totalClaims = (ws.claims || []).length;
+    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
 
-    if (ch.stageKind === "governance") {
+    if (ch.stageKind === "quotes") {
+      return `
+        <div>
+          <div class="section-label">How Quote Checking Works</div>
+          <div class="profiles-stack" style="margin-top:8px;">
+            <div class="story-proof-card is-good">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                <strong>✓ Exact Source Match Found</strong>
+                <span class="badge badge-success">Verified · Page 4</span>
+              </div>
+              <div class="muted" style="font-size:12px;">The quoted number and sentence match the archived paper character-for-character.</div>
+            </div>
+            <div class="story-proof-card is-bad">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+                <strong>✕ Altered or Invented Quote Blocked</strong>
+                <span class="badge badge-danger">Flagged</span>
+              </div>
+              <div class="muted" style="font-size:12px;">If an AI changes a word or no source exists above threshold, Claimthinking refuses to fake support.</div>
+            </div>
+          </div>
+        </div>
+        <div class="profile-card">
+          <strong>Workspace Status: ${verifiedClaims} of ${totalClaims} quotes verified</strong>
+          <div class="muted" style="font-size:12px;">Click any flagged claim to inspect the exact difference against its source PDF.</div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "hypotheses") {
+      const hyps = (ws.hypotheses || []).slice(0, 2);
+      return `
+        <div>
+          <div class="section-label">Why Contradictions Come First</div>
+          <div class="profiles-stack" style="margin-top:8px;">
+            ${hyps.map((h, i) => `
+              <div class="profile-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <strong>${esc(h.title || h.id)}</strong>
+                  <span class="badge ${i === 0 ? "badge-success" : "badge-warn"}">${i === 0 ? "Fewest Conflicts" : "Needs Testing"}</span>
+                </div>
+                <div class="muted" style="font-size:12px;margin-top:3px;">Requires a concrete observation that could disprove it before counting as strong.</div>
+              </div>`).join("")}
+          </div>
+        </div>
+        <div class="story-proof-card is-warn">
+          <strong>Automatic Unit &amp; Number Check</strong>
+          <div class="muted" style="font-size:12px;">Spots hidden clashes like <span class="mono">1,120 ± 45 ppm</span> vs. <span class="mono">0.091 ± 0.0025%</span>—even across different units.</div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "privacy") {
+      const topRuns = runs.slice(0, 2);
+      return `
+        <div>
+          <div class="section-label">Privacy &amp; Model Routing</div>
+          <div class="kpi-grid" style="margin:8px 0 10px;grid-template-columns:1fr 1fr;">
+            <div class="kpi-card">
+              <div class="kpi-lbl">Private On Your Mac</div>
+              <div class="kpi-val" style="color:var(--bad);">${redCount} Local-Only</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Cloud API Cost (Local AI)</div>
+              <div class="kpi-val" style="color:var(--good);">€0 / Free</div>
+            </div>
+          </div>
+          ${topRuns.map((r) => {
+            const pct = Math.round(Number(r.overall_score || 0) * 100);
+            const isF = r.origin === "measured_frontier_run";
+            return `
+              <div class="scrolly-bar-row" style="margin-bottom:8px;">
+                <div class="scrolly-bar-meta"><span>${esc(r.model)} <span class="muted">(${isF ? "Cloud Frontier" : "Free Local"})</span></span><span class="mono">${pct}%</span></div>
+                <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${pct}%;background:${isF ? "var(--violet)" : "var(--accent)"};"></div></div>
+              </div>`;
+          }).join("")}
+        </div>
+        <div class="profile-card">
+          <strong>Simple Rule of Thumb</strong>
+          <div class="muted" style="font-size:12px;">Use free local AI for private drafts &amp; quote checks. Switch to Frontier AI only for tricky multi-paper synthesis on public papers.</div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "graph") {
+      return `
+        <svg viewBox="0 0 360 148" style="width:100%;height:auto;border-radius:12px;background:var(--bg-sunken);border:1px solid var(--border);">
+          <line x1="76" y1="42" x2="180" y2="74" stroke="#2563eb" stroke-width="2.2" />
+          <line x1="76" y1="108" x2="180" y2="74" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="5 3" />
+          <line x1="180" y1="74" x2="290" y2="74" stroke="#059669" stroke-width="2.4" />
+          <rect x="26" y="24" width="100" height="32" rx="16" fill="#2563eb" /><text x="76" y="44" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Source Paper</text>
+          <rect x="26" y="92" width="100" height="32" rx="16" fill="#dc2626" /><text x="76" y="112" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Counter-Paper</text>
+          <circle cx="180" cy="74" r="24" fill="#d97706" /><text x="180" y="78" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">Idea</text>
+          <rect x="248" y="54" width="94" height="40" rx="10" fill="#059669" /><text x="295" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Open Page</text><text x="295" y="85" text-anchor="middle" fill="#e0f2fe" font-size="9">+ Ask Copilot</text>
+        </svg>
+        <div class="profile-card">
+          <strong>Click Any Circle → Jump to Page</strong>
+          <div class="muted" style="font-size:12px;">Inspect the exact archived paragraph or brainstorm follow-up tests without losing context.</div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "engineering") {
       const total = Math.max(1, pdfCov.total || 18);
+      const counts = ps.counts || {};
+      const featTotal = Math.max(1, (ps.features || []).length);
       const bars = [
-        { label: "Original PDF Implemented", val: `${pdfCov.implemented}/${pdfCov.total}`, pct: (pdfCov.implemented / total) * 100, color: "var(--good)" },
+        { label: "Verified Engineering Features", val: `${counts.verified || 0}/${featTotal}`, pct: ((counts.verified || 0) / featTotal) * 100, color: "var(--accent)" },
+        { label: "Original PDF Requirements Implemented", val: `${pdfCov.implemented}/${pdfCov.total}`, pct: (pdfCov.implemented / total) * 100, color: "var(--good)" },
         { label: "Partial / Pure-Python Fallback", val: `${pdfCov.partial}/${pdfCov.total}`, pct: (pdfCov.partial / total) * 100, color: "var(--warn)" },
-        { label: "Deferred / External Solvers", val: `${pdfCov.missing}/${pdfCov.total}`, pct: (pdfCov.missing / total) * 100, color: "var(--bad)" },
       ];
       return `
         <div>
-          <div class="section-label">Original PDF Coverage · Live Audit</div>
-          <h3 style="margin:2px 0 10px;">${esc(ch.category)}</h3>
+          <div class="section-label">Engineering &amp; Original Spec Audit</div>
           ${bars.map((b) => `
             <div class="scrolly-bar-row" style="margin-bottom:8px;">
               <div class="scrolly-bar-meta"><span>${esc(b.label)}</span><span class="mono">${esc(b.val)}</span></div>
@@ -861,89 +1000,12 @@
             </div>`).join("")}
         </div>
         <div class="profile-card">
-          <strong>Latest Git Milestone: <span class="mono">${esc(latest.hash || "local")}</span></strong>
-          <div class="muted" style="font-size:12px;">${esc(latest.subject || "Tracked continuously in docs/FEATURES.md")}</div>
+          <strong>Local Storage &amp; Git (<span class="mono">${esc(latest.hash || "main")}</span>)</strong>
+          <div class="muted" style="font-size:12px;">SQLite FTS5 (${st.fts_chunks ?? 0} chunks) · Vector Store (${st.vector_count ?? 0} vectors) · Plain-text Markdown vault.</div>
         </div>`;
     }
 
-    if (ch.stageKind === "epistemic") {
-      return `
-        <svg viewBox="0 0 360 150" style="width:100%;height:auto;border-radius:12px;background:var(--bg-sunken);border:1px solid var(--border);">
-          <line x1="80" y1="36" x2="180" y2="76" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="5 3" />
-          <line x1="80" y1="114" x2="180" y2="76" stroke="#059669" stroke-width="2.4" />
-          <line x1="180" y1="76" x2="292" y2="54" stroke="#2563eb" stroke-width="2.2" />
-          <circle cx="80" cy="36" r="16" fill="#dc2626" /><text x="80" y="40" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Kim25</text>
-          <circle cx="80" cy="114" r="16" fill="#059669" /><text x="80" y="118" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">H-002</text>
-          <circle cx="180" cy="76" r="22" fill="#d97706" /><text x="180" y="80" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">H-001</text>
-          <rect x="272" y="38" width="64" height="32" rx="8" fill="#2563eb" /><text x="304" y="58" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Linter ${ws.linter.score}</text>
-        </svg>
-        <div class="kpi-grid" style="margin-bottom:0;">
-          <div class="kpi-card"><div class="kpi-lbl">Verified Claims</div><div class="kpi-val">${ws.claims.filter((c) => c.verified).length}/${ws.claims.length}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">Hypotheses</div><div class="kpi-val">${ws.hypotheses.length}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">Linter Health</div><div class="kpi-val" style="color:${ws.linter.score >= 80 ? "var(--good)" : "var(--warn)"}">${ws.linter.score}/100</div></div>
-        </div>`;
-    }
-
-    if (ch.stageKind === "storage") {
-      const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
-      return `
-        <div>
-          <div class="section-label">Plain-Text Git Truth → Disposable Indexes</div>
-          <div class="profiles-stack">
-            <div class="profile-card"><strong>SQLite FTS5 Index</strong><span class="badge badge-success" style="float:right;">${st.fts_chunks ?? 0} chunks</span><div class="muted mono">${esc(st.fts_db_path || ".claimthinking/index.sqlite")} (${st.fts_db_kb ?? 0} KB)</div></div>
-            <div class="profile-card"><strong>SQLiteVectorStore</strong><span class="badge badge-success" style="float:right;">${st.vector_count ?? 0} vectors</span><div class="muted mono">${esc(st.vector_db_path || ".claimthinking/vectors.sqlite")} (${st.vector_db_kb ?? 0} KB)</div></div>
-            <div class="profile-card"><strong>JsonFileNoSQLStore</strong><span class="badge badge-info" style="float:right;">${nosqlCount} collections</span><div class="muted mono">${esc(st.nosql_dir || ".claimthinking/nosql/")} · Optional Qdrant REST</div></div>
-          </div>
-        </div>`;
-    }
-
-    if (ch.stageKind === "benchmarks") {
-      const topRuns = runs.slice(0, 3);
-      return `
-        <div>
-          <div class="section-label">Measured Local vs. Frontier (BM-01..BM-06)</div>
-          ${topRuns.length ? topRuns.map((r) => {
-            const pct = Math.round(Number(r.overall_score || 0) * 100);
-            const isF = r.origin === "measured_frontier_run";
-            const meta = isF ? `${r.agent_client || "frontier"}` : `${r.avg_tokens_per_sec || 0} tok/s · TLP:RED safe`;
-            return `
-              <div class="scrolly-bar-row" style="margin-bottom:10px;">
-                <div class="scrolly-bar-meta"><span>${esc(r.model)} <span class="muted">(${esc(meta)})</span></span><span class="mono">${r.passed_cases}/${r.total_cases} · ${pct}%</span></div>
-                <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${pct}%;background:${isF ? "var(--violet)" : "var(--accent)"};"></div></div>
-              </div>`;
-          }).join("") : `<p class="muted">Run Ollama locally or invoke the MCP Frontier self-benchmark prompt to populate live scores.</p>`}
-        </div>
-        <div class="profile-card">
-          <strong>Local vs. Frontier Rule of Thumb (${ws.papers.filter((p) => p.tlp === "TLP:RED").length + ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length} TLP:RED local):</strong>
-          <div class="muted" style="font-size:12px;"><strong>Use Local (€0):</strong> unpublished drafts, exact quote pulls &amp; PDF triage. <strong>Use Frontier (TLP:CLEAR):</strong> multi-field argument structuring &amp; tricky cross-paper synthesis.</div>
-        </div>`;
-    }
-
-    if (ch.stageKind === "studio") {
-      const inboxN = (ws.mcp_inbox || []).length;
-      const env = ws.runtime_env || {};
-      return `
-        <div>
-          <div class="section-label">Live Studio &amp; Hybrid Team Telemetry</div>
-          <div class="kpi-grid" style="margin-bottom:10px;">
-            <div class="kpi-card"><div class="kpi-lbl">Runtime OS</div><div class="kpi-val">${esc(env.os || "Local")}</div></div>
-            <div class="kpi-card"><div class="kpi-lbl">MCP Inbox Tasks</div><div class="kpi-val">${inboxN}</div></div>
-            <div class="kpi-card"><div class="kpi-lbl">Static Export</div><div class="kpi-val" style="color:var(--good);">Ready</div></div>
-          </div>
-          <div class="profile-card">
-            <strong>ToS-Safe Subscription Hybrid Mode</strong>
-            <div class="muted" style="font-size:12px;">Dispatch TLP:CLEAR tasks directly to your active IDE agent subscription via MCP at €0 extra API cost, keeping TLP:RED strictly local.</div>
-          </div>
-        </div>`;
-    }
-
-    return `
-      <div>
-        <div class="section-label">${esc(ch.category)}</div>
-        <div class="profiles-stack">
-          ${ch.features.slice(0, 4).map((f) => `<div class="profile-card"><strong>${esc(f.id)} · ${esc(f.feature)}</strong> <span class="badge badge-info">${esc(f.status)}</span></div>`).join("")}
-        </div>
-      </div>`;
+    return `<div><p class="muted">${esc(ch.pitch)}</p></div>`;
   }
 
   function syncHomeActiveChapter(chapters, idx) {
@@ -958,9 +1020,9 @@
       dot.classList.toggle("active", i === safeIdx);
     });
     if (!ch) return;
-    $("scrollyStageBadge").textContent = `${ch.verifiedCount}/${ch.features.length} verified`;
+    $("scrollyStageBadge").textContent = ch.pillText || `${ch.verifiedCount}/${ch.features.length} verified`;
     $("scrollyStageBody").innerHTML = renderHomeStageMarkup(ch, ps, state.workspace);
-    $("scrollyStageCaption").textContent = `${ch.eyebrow} — updated automatically from docs/FEATURES.md`;
+    $("scrollyStageCaption").textContent = ch.eyebrow;
     $("scrollyStageJumpBtn").textContent = ch.ctaLabel;
     $("scrollyStageJumpBtn").onclick = () => switchView(ch.targetView);
   }
@@ -975,18 +1037,24 @@
     const latest = commits[0] || {};
     const pdfInfo = ps.updated_guide_pdf || {};
     const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
+    const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
+    const totalClaims = (ws.claims || []).length;
+    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
+    const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
 
-    $("homeKickerPill").textContent = `Live from Git (${latest.hash || "main"}) · ${counts.verified || 0}/${features.length} Features Verified`;
+    $("homeKickerPill").textContent = "Private Research Workbench · Every Claim Checked";
     $("homePdfGuideLink").href = state.isSnapshot
       ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
       : "/api/docs/updated-guide.pdf";
 
     const bestRun = (ws.benchmarks && ws.benchmarks.saved_local_runs && ws.benchmarks.saved_local_runs[0]) || null;
+    const bestPct = bestRun ? Math.round(Number(bestRun.overall_score || 0) * 100) : 0;
     $("homeLiveMetrics").innerHTML = `
-      <div class="scrolly-metric-chip"><strong>${counts.verified || 0} / ${features.length}</strong><span>Verified Capabilities across ${(ps.categories || []).length} Themes</span></div>
-      <div class="scrolly-metric-chip"><strong>${pdfCov.implemented || 0} / ${pdfCov.total || 0}</strong><span>Original PDF Requirements Built (${pdfCov.partial || 0} Partial)</span></div>
-      <div class="scrolly-metric-chip"><strong>${bestRun ? `${Math.round(Number(bestRun.overall_score || 0) * 100)}%` : "6 Tasks"}</strong><span>${bestRun ? `Top Measured Run (${esc(bestRun.model)})` : "Epistemic Benchmark Suite"}</span></div>
-      <div class="scrolly-metric-chip"><strong>${ws.papers.filter((p) => p.tlp === "TLP:RED").length + ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length} TLP:RED</strong><span>Confidential Artifacts Air-Gapped Local</span></div>
+      <div class="scrolly-metric-chip"><strong>${verifiedClaims} / ${totalClaims} Quotes Checked</strong><span>Verified word-for-word against original paper pages</span></div>
+      <div class="scrolly-metric-chip"><strong>${(ws.hypotheses || []).length} Competing Ideas</strong><span>Ranked by contradicting facts, not cherry-picking</span></div>
+      <div class="scrolly-metric-chip"><strong>${redCount} Local-Only Files</strong><span>Unpublished discoveries stay strictly on your Mac</span></div>
+      <div class="scrolly-metric-chip"><strong>Local vs. Cloud Guide</strong><span>See when free local AI works cleanly (${bestRun ? `${bestPct}% top` : "6 tasks"})</span></div>
     `;
 
     const chapters = buildHomeChapters(ps, ws);
@@ -994,27 +1062,31 @@
       <article class="scrolly-step${ch.idx === state.homeChapter ? " is-active" : ""}" data-step-idx="${ch.idx}">
         <div class="scrolly-step-head">
           <span class="scrolly-step-eyebrow">${esc(ch.eyebrow)}</span>
-          <span class="badge ${ch.verifiedCount === ch.features.length ? "badge-success" : "badge-info"}">${ch.verifiedCount}/${ch.features.length} verified</span>
+          <span class="badge ${esc(ch.pillKind || "badge-info")}">${esc(ch.pillText || "")}</span>
         </div>
         <h3>${esc(ch.headline)}</h3>
         <p>${esc(ch.pitch)}</p>
-        <div class="scrolly-feature-pills">
-          ${ch.features.map((f) => `
-            <details class="scrolly-feature-item">
-              <summary><strong class="mono">${esc(f.id)}</strong> <span>${esc(f.feature.split("(")[0].trim())}</span></summary>
-              <div class="muted" style="margin-top:5px;font-size:12px;line-height:1.45;">
-                ${esc(f.notes)}
-                <div class="mono" style="margin-top:3px;font-size:11px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
-              </div>
-            </details>`).join("")}
-        </div>
-        <div>
+        <div style="margin-bottom:10px;">
           <button type="button" class="btn btn-secondary btn-sm" data-jump-view="${esc(ch.targetView)}">${esc(ch.ctaLabel)}</button>
         </div>
+        ${ch.features.length ? `
+          <details class="disclosure scrolly-nerdy-toggle">
+            <summary><span>${esc(ch.techLabel || "Technical specs")}</span></summary>
+            <div class="scrolly-feature-pills" style="margin-top:8px;margin-bottom:0;">
+              ${ch.features.map((f) => `
+                <details class="scrolly-feature-item">
+                  <summary><strong class="mono">${esc(f.id)}</strong> <span>${esc(f.feature.split("(")[0].trim())}</span></summary>
+                  <div class="muted" style="margin-top:5px;font-size:12px;line-height:1.45;">
+                    ${esc(f.notes)}
+                    <div class="mono" style="margin-top:3px;font-size:11px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
+                  </div>
+                </details>`).join("")}
+            </div>
+          </details>` : ""}
       </article>`).join("");
 
     $("scrollyStageDots").innerHTML = chapters.map((ch) => `
-      <button type="button" class="scrolly-dot-btn${ch.idx === state.homeChapter ? " active" : ""}" data-dot-idx="${ch.idx}" aria-label="Show chapter ${ch.idx + 1}: ${esc(ch.category)}"></button>`).join("");
+      <button type="button" class="scrolly-dot-btn${ch.idx === state.homeChapter ? " active" : ""}" data-dot-idx="${ch.idx}" aria-label="Show chapter ${ch.idx + 1}: ${esc(ch.eyebrow)}"></button>`).join("");
 
     $("scrollyStepsContainer").querySelectorAll("[data-jump-view]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
@@ -1023,7 +1095,7 @@
       });
     });
 
-    $("scrollyStepsContainer").querySelectorAll("details.scrolly-feature-item").forEach((det) => {
+    $("scrollyStepsContainer").querySelectorAll("details.scrolly-nerdy-toggle, details.scrolly-feature-item").forEach((det) => {
       det.addEventListener("click", (e) => e.stopPropagation());
     });
 
@@ -1062,7 +1134,22 @@
     }
 
     syncHomeActiveChapter(chapters, state.homeChapter);
-    $("homeCloseSub").textContent = `${features.length} tracked features · ${commits.length} recent Git commits on ${ps.git && ps.git.branch ? ps.git.branch : "main"} · Updated automatically from docs/FEATURES.md.`;
+    $("homeCloseSub").textContent = "Explore the Evidence Graph, compare competing theories in the Hypothesis Matrix, or check which AI fits your task.";
+
+    $("homeTechSummaryRow").innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:0;">
+        <div class="kpi-card"><div class="kpi-lbl">Verified Engineering Features</div><div class="kpi-val">${counts.verified || 0}/${features.length}</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Original PDF Coverage</div><div class="kpi-val">${pdfCov.implemented || 0}/${pdfCov.total || 0} (${pdfCov.partial || 0} partial)</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Latest Git Commit (${esc((ps.git && ps.git.branch) || "main")})</div><div class="kpi-val mono">${esc(latest.hash || "local")}</div></div>
+      </div>
+    `;
+    $("homeTechStorageRow").innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:0;">
+        <div class="kpi-card"><div class="kpi-lbl">SQLite FTS5 Index</div><div class="kpi-val">${st.fts_chunks ?? 0} chunks (${st.fts_db_kb ?? 0} KB)</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">SQLiteVectorStore</div><div class="kpi-val">${st.vector_count ?? 0} vectors (${st.vector_db_kb ?? 0} KB)</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">JsonFileNoSQLStore</div><div class="kpi-val">${nosqlCount} collections · Optional Qdrant REST</div></div>
+      </div>
+    `;
 
     const usp = ps.usp_comparison || { columns: [], rows: [] };
     if (usp.columns && usp.columns.length) {

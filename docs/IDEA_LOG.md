@@ -247,6 +247,19 @@
 
 ---
 
+## 2026-12-05 — Researcher-First Home Scrollytelling (Technical Details Deferred & Collapsible)
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `home-ux`, `plain-language`, `progressive-disclosure`, `scrollytelling`, `layman-first`
+- **User Prompt / Core Idea:** Noted that the Home page felt too "nerdy" at first glance; requested leading with simple, crystal-clear messages for non-technical researchers and moving engineering, Git, and storage internals either to the end of the scrollstory or inside collapsible accordions.
+- **Synthesis & Architectural Implications:**
+  - Replaced technical hero kicker/chips (`Live from Git`, `Original PDF 9/18`, `TLP:RED Artifacts`) in [`index.html`](../src/claimthinking/viz/ui/index.html) and [`app.js`](../src/claimthinking/viz/ui/app.js) with everyday research value metrics (`Quotes Checked`, `Competing Ideas`, `Local-Only Files`, `Local vs. Cloud Guide`).
+  - Reordered the 5 Home Scrollytelling chapters so researchers immediately see *Zero Hallucinations*, *Fair Hypothesis Testing*, *Private & Cost-Smart AI*, and *Visual Graph & Teamwork* first, placing *For Engineers & Reviewers* at Chapter 5 alongside collapsed `Technical specs` disclosures on each card and a collapsed `For Engineers & Power Users` accordion below the comparison table.
+  - Simplified [`get_competitive_usp_matrix()`](../src/claimthinking/project_status.py) visible cell labels (`Offline-Only Mode`, `Exact Page Match`, `Contradiction Rank` / `ACH + Counter-Test`, `Auto Unit Check`) while keeping methodological/technical jargon inside clickable row explanations.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

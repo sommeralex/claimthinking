@@ -1312,6 +1312,27 @@ button.privacy-chip:hover {
   font-weight: 600;
   color: var(--ink);
 }
+details.scrolly-nerdy-toggle {
+  margin-top: 2px;
+  padding: 6px 10px;
+  background: var(--bg-sunken);
+  border-radius: 10px;
+}
+details.scrolly-nerdy-toggle > summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.story-proof-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+.story-proof-card.is-good { border-left: 3px solid var(--good); }
+.story-proof-card.is-bad { border-left: 3px solid var(--bad); }
+.story-proof-card.is-warn { border-left: 3px solid var(--warn); }
+
 .copilot-drawer {
   position: fixed;
   top: 64px;

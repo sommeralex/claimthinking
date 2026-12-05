@@ -60,6 +60,8 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertIn('id="copyViewLinkBtn"', html)
         self.assertIn('id="quickJumpBtn"', html)
         self.assertIn('id="homeComparisonTable"', html)
+        self.assertIn('id="homeTechDetails"', html)
+        self.assertIn("Private Research Workbench", html)
         self.assertIn('id="copilotDrawer"', html)
         self.assertIn('id="copilotToggleBtn"', html)
         self.assertIn('id="topbarMenu"', html)
