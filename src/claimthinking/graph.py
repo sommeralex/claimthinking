@@ -508,7 +508,26 @@ def _load_hypothesis_markdown(path: Path) -> Hypothesis:
         file_path=str(path),
         raw_body=body.strip(),
         origin_project=str(meta.get("project_id") or ""),
+        author=str(meta.get("author") or ""),
+        last_edited_by=str(meta.get("last_edited_by") or meta.get("author") or ""),
+        created_at=str(meta.get("created_at") or ""),
+        updated_at=str(meta.get("updated_at") or ""),
+        version=_int_or(meta.get("version"), 1),
+        change_note=str(meta.get("change_note") or ""),
+        author_context=str(meta.get("author_context") or ""),
+        source_refs=[str(x) for x in (meta.get("source_refs") or []) if str(x).strip()]
+        if isinstance(meta.get("source_refs"), list)
+        else _str_list(meta.get("source_refs")),
+        derived_from=_str_list(meta.get("derived_from")),
+        history_dir=str(path.parent / "_history" / hid),
     )
+
+
+def _int_or(val: Any, default: int) -> int:
+    try:
+        return max(1, int(val))
+    except (TypeError, ValueError):
+        return default
 
 
 def _build_graph_topology(vault: ResearchVault) -> None:

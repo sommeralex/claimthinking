@@ -56,7 +56,9 @@ from .dms import (
     parse_tlp,
 )
 from .graph import ResearchVault, load_vault
+from .hypothesis_provenance import list_versions, resolve_source_refs
 from .hypotheses_mgr import (
+    add_source_ref,
     analyze_hypothesis_consequences,
     save_claim_from_passage,
     save_hypothesis_markdown,
@@ -119,6 +121,13 @@ def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
     }
 
 
+def _scrub_private_ids(text: str, private_ids: List[str]) -> str:
+    """Shareable exports: free text that names a private (TLP:RED) document is withheld."""
+    if text and any(pid and pid in text for pid in private_ids):
+        return "(withheld: mentions a private document)"
+    return text
+
+
 def build_workspace_payload(
     vault_dir: Path,
     exclude_tlp_red: bool = False,
@@ -126,13 +135,58 @@ def build_workspace_payload(
     include_copilot_sessions: bool = True,
     include_page_text: bool = False,
 ) -> Dict[str, Any]:
-    """Assemble the full deterministic workspace state JSON for the active Project Space."""
+    """Assemble the full deterministic workspace state JSON for the active Project Space.
+
+    `include_copilot_sessions=False` marks an export that leaves this machine (HTML snapshot,
+    static demo): local filesystem paths are then removed everywhere in the payload.
+    """
+    payload = _assemble_workspace_payload(
+        vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
+    )
+    if not include_copilot_sessions:
+        _strip_local_paths(payload, [str(Path(vault_dir).resolve()), str(Path(__file__).resolve().parents[2])])
+    return payload
+
+
+def _strip_local_paths(obj: Any, roots: List[str]) -> Any:
+    """Replace absolute local paths (vault, repository, home folder) in-place with neutral text."""
+    home = os.path.expanduser("~")
+    prefixes = sorted({r for r in roots + [home] if r and len(r) > 1}, key=len, reverse=True)
+
+    def clean(val: Any) -> Any:
+        if isinstance(val, str):
+            for pre in prefixes:
+                if pre in val:
+                    val = val.replace(pre, "<local>")
+            return val
+        if isinstance(val, dict):
+            for k in list(val):
+                val[k] = clean(val[k])
+            return val
+        if isinstance(val, list):
+            for i, item in enumerate(val):
+                val[i] = clean(item)
+            return val
+        return val
+
+    return clean(obj)
+
+
+def _assemble_workspace_payload(
+    vault_dir: Path,
+    exclude_tlp_red: bool,
+    space_id: str,
+    include_copilot_sessions: bool,
+    include_page_text: bool,
+) -> Dict[str, Any]:
     try:
         vault, active_space, space_dir = load_space_vault(vault_dir, space_id)
     except KeyError:
         vault, active_space, space_dir = load_space_vault(vault_dir, "default")
 
+    private_paper_ids: List[str] = []
     if exclude_tlp_red:
+        private_paper_ids = [k for k, v in vault.papers.items() if v.tlp == TLPLevel.RED]
         vault.papers = {k: v for k, v in vault.papers.items() if v.tlp != TLPLevel.RED}
         vault.claims = {
             k: v
@@ -208,6 +262,22 @@ def build_workspace_payload(
                 "origin_project": h.origin_project or active_space["id"],
                 "readonly_ref": bool(h.readonly_ref),
                 "toulmin": asdict(h.toulmin),
+                "author": h.author,
+                "last_edited_by": h.last_edited_by,
+                "created_at": h.created_at,
+                "updated_at": h.updated_at,
+                "version": h.version,
+                "change_note": _scrub_private_ids(h.change_note, private_paper_ids),
+                "author_context": _scrub_private_ids(h.author_context, private_paper_ids),
+                "derived_from": list(h.derived_from),
+                "tags": list(h.tags),
+                "notes": h.raw_body[:4000],
+                # Text at each locator is read from the archived page here, never stored with the reference.
+                # In shareable exports, drop references to private documents entirely (even their IDs).
+                "source_refs": [
+                    r for r in resolve_source_refs(list(h.source_refs), vault.papers)
+                    if r["found"] or not exclude_tlp_red
+                ],
             }
         )
 
@@ -295,8 +365,11 @@ def build_workspace_payload(
             }
         )
 
+    # Exports (include_copilot_sessions=False) leave this machine: never embed local filesystem
+    # paths, which usually contain the researcher's user name.
+    is_export = not include_copilot_sessions
     return {
-        "vault_root": str(vault_dir),
+        "vault_root": "" if is_export else str(vault_dir),
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
         "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
@@ -708,6 +781,20 @@ def make_handler(vault_dir: Path):
                     self._send_json(200, {"job": job})
                 return
 
+            if path == "/api/system/runtime":
+                # Settings > editor connection: exact interpreter and source path for a working MCP config.
+                import sys as _sys
+
+                self._send_json(
+                    200,
+                    {
+                        "python": _sys.executable,
+                        "package_src": str(Path(__file__).resolve().parents[1]),
+                        "vault_root": str(vault_dir),
+                    },
+                )
+                return
+
             if path == "/api/system/check":
                 # Settings > System check: is Ollama reachable, which models exist, does a tiny prompt work?
                 endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
@@ -760,6 +847,29 @@ def make_handler(vault_dir: Path):
                     self._send_json(404, {"error": f"Unknown paper: {paper_id}"})
                     return
                 self._send_json(200, {"id": paper.id, "pages": [{"page": pg.page, "text": pg.text} for pg in paper.pages]})
+                return
+
+            if path == "/api/hypotheses/history":
+                space_id = (qs.get("space") or ["default"])[0]
+                hyp_id = (qs.get("id") or [""])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                h = vault.hypotheses.get(hyp_id)
+                if h is None:
+                    self._send_json(404, {"error": f"Unknown hypothesis: {hyp_id}"})
+                    return
+                current = {
+                    "title": h.title, "statement": h.statement, "status": h.status.value, "tlp": h.tlp.value,
+                    "falsification_criterion": h.falsification_criterion, "author_context": h.author_context,
+                    "source_refs": list(h.source_refs), "depends_on": list(h.depends_on),
+                    "conflicts_with": list(h.conflicts_with), "competing_group": h.competing_group,
+                    "version": h.version, "author": h.author, "last_edited_by": h.last_edited_by,
+                    "updated_at": h.updated_at, "change_note": h.change_note, "notes": h.raw_body[:2000],
+                }
+                self._send_json(200, {"id": h.id, "versions": list_versions(h.history_dir, current)})
                 return
 
             if path == "/api/ollama/ps":
@@ -1192,6 +1302,27 @@ def make_handler(vault_dir: Path):
                     )
                 except PermissionError as exc:
                     self._send_json(403, {"error": str(exc)})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/hypotheses/add_ref":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    h = vault.hypotheses.get(str(body.get("id") or ""))
+                    if h is not None and h.readonly_ref:
+                        raise PermissionError(
+                            f"'{h.id}' belongs to project '{h.origin_project}'. Clone it into this merged project first."
+                        )
+                    ref = body.get("ref") if isinstance(body.get("ref"), dict) else {}
+                    saved = add_source_ref(space_dir, vault, str(body.get("id") or ""), ref, researcher=user, space_id=space_id)
+                    self._send_json(200, {"saved": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
                 except Exception as exc:
                     self._send_json(400, {"error": str(exc)})
                 return

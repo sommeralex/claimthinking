@@ -322,6 +322,16 @@
                   <span>Popper Falsification Criterion (What observation would prove this wrong?)</span>
                   <textarea id="hypEditFalsification" rows="2" placeholder="Measurable condition that would refute this hypothesis…"></textarea>
                 </label>
+                <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+                  <span>Why this idea? Your context (optional)</span>
+                  <textarea id="hypEditContext" rows="2" placeholder="What made you think of it, what you discussed with whom, what you are unsure about…"></textarea>
+                </label>
+                <div>
+                  <div class="section-label" style="margin-top:0;">Based on which documents? (optional)</div>
+                  <p class="muted" style="font-size:12px;margin:0 0 6px;">Point to a whole document, one page, or one paragraph. Leave page or paragraph empty for less precision. Tip: in the document reader, click <em>📌 Reference</em> next to a paragraph.</p>
+                  <div id="hypEditRefs" class="ref-rows"></div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="hypAddRefBtn">+ Add document reference</button>
+                </div>
                 <div class="two-col-grid">
                   <div>
                     <div class="section-label" style="margin-top:0;">Depends On (Prerequisite Hypotheses)</div>
@@ -336,6 +346,7 @@
                   <label class="field-inline"><span>Competing Group</span><input type="text" id="hypEditGroup" placeholder="e.g., S-42-origin" style="flex:1;" /></label>
                   <label class="checkbox-inline"><input type="checkbox" id="hypEditCounterChecked" /><span>Counter-evidence checked</span></label>
                 </div>
+                <label class="field-inline"><span>What changed? (optional, kept in the history)</span><input type="text" id="hypEditChangeNote" placeholder="e.g., sharpened the falsification condition after the lab meeting" style="flex:1;" /></label>
                 <div class="toolbar-group" style="margin-top:4px;">
                   <button type="button" class="btn btn-secondary btn-sm" id="hypEditPreviewConseqBtn">Simulate Consequence Graph</button>
                   <button type="button" class="btn btn-ghost btn-sm" id="hypEditReflectBtn">Reflect Change (Local AI)</button>
@@ -357,7 +368,15 @@
             <div id="conseqVerdictBanner" class="profile-card" style="margin-bottom:10px;"></div>
             <div class="two-col-grid">
               <div class="chart-box" style="min-height:290px;">
-                <svg id="consequenceSvg" viewBox="0 0 680 300" class="responsive-svg"></svg>
+                <svg id="consequenceSvg" viewBox="0 0 680 300" class="responsive-svg" role="group" aria-label="Consequence graph: click a circle for details"></svg>
+                <div class="cg-legend" id="consequenceLegend">
+                  <span><i class="lg-dot lg-claim"></i><strong>C</strong> = <span class="term" data-term="claim">Claim</span>: a statement quoted word-for-word from a paper page</span>
+                  <span><i class="lg-dot lg-hyp"></i><strong>H</strong> = <span class="term" data-term="hypothesis">Hypothesis</span></span>
+                  <span><i class="lg-line lg-sup"></i>supports</span>
+                  <span><i class="lg-line lg-con"></i>contradicts</span>
+                  <span><i class="lg-line lg-comp"></i>competes (other answer to the same question)</span>
+                  <span class="muted">Click a circle to see where it comes from.</span>
+                </div>
               </div>
               <div id="consequenceDetailsBox" class="profiles-stack"></div>
             </div>

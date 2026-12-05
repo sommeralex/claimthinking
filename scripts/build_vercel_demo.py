@@ -21,7 +21,11 @@ def main() -> int:
     # Keep synthetic TLP:RED demo node visible by default for demonstration;
     # real private vaults should pass CLAIMTHINKING_EXCLUDE_TLP_RED=1.
     exclude_red = os.environ.get("CLAIMTHINKING_EXCLUDE_TLP_RED") == "1"
-    payload = build_workspace_payload(vault_dir, exclude_tlp_red=exclude_red)
+    # Static demo has no server: embed page text (pages are lazy-loaded in the live app) and
+    # never embed chat sessions.
+    payload = build_workspace_payload(
+        vault_dir, exclude_tlp_red=exclude_red, include_copilot_sessions=False, include_page_text=True
+    )
     # Strip host-specific filesystem path before publishing public static demo
     payload["vault_root"] = "examples/exoplanet_vault (Public Static Demo)"
     if isinstance(payload.get("project_status"), dict):

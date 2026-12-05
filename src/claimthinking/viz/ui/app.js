@@ -384,6 +384,12 @@
         openGlossary(termEl.dataset.term);
         return;
       }
+      const hc = e.target.closest && e.target.closest("[data-hyp-card]");
+      if (hc) {
+        e.preventDefault();
+        openHypothesisCard(hc.dataset.hypCard);
+        return;
+      }
       const go = e.target.closest && e.target.closest("[data-goto-view]");
       if (go) {
         closeModal();
@@ -394,6 +400,9 @@
       if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.term) {
         e.preventDefault();
         openGlossary(e.target.dataset.term);
+      } else if (e.key === "Enter" && e.target.dataset && e.target.dataset.hypCard && e.target.tagName !== "BUTTON") {
+        e.preventDefault();
+        openHypothesisCard(e.target.dataset.hypCard);
       }
     });
     document.querySelectorAll("[data-term]").forEach((el) => {
@@ -402,6 +411,7 @@
       el.setAttribute("title", `What is "${el.textContent.trim()}"? Click for an explanation.`);
     });
     bindJobsAndSettings();
+    $("hypAddRefBtn").addEventListener("click", () => addRefRow({}));
     document.querySelectorAll("#graphSubmodeGroup .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.submode = btn.dataset.submode;
@@ -1770,6 +1780,7 @@
       ${(hyp.depends_on || []).length ? `<div class="muted" style="font-size:12px;margin-bottom:4px;"><strong>Depends on:</strong> ${hyp.depends_on.map(esc).join(", ")}</div>` : ""}
       ${(hyp.conflicts_with || []).length ? `<div class="muted" style="font-size:12px;margin-bottom:6px;"><strong>Conflicts with:</strong> ${hyp.conflicts_with.map(esc).join(", ")}</div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button type="button" class="btn btn-secondary btn-sm" data-hyp-card="${esc(hyp.id)}">Open full card</button>
         <button type="button" class="btn btn-primary btn-sm" data-edit-hyp="${esc(hyp.id)}">Edit / Consequence Check →</button>
         <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">Reflect / Challenge (Local AI)</button>
       </div>
@@ -1948,6 +1959,10 @@
       renderHypRelationPickers(nextId, [], []);
       $("hypEditStatusMsg").textContent = "";
     }
+    $("hypEditContext").value = existing ? existing.author_context || "" : "";
+    $("hypEditChangeNote").value = existing && existing.readonly_ref ? `Cloned from ${existing.id} (${existing.origin_project})` : "";
+    renderRefRows(existing ? existing.source_refs || [] : []);
+    state.hypDerivedFrom = existing ? (existing.readonly_ref ? [existing.id] : existing.derived_from || []) : [];
     card.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -1966,6 +1981,10 @@
       counter_evidence_checked: $("hypEditCounterChecked").checked,
       depends_on,
       conflicts_with,
+      author_context: $("hypEditContext").value.trim(),
+      change_note: $("hypEditChangeNote").value.trim(),
+      source_refs: collectRefRows(),
+      derived_from: state.hypDerivedFrom || [],
       researcher: $("activeUserInput").value.trim() || "researcher",
     };
   }
@@ -2117,18 +2136,23 @@
       const my = (a.y + b.y) / 2 - 6;
       return `
         <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="2.2" ${col === "#dc2626" ? 'stroke-dasharray="5 3"' : ""} />
-        <text x="${mx}" y="${my}" text-anchor="middle" fill="var(--muted)" font-size="9">${esc(e.relation.replace(/_/g, " "))}</text>`;
+        <text x="${mx}" y="${my}" text-anchor="middle" fill="var(--muted)" font-size="9" pointer-events="none">${esc(plainRelation(e.relation))}</text>`;
     }).join("");
 
+    const selected = state.conseqSelected && cg.nodes.some((n) => n.id === state.conseqSelected) ? state.conseqSelected : null;
     const nodesMarkup = cg.nodes.map((n) => {
       const p = pos.get(n.id);
       if (!p) return "";
       const r = n.role === "target" ? 28 : 20;
+      const kind = n.role === "target" || n.role === "downstream_hypothesis" || n.role === "upstream_hypothesis" ? "hypothesis" : "claim";
+      const kindWord = kind === "claim" ? "Claim (quoted from a paper)" : "Hypothesis";
+      const isSel = selected === n.id;
       return `
-        <g style="cursor:pointer;">
+        <g class="cg-node${isSel ? " is-selected" : ""}" data-cg-node="${esc(n.id)}" data-cg-kind="${kind}" tabindex="0" role="button" aria-label="${esc(n.id)} ${esc(kindWord)}: ${esc(n.label || "")}. Click for details.">
+          <title>${esc(n.id)} · ${esc(kindWord)} — ${esc(n.label || "")}. Click for details.</title>
           <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${nodeFill(n)}" stroke="#fff" stroke-width="2" />
-          <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="#fff" font-size="${n.role === "target" ? 11 : 9.5}" font-weight="700">${esc(n.id)}</text>
-          <text x="${p.x}" y="${p.y + r + 13}" text-anchor="middle" fill="var(--ink)" font-size="10">${esc((n.label || "").slice(0, 26))}</text>
+          <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="#fff" font-size="${n.role === "target" ? 11 : 9.5}" font-weight="700" pointer-events="none">${esc(n.id)}</text>
+          <text x="${p.x}" y="${p.y + r + 13}" text-anchor="middle" fill="var(--ink)" font-size="10" pointer-events="none">${esc((n.label || "").slice(0, 26))}</text>
         </g>`;
     }).join("");
 
@@ -2136,20 +2160,318 @@
 
     const warnHtml = (conseq.warnings || []).length
       ? conseq.warnings.map((w) => `<div class="story-proof-card ${w.severity === "contradictory" ? "is-bad" : "is-warn"}"><strong>${esc(w.code)}</strong><div class="muted" style="font-size:12px;">${esc(w.message)}</div></div>`).join("")
-      : `<div class="story-proof-card is-good"><strong>No Contradictions Detected</strong><div class="muted" style="font-size:12px;">All upstream paper evidence and downstream follow-on hypotheses are mutually consistent.</div></div>`;
+      : `<div class="story-proof-card is-good"><strong>No contradictions found</strong><div class="muted" style="font-size:12px;">The linked evidence and the follow-on hypotheses do not contradict each other.</div></div>`;
+
+    const ws = state.workspace || { claims: [], papers: [] };
+    const upHtml = (conseq.upstream || []).map((u) => {
+      const isClaim = u.kind === "claim";
+      const relCls = String(u.relation).includes("contradict") || String(u.relation).includes("weak") || String(u.relation).includes("missing") ? "badge-danger" : "badge-success";
+      const paper = isClaim ? (ws.papers || []).find((p) => p.id === u.source) : null;
+      return `
+      <div class="profile-card cg-card" data-cg-card="${esc(u.id)}" tabindex="0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong>${esc(u.id)} · ${esc(u.title)}</strong>
+          <span class="badge ${relCls}">${esc(plainRelation(u.relation))}</span>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:3px;">
+          ${isClaim
+            ? `<span class="term" data-term="claim">Claim</span> from <strong>${esc(paper ? paper.title : u.source)}</strong>${u.page ? `, page ${esc(u.page)}` : ""} · ${u.verified ? "✅ quote found word-for-word" : "⚠️ quote not yet verified"} · ${esc(u.status)}`
+            : `Prerequisite <span class="term" data-term="hypothesis">hypothesis</span> · status ${esc(u.status)}`}
+        </div>
+        <div class="toolbar-group" style="margin-top:6px;">
+          ${isClaim
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-cg-open-claim="${esc(u.id)}">See the quote</button>${u.source ? `<button type="button" class="btn btn-ghost btn-sm" data-open-doc="${esc(u.source)}" data-doc-page="${esc(u.page || 1)}">Open page ${esc(u.page || 1)}</button>` : ""}`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-hyp-card="${esc(u.id)}">Open hypothesis card</button>`}
+        </div>
+      </div>`;
+    }).join("") || `<div class="muted" style="font-size:12.5px;">No evidence linked yet. Attach a paragraph from a document to this hypothesis in the reader.</div>`;
+
     const downHtml = (conseq.downstream || []).map((d) => `
-      <div class="profile-card">
+      <div class="profile-card cg-card" data-cg-card="${esc(d.id)}" tabindex="0">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <strong>${esc(d.id)} · ${esc(d.title)}</strong>
-          <span class="badge ${d.impact === "invalidated_premise" || d.impact === "mutual_contradiction" ? "badge-danger" : d.impact === "ripple_review" ? "badge-warn" : "badge-info"}">${esc(d.impact.replace(/_/g, " "))}</span>
+          <span class="badge ${d.impact === "invalidated_premise" || d.impact === "mutual_contradiction" ? "badge-danger" : d.impact === "ripple_review" ? "badge-warn" : "badge-info"}">${esc(plainRelation(d.impact))}</span>
         </div>
         <div class="muted" style="font-size:12px;margin-top:3px;">${esc(d.reason)}</div>
-      </div>`).join("") || `<div class="muted">No follow-on hypotheses affected yet. Link dependencies via 'Depends On' or 'Conflicts With'.</div>`;
+        <div class="toolbar-group" style="margin-top:6px;"><button type="button" class="btn btn-ghost btn-sm" data-hyp-card="${esc(d.id)}">Open hypothesis card</button></div>
+      </div>`).join("") || `<div class="muted" style="font-size:12.5px;">No other hypothesis is affected. Link them with 'Depends on' or 'Conflicts with' in the editor.</div>`;
 
     $("consequenceDetailsBox").innerHTML = `
-      <div><div class="section-label" style="margin-top:0;">Consistency &amp; Unit Warnings</div><div class="profiles-stack" style="margin-top:6px;">${warnHtml}</div></div>
-      <div><div class="section-label">Downstream Follow-On Effects</div><div class="profiles-stack" style="margin-top:6px;">${downHtml}</div></div>
+      <div><div class="section-label" style="margin-top:0;">Contradictions and unit problems</div><div class="profiles-stack" style="margin-top:6px;">${warnHtml}</div></div>
+      <details class="disclosure" open><summary><span>What this hypothesis rests on (left side, ${(conseq.upstream || []).length})</span></summary><div class="profiles-stack" style="margin-top:6px;">${upHtml}</div></details>
+      <details class="disclosure" open><summary><span>Hypotheses affected if it changes (right side, ${(conseq.downstream || []).length})</span></summary><div class="profiles-stack" style="margin-top:6px;">${downHtml}</div></details>
     `;
+
+    const selectCg = (id, scroll) => {
+      state.conseqSelected = id;
+      svg.querySelectorAll(".cg-node").forEach((g) => g.classList.toggle("is-selected", g.dataset.cgNode === id));
+      svg.querySelectorAll(".cg-sel-ring").forEach((el) => el.remove());
+      const g = svg.querySelector(`.cg-node[data-cg-node="${CSS.escape(id)}"]`);
+      if (g) {
+        const c = g.querySelectorAll("circle");
+        const base = c[c.length - 1];
+        const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        ring.setAttribute("class", "cg-sel-ring");
+        ring.setAttribute("cx", base.getAttribute("cx"));
+        ring.setAttribute("cy", base.getAttribute("cy"));
+        ring.setAttribute("r", Number(base.getAttribute("r")) + 7);
+        ring.setAttribute("fill", "none");
+        ring.setAttribute("stroke", "var(--accent)");
+        ring.setAttribute("stroke-width", "3");
+        g.insertBefore(ring, g.firstChild);
+      }
+      $("consequenceDetailsBox").querySelectorAll(".cg-card").forEach((c) => c.classList.toggle("is-selected", c.dataset.cgCard === id));
+      const card = $("consequenceDetailsBox").querySelector(`.cg-card[data-cg-card="${CSS.escape(id)}"]`);
+      if (card && scroll) {
+        const det = card.closest("details");
+        if (det) det.open = true;
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    };
+    svg.querySelectorAll(".cg-node").forEach((g) => {
+      const activate = () => {
+        const id = g.dataset.cgNode;
+        if (id === conseq.hypothesis_id) {
+          openHypothesisCard(id);
+          return;
+        }
+        if (state.conseqSelected === id) {
+          // Second click on the same circle opens the full source.
+          if (g.dataset.cgKind === "claim") openClaimProofModal(id);
+          else openHypothesisCard(id);
+          return;
+        }
+        selectCg(id, true);
+      };
+      g.addEventListener("click", activate);
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activate();
+        }
+      });
+    });
+    $("consequenceDetailsBox").querySelectorAll(".cg-card").forEach((c) => {
+      c.addEventListener("click", (e) => {
+        if (e.target.closest("button, [data-term]")) return;
+        selectCg(c.dataset.cgCard, false);
+      });
+    });
+    $("consequenceDetailsBox").querySelectorAll("[data-cg-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.cgOpenClaim)));
+    $("consequenceDetailsBox").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, Number(b.dataset.docPage || 1), "")));
+    if (selected) selectCg(selected, false);
+  }
+
+  function plainRelation(rel) {
+    const r = String(rel || "");
+    const map = {
+      supports: "supports",
+      contradicts: "contradicts",
+      competing_shift: "competitor",
+      ripple_review: "needs a second look",
+      invalidated_premise: "loses its basis",
+      mutual_contradiction: "both cannot be true",
+      coherent: "still consistent",
+    };
+    if (map[r]) return map[r];
+    if (r.startsWith("premise")) return `prerequisite ${r.replace(/^premise\s*/, "")}`.trim();
+    return r.replace(/_/g, " ");
+  }
+
+  /* ---------------- Hypothesis smart card ---------------- */
+  function fmtDate(iso) {
+    if (!iso) return "unknown";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? esc(iso) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function refLocatorText(r) {
+    if (r.level === "paragraph") return `page ${r.page}, paragraph ${r.paragraph}`;
+    if (r.level === "page") return `page ${r.page}`;
+    return "whole document";
+  }
+
+  function openHypothesisCard(hid, versionIdx = null) {
+    const ws = state.workspace || { hypotheses: [], claims: [], papers: [] };
+    const h = (ws.hypotheses || []).find((x) => x.id === hid);
+    if (!h) {
+      showToast(`Hypothesis '${hid}' is not in this project.`, "warn");
+      return;
+    }
+    const claimById = new Map((ws.claims || []).map((c) => [c.id, c]));
+    const paperById = new Map((ws.papers || []).map((p) => [p.id, p]));
+    const stCls = h.status === "supported" ? "badge-success" : h.status === "contested" ? "badge-warn" : h.status === "refuted" ? "badge-danger" : "badge-violet";
+    const claimRow = (cid, pol) => {
+      const c = claimById.get(cid);
+      const paper = c ? paperById.get(c.source) : null;
+      return `<div class="hc-ref">
+        <span class="badge ${pol === "contradicts" ? "badge-danger" : "badge-success"}">${pol === "contradicts" ? "− contradicts" : "+ supports"}</span>
+        <div class="hc-ref-body">
+          <strong>${esc(cid)}</strong> ${c ? esc(c.title || c.statement || "") : ""}
+          <div class="muted" style="font-size:12px;">${c ? `${esc(paper ? paper.title : c.source)}, page ${esc(c.page || 1)} · ${c.verified ? "✅ quote verified" : "⚠️ quote not verified"}` : "Claim not found in this project"}</div>
+        </div>
+        <div class="hc-ref-actions">
+          ${c ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-claim="${esc(cid)}">Quote</button><button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(c.source)}" data-hc-page="${esc(c.page || 1)}">Open page</button>` : ""}
+        </div>
+      </div>`;
+    };
+    const evidence = [
+      ...(h.supporting_claims || []).map((c) => claimRow(c, "supports")),
+      ...(h.contradicting_claims || []).map((c) => claimRow(c, "contradicts")),
+    ].join("") || `<p class="muted" style="font-size:12.5px;">No quoted evidence yet.</p>`;
+    const refs = (h.source_refs || []).map((r) => `<div class="hc-ref">
+        <span class="badge badge-info">${esc(refLocatorText(r))}</span>
+        <div class="hc-ref-body">
+          <strong>${esc(r.paper_title || r.paper_id)}</strong>${r.note ? ` — ${esc(r.note)}` : ""}
+          ${r.excerpt ? `<div class="hc-excerpt">${esc(r.excerpt)}<span class="muted"> (text from the archived page)</span></div>` : ""}
+          ${!r.found ? `<div class="muted" style="font-size:12px;">⚠️ This document is not in the project (anymore).</div>` : !r.locator_valid ? `<div class="muted" style="font-size:12px;">⚠️ This page or paragraph does not exist in the archived text.</div>` : ""}
+        </div>
+        <div class="hc-ref-actions">${r.found ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(r.paper_id)}" data-hc-page="${esc(r.page || 1)}">Open</button>` : ""}</div>
+      </div>`).join("") || `<p class="muted" style="font-size:12.5px;">No document references. Add them in the editor or with <em>📌 Reference</em> in the reader.</p>`;
+    const relChips = (ids) => (ids || []).map((x) => `<button type="button" class="chip-link" data-hyp-card="${esc(x)}">${esc(x)}</button>`).join(" ") || `<span class="muted">none</span>`;
+    const t = h.toulmin || {};
+    const isOwn = !h.readonly_ref;
+    const origin = h.origin_project && ws.active_space && h.origin_project !== ws.active_space.id ? `project <strong>${esc(h.origin_project)}</strong> (read-only here)` : `this project`;
+
+    openModal(`${h.id} · ${h.title}`, `
+      <div class="hyp-card">
+        <div class="hc-badges">
+          <span class="badge ${stCls}">${esc(h.status)}</span>
+          <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}"><span class="term" data-term="tlp">${esc(h.tlp)}</span></span>
+          <span class="badge badge-muted">version ${esc(h.version || 1)}</span>
+          ${h.competing_group ? `<span class="badge badge-info">competes in “${esc(h.competing_group)}”</span>` : ""}
+        </div>
+        <p class="hc-statement">${esc(h.statement)}</p>
+        <div class="hc-provenance">
+          <div><span class="muted">Created by</span> <strong>${esc(h.author || "unknown")}</strong> · ${h.created_at ? fmtDate(h.created_at) : "before history tracking"}</div>
+          ${h.updated_at || h.last_edited_by ? `<div><span class="muted">Last change</span> <strong>${esc(h.last_edited_by || h.author || "unknown")}</strong> · ${fmtDate(h.updated_at)}${h.change_note ? ` — “${esc(h.change_note)}”` : ""}</div>` : ""}
+          <div><span class="muted">Lives in</span> ${origin}${(h.derived_from || []).length ? ` · <span class="muted">derived from</span> ${relChips(h.derived_from)}` : ""}</div>
+        </div>
+        ${h.author_context ? `<div class="hc-context"><div class="section-label" style="margin-top:0;">Author's context</div>${esc(h.author_context)}</div>` : ""}
+        <div class="hc-section"><div class="section-label"><span class="term" data-term="falsification">Proven wrong if</span></div>${h.falsification_criterion ? esc(h.falsification_criterion) : `<span class="badge badge-danger">missing</span> <span class="muted">Without it the idea cannot be tested.</span>`}</div>
+        <div class="hc-section"><div class="section-label">Evidence (quoted claims)</div>${evidence}</div>
+        <div class="hc-section"><div class="section-label">Based on these documents</div>${refs}</div>
+        <div class="hc-section hc-rel"><div><span class="muted">Depends on</span> ${relChips(h.depends_on)}</div><div><span class="muted">Conflicts with</span> ${relChips(h.conflicts_with)}</div></div>
+        <details class="disclosure"><summary><span>Argument structure (Toulmin)</span></summary>
+          <dl class="hc-toulmin">
+            <dt>Grounds</dt><dd>${(t.grounds || []).map(esc).join("<br>") || "–"}</dd>
+            <dt>Warrant</dt><dd>${esc(t.warrant || "–")}</dd><dt>Backing</dt><dd>${esc(t.backing || "–")}</dd>
+            <dt>Qualifier</dt><dd>${esc(t.qualifier || "–")}</dd><dt>Rebuttal</dt><dd>${esc(t.rebuttal || "–")}</dd>
+          </dl>
+        </details>
+        <details class="disclosure" id="hcHistory"${versionIdx !== null ? " open" : ""}><summary><span>History: all versions</span></summary><div id="hcHistoryBody" data-hc-for="${esc(h.id)}" class="muted" style="font-size:12.5px;">${state.isSnapshot ? "History needs the local app." : "Loading…"}</div></details>
+        <div class="toolbar-group hc-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-hc-edit="${esc(h.id)}">${isOwn ? "Edit" : "Clone into this project"}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-hc-conseq="${esc(h.id)}">What depends on it?</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hc-ai="${esc(h.id)}">Ask AI about it</button>
+        </div>
+      </div>`, true);
+
+    const mb = $("modalBody");
+    mb.querySelectorAll("[data-hc-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.hcClaim)));
+    mb.querySelectorAll("[data-hc-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.hcDoc, Number(b.dataset.hcPage || 1), "")));
+    mb.querySelector("[data-hc-edit]").addEventListener("click", () => {
+      closeModal();
+      switchView("ach");
+      activateAchSubTab("ach-hypotheses");
+      openHypEditor(h.id);
+    });
+    mb.querySelector("[data-hc-conseq]").addEventListener("click", async () => {
+      closeModal();
+      switchView("ach");
+      await runConsequenceSimulation(h.id, null);
+      activateAchSubTab("ach-consequence");
+    });
+    mb.querySelector("[data-hc-ai]").addEventListener("click", () => {
+      closeModal();
+      openCopilotForTarget("hypothesis", h.id, 1);
+    });
+    if (!state.isSnapshot) loadHypothesisHistory(h.id, versionIdx);
+  }
+
+  async function loadHypothesisHistory(hid, versionIdx) {
+    const box = $("modalBody").querySelector("#hcHistoryBody");
+    let versions = [];
+    try {
+      versions = (await apiGet(`/api/hypotheses/history?space=${encodeURIComponent(state.activeSpaceId || "default")}&id=${encodeURIComponent(hid)}`)).versions || [];
+    } catch (err) {
+      if (box) box.textContent = `Could not load history: ${err.message}`;
+      return;
+    }
+    // The user may have opened another card while the history was loading.
+    const liveBox = $("modalBody").querySelector("#hcHistoryBody");
+    if (!liveBox || liveBox !== box || box.dataset.hcFor !== hid) return;
+    if (versions.length <= 1) {
+      box.innerHTML = `Only one version so far. Every save keeps the previous version here.`;
+      return;
+    }
+    let idx = versionIdx === null ? versions.length - 1 : Math.max(0, Math.min(versionIdx, versions.length - 1));
+    const draw = () => {
+      const v = versions[idx];
+      const changed = new Set(v.changed || []);
+      const field = (key, label, val) => `<dt${changed.has(key) ? ' class="is-changed"' : ""}>${label}${changed.has(key) ? " <span class=\"badge badge-warn\">changed</span>" : ""}</dt><dd>${val || "–"}</dd>`;
+      box.innerHTML = `
+        <ol class="hc-timeline">
+          ${versions.map((x, i) => `<li><button type="button" class="chip-link${i === idx ? " is-active" : ""}" data-hc-ver="${i}">v${esc(x.version)}${x.file === "current" ? " (current)" : ""}</button> <span class="muted">${fmtDate(x.updated_at)} · ${esc(x.last_edited_by || x.author || "unknown")}${x.change_note ? ` — ${esc(x.change_note)}` : ""}</span></li>`).join("")}
+        </ol>
+        <div class="hc-version">
+          <div class="toolbar-group" style="justify-content:space-between;">
+            <button type="button" class="btn btn-ghost btn-sm" data-hc-step="-1" ${idx === 0 ? "disabled" : ""}>← Older</button>
+            <strong>Version ${esc(v.version)} of ${versions.length}</strong>
+            <button type="button" class="btn btn-ghost btn-sm" data-hc-step="1" ${idx === versions.length - 1 ? "disabled" : ""}>Newer →</button>
+          </div>
+          <dl class="hc-toulmin">
+            ${field("title", "Title", esc(v.title))}
+            ${field("statement", "Statement", esc(v.statement))}
+            ${field("status", "Status", esc(v.status))}
+            ${field("falsification_criterion", "Proven wrong if", esc(v.falsification_criterion))}
+            ${field("author_context", "Author's context", esc(v.author_context))}
+            ${field("source_refs", "Document references", (v.source_refs || []).map(esc).join("<br>"))}
+            ${field("depends_on", "Depends on", (v.depends_on || []).map(esc).join(", "))}
+            ${field("conflicts_with", "Conflicts with", (v.conflicts_with || []).map(esc).join(", "))}
+          </dl>
+        </div>`;
+      box.querySelectorAll("[data-hc-ver]").forEach((b) => b.addEventListener("click", () => { idx = Number(b.dataset.hcVer); draw(); }));
+      box.querySelectorAll("[data-hc-step]").forEach((b) => b.addEventListener("click", () => { idx += Number(b.dataset.hcStep); draw(); }));
+    };
+    box.classList.remove("muted");
+    draw();
+  }
+
+  /* ---------------- Document references in the editor ---------------- */
+  function renderRefRows(refs) {
+    const box = $("hypEditRefs");
+    if (!box) return;
+    box.innerHTML = "";
+    (refs || []).forEach((r) => addRefRow(r));
+  }
+
+  function addRefRow(r = {}) {
+    const papers = (state.workspace && state.workspace.papers) || [];
+    const row = document.createElement("div");
+    row.className = "ref-row";
+    row.innerHTML = `
+      <select data-ref-paper aria-label="Document">
+        <option value="">Choose a document…</option>
+        ${papers.map((p) => `<option value="${esc(p.id)}" ${p.id === r.paper_id ? "selected" : ""}>${esc(p.id)} · ${esc((p.title || "").slice(0, 60))}</option>`).join("")}
+      </select>
+      <input type="number" min="1" data-ref-page placeholder="page" aria-label="Page (optional)" value="${r.page ? esc(r.page) : ""}" />
+      <input type="number" min="1" data-ref-para placeholder="¶" aria-label="Paragraph (optional)" value="${r.paragraph ? esc(r.paragraph) : ""}" title="Paragraph number on that page, as numbered in the reader" />
+      <input type="text" data-ref-note placeholder="note (optional)" aria-label="Note (optional)" value="${esc(r.note || "")}" />
+      <button type="button" class="btn btn-ghost btn-sm" data-ref-remove aria-label="Remove reference">✕</button>`;
+    row.querySelector("[data-ref-remove]").addEventListener("click", () => row.remove());
+    $("hypEditRefs").appendChild(row);
+  }
+
+  function collectRefRows() {
+    return Array.from(document.querySelectorAll("#hypEditRefs .ref-row"))
+      .map((row) => ({
+        paper_id: row.querySelector("[data-ref-paper]").value,
+        page: row.querySelector("[data-ref-page]").value || null,
+        paragraph: row.querySelector("[data-ref-para]").value || null,
+        note: row.querySelector("[data-ref-note]").value.trim(),
+      }))
+      .filter((r) => r.paper_id);
   }
 
   function renderACHView() {
@@ -2173,7 +2495,7 @@
           const c = liveCounts[h.id];
           const cls = c.contradictions > minContra ? "eliminated" : idx === 0 ? "leading" : "";
           return `
-            <div class="ach-rank-card ${cls}">
+            <div class="ach-rank-card ${cls}" data-hyp-card="${esc(h.id)}" role="button" tabindex="0" title="Open the full card">
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <strong>${esc(h.id)} · ${esc(h.title)}</strong>
                 <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}">${c.contradictions} contra</span>
@@ -2195,7 +2517,7 @@
             <div class="profile-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+                  <button type="button" class="link-title" data-hyp-card="${esc(h.id)}" title="Open the full card: sources, author, history">${esc(h.id)} · ${esc(h.title)}</button>
                   <span class="badge ${stCls}">${esc(h.status.toUpperCase())}</span>
                   <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(h.tlp)}</span>
                   ${originTxt}
@@ -3175,8 +3497,13 @@
       ? [{ id: "FOCUS", title: "Focused Quote", statement: "Jumped from Hypothesis / Proof Link", quote: highlightQuote, supports: [], contradicts: [], verified: true, status: "approved" }, ...pageClaims]
       : pageClaims;
 
+    // Hypotheses that point at this document, page or paragraph (W3C-style locators, see hypothesis_provenance.py)
+    const refsHere = (ws.hypotheses || []).flatMap((h) => (h.source_refs || []).filter((r) => r.paper_id === paper.id).map((r) => ({ h, r })));
+    const refBadge = ({ h, r }) => `<span class="badge badge-violet" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
+    const docLevelRefs = refsHere.filter(({ r }) => !r.page || (r.page === curPgObj.page && !r.paragraph));
     const passagesHtml = paragraphs.map((pText, pIdx) => {
       const { html, matchedClaims } = highlightParagraphHtml(pText, extraSearchClaims);
+      const paraRefs = refsHere.filter(({ r }) => r.page === curPgObj.page && r.paragraph === pIdx + 1);
       const isFocused = highlightQuote && pText.toLowerCase().includes(highlightQuote.slice(0, 28).toLowerCase());
       const hasSup = matchedClaims.some((c) => (c.supports || []).length > 0);
       const hasCon = matchedClaims.some((c) => (c.contradicts || []).length > 0);
@@ -3185,8 +3512,8 @@
         .filter((c) => c.id !== "FOCUS")
         .map((c) => {
           const hTags = [
-            ...(c.supports || []).map((h) => `<span class="badge badge-success" data-open-hyp-editor="${esc(h)}" style="cursor:pointer;">+ ${esc(h)}</span>`),
-            ...(c.contradicts || []).map((h) => `<span class="badge badge-danger" data-open-hyp-editor="${esc(h)}" style="cursor:pointer;">− ${esc(h)}</span>`),
+            ...(c.supports || []).map((h) => `<span class="badge badge-success" data-hyp-card="${esc(h)}" style="cursor:pointer;" title="Open hypothesis card">+ ${esc(h)}</span>`),
+            ...(c.contradicts || []).map((h) => `<span class="badge badge-danger" data-hyp-card="${esc(h)}" style="cursor:pointer;" title="Open hypothesis card">− ${esc(h)}</span>`),
           ].join(" ");
           return `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}" style="padding:2px 6px;min-height:24px;"><strong>${esc(c.id)}</strong></button> ${hTags}`;
         })
@@ -3194,13 +3521,16 @@
 
       return `
         <div class="${cardCls}" data-para-idx="${pIdx}" ${isFocused ? 'data-para-focused="1"' : ""}>
+          <span class="para-num" title="Paragraph ${pIdx + 1} on page ${curPgObj.page}. Hypotheses can point exactly here.">¶${pIdx + 1}</span>
           <div style="white-space:pre-wrap;">${html}</div>
           <div class="reader-passage-footer">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-              ${badgeLinks || `<span class="muted" style="font-size:11px;">Unannotated paragraph</span>`}
+              ${paraRefs.map(refBadge).join(" ")}
+              ${badgeLinks || (paraRefs.length ? "" : `<span class="muted" style="font-size:11px;">No hypothesis points here yet</span>`)}
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
               ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;" title="Save this passage as a quoted claim and attach it to a hypothesis">+ Attach to hypothesis</button>` : ""}
+              ${!state.isSnapshot ? `<button type="button" class="btn btn-ghost btn-sm" data-ref-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;" title="Mark this paragraph as a basis of a hypothesis (no quote needed)">📌 Reference</button>` : ""}
               <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">Ask AI</button>
             </div>
           </div>
@@ -3260,11 +3590,11 @@
          </div>`
       : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only (no PDF attached)</span>`;
     const readerHelpHtml = hasPdf
-      ? `<div class="reader-help"><strong>How to annotate:</strong> select any text in the PDF, then choose the hypothesis it supports or contradicts. Or click <em>+ Attach to hypothesis</em> next to a paragraph.</div>`
-      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Annotate by clicking <em>+ Attach to hypothesis</em> next to a paragraph. To see the original layout, add the PDF in <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dms">1 Collect &amp; Read</button>.</div>`;
+      ? `<div class="reader-help"><strong>Two ways to link this document to a hypothesis:</strong> <em>+ Attach to hypothesis</em> saves a word-for-word quote as evidence (select text in the PDF or use the button next to a paragraph). <em>📌 Reference</em> just marks a paragraph, page or the whole document as a basis of a hypothesis.</div>`
+      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. Link a paragraph to a hypothesis with <em>+ Attach to hypothesis</em> (saves a word-for-word quote as evidence) or <em>📌 Reference</em> (marks the paragraph, page or document as a basis). To see the original layout, add the PDF in <button type="button" class="btn btn-ghost btn-sm" data-goto-view="dms">1 Collect &amp; Read</button>.</div>`;
 
     openModal(
-      `Document Reader — ${paper.id} (Page ${curPgObj.page}/${pages.length || 1})`,
+      `Document Reader — ${paper.id} · page ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} pages with text)` : ""}`,
       `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -3292,6 +3622,7 @@
           </div>
         </div>
         ${readerHelpHtml}
+        ${docLevelRefs.length ? `<div class="reader-help"><strong>Hypotheses based on this ${docLevelRefs.some(({ r }) => !r.page) ? "document" : "page"}:</strong> ${docLevelRefs.map(refBadge).join(" ")}</div>` : ""}
         ${bodyLayoutHtml}
       `,
       true
@@ -3364,6 +3695,54 @@
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.pinPara || 0);
         openPinWithText(paragraphs[idx] || curPgObj.text);
+      });
+    });
+    mb.querySelectorAll("[data-ref-para]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.refPara);
+        const cardEl = btn.closest(".reader-passage-card");
+        if (!cardEl || cardEl.querySelector(".ref-inline-form")) return;
+        const own = (ws.hypotheses || []).filter((h) => !h.readonly_ref);
+        if (!own.length) {
+          showToast("Create a hypothesis first (step 2 Hypotheses).", "info");
+          return;
+        }
+        const form = document.createElement("form");
+        form.className = "ref-inline-form";
+        form.innerHTML = `
+          <span class="muted" style="font-size:12px;">Mark page ${curPgObj.page}, paragraph ${idx + 1} as a basis of:</span>
+          <select required aria-label="Hypothesis">${own.map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("")}</select>
+          <input type="text" placeholder="why? (optional note)" aria-label="Note" />
+          <label class="checkbox-inline" title="Point at the page or the whole document instead of this paragraph"><select aria-label="Precision"><option value="paragraph">this paragraph</option><option value="page">whole page</option><option value="document">whole document</option></select></label>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-ref-cancel>Cancel</button>`;
+        cardEl.appendChild(form);
+        form.querySelector("[data-ref-cancel]").addEventListener("click", () => form.remove());
+        form.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const [hypSel, precSel] = form.querySelectorAll("select");
+          const level = precSel.value;
+          const ref = {
+            paper_id: paper.id,
+            page: level === "document" ? null : curPgObj.page,
+            paragraph: level === "paragraph" ? idx + 1 : null,
+            note: form.querySelector("input[type=text]").value.trim(),
+          };
+          try {
+            const res = await apiPost("/api/hypotheses/add_ref", {
+              space_id: state.activeSpaceId || "default",
+              id: hypSel.value,
+              ref,
+              researcher: $("activeUserInput").value.trim() || "researcher",
+            });
+            state.workspace = res.workspace;
+            renderAll();
+            showToast(`${hypSel.value} now points to ${paper.id}${ref.page ? ` p.${ref.page}` : ""}${ref.paragraph ? ` ¶${ref.paragraph}` : ""}. Saved as a new version.`, "success");
+            openDocumentReaderModal(paper.id, curPgObj.page, "");
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
       });
     });
     mb.querySelectorAll("[data-para-copilot]").forEach((btn) => {
@@ -3562,7 +3941,12 @@
       showToast(`${j.title}: ${j.status === "done" ? "finished" : j.status}.`, j.status === "done" ? "success" : "warn");
       if (j.kind === "deep_search" && j.status === "done") showDeepSearchResult(j.id);
     }
-    if (justFinished.some((j) => j.kind !== "deep_search")) loadWorkspace(state.activeSpaceId || "default");
+    if (justFinished.some((j) => j.kind !== "deep_search")) {
+      try {
+        state.workspace = await apiGet(`/api/workspace?space=${encodeURIComponent(state.activeSpaceId || "default")}`);
+        renderAll();
+      } catch (_) {}
+    }
     clearTimeout(state.jobsTimer);
     if (running.length) state.jobsTimer = setTimeout(refreshJobs, 1000);
   }
@@ -3630,8 +4014,16 @@
   /* ---------------- Settings ---------------- */
   function renderSettingsView() {
     $("glossaryList").innerHTML = Object.entries(GLOSSARY).map(([k, g]) => `<details class="disclosure"><summary><span>${esc(g[0])}</span></summary><p style="margin:6px 0 2px;"><strong>${esc(g[1])}</strong></p><p class="muted" style="margin:0;">${esc(g[2])}</p></details>`).join("");
-    const vault = (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
-    $("mcpConfigSnippet").textContent = JSON.stringify({ mcpServers: { claimthinking: { command: "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] } } }, null, 2);
+    const drawMcp = (rt) => {
+      const vault = (rt && rt.vault_root) || (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
+      const server = { command: (rt && rt.python) || "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] };
+      if (rt && rt.package_src) server.env = { PYTHONPATH: rt.package_src };
+      $("mcpConfigSnippet").textContent = JSON.stringify({ mcpServers: { claimthinking: server } }, null, 2);
+    };
+    drawMcp(state.sysRuntime);
+    if (!state.isSnapshot && !state.sysRuntime) {
+      apiGet("/api/system/runtime").then((rt) => { state.sysRuntime = rt; drawMcp(rt); }).catch(() => {});
+    }
     renderJobs();
     refreshJobs();
   }

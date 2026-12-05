@@ -342,6 +342,24 @@
 
 ---
 
+## 2026-12-05 — Large corpora, guest questions, hypothesis provenance, navigable graphs
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `scale`, `digests`, `jobs`, `guest-access`, `hypothesis-spaces`, `provenance`, `graph-ux`, `usability`, `philosophy`, `privacy`
+- **User Prompt / Core Idea:** Handle many large PDFs (summaries with "more detail on pages X–Y", progress bars, searches as background jobs). Let outsiders ask our document base with their own hypotheses, visibly referring to or proposing changes to ours. Projects hold versioned hypothesis spaces with scenarios; several projects merge into a branch without changing the originals; spaces can be shared or fully opened, including to frontier providers. Record the philosophy: AI makes researchers more cautious about publishing early; they reflect in groups first. Graph nodes must be clickable and always explain what they are, where they come from, who created them, when, on what basis, and which versions exist; hypotheses as smart cards with optional author context and references to a document, page or paragraph.
+- **Synthesis & Architectural Implications:**
+  - Scale was the real risk: workspace load took >10 min on a 400-paper synthetic vault because thematic links were rewritten O(n²) on every load. Fixed with incremental indexing, parse cache, lazy page text and top-k links (CT-035). Measured numbers are local runs only (Apple M4 Pro), not benchmarks.
+  - Digests are AI synthesis, never evidence: they only route the search to page ranges; every passage shown is verbatim source text (CT-036).
+  - Guest editing was rejected: guests submit proposals into a quarantine inbox; acceptance creates a new version with attribution. Guest retrieval must be filtered before retrieval, not at display, or answers leak RED documents (docs/HYPOTHESIS_SPACES.md).
+  - Opening a space without a priority record defeats the stated philosophy; timestamps come first (CT-B05).
+  - Document references store a locator, never text. The card reads the text from the archived page, so references cannot carry fabricated quotes. Found while testing: an auto-generated change note named a private document in shareable exports; free text naming a RED document is now withheld. Also found: exports embedded local filesystem paths (user name), and the static demo build lost page text after lazy loading; both fixed (CT-041).
+  - The philosophy is written as a falsifiable hypothesis with its own counter-evidence (open-science mandates), not as a slogan (docs/PHILOSOPHY.md).
+  - Usability became hard rules in the agent charter (§4.5–4.8): clickable terms, "learn more" on every choice, process-ordered menu, navigable graphs with legends, smart cards, short deterministic scroll stories, no third-party brand names ("Copilot" → "AI Assistant").
+- **Status / Linked Files:** `verified` for CT-035–CT-041 (tests + browser check); backlog CT-B01–CT-B13 in [`FEATURES.md`](FEATURES.md); [`PHILOSOPHY.md`](PHILOSOPHY.md); [`HYPOTHESIS_SPACES.md`](HYPOTHESIS_SPACES.md); [`hypothesis_provenance.py`](../src/claimthinking/hypothesis_provenance.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

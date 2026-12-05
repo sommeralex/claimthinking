@@ -128,9 +128,46 @@ for (const theme of ["light", "dark"]) {
   await sleep(300);
 }
 
+// Interaction checks (CLAUDE.md §4.6-4.7): graph nodes are clickable and sync with the cards,
+// hypotheses open as smart cards, terms open explanations, the reader numbers paragraphs.
+const expect = async (label, expr) => {
+  const ok = await evaluate(expr);
+  if (!ok) problems.push(`[interaction] ${label}`);
+};
+where = "interaction/consequence";
+await evaluate(`location.hash = "#ach"`);
+await sleep(800);
+await evaluate(`document.querySelector('[data-subpanel="ach-consequence"]') && document.querySelector('[data-subpanel="ach-consequence"]').click()`);
+await sleep(1500);
+await expect("consequence graph has clickable nodes", `document.querySelectorAll("#consequenceSvg .cg-node").length > 1`);
+await expect("consequence graph has a legend", `!!document.querySelector("#consequenceLegend [data-term]")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#consequenceSvg .cg-node")].find((x) => x.dataset.cgKind === "claim"); if (g) g.dispatchEvent(new MouseEvent("click", { bubbles: true })); })()`);
+await sleep(500);
+await expect("clicking a claim node highlights its card", `!!document.querySelector("#consequenceDetailsBox .cg-card.is-selected")`);
+await shot("interaction-consequence-selected");
+where = "interaction/hypothesis-card";
+await evaluate(`(() => { const t = [...document.querySelectorAll("#consequenceSvg .cg-node")].find((x) => x.dataset.cgNode === (document.getElementById("conseqTargetSelect") || {}).value); if (t) t.dispatchEvent(new MouseEvent("click", { bubbles: true })); })()`);
+await sleep(1500);
+await expect("clicking the central node opens the hypothesis card", `!!document.querySelector("#modalBody .hyp-card") && !document.getElementById("modalBackdrop").classList.contains("hidden")`);
+await evaluate(`document.querySelector("#hcHistory") && (document.querySelector("#hcHistory").open = true)`);
+await sleep(400);
+await overflowCheck();
+await shot("interaction-hypothesis-card");
+where = "interaction/glossary";
+await evaluate(`document.querySelector("#modalBody [data-term]") && document.querySelector("#modalBody [data-term]").click()`);
+await sleep(400);
+await expect("a term opens its explanation", `/Private|Proven|Claim|Falsification/i.test(document.getElementById("modalTitle").textContent)`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+where = "interaction/reader";
+await evaluate(`(() => { const b = document.querySelector("#consequenceDetailsBox [data-open-doc]"); if (b) b.click(); })()`);
+await sleep(1500);
+await expect("reader numbers paragraphs for precise references", `document.querySelectorAll("#modalBody .para-num").length > 0`);
+await shot("interaction-reader");
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
 ws.close();
 proc.kill();
-console.log(`Checked ${views.length} views x 2 themes + Copilot drawer. Screenshots: ${OUT}`);
+console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader interactions. Screenshots: ${OUT}`);
 if (problems.length) {
   console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));
   process.exit(1);
