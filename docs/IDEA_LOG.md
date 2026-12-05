@@ -148,6 +148,18 @@
 
 ---
 
+## 2026-12-05 — Self-Updating Apple-Style Scrollytelling Home Page
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `scrollytelling`, `landing-page`, `apple-ux`, `self-updating`, `features-driven`
+- **User Prompt / Core Idea:** Requested a concise, professional home landing page styled with Apple-like scrollytelling that stays continuously up to date from `docs/FEATURES.md` and explains what Claimthinking does.
+- **Synthesis & Architectural Implications:**
+  - Added default Home view (`#view-home` / `data-view="home"`) in [`index.html`](../src/claimthinking/viz/ui/index.html), [`styles.css`](../src/claimthinking/viz/ui/styles.css), and [`app.js`](../src/claimthinking/viz/ui/app.js) shipped in both the local studio and the static Vercel demo bundle (`dist-vercel/index.html`).
+  - Hero KPI ribbon, 5 sticky scroll chapters, interactive right-stage visual previews, and bottom CTA bar render **dynamically** from `project_status.categories`, `features`, `pdf_coverage`, `benchmarks.saved_local_runs`, `store_capabilities.stats`, and live Git commits (`IntersectionObserver` + scroll progress hairline + `prefers-reduced-motion` support).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

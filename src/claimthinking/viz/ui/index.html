@@ -10,16 +10,17 @@
   <div class="app-shell">
     <!-- Top Header & Navigation -->
     <header class="topbar">
-      <div class="brand">
+      <div class="brand" id="brandHomeBtn" style="cursor:pointer;" title="Back to Home Overview">
         <div class="brand-mark" aria-hidden="true">CT</div>
         <div>
-          <div class="brand-title">Claimthinking <span class="badge badge-muted">v0.1</span></div>
+          <div class="brand-title">Claimthinking <span class="badge badge-muted">v0.2</span></div>
           <div class="brand-sub" id="vaultSummaryLine">Loading vault…</div>
         </div>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="Primary Workspace Views">
-        <button class="nav-tab active" data-view="constellation" role="tab" aria-selected="true">Constellation</button>
+        <button class="nav-tab active" data-view="home" role="tab" aria-selected="true">Home</button>
+        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false">Constellation</button>
         <button class="nav-tab" data-view="ach" role="tab" aria-selected="false">ACH Matrix</button>
         <button class="nav-tab" data-view="linter" role="tab" aria-selected="false">
           Linter <span class="nav-pill" id="linterBadge">0</span>
@@ -48,10 +49,60 @@
       </div>
     </header>
 
+    <div class="scrolly-progress-track" id="scrollyProgressTrack">
+      <div class="scrolly-progress-fill" id="scrollyProgressFill"></div>
+    </div>
+
     <main class="main-stage">
 
+      <!-- VIEW 0: SCROLLYTELLING HOME OVERVIEW (LIVE FROM FEATURES.md) -->
+      <section class="view active" id="view-home">
+        <div class="scrolly-hero">
+          <div class="scrolly-kicker" id="homeKickerPill">Loading live system status…</div>
+          <h1 class="scrolly-headline">
+            Verification <span class="scrolly-headline-accent">before fluency.</span>
+          </h1>
+          <p class="scrolly-lead">
+            A local-first epistemic research workbench where verbatim quotes, competing hypotheses, SI units, and confidential breakthroughs are checked deterministically—not left to plausible guesses.
+          </p>
+          <div class="scrolly-cta-row">
+            <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeExploreStudioBtn">Explore Live Studio</button>
+            <a class="btn btn-secondary scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Read Updated Guide (PDF)</a>
+            <button type="button" class="btn btn-ghost scrolly-cta-lg" id="homeOpenProjectBtn">Feature &amp; PDF Tracker</button>
+          </div>
+          <div class="scrolly-metrics-row" id="homeLiveMetrics"></div>
+        </div>
+
+        <div class="scrolly-stage">
+          <div class="scrolly-narrative" id="scrollyStepsContainer"></div>
+          <div class="scrolly-sticky-wrap">
+            <div class="scrolly-visual-frame">
+              <div class="scrolly-frame-bar">
+                <div class="scrolly-dots" id="scrollyStageDots"></div>
+                <span class="badge badge-info" id="scrollyStageBadge">Live Preview</span>
+              </div>
+              <div class="scrolly-stage-body" id="scrollyStageBody"></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--border);flex-wrap:wrap;">
+                <span class="muted" id="scrollyStageCaption" style="font-size:12px;">Scroll chapters on the left to inspect each live pillar.</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="scrollyStageJumpBtn">Open View →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="scrolly-close">
+          <h2>Self-updating from Git &amp; plain text.</h2>
+          <p class="muted" id="homeCloseSub" style="max-width:620px;margin:0 auto 16px;">Every metric and capability chapter above renders directly from the repository’s live feature registry and benchmark files.</p>
+          <div class="scrolly-cta-row" style="margin-bottom:0;">
+            <button type="button" class="btn btn-primary btn-sm" id="homeLaunchBenchBtn">Compare Local vs. Frontier</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchAchBtn">Inspect ACH Matrix</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchDmsBtn">Inspect Search &amp; DBs</button>
+          </div>
+        </div>
+      </section>
+
       <!-- VIEW 1: HYPOTHESIS CONSTELLATION & TIMELINE + INSPECTOR -->
-      <section class="view active" id="view-constellation">
+      <section class="view" id="view-constellation">
         <div class="view-toolbar">
           <div class="toolbar-group">
             <div class="segmented" id="graphSubmodeGroup">

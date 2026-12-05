@@ -3,6 +3,8 @@
   "use strict";
 
   const INFO_COPY = {
+    home:
+      "Self-updating scrollytelling overview generated directly from docs/FEATURES.md, live benchmarks, storage metrics, and Git history.",
     constellation:
       "Interactive epistemic graph linking papers, verified verbatim claims, concepts, and hypotheses. Click any node to open its Toulmin argument structure and source proof.",
     ach:
@@ -22,7 +24,9 @@
   const state = {
     workspace: null,
     selectedNodeId: null,
-    activeView: "constellation",
+    activeView: "home",
+    homeChapter: 0,
+    homeObserver: null,
     submode: "graph",
     focusHyp: "ALL",
     tlpFilter: "ALL",
@@ -115,6 +119,25 @@
     });
   }
 
+  function switchView(view) {
+    const btn = document.querySelector(`.nav-tab[data-view="${view}"]`);
+    if (btn) btn.click();
+  }
+
+  function updateScrollyProgress() {
+    const track = $("scrollyProgressTrack");
+    const fill = $("scrollyProgressFill");
+    if (!track || !fill) return;
+    if (state.activeView !== "home") {
+      track.classList.add("hidden");
+      return;
+    }
+    track.classList.remove("hidden");
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const pct = Math.max(0, Math.min(100, (window.scrollY / maxScroll) * 100));
+    fill.style.width = `${pct.toFixed(1)}%`;
+  }
+
   function bindNavigation() {
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -127,9 +150,14 @@
         document.querySelectorAll(".view").forEach((sec) => {
           sec.classList.toggle("active", sec.id === `view-${view}`);
         });
+        window.scrollTo({ top: 0 });
+        updateScrollyProgress();
         if (view === "constellation") renderConstellationGraph();
       });
     });
+
+    $("brandHomeBtn").addEventListener("click", () => switchView("home"));
+    window.addEventListener("scroll", updateScrollyProgress, { passive: true });
 
     document.querySelectorAll("[data-info-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -243,9 +271,12 @@
 
     $("cancelLiveBenchBtn").addEventListener("click", cancelRunningBenchmark);
     $("globalBenchCancelBtn").addEventListener("click", cancelRunningBenchmark);
-    $("globalBenchText").addEventListener("click", () => {
-      document.querySelector('[data-view="benchmarks"]').click();
-    });
+    $("globalBenchText").addEventListener("click", () => switchView("benchmarks"));
+    $("homeExploreStudioBtn").addEventListener("click", () => switchView("constellation"));
+    $("homeOpenProjectBtn").addEventListener("click", () => switchView("project"));
+    $("homeLaunchBenchBtn").addEventListener("click", () => switchView("benchmarks"));
+    $("homeLaunchAchBtn").addEventListener("click", () => switchView("ach"));
+    $("homeLaunchDmsBtn").addEventListener("click", () => switchView("dms"));
 
     $("runLiveBenchBtn").addEventListener("click", async () => {
       if (state.isSnapshot || state.benchJob) return;
@@ -567,6 +598,7 @@
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
     populateHypothesisFilter();
+    renderHomeView();
     renderConstellationGraph();
     if (!state.selectedNodeId && ws.hypotheses.length) selectNode(ws.hypotheses[0].id);
     else if (state.selectedNodeId) selectNode(state.selectedNodeId);
@@ -576,6 +608,289 @@
     renderDMSView();
     renderRadarAndTrafficView();
     renderProjectView();
+    updateScrollyProgress();
+  }
+
+  /* =====================================================================
+     VIEW 0: APPLE-STYLE SCROLLYTELLING HOME OVERVIEW (LIVE DATA-DRIVEN)
+     ===================================================================== */
+  function buildHomeChapters(ps, ws) {
+    const categories = ps.categories && ps.categories.length ? ps.categories : ["Core Platform"];
+    const features = ps.features || [];
+    return categories.map((cat, idx) => {
+      const catFeatures = features.filter((f) => (f.category || "Core Platform") === cat);
+      const verifiedCount = catFeatures.filter((f) => f.status === "verified").length;
+      const lc = cat.toLowerCase();
+      let headline = cat;
+      let pitch = `${verifiedCount} of ${catFeatures.length} capabilities verified directly inside the repository.`;
+      let targetView = "project";
+      let ctaLabel = "Inspect in Tracker →";
+      let stageKind = "generic";
+
+      if (lc.includes("governance") || lc.includes("guide") || lc.includes("alignment")) {
+        headline = "Transparent engineering from day one.";
+        pitch = "English-only repository specs, synced agent rules, original PDF gap tracking, and Matthias ↔ Alexander alignment in one place.";
+        targetView = "project";
+        ctaLabel = "Open Project & PDF Tracker →";
+        stageKind = "governance";
+      } else if (lc.includes("epistemic") || lc.includes("graph") || lc.includes("lint")) {
+        headline = "Contradictions decide, not confirmations.";
+        pitch = "Popper falsification, Toulmin fields, Heuer ACH matrices, and zero-AI checks across SHACL shapes, SI units, and measurement intervals.";
+        targetView = "constellation";
+        ctaLabel = "Explore Constellation Graph →";
+        stageKind = "epistemic";
+      } else if (lc.includes("document") || lc.includes("search") || lc.includes("storage")) {
+        headline = "Verbatim proof. Embedded speed.";
+        pitch = "ISO 15489 ingestion repairs mojibake, indexes SQLite FTS5 + Vector + NoSQL stores, and refuses to guess below evidence thresholds.";
+        targetView = "dms";
+        ctaLabel = "Search & Inspect Databases →";
+        stageKind = "storage";
+      } else if (lc.includes("benchmark") || lc.includes("privacy") || lc.includes("ai")) {
+        headline = "Local privacy meets Frontier proof.";
+        pitch = "TLP:RED hypotheses stay air-gapped on local Ollama models while identical BM-01..BM-06 tasks benchmark active Frontier agents via MCP.";
+        targetView = "benchmarks";
+        ctaLabel = "Open Benchmark Observatory →";
+        stageKind = "benchmarks";
+      } else if (lc.includes("studio") || lc.includes("collab") || lc.includes("delivery")) {
+        headline = "Calm workspace. Zero extra token fees.";
+        pitch = "Progressive-disclosure Studio with multi-researcher whiteboard, Hybrid MCP subscription handoff, and air-gapped static snapshot builds.";
+        targetView = "radar";
+        ctaLabel = "Open Collab & MCP Inbox →";
+        stageKind = "studio";
+      }
+
+      return {
+        idx,
+        category: cat,
+        eyebrow: `0${idx + 1} · ${cat}`,
+        headline,
+        pitch,
+        features: catFeatures,
+        verifiedCount,
+        targetView,
+        ctaLabel,
+        stageKind,
+      };
+    });
+  }
+
+  function renderHomeStageMarkup(ch, ps, ws) {
+    const pdfCov = (ps.pdf_coverage && ps.pdf_coverage.counts) || { implemented: 0, partial: 0, missing: 0, total: 0 };
+    const commits = (ps.git && ps.git.commits) || [];
+    const latest = commits[0] || {};
+    const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
+    const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
+
+    if (ch.stageKind === "governance") {
+      const total = Math.max(1, pdfCov.total || 18);
+      const bars = [
+        { label: "Original PDF Implemented", val: `${pdfCov.implemented}/${pdfCov.total}`, pct: (pdfCov.implemented / total) * 100, color: "var(--good)" },
+        { label: "Partial / Pure-Python Fallback", val: `${pdfCov.partial}/${pdfCov.total}`, pct: (pdfCov.partial / total) * 100, color: "var(--warn)" },
+        { label: "Deferred / External Solvers", val: `${pdfCov.missing}/${pdfCov.total}`, pct: (pdfCov.missing / total) * 100, color: "var(--bad)" },
+      ];
+      return `
+        <div>
+          <div class="section-label">Original PDF Coverage · Live Audit</div>
+          <h3 style="margin:2px 0 10px;">${esc(ch.category)}</h3>
+          ${bars.map((b) => `
+            <div class="scrolly-bar-row" style="margin-bottom:8px;">
+              <div class="scrolly-bar-meta"><span>${esc(b.label)}</span><span class="mono">${esc(b.val)}</span></div>
+              <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${b.pct.toFixed(0)}%;background:${b.color};"></div></div>
+            </div>`).join("")}
+        </div>
+        <div class="profile-card">
+          <strong>Latest Git Milestone: <span class="mono">${esc(latest.hash || "local")}</span></strong>
+          <div class="muted" style="font-size:12px;">${esc(latest.subject || "Tracked continuously in docs/FEATURES.md")}</div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "epistemic") {
+      return `
+        <svg viewBox="0 0 360 150" style="width:100%;height:auto;border-radius:12px;background:var(--bg-sunken);border:1px solid var(--border);">
+          <line x1="80" y1="36" x2="180" y2="76" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="5 3" />
+          <line x1="80" y1="114" x2="180" y2="76" stroke="#059669" stroke-width="2.4" />
+          <line x1="180" y1="76" x2="292" y2="54" stroke="#2563eb" stroke-width="2.2" />
+          <circle cx="80" cy="36" r="16" fill="#dc2626" /><text x="80" y="40" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Kim25</text>
+          <circle cx="80" cy="114" r="16" fill="#059669" /><text x="80" y="118" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">H-002</text>
+          <circle cx="180" cy="76" r="22" fill="#d97706" /><text x="180" y="80" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">H-001</text>
+          <rect x="272" y="38" width="64" height="32" rx="8" fill="#2563eb" /><text x="304" y="58" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Linter ${ws.linter.score}</text>
+        </svg>
+        <div class="kpi-grid" style="margin-bottom:0;">
+          <div class="kpi-card"><div class="kpi-lbl">Verified Claims</div><div class="kpi-val">${ws.claims.filter((c) => c.verified).length}/${ws.claims.length}</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">Hypotheses</div><div class="kpi-val">${ws.hypotheses.length}</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">Linter Health</div><div class="kpi-val" style="color:${ws.linter.score >= 80 ? "var(--good)" : "var(--warn)"}">${ws.linter.score}/100</div></div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "storage") {
+      const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
+      return `
+        <div>
+          <div class="section-label">Plain-Text Git Truth → Disposable Indexes</div>
+          <div class="profiles-stack">
+            <div class="profile-card"><strong>SQLite FTS5 Index</strong><span class="badge badge-success" style="float:right;">${st.fts_chunks ?? 0} chunks</span><div class="muted mono">${esc(st.fts_db_path || ".claimthinking/index.sqlite")} (${st.fts_db_kb ?? 0} KB)</div></div>
+            <div class="profile-card"><strong>SQLiteVectorStore</strong><span class="badge badge-success" style="float:right;">${st.vector_count ?? 0} vectors</span><div class="muted mono">${esc(st.vector_db_path || ".claimthinking/vectors.sqlite")} (${st.vector_db_kb ?? 0} KB)</div></div>
+            <div class="profile-card"><strong>JsonFileNoSQLStore</strong><span class="badge badge-info" style="float:right;">${nosqlCount} collections</span><div class="muted mono">${esc(st.nosql_dir || ".claimthinking/nosql/")} · Optional Qdrant REST</div></div>
+          </div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "benchmarks") {
+      const topRuns = runs.slice(0, 3);
+      return `
+        <div>
+          <div class="section-label">Measured Local vs. Frontier (BM-01..BM-06)</div>
+          ${topRuns.length ? topRuns.map((r) => {
+            const pct = Math.round(Number(r.overall_score || 0) * 100);
+            const isF = r.origin === "measured_frontier_run";
+            const meta = isF ? `${r.agent_client || "frontier"}` : `${r.avg_tokens_per_sec || 0} tok/s · TLP:RED safe`;
+            return `
+              <div class="scrolly-bar-row" style="margin-bottom:10px;">
+                <div class="scrolly-bar-meta"><span>${esc(r.model)} <span class="muted">(${esc(meta)})</span></span><span class="mono">${r.passed_cases}/${r.total_cases} · ${pct}%</span></div>
+                <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${pct}%;background:${isF ? "var(--violet)" : "var(--accent)"};"></div></div>
+              </div>`;
+          }).join("") : `<p class="muted">Run Ollama locally or invoke the MCP Frontier self-benchmark prompt to populate live scores.</p>`}
+        </div>
+        <div class="profile-card">
+          <strong>Anti-Scooping Guarantee:</strong>
+          <span class="badge badge-danger">${ws.papers.filter((p) => p.tlp === "TLP:RED").length + ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length} TLP:RED artifacts</span>
+          <div class="muted" style="font-size:12px;">Hard-isolated on localhost; only local open-weight models and deterministic code touch TLP:RED files.</div>
+        </div>`;
+    }
+
+    if (ch.stageKind === "studio") {
+      const inboxN = (ws.mcp_inbox || []).length;
+      const env = ws.runtime_env || {};
+      return `
+        <div>
+          <div class="section-label">Live Studio &amp; Hybrid Team Telemetry</div>
+          <div class="kpi-grid" style="margin-bottom:10px;">
+            <div class="kpi-card"><div class="kpi-lbl">Runtime OS</div><div class="kpi-val">${esc(env.os || "Local")}</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">MCP Inbox Tasks</div><div class="kpi-val">${inboxN}</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Static Export</div><div class="kpi-val" style="color:var(--good);">Ready</div></div>
+          </div>
+          <div class="profile-card">
+            <strong>ToS-Safe Subscription Hybrid Mode</strong>
+            <div class="muted" style="font-size:12px;">Dispatch TLP:CLEAR tasks directly to your active IDE agent subscription via MCP at €0 extra API cost, keeping TLP:RED strictly local.</div>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div>
+        <div class="section-label">${esc(ch.category)}</div>
+        <div class="profiles-stack">
+          ${ch.features.slice(0, 4).map((f) => `<div class="profile-card"><strong>${esc(f.id)} · ${esc(f.feature)}</strong> <span class="badge badge-info">${esc(f.status)}</span></div>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  function syncHomeActiveChapter(chapters, idx) {
+    const safeIdx = Math.max(0, Math.min(chapters.length - 1, idx));
+    state.homeChapter = safeIdx;
+    const ch = chapters[safeIdx];
+    const ps = state.workspace.project_status || {};
+    $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((el, i) => {
+      el.classList.toggle("is-active", i === safeIdx);
+    });
+    $("scrollyStageDots").querySelectorAll(".scrolly-dot-btn").forEach((dot, i) => {
+      dot.classList.toggle("active", i === safeIdx);
+    });
+    if (!ch) return;
+    $("scrollyStageBadge").textContent = `${ch.verifiedCount}/${ch.features.length} verified`;
+    $("scrollyStageBody").innerHTML = renderHomeStageMarkup(ch, ps, state.workspace);
+    $("scrollyStageCaption").textContent = `${ch.eyebrow} — updated automatically from docs/FEATURES.md`;
+    $("scrollyStageJumpBtn").textContent = ch.ctaLabel;
+    $("scrollyStageJumpBtn").onclick = () => switchView(ch.targetView);
+  }
+
+  function renderHomeView() {
+    const ws = state.workspace || {};
+    const ps = ws.project_status || { features: [], categories: [], counts: {}, pdf_coverage: { counts: {} }, git: { commits: [] } };
+    const counts = ps.counts || {};
+    const features = ps.features || [];
+    const pdfCov = (ps.pdf_coverage && ps.pdf_coverage.counts) || {};
+    const commits = (ps.git && ps.git.commits) || [];
+    const latest = commits[0] || {};
+    const pdfInfo = ps.updated_guide_pdf || {};
+    const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
+
+    $("homeKickerPill").textContent = `Live from Git (${latest.hash || "main"}) · ${counts.verified || 0}/${features.length} Features Verified`;
+    $("homePdfGuideLink").href = state.isSnapshot
+      ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
+      : "/api/docs/updated-guide.pdf";
+
+    const bestRun = (ws.benchmarks && ws.benchmarks.saved_local_runs && ws.benchmarks.saved_local_runs[0]) || null;
+    $("homeLiveMetrics").innerHTML = `
+      <div class="scrolly-metric-chip"><strong>${counts.verified || 0} / ${features.length}</strong><span>Verified Capabilities across ${(ps.categories || []).length} Themes</span></div>
+      <div class="scrolly-metric-chip"><strong>${pdfCov.implemented || 0} / ${pdfCov.total || 0}</strong><span>Original PDF Requirements Built (${pdfCov.partial || 0} Partial)</span></div>
+      <div class="scrolly-metric-chip"><strong>${bestRun ? `${Math.round(Number(bestRun.overall_score || 0) * 100)}%` : "6 Tasks"}</strong><span>${bestRun ? `Top Measured Run (${esc(bestRun.model)})` : "Epistemic Benchmark Suite"}</span></div>
+      <div class="scrolly-metric-chip"><strong>${ws.papers.filter((p) => p.tlp === "TLP:RED").length + ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length} TLP:RED</strong><span>Confidential Artifacts Air-Gapped Local</span></div>
+    `;
+
+    const chapters = buildHomeChapters(ps, ws);
+    $("scrollyStepsContainer").innerHTML = chapters.map((ch) => `
+      <article class="scrolly-step${ch.idx === state.homeChapter ? " is-active" : ""}" data-step-idx="${ch.idx}">
+        <div class="scrolly-step-head">
+          <span class="scrolly-step-eyebrow">${esc(ch.eyebrow)}</span>
+          <span class="badge ${ch.verifiedCount === ch.features.length ? "badge-success" : "badge-info"}">${ch.verifiedCount}/${ch.features.length} verified</span>
+        </div>
+        <h3>${esc(ch.headline)}</h3>
+        <p>${esc(ch.pitch)}</p>
+        <div class="scrolly-feature-pills">
+          ${ch.features.map((f) => `<span class="scrolly-pill"><strong class="mono">${esc(f.id)}</strong> ${esc(f.feature.split("(")[0].trim())}</span>`).join("")}
+        </div>
+        <div>
+          <button type="button" class="btn btn-secondary btn-sm" data-jump-view="${esc(ch.targetView)}">${esc(ch.ctaLabel)}</button>
+        </div>
+      </article>`).join("");
+
+    $("scrollyStageDots").innerHTML = chapters.map((ch) => `
+      <button type="button" class="scrolly-dot-btn${ch.idx === state.homeChapter ? " active" : ""}" data-dot-idx="${ch.idx}" aria-label="Show chapter ${ch.idx + 1}: ${esc(ch.category)}"></button>`).join("");
+
+    $("scrollyStepsContainer").querySelectorAll("[data-jump-view]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        switchView(btn.dataset.jumpView);
+      });
+    });
+
+    $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((card) => {
+      card.addEventListener("click", () => {
+        syncHomeActiveChapter(chapters, Number(card.dataset.stepIdx || 0));
+      });
+    });
+
+    $("scrollyStageDots").querySelectorAll(".scrolly-dot-btn").forEach((dot) => {
+      dot.addEventListener("click", () => {
+        const idx = Number(dot.dataset.dotIdx || 0);
+        syncHomeActiveChapter(chapters, idx);
+        const targetCard = $("scrollyStepsContainer").querySelector(`[data-step-idx="${idx}"]`);
+        if (targetCard) targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
+    if (state.homeObserver) state.homeObserver.disconnect();
+    if ("IntersectionObserver" in window) {
+      state.homeObserver = new IntersectionObserver((entries) => {
+        if (state.activeView !== "home") return;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.dataset.stepIdx || 0);
+            syncActiveStepIfChanged(chapters, idx);
+          }
+        });
+      }, { threshold: [0.42, 0.7], rootMargin: "-15% 0px -25% 0px" });
+
+      $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((el) => state.homeObserver.observe(el));
+    }
+
+    function syncActiveStepIfChanged(chs, idx) {
+      if (state.homeChapter !== idx) syncHomeActiveChapter(chs, idx);
+    }
+
+    syncHomeActiveChapter(chapters, state.homeChapter);
+    $("homeCloseSub").textContent = `${features.length} tracked features · ${commits.length} recent Git commits on ${ps.git && ps.git.branch ? ps.git.branch : "main"} · Updated automatically from docs/FEATURES.md.`;
   }
 
   function populateHypothesisFilter() {
