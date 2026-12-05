@@ -380,6 +380,24 @@
 
 ---
 
+## 2026-12-05 — Upload failed with "connection failed": root cause, safe retries, visible app and AI state; formats, API docs, density
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `upload`, `resilience`, `local-ai`, `formats`, `api-docs`, `mcp`, `schema`, `usability`, `density`, `privacy`
+- **User Prompt / Core Idea:** Two PDF uploads ended with "Connection to the local server failed". The researcher suspected the sleeping local model and asked that uploads do not simply end: everything can be tried again, and one sees at once whether the model is active. Questions: why not Word (.doc/.docx) and other open formats? Should we document our API (Swagger), MCP and database schemas, and would Prisma help? The text and information density is still a bit too high (screenshot of 2 Hypotheses).
+- **Synthesis & Architectural Implications:**
+  - Root cause, reproduced with the exact code the researcher's server was started with (commit `9a0abb6`) and the same vault state: both PDFs were read and stored, then the index rebuild crashed on an index file written by newer code (`table embeddings has no column named vector_json`). The handler raised, the server closed the connection without an answer, and the browser could only say "connection failed". The local model was not involved: uploads never call it. The current index code already rebuilds on a schema version change; the lasting fix is that every request now gets an answer (readable 500), plus `GET /api/health`.
+  - A dropped answer leaves it unknown whether the file arrived. Retrying is only safe if the server recognises the same bytes: uploads are now deduplicated by SHA-256 ("already in this project"). The page waits up to 30 s for the app, retries once by itself, then offers "Try again" per file and for all.
+  - The old code had also overwritten the first book with the second (both names truncated to the same ID); the current code already prevents that (CT-042).
+  - Privacy incident, caught before any push: `serve` without `--vault` opens the demo vault inside the repository, so the uploaded book (TLP:RED, copyrighted) landed in `examples/` and was swept into a local commit. It was removed from that commit; the file stays on disk. Now a test fails when documents uploaded into the demo vault are tracked, and tests and verify-ui copy only tracked demo files. Open decision: should `serve` refuse uploads into the demo vault or default to a vault outside the repository?
+  - Formats: nothing technical blocks .docx/.odt/.epub/.html (ZIP + XML or plain markup); what is missing is an honest locator, because Word has no fixed pages. Headings as sections, never invented page numbers (CT-B16).
+  - API/MCP/schema docs: yes, generated from code so they cannot drift (CT-B17). Prisma: no. It is a Node/TypeScript ORM; this is a Python standard-library server whose SQLite files are disposable caches with a schema version, and the Markdown vault is the source of truth. An ORM adds a toolchain and a second schema to keep in sync for no gain.
+  - Density: agreed it is still too high; recorded as CT-B18 with a concrete direction and a measurable check, not fixed in this change.
+- **Status / Linked Files:** CT-042 updated in [`FEATURES.md`](FEATURES.md); CT-B16, CT-B17, CT-B18 `planned`; [`server.py`](../src/claimthinking/server.py), [`uploads.py`](../src/claimthinking/uploads.py), [`test_uploads.py`](../tests/test_uploads.py), [`test_demo_vault_hygiene.py`](../tests/test_demo_vault_hygiene.py), [`demo_vault.py`](../tests/demo_vault.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

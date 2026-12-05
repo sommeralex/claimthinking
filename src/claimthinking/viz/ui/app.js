@@ -76,6 +76,7 @@
     digest: ["Document summary (digest)", "A short summary, key points and a map of which pages cover which topics.", "Created automatically for each document. It helps the AI and the deep search find the right pages in large libraries. It is a summary, not evidence: always check the source page."],
     assistant: ["AI Assistant", "A chat that knows your project: documents, hypotheses and checks.", "By default it runs on a free local model (Ollama) on your computer. Your conversation is saved per project and survives page reloads. When a question is too hard for the local model, use 'Continue in a frontier model'."],
     context: ["Context window", "How much text the AI model can consider at once.", "Measured in tokens (about 4 characters each). Every question re-sends the project overview and the chat so far. When the chat gets too long, older messages are summarized automatically so nothing important is lost."],
+    localai: ["Local AI", "An AI model that runs on your own computer; nothing leaves it.", "Used for Ask AI, document summaries and suggestions. 'Asleep' (not loaded) means it is installed but not in memory: the first answer then takes about 10–25 s while it loads. Adding and reading documents never needs it."],
     ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
     frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
@@ -211,6 +212,7 @@
     window.scrollTo({ top: 0 });
     updateScrollyProgress();
     if (view === "constellation" && state.workspace) renderConstellationGraph();
+    if (view === "dms") refreshUploadStatus();
     if (view === "settings") renderSettingsView();
     if (view === "help") renderHelpView();
   }
@@ -891,9 +893,33 @@
     renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
   }
 
+  function renderUploadAiPill(st) {
+    const pill = $("uploadAiPill"), btn = $("uploadAiWarmBtn");
+    if (!pill || !st) return;
+    const model = st.target_model || "the local model";
+    const term = (word) => `<span class="term" data-term="localai">Local AI: ${word}</span>`;
+    if (!st.reachable) {
+      pill.className = "badge badge-muted";
+      pill.innerHTML = term("off");
+      pill.title = "The local AI (Ollama) is not running. Uploads still work; Ask AI and summaries need it. Settings → 1 shows how to start it.";
+      btn.classList.add("hidden");
+    } else if (st.target_loaded) {
+      pill.className = "badge badge-success";
+      pill.innerHTML = term("ready");
+      pill.title = `${model} is in memory and answers immediately.`;
+      btn.classList.add("hidden");
+    } else {
+      pill.className = "badge badge-warn";
+      pill.innerHTML = term("asleep");
+      pill.title = `${model} is installed but not in memory. Uploads do not need it; its first answer takes about 10–25 s.`;
+      btn.classList.remove("hidden");
+    }
+  }
+
   function renderOllamaStatusPills(st) {
     if (!st) return;
     state.ollamaStatus = st;
+    renderUploadAiPill(st);
     const topPill = $("ollamaRuntimePill");
     const topBtn = $("ollamaTopWarmupBtn");
     const copPill = $("copilotOllamaStatus");
@@ -919,8 +945,8 @@
       copBtn.textContent = "Keep Warm";
     } else {
       topPill.className = "badge badge-warn";
-      topPill.textContent = "Local AI: not loaded";
-      topPill.title = `${model} is installed but not in memory: the first answer takes about 10–25 s. Click "Load model" to prepare it now.`;
+      topPill.textContent = "Local AI: asleep";
+      topPill.title = `${model} is installed but not in memory (asleep): the first answer takes about 10–25 s. Click "Load model" to wake it now.`;
       topBtn.classList.remove("hidden");
       copPill.className = "badge badge-warn";
       copPill.textContent = `Cold · First reply loads weights (~10–25s)`;
@@ -2982,6 +3008,9 @@
   }
 
   // XMLHttpRequest instead of fetch: only XHR reports upload progress.
+  // A rejected promise always means "no answer at all" (err.network === true): the request may
+  // or may not have reached the app. Retrying is safe because the server recognises files it
+  // already has (same SHA-256) and never stores them twice.
   function postJsonWithProgress(path, body, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -2994,9 +3023,55 @@
         try { json = JSON.parse(xhr.responseText || "{}"); } catch (_) { json = { error: xhr.responseText }; }
         resolve({ status: xhr.status, json });
       };
-      xhr.onerror = () => reject(new Error("Connection to the local server failed. Is it still running?"));
+      xhr.onerror = () => {
+        const err = new Error("The app on your computer did not answer.");
+        err.network = true;
+        reject(err);
+      };
       xhr.send(JSON.stringify(body));
     });
+  }
+
+  async function checkAppReachable(timeoutMs = 3000) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch("/api/health", { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      return res.ok;
+    } catch (_) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function renderAppPill(ok) {
+    const pill = $("uploadServerPill");
+    if (!pill) return;
+    pill.className = `badge ${ok ? "badge-success" : "badge-danger"}`;
+    pill.textContent = ok ? "App: connected" : "App: not reachable";
+    pill.title = ok
+      ? "This page is connected to the app running on your computer."
+      : "This page cannot reach the app on your computer. Start it again in the terminal (claimthinking serve), then press Check again.";
+  }
+
+  async function refreshUploadStatus() {
+    if (state.isSnapshot) return;
+    renderAppPill(await checkAppReachable());
+    refreshOllamaRuntimeStatus();
+  }
+
+  // Wait until the app answers again (it may be restarting). Shows a countdown on the row.
+  async function waitForApp(row, rows, maxMs = 30000) {
+    const started = Date.now();
+    while (Date.now() - started < maxMs) {
+      if (await checkAppReachable(2500)) { renderAppPill(true); return true; }
+      renderAppPill(false);
+      row.note = `No answer from the app on your computer. Waiting for it… (${Math.round((maxMs - (Date.now() - started)) / 1000)} s left)`;
+      renderUploadProgress(rows);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    return false;
   }
 
   function selectedUploadTlp() {
@@ -3004,16 +3079,24 @@
     return r ? r.value : "TLP:RED";
   }
 
-  const UP_STATE_TEXT = { waiting: "Waiting", reading: "Reading file", sending: "Sending", processing: "Reading the text…", done: "Added", warn: "Added, with a warning", rejected: "Not added", error: "Failed" };
+  const UP_STATE_TEXT = { waiting: "Waiting", reading: "Reading file", sending: "Sending", processing: "Reading the text…", done: "Added", warn: "Added, with a warning", known: "Already here", rejected: "Not added", error: "Failed" };
+  const UP_FINISHED = ["done", "warn", "known", "rejected", "error"];
 
   function renderUploadProgress(rows) {
-    $("uploadProgressList").innerHTML = rows.map((r) => {
-      const pct = r.state === "sending" ? Math.round((r.pct || 0) * 100) : ["done", "warn", "rejected", "error", "processing"].includes(r.state) ? 100 : r.state === "reading" ? 5 : 0;
+    const failed = rows.filter((r) => r.state === "error" && r.retryable).length;
+    const busy = !!state.uploadBusy;
+    $("uploadProgressList").innerHTML = (rows.length && (failed || state.uploadFinalizePending) && !busy ? `
+      <div class="up-retry-bar">
+        <span>${failed ? `${failed} file${failed === 1 ? "" : "s"} could not be sent.` : "The documents were added, but the search index was not updated."}</span>
+        <button type="button" class="btn btn-primary btn-sm" data-retry-upload="all">${failed ? "Try again for all failed" : "Update search index"}</button>
+      </div>` : "") + rows.map((r, i) => {
+      const pct = r.state === "sending" ? Math.round((r.pct || 0) * 100) : UP_FINISHED.includes(r.state) || r.state === "processing" ? 100 : r.state === "reading" ? 5 : 0;
       const label = r.state === "sending" ? `Sending ${pct} %` : UP_STATE_TEXT[r.state] || r.state;
+      const retry = r.state === "error" && r.retryable && !busy ? `<button type="button" class="btn btn-secondary btn-sm" data-retry-upload="${i}">Try again</button>` : "";
       return `<div class="up-row up-${esc(r.state)}">
         <div class="up-name"><strong>${esc(r.file.name)}</strong> <span class="muted">${esc(humanSize(r.file.size))} · ${esc(UPLOAD_RULES.labels[fileSuffix(r.file.name)] || "unsupported type")}</span></div>
         <div class="up-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(r.file.name)}"><div style="width:${pct}%;"></div></div>
-        <div class="up-state">${esc(label)}</div>
+        <div class="up-state">${esc(label)}${retry}</div>
         ${r.note ? `<div class="up-note">${esc(r.note)}</div>` : ""}
       </div>`;
     }).join("");
@@ -3023,8 +3106,13 @@
     const box = $("uploadResultBox");
     if (!added.length && !refused.length) { box.classList.add("hidden"); return; }
     const first = added[0];
+    const fresh = added.filter((d) => !d.already_present).length;
+    const known = added.length - fresh;
+    const head = added.length
+      ? [fresh ? `${fresh} document${fresh === 1 ? "" : "s"} added` : "", known ? `${known} already in this project` : ""].filter(Boolean).join(" · ")
+      : "Nothing was added";
     box.innerHTML = `
-      <div class="up-result-head"><strong>${added.length ? `${added.length} document${added.length === 1 ? "" : "s"} added` : "Nothing was added"}</strong>${refused.length ? ` · <span class="text-bad">${refused.length} file${refused.length === 1 ? "" : "s"} not added</span>` : ""}</div>
+      <div class="up-result-head"><strong>${esc(head)}</strong>${refused.length ? ` · <span class="text-bad">${refused.length} file${refused.length === 1 ? "" : "s"} not added</span>` : ""}</div>
       ${added.length ? `<ul class="up-added">${added.map((d) => `
         <li>
           <div class="up-added-main">
@@ -3046,28 +3134,18 @@
     box.querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, 1, "")));
   }
 
-  async function uploadFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    if (state.isSnapshot) {
-      showToast("This is a read-only snapshot. Start the app on your computer (claimthinking serve) to add documents.", "warn");
-      return;
-    }
-    switchView("dms");
-    const rows = files.map((file) => ({ file, state: "waiting", pct: 0, note: "" }));
-    const added = [], refused = [];
-    renderUploadProgress(rows);
-    $("uploadResultBox").classList.add("hidden");
-    const tlp = selectedUploadTlp();
-    for (const r of rows) {
-      const problem = clientCheckFile(r.file);
-      if (problem) { r.state = "rejected"; r.note = problem; refused.push(r); renderUploadProgress(rows); continue; }
+  // Send one file. On "no answer" wait for the app (up to 30 s) and try once more by itself;
+  // after that the row offers "Try again".
+  async function sendUploadRow(r, rows, tlp) {
+    r.retryable = false;
+    r.note = "";
+    r.state = "reading"; renderUploadProgress(rows);
+    if (!r.b64) r.b64 = await readFileBase64(r.file);
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      r.state = "sending"; r.pct = 0; renderUploadProgress(rows);
       try {
-        r.state = "reading"; renderUploadProgress(rows);
-        const b64 = await readFileBase64(r.file);
-        r.state = "sending"; renderUploadProgress(rows);
         const { status, json } = await postJsonWithProgress("/api/ingest/upload", {
-          files: [{ filename: r.file.name, content_base64: b64 }],
+          files: [{ filename: r.file.name, content_base64: r.b64 }],
           space_id: state.activeSpaceId || "default",
           tlp,
           refresh: false,
@@ -3081,35 +3159,108 @@
         const ok = results.filter((x) => x.status === "ok");
         if (status >= 400 || !ok.length) {
           r.state = status >= 500 ? "error" : "rejected";
-          r.note = (results[0] && results[0].error) || (json && json.error) || `Server answered ${status}.`;
-          refused.push(r);
+          r.retryable = status >= 500;
+          r.note = (results[0] && results[0].error) || (json && json.error) || `The app answered with error ${status}.`;
         } else {
-          added.push(...ok);
-          const warn = ok.some((x) => (x.warnings || []).length);
-          r.state = warn ? "warn" : "done";
+          r.added = ok;
+          r.b64 = "";
+          const allKnown = ok.every((x) => x.already_present);
+          r.state = allKnown ? "known" : ok.some((x) => (x.warnings || []).length) ? "warn" : "done";
           r.note = ok.length > 1 ? `${ok.length} references imported.` : "";
         }
+        renderAppPill(true);
+        return;
       } catch (err) {
-        r.state = "error"; r.note = err.message; refused.push(r);
+        if (!err.network) { r.state = "error"; r.note = err.message; return; }
+        r.state = "error";
+        const back = attempt === 1 && (await waitForApp(r, rows));
+        if (!back) {
+          r.retryable = true;
+          r.note = "The app on your computer did not answer, so it is unclear whether this file arrived. "
+            + "Check that the app is still running (terminal: claimthinking serve), then press Try again. "
+            + "A file that did arrive is recognised and not stored twice.";
+          return;
+        }
+        r.note = "The app is reachable again. Trying once more…";
       }
+    }
+  }
+
+  async function runUploadRows(rows, indices) {
+    if (state.uploadBusy) { showToast("An upload is still running. Please wait until it has finished.", "warn"); return; }
+    state.uploadBusy = true;
+    state.uploadRows = rows;
+    $("uploadResultBox").classList.add("hidden");
+    const tlp = state.uploadTlp || selectedUploadTlp();
+    try {
+      for (const i of indices) {
+        const r = rows[i];
+        try {
+          await sendUploadRow(r, rows, tlp);
+        } catch (err) {
+          r.state = "error"; r.retryable = false; r.note = err.message;
+        }
+        renderUploadProgress(rows);
+      }
+      const added = rows.flatMap((r) => r.added || []);
+      if (added.some((d) => !d.already_present) || state.uploadFinalizePending) {
+        try {
+          const res = await apiPost("/api/ingest/finalize", { space_id: state.activeSpaceId || "default" });
+          state.workspace = res.workspace;
+          state.uploadFinalizePending = false;
+          renderAll();
+        } catch (err) {
+          state.uploadFinalizePending = true;
+          showToast(`Documents were added, but the search index could not be updated: ${err.message}`, "warn");
+        }
+      }
+      // Failed sends are listed above with "Try again"; the summary names only final outcomes.
+      renderUploadResult(added, rows.filter((r) => r.state === "rejected" || (r.state === "error" && !r.retryable)));
+    } finally {
+      state.uploadBusy = false;
       renderUploadProgress(rows);
     }
-    if (added.length) {
-      try {
-        const res = await apiPost("/api/ingest/finalize", { space_id: state.activeSpaceId || "default" });
-        state.workspace = res.workspace;
-        renderAll();
-      } catch (err) {
-        showToast(`Documents were added, but the search index could not be updated: ${err.message}`, "warn");
-      }
-    }
-    renderUploadResult(added, refused);
     $("uploadResultBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function uploadFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (state.isSnapshot) {
+      showToast("This is a read-only snapshot. Start the app on your computer (claimthinking serve) to add documents.", "warn");
+      return;
+    }
+    if (state.uploadBusy) { showToast("An upload is still running. Please wait until it has finished.", "warn"); return; }
+    switchView("dms");
+    state.uploadTlp = selectedUploadTlp();
+    state.uploadFinalizePending = false;
+    const rows = files.map((file) => ({ file, state: "waiting", pct: 0, note: "", added: [], retryable: false, b64: "" }));
+    const toSend = [];
+    rows.forEach((r, i) => {
+      const problem = clientCheckFile(r.file);
+      if (problem) { r.state = "rejected"; r.note = problem; } else toSend.push(i);
+    });
+    renderUploadProgress(rows);
+    await runUploadRows(rows, toSend);
+  }
+
+  function retryUploads(which) {
+    const rows = state.uploadRows || [];
+    const indices = which === "all"
+      ? rows.map((r, i) => (r.state === "error" && r.retryable ? i : -1)).filter((i) => i >= 0)
+      : [Number(which)].filter((i) => rows[i] && rows[i].state === "error" && rows[i].retryable);
+    runUploadRows(rows, indices);
   }
 
   function bindUploadControls() {
     const zone = $("uploadDropZone"), input = $("multiFileInput");
     $("chooseFilesBtn").addEventListener("click", (e) => { e.stopPropagation(); input.click(); });
+    $("uploadProgressList").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-retry-upload]");
+      if (b) retryUploads(b.dataset.retryUpload);
+    });
+    $("uploadStatusRefreshBtn").addEventListener("click", refreshUploadStatus);
+    $("uploadAiWarmBtn").addEventListener("click", triggerOllamaWarmup);
     zone.addEventListener("click", (e) => { if (e.target !== input) input.click(); });
     input.addEventListener("change", () => { const fs = Array.from(input.files || []); input.value = ""; uploadFiles(fs); });
     const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");

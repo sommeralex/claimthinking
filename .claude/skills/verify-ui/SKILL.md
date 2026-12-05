@@ -11,7 +11,7 @@ Run this before calling any UI change done, and before marking a UI feature `ver
 
 1. **Never reuse the researcher's running server or vault.** Port 8765 is usually their own server on their real vault. Copy the demo vault and use a free port:
    ```bash
-   VAULT="$(mktemp -d)/exoplanet_vault" && cp -R examples/exoplanet_vault "$VAULT" && rm -rf "$VAULT/.claimthinking"   # drop local caches and old chat sessions
+   TMP="$(mktemp -d)" && git ls-files -z examples/exoplanet_vault | xargs -0 tar -cf - | tar -xf - -C "$TMP" && VAULT="$TMP/examples/exoplanet_vault"   # tracked demo files only: no caches, chat sessions or documents uploaded into the demo vault
    PYTHONPATH=src python3 -m claimthinking --vault "$VAULT" serve --port 8798   # run in background
    ```
    Wait until `curl -s -o /dev/null http://127.0.0.1:8798/` succeeds.
@@ -19,7 +19,7 @@ Run this before calling any UI change done, and before marking a UI feature `ver
    ```bash
    node .claude/skills/verify-ui/scripts/check_ui.mjs http://127.0.0.1:8798/ "$(mktemp -d)/ui-check"
    ```
-   Exit code 0 = no console errors, exceptions, HTTP errors or horizontal overflow across all `.nav-tab[data-view]` views in both themes and the Copilot drawer, plus the interaction checks: graph nodes, hypothesis card, glossary, reader, the upload drop zone visible without clicking in "1 Collect & Read", labelled axes in Check, and top bars not clipped at 1280 / 1440 / 1920 px with a long project name (the Ask AI button must not cover the footer).
+   Exit code 0 = no console errors, exceptions, HTTP errors or horizontal overflow across all `.nav-tab[data-view]` views in both themes and the Copilot drawer, plus the interaction checks: graph nodes, hypothesis card, glossary, reader, the upload drop zone visible without clicking in "1 Collect & Read", labelled axes in Check, the app and local-AI status in the upload card, a simulated lost connection during upload that must offer Try again and succeed on retry, and top bars not clipped at 1280 / 1440 / 1920 px with a long project name (the Ask AI button must not cover the footer).
 3. **Look at the screenshots** of the views you changed (`light-<view>.png`, `dark-<view>.png`, `*-copilot.png`). The script cannot judge contrast, truncation, or unclear wording; you must.
 4. Stop the server.
 

@@ -18,6 +18,7 @@ from claimthinking.hypothesis_provenance import (
 )
 from claimthinking.server import build_workspace_payload, make_handler
 from claimthinking.spaces import load_space_vault
+from demo_vault import demo_ignore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXO_VAULT = REPO_ROOT / "examples" / "exoplanet_vault"
@@ -58,7 +59,7 @@ Legacy notes.
 
 def _copy_vault(tmp: str) -> Path:
     root = Path(tmp) / "vault"
-    shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+    shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
     shutil.rmtree(root / ".claimthinking", ignore_errors=True)
     (root / "papers" / "para2025.md").write_text(TWO_PARAGRAPH_PAPER, encoding="utf-8")
     (root / "hypotheses" / "H-050.md").write_text(LEGACY_HYPOTHESIS, encoding="utf-8")

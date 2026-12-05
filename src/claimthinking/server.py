@@ -9,6 +9,7 @@ import re
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -69,7 +70,9 @@ from .uploads import (
     UploadRejected,
     attach_pdf_to_paper,
     check_upload,
+    describe_existing,
     describe_ingested,
+    find_document_by_hash,
     pages_without_text,
     unique_citation_key,
 )
@@ -96,7 +99,7 @@ from .thematic import build_thematic_links, load_thematic_links, propose_claims_
 from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
 from .digests import digest_status, load_digests
 from .jobs import get_job_manager
-from .utils import dump_frontmatter, parse_frontmatter
+from .utils import dump_frontmatter, parse_frontmatter, sha256_bytes
 from .viz.exporter import render_standalone_html
 
 try:
@@ -716,7 +719,39 @@ def make_handler(vault_dir: Path):
                 "workspace": build_workspace_payload(vault_dir, space_id=space_id),
             }
 
+        def _guarded(self, handler: Any) -> None:
+            """Answer every request, even when the handler crashes.
+
+            Without this, an exception closes the connection without a response and the browser
+            can only say "connection failed", which hides the real cause (for example an index
+            file written by another version of the app).
+            """
+            try:
+                handler()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except Exception as exc:  # noqa: BLE001 - last line of defence for one request
+                traceback.print_exc()
+                detail = f"{exc.__class__.__name__}: {str(exc)[:200]}"
+                try:
+                    self._send_json(500, {
+                        "code": "internal_error",
+                        "error": (
+                            f"The app hit an internal error ({detail}). Some changes may already be saved: "
+                            "reload the page to see the current state. Details are in the terminal window "
+                            "where the app runs."
+                        ),
+                    })
+                except Exception:  # noqa: BLE001 - the connection itself is gone
+                    pass
+
         def do_GET(self) -> None:  # noqa: N802
+            self._guarded(self._handle_get)
+
+        def do_POST(self) -> None:  # noqa: N802
+            self._guarded(self._handle_post)
+
+        def _handle_get(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
@@ -729,6 +764,10 @@ def make_handler(vault_dir: Path):
                 return
             if path == "/app.js":
                 self._send_bytes(200, (_UI_DIR / "app.js").read_bytes(), "application/javascript; charset=utf-8")
+                return
+            if path == "/api/health":
+                # Cheap liveness check for the browser (upload retry, "is the app running?").
+                self._send_json(200, {"ok": True, "time": datetime.now(timezone.utc).isoformat()})
                 return
             if path == "/logo.svg":
                 self._send_bytes(200, (_UI_DIR / "logo.svg").read_bytes(), "image/svg+xml; charset=utf-8")
@@ -1023,7 +1062,7 @@ def make_handler(vault_dir: Path):
 
             self._send_json(404, {"error": f"Not found: {path}"})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def _handle_post(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_REQUEST_BYTES:
@@ -1413,6 +1452,10 @@ def make_handler(vault_dir: Path):
                                     results.append({"filename": fname, **describe_ingested(doc, suffix, wanted if ck != wanted else None)})
                                 continue
 
+                            existing = find_document_by_hash(papers_dir, sha256_bytes(raw_bytes))
+                            if existing is not None:
+                                results.append({"filename": fname, **describe_existing(existing, suffix)})
+                                continue
                             tmp_path = Path(tmpdir) / fname
                             tmp_path.write_bytes(raw_bytes)
                             stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
@@ -1438,20 +1481,21 @@ def make_handler(vault_dir: Path):
                                 "error": f"'{fname}' could not be read ({exc.__class__.__name__}). Is it damaged or password-protected?",
                             })
 
-                if not ingested_ids:
+                if not ingested_ids and not any(r.get("already_present") for r in results):
                     first = next((r for r in results if r.get("http_status")), {"http_status": 400, "error": "Nothing was added."})
                     self._send_json(int(first["http_status"]), {"error": first["error"], "results": results, "ingested_ids": []})
                     return
 
-                record_agent_event(
-                    vault_dir=vault_dir,
-                    researcher=user,
-                    action="multi_doc_upload",
-                    prompt_summary=f"[{space_id}] Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
-                    agent_client="web-ui",
-                    model_id="dms-ingestion",
-                    tlp=tlp_lvl.value,
-                )
+                if ingested_ids:
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=user,
+                        action="multi_doc_upload",
+                        prompt_summary=f"[{space_id}] Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
+                        agent_client="web-ui",
+                        model_id="dms-ingestion",
+                        tlp=tlp_lvl.value,
+                    )
                 payload: Dict[str, Any] = {"ingested_ids": ingested_ids, "results": results}
                 if refresh:
                     payload.update(self._refresh_after_ingest(space_id))

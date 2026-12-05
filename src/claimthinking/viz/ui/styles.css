@@ -2021,3 +2021,10 @@ details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
 .storage-table .nowrap { white-space: nowrap; }
 .storage-table .badge { white-space: nowrap; }
 .storage-table .path-cell { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Upload: app / local AI status and retry (CT-042) */
+.upload-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.upload-status .learn-more { flex-basis: 100%; }
+.up-state { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.up-retry-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: 10px; background: var(--bg-surface); font-size: 13px; }
+.up-known .up-state { color: var(--ink-2); }

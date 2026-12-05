@@ -205,6 +205,61 @@ def attach_pdf_to_paper(
     }
 
 
+_HASH_LINE = re.compile(r"^(?:sha256|pdf_sha256):\s*['\"]?([0-9a-f]{64})", re.M)
+
+
+def _frontmatter_head(md_file: Path) -> str:
+    """Only the YAML block: document bodies can be megabytes long."""
+    lines: List[str] = []
+    with md_file.open(encoding="utf-8", errors="replace") as fh:
+        first = fh.readline()
+        if first.strip() != "---":
+            return ""
+        for line in fh:
+            if line.strip() == "---":
+                break
+            lines.append(line)
+    return "".join(lines)
+
+
+def find_document_by_hash(papers_dir: Path, sha256: str) -> Optional[Path]:
+    """The document file in this project whose source (or added PDF) has exactly these bytes.
+
+    Uploading the same file twice, or trying again after the answer was lost on the way
+    back, must not create a second copy.
+    """
+    if not sha256 or not Path(papers_dir).is_dir():
+        return None
+    for md in sorted(Path(papers_dir).glob("*.md")):
+        try:
+            if sha256 in _HASH_LINE.findall(_frontmatter_head(md)):
+                return md
+        except OSError:
+            continue
+    return None
+
+
+def describe_existing(md_file: Path, suffix: str) -> Dict[str, Any]:
+    """Result row for a file that is already in the project (nothing new was written)."""
+    meta, body = parse_frontmatter(Path(md_file).read_text(encoding="utf-8", errors="replace"))
+    paper_id = str(meta.get("id") or Path(md_file).stem)
+    pages = len(re.findall(r"^## Page \d+", body, re.M)) or 1
+    has_pdf = bool(meta.get("pdf_file")) or (Path(md_file).parent / "_pdfs" / f"{paper_id}.pdf").exists()
+    return {
+        "status": "ok",
+        "already_present": True,
+        "id": paper_id,
+        "title": str(meta.get("title") or paper_id),
+        "kind": ALLOWED_UPLOAD_TYPES[suffix]["label"],
+        "pages": pages,
+        "pages_without_text": [],
+        "has_pdf": has_pdf,
+        "warnings": [
+            f"This exact file is already in this project as '{paper_id}'. Nothing was added twice."
+        ],
+    }
+
+
 def describe_ingested(doc: Any, suffix: str, renamed_from: Optional[str] = None) -> Dict[str, Any]:
     """Per-file result row for the upload response."""
     pages = list(getattr(doc, "pages", []) or [])

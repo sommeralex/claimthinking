@@ -62,9 +62,11 @@ await new Promise((r) => ws.addEventListener("open", r));
 let seq = 0;
 const pending = new Map();
 const problems = [];
+const eventHooks = [];
 let where = "load";
 ws.addEventListener("message", (event) => {
   const m = JSON.parse(event.data);
+  for (const hook of eventHooks) hook(m);
   if (m.id && pending.has(m.id)) {
     pending.get(m.id)(m);
     pending.delete(m.id);
@@ -205,6 +207,45 @@ await expect("allowed file types are listed next to the drop zone", `/\.bib/.tes
 await expect("privacy level is chosen before upload, private by default", `(document.querySelector('input[name="uploadTlp"]:checked') || {}).value === "TLP:RED"`);
 await expect("document list is visible (not in an accordion)", `(() => { const t = document.getElementById("dmsTable"); return !!t && t.getBoundingClientRect().height > 40 && !t.closest("details:not([open])"); })()`);
 await shot("interaction-upload");
+
+// Whether the app and the local AI are running is visible before uploading.
+await sleep(1200);
+await expect("upload card says the app is connected", `/App: connected/.test(document.getElementById("uploadServerPill").textContent)`);
+await expect("upload card shows the local AI state", `/Local AI: (ready|asleep|off)/.test(document.getElementById("uploadAiPill").textContent)`);
+
+// A lost connection must not end the upload: the row offers "Try again" and the retry works.
+where = "interaction/upload-retry";
+let failUploads = true;
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused") return;
+  if (failUploads) send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionClosed" });
+  else send("Fetch.continueRequest", { requestId: m.params.requestId });
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/ingest/upload*" }] });
+const injected = await evaluate(`(() => { try {
+  const dt = new DataTransfer();
+  dt.items.add(new File(["# Retry check\\n\\nA short note written by the UI check."], "verify-ui-retry-note.md", { type: "text/markdown" }));
+  const input = document.getElementById("multiFileInput");
+  input.files = dt.files;
+  input.dispatchEvent(new Event("change"));
+  return "ok:" + input.files.length;
+} catch (e) { return "error: " + e.message; } })()`);
+if (injected !== "ok:1" && injected !== "ok:0") problems.push(`[interaction] could not hand a test file to the upload: ${injected}`);
+for (let i = 0; i < 40; i++) {
+  if (await evaluate(`!!document.querySelector('#uploadProgressList [data-retry-upload="0"]')`)) break;
+  await sleep(250);
+}
+await expect("a lost connection offers Try again instead of ending the upload", `!!document.querySelector('#uploadProgressList [data-retry-upload="0"]') && !!document.querySelector('#uploadProgressList [data-retry-upload="all"]')`);
+await shot("interaction-upload-retry");
+failUploads = false;
+await evaluate(`document.querySelector('#uploadProgressList [data-retry-upload="0"]').click()`);
+for (let i = 0; i < 40; i++) {
+  if (await evaluate(`!document.getElementById("uploadResultBox").classList.contains("hidden")`)) break;
+  await sleep(250);
+}
+await send("Fetch.disable");
+await expect("Try again adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent) && /1 document added/.test(document.getElementById("uploadResultBox").textContent)`);
+await shot("interaction-upload-retried");
 
 where = "interaction/check-plots";
 await evaluate(`location.hash = "#linter"`);

@@ -17,6 +17,7 @@ from claimthinking.hypotheses_mgr import analyze_hypothesis_consequences, save_h
 from claimthinking.models import PageText, TLPLevel
 from claimthinking.server import _build_copilot_context, make_handler
 from claimthinking.spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
+from demo_vault import demo_ignore
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +28,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_project_isolation_and_non_destructive_bridge(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             # Create isolated Project Beta with both CLEAR and RED artifacts
             beta = create_space(
@@ -141,7 +142,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_consequence_graph_detects_ripple_and_contradictions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             # Add follow-on hypothesis H-005 depending on H-001
             save_hypothesis_markdown(
@@ -182,7 +183,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_copilot_context_includes_all_hypotheses_codebase_and_http_endpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             vault, meta, _ = load_space_vault(root, "default")
 
             # Empty target_type ("General Vault") must STILL inject ALL hypotheses + codebase summary
@@ -322,7 +323,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
             port = server.server_address[1]
@@ -437,7 +438,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_persistent_copilot_sessions_multiturn_and_context_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             create_space(root, name="Beta Project", kind="project", space_id="beta")
 
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
@@ -615,7 +616,7 @@ class CopilotSessionHistoryTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             _, _, space_dir = load_space_vault(root, "default")
             sess = create_session(space_dir)
             sess["messages"] = self._msgs(60, size=2400)  # ~72k tokens, far above num_ctx
@@ -672,7 +673,7 @@ class CopilotSessionHistoryTests(unittest.TestCase):
     def test_tlp_red_space_refuses_non_local_ollama_endpoint(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
             port = server.server_address[1]
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -702,7 +703,7 @@ class CopilotSessionHistoryTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             _, _, space_dir = load_space_vault(root, "default")
             create_session(space_dir)
             self.assertEqual(len(build_workspace_payload(root)["copilot_sessions"]), 1)

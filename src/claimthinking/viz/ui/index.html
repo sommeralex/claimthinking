@@ -589,6 +589,17 @@
               <div class="muted" style="font-size:12px;">Other file types (Word, images, …) are refused with a message.</div>
             </div>
           </div>
+          <div class="upload-status" id="uploadStatusStrip" aria-live="polite">
+            <span class="badge badge-muted" id="uploadServerPill" title="Whether this page can reach the app running on your computer">App: checking…</span>
+            <span class="badge badge-muted" id="uploadAiPill" title="Whether the local AI model is in memory"><span class="term" data-term="localai">Local AI: checking…</span></span>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="uploadAiWarmBtn">Wake up local AI</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="uploadStatusRefreshBtn">Check again</button>
+            <details class="learn-more">
+              <summary>Does adding documents need the local AI?</summary>
+              <p>No. Reading and storing documents works without any AI, so a sleeping local AI never stops an upload. The local AI is used later, for Ask AI and document summaries. If it is asleep (installed but not loaded), the first answer takes about 10–25 s; <em>Wake up local AI</em> loads it now.</p>
+              <p class="muted" style="margin:0;">If the app itself is not reachable, uploads wait up to 30 seconds for it and then offer <em>Try again</em>. Files that were already added are recognised and never stored twice.</p>
+            </details>
+          </div>
           <fieldset class="privacy-choice" id="uploadPrivacyChoice">
             <legend>Who may read the new documents? <span class="muted">(<span class="term" data-term="tlp">privacy level</span>)</span></legend>
             <div class="segmented" role="radiogroup">

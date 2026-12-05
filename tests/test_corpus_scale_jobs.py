@@ -23,6 +23,7 @@ from claimthinking.server import _build_copilot_context_parts, make_handler
 from claimthinking.sessions import estimate_tokens
 from claimthinking.spaces import load_space_vault
 from claimthinking.thematic import build_thematic_links, load_thematic_links
+from demo_vault import demo_ignore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXO_VAULT = REPO_ROOT / "examples" / "exoplanet_vault"
@@ -56,7 +57,7 @@ class SearchIndexScaleTests(unittest.TestCase):
     def test_incremental_sync_reindexes_only_changed_documents(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             shutil.rmtree(root / ".claimthinking", ignore_errors=True)  # never inherit a local index
             _synthetic_papers(root, 12)
             vault, _, sd = load_space_vault(root, "default")
@@ -83,7 +84,7 @@ class SearchIndexScaleTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             shutil.rmtree(root / ".claimthinking", ignore_errors=True)  # never inherit a local index
             payload = build_workspace_payload(root)
             self.assertTrue(all(p["pages"] == [] and p["page_count"] > 0 for p in payload["papers"]))
@@ -132,7 +133,7 @@ class DigestAndDeepSearchTests(unittest.TestCase):
     def test_deep_search_returns_verbatim_drilldown_passages(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             shutil.rmtree(root / ".claimthinking", ignore_errors=True)  # never inherit a local index
             _synthetic_papers(root, 8)
             vault, _, sd = load_space_vault(root, "default")
@@ -151,7 +152,7 @@ class DigestAndDeepSearchTests(unittest.TestCase):
     def test_assistant_grounding_respects_budget_on_large_space(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             shutil.rmtree(root / ".claimthinking", ignore_errors=True)  # never inherit a local index
             _synthetic_papers(root, 120, pages=3)
             vault, meta, sd = load_space_vault(root, "default")
@@ -207,7 +208,7 @@ class JobManagerTests(unittest.TestCase):
     def test_jobs_http_api_runs_digests_and_index_in_background(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             shutil.rmtree(root / ".claimthinking", ignore_errors=True)  # never inherit a local index
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
             port = server.server_address[1]

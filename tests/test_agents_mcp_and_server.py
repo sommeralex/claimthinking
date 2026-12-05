@@ -32,6 +32,7 @@ from claimthinking.mcp_server import ClaimthinkingMCPServer
 from claimthinking.models import TLPLevel
 from claimthinking.server import build_workspace_payload, make_handler
 from claimthinking.viz.exporter import render_standalone_html
+from demo_vault import demo_ignore
 
 
 DEMO_VAULT = Path(__file__).resolve().parents[1] / "examples" / "exoplanet_vault"
@@ -175,7 +176,7 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
     def test_frontier_self_benchmark_mcp_cli_and_http_submit(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(DEMO_VAULT, vdir, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
@@ -323,7 +324,7 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
 
             # Test offline copilot endpoint over HTTP against copy of demo vault
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(DEMO_VAULT, vdir, ignore=demo_ignore)  # skip local caches, sessions and uploads
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(vdir))
             port = server.server_address[1]
             t = threading.Thread(target=server.serve_forever, daemon=True)

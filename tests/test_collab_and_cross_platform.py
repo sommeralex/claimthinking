@@ -17,6 +17,7 @@ from claimthinking.collab import (
 from claimthinking.mcp_server import ClaimthinkingMCPServer
 from claimthinking.models import TLPLevel
 from claimthinking.server import make_handler
+from demo_vault import demo_ignore
 
 
 DEMO_VAULT = Path(__file__).resolve().parents[1] / "examples" / "exoplanet_vault"
@@ -74,7 +75,7 @@ class TestCollabAndCrossPlatform(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             import shutil
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir, ignore=shutil.ignore_patterns(".claimthinking"))  # skip local caches and chat sessions
+            shutil.copytree(DEMO_VAULT, vdir, ignore=demo_ignore)  # skip local caches, sessions and uploads
             srv = ClaimthinkingMCPServer(vdir)
             resp = srv.handle_request(
                 {

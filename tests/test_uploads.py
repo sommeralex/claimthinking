@@ -19,6 +19,7 @@ from claimthinking import uploads
 from claimthinking.server import make_handler
 from claimthinking.uploads import ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES, UploadRejected, check_upload
 from claimthinking.utils import parse_frontmatter
+from demo_vault import demo_ignore
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXO_VAULT = REPO_ROOT / "examples" / "exoplanet_vault"
@@ -106,7 +107,7 @@ class UploadHttpTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "vault"
-        shutil.copytree(EXO_VAULT, self.root, ignore=shutil.ignore_patterns(".claimthinking"))
+        shutil.copytree(EXO_VAULT, self.root, ignore=demo_ignore)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.root))
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -191,6 +192,38 @@ class UploadHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(res["results"][0]["kind"], "BibTeX")
         self.assertTrue(any("no full text" in w for w in res["results"][0]["warnings"]))
+
+    def test_same_file_twice_is_recognised_not_stored_again(self):
+        # A retry after a lost answer sends the same bytes again: no second copy.
+        pdf = text_pdf(["Photocenter shift of S-42 b measured with speckle imaging."])
+        status, first = self.post("/api/ingest/upload", {"files": [self.file("shift.pdf", pdf)], "refresh": False})
+        self.assertEqual(status, 200)
+        doc_id = first["results"][0]["id"]
+        before = sorted(p.name for p in (self.root / "papers").glob("*.md"))
+        status, again = self.post("/api/ingest/upload", {"files": [self.file("shift (copy).pdf", pdf)], "refresh": False})
+        self.assertEqual(status, 200)
+        row = again["results"][0]
+        self.assertEqual(row["status"], "ok")
+        self.assertTrue(row["already_present"])
+        self.assertEqual(row["id"], doc_id)
+        self.assertEqual(again["ingested_ids"], [])
+        self.assertTrue(any("Nothing was added twice" in w for w in row["warnings"]))
+        self.assertEqual(sorted(p.name for p in (self.root / "papers").glob("*.md")), before)
+
+    def test_health_endpoint_answers_without_loading_the_vault(self):
+        with urlopen(f"http://127.0.0.1:{self.port}/api/health", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(json.loads(resp.read().decode("utf-8"))["ok"])
+
+    def test_internal_error_gets_an_answer_instead_of_a_dropped_connection(self):
+        # Before: an exception closed the connection and the browser could only say
+        # "connection failed" (seen with an index file written by another app version).
+        with mock.patch("claimthinking.server.build_thematic_links", side_effect=RuntimeError("index schema mismatch")):
+            status, res = self.post("/api/ingest/finalize", {"space_id": "default"})
+        self.assertEqual(status, 500)
+        self.assertEqual(res["code"], "internal_error")
+        self.assertIn("index schema mismatch", res["error"])
+        self.assertIn("reload", res["error"])
 
     def test_request_larger_than_limit_is_refused_before_reading(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
