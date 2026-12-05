@@ -7,8 +7,12 @@ labs sharing a single EUR 100/mo frontier seat save cost via hybrid offloading.
 
 from __future__ import annotations
 
+import os
+import re
+import subprocess
 from dataclasses import dataclass
-from typing import Any, Dict, List
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 from .models import TLPLevel
 
@@ -224,3 +228,164 @@ def run_maxim_counter_probe(query: str, maxims: List[str], search_fn) -> Dict[st
             for h in without_maxims.evidenced_hits[:5]
         ],
     }
+
+
+def build_model_self_awareness(
+    model_name: str,
+    saved_runs: List[Dict[str, Any]],
+    reference_profiles: List[Dict[str, Any]],
+    tlp: TLPLevel = TLPLevel.CLEAR,
+) -> Dict[str, Any]:
+    """Return an honest, benchmark-backed self-awareness card and system instruction for an LLM."""
+    norm = (model_name or "qwen4:35b-a3b").strip()
+    is_edge = any(k in norm.lower() for k in ("7b", "8b", "3b", "4b", "mini", "edge")) and "35b" not in norm.lower()
+    matched_run = next((r for r in saved_runs if r.get("model") == norm), None)
+    if matched_run is None and not is_edge:
+        matched_run = next((r for r in saved_runs if "frontier" not in str(r.get("origin", ""))), None)
+    frontier_run = next((r for r in saved_runs if "frontier" in str(r.get("origin", ""))), None)
+
+    ref_id = "edge-small-7b" if is_edge else "qwen4:35b-a3b"
+    ref_prof = next((p for p in reference_profiles if p.get("id") == ref_id), None)
+
+    measured_score_text = (
+        f"{matched_run['passed_cases']}/{matched_run['total_cases']} ({round(matched_run['overall_score'] * 100)}%)"
+        if matched_run
+        else "Unmeasured locally — using reference guidance"
+    )
+    frontier_text = (
+        f"{frontier_run['model']} {frontier_run['passed_cases']}/{frontier_run['total_cases']} ({round(frontier_run['overall_score'] * 100)}%)"
+        if frontier_run
+        else "Frontier baseline (~95%)"
+    )
+
+    strengths = list((ref_prof or {}).get("strengths") or [
+        "100% localhost execution (TLP:RED confidential drafts safe).",
+        "Fast verbatim passage triage and initial hypothesis brainstorming.",
+    ])
+    weaknesses = list((ref_prof or {}).get("limitations") or [
+        "May wrap conversational text around strict structured JSON or slip on cross-unit conversions.",
+    ])
+
+    if not tlp.allows_cloud_llm:
+        tier_advice = (
+            f"TLP firewall enforces LOCAL ONLY ({tlp.value}). Even when Frontier models score higher on "
+            f"complex formal schemas ({frontier_text}), confidential research never leaves localhost."
+        )
+    elif is_edge:
+        tier_advice = (
+            f"Compact edge model ({norm}) is ideal for quick offline keyword tagging on 8-16 GB laptops, "
+            "but escalate hypothesis falsification & multi-paper reflection to qwen4:35b-a3b (local) or Frontier (TLP:CLEAR)."
+        )
+    else:
+        tier_advice = (
+            f"Local MoE ({norm}, measured {measured_score_text}) handles document summarization, quote lookup, and first-pass "
+            f"counter-evidence well. Escalate multi-paper structural formalization (TLP:CLEAR only) to Frontier ({frontier_text}). "
+            "Always let deterministic code verify exact quotes and SI unit arithmetic."
+        )
+
+    system_instruction = (
+        f"You are Claimthinking's Local Research Assistant running on '{norm}' (measured epistemic score: {measured_score_text}).\n"
+        f"Current artifact confidentiality: {tlp.value} ({'LOCAL ONLY' if not tlp.allows_cloud_llm else 'cloud escalation allowed if needed'}).\n"
+        f"KNOW YOUR OWN LIMITS: {tier_advice}\n"
+        "STRICT RULES:\n"
+        "1. Never fabricate quotes or page numbers; cite verbatim excerpts and exact page numbers.\n"
+        "2. For any hypothesis you generate or reflect upon, always state a Popper falsification criterion and counter-evidence.\n"
+        "3. State openly if a request requires SI unit verification or Frontier synthesis beyond reliable local limits."
+    )
+
+    return {
+        "model": norm,
+        "tier": "edge_small" if is_edge else "local_moe",
+        "tlp": tlp.value,
+        "cloud_allowed": tlp.allows_cloud_llm,
+        "measured_score_text": measured_score_text,
+        "frontier_reference": frontier_text,
+        "strengths": strengths,
+        "weaknesses": weaknesses,
+        "edge_vs_local_vs_frontier_advice": tier_advice,
+        "system_instruction": system_instruction,
+    }
+
+
+def create_safe_feature_branch_proposal(
+    repo_root: Path,
+    title: str,
+    rationale: str,
+    target_modules: Optional[List[str]] = None,
+    detected_by: str = "local_copilot",
+    create_branch: bool = False,
+) -> Dict[str, Any]:
+    """Draft a structured feature proposal—optionally on an isolated `ai-draft/*` branch, never on `main`."""
+    clean_title = (title or "").strip()
+    if not clean_title:
+        raise ValueError("Feature proposal title must not be empty.")
+    slug = re.sub(r"[^a-z0-9]+", "-", clean_title.lower()).strip("-")[:40] or "enhancement"
+    branch_name = f"ai-draft/{slug}"
+    modules = target_modules or ["src/claimthinking/"]
+    proposal_rel = Path("docs") / "proposals" / f"{slug}.md"
+
+    content = (
+        f"# Feature Proposal: {clean_title}\n\n"
+        f"- **Proposed Branch:** `{branch_name}` (never merged to `main` without CI + human review)\n"
+        f"- **Detected By:** `{detected_by}`\n"
+        f"- **Candidate Modules:** {', '.join(f'`{m}`' for m in modules)}\n\n"
+        "## Rationale & Research Need\n\n"
+        f"{rationale.strip() or 'Identified during local document/graph reflection.'}\n\n"
+        "## Acceptance Verification Checklist\n\n"
+        "- [ ] Deterministic unit test added under `tests/`\n"
+        "- [ ] English-only documentation & `docs/FEATURES.md` entry added\n"
+        "- [ ] TLP privacy firewall & quote verification rules preserved\n"
+    )
+
+    result: Dict[str, Any] = {
+        "branch": branch_name,
+        "main_protected": True,
+        "branch_created": False,
+        "proposal_path": str(proposal_rel),
+        "markdown": content,
+        "note": "Preview ready. Enable 'Create isolated ai-draft branch' to commit spec safely off main.",
+    }
+
+    if not create_branch:
+        return result
+
+    if not (repo_root / ".git").exists():
+        raise RuntimeError("Repository .git directory not found; cannot create ai-draft branch.")
+
+    # Refuse to disturb dirty main working tree cleanly
+    status = subprocess.run(["git", "-C", str(repo_root), "status", "--porcelain"], capture_output=True, text=True)
+    if status.stdout.strip():
+        raise RuntimeError(
+            "Working tree has uncommitted edits; commit or stash them before spawning an ai-draft/* branch."
+        )
+
+    cur_branch = subprocess.run(
+        ["git", "-C", str(repo_root), "rev-parse", "--abbrev-ref", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+    try:
+        subprocess.run(
+            ["git", "-C", str(repo_root), "checkout", "-B", branch_name],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        prop_abs = repo_root / proposal_rel
+        prop_abs.parent.mkdir(parents=True, exist_ok=True)
+        prop_abs.write_text(content, encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo_root), "add", str(proposal_rel)], check=True, capture_output=True)
+        subprocess.run(
+            ["git", "-C", str(repo_root), "commit", "-m", f"ai-draft: propose {clean_title[:60]}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        result["branch_created"] = True
+        result["note"] = f"Committed proposal safely on isolated branch '{branch_name}' and returned to '{cur_branch}'."
+    finally:
+        subprocess.run(["git", "-C", str(repo_root), "checkout", cur_branch], capture_output=True)
+
+    return result

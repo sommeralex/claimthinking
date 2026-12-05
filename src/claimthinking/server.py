@@ -15,7 +15,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .agents import run_maxim_counter_probe
+from .agents import (
+    build_model_self_awareness,
+    create_safe_feature_branch_proposal,
+    run_maxim_counter_probe,
+)
 from .benchmark import (
     BenchmarkCancelledError,
     evaluate_and_save_external_run,
@@ -75,16 +79,18 @@ def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
         vault_dir / "benchmarks",
         vault_dir / ".claimthinking" / "benchmarks",
     )
+    ref_profiles = get_reference_model_profiles()
     return {
         "suite_cases": [
             {"id": c.id, "title": c.title, "dimension": c.dimension}
             for c in get_benchmark_suite()
         ],
-        "reference_profiles": get_reference_model_profiles(),
+        "reference_profiles": ref_profiles,
         "saved_local_runs": saved_runs,
         "ollama_models": list_ollama_models(),
         "frontier_prompt": generate_frontier_benchmark_prompt(),
         "researcher_guide": get_researcher_decision_guide(saved_runs),
+        "self_awareness": build_model_self_awareness("qwen4:35b-a3b", saved_runs, ref_profiles, TLPLevel.CLEAR),
     }
 
 
@@ -669,6 +675,176 @@ def make_handler(vault_dir: Path):
                     self._send_json(200, {"task": done, "tasks": list_inbox_tasks(vault_dir)})
                 except Exception as exc:
                     self._send_json(502, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/assistant/chat":
+                message = str(body.get("message") or "").strip()
+                if not message:
+                    self._send_json(400, {"error": "Message must not be empty."})
+                    return
+                mode = str(body.get("mode") or "reflect")
+                model = str(body.get("model") or "qwen4:35b-a3b")
+                target_type = str(body.get("target_type") or "")
+                target_id = str(body.get("target_id") or "")
+                target_page = body.get("page")
+
+                vault = load_vault(vault_dir)
+                context_parts: List[str] = []
+                tlp_lvl = TLPLevel.CLEAR
+
+                if target_type == "paper" and target_id in vault.papers:
+                    p = vault.papers[target_id]
+                    tlp_lvl = p.tlp
+                    context_parts.append(f"Paper {p.id}: {p.title} ({p.year}, {p.tlp.value})")
+                    pg_num = int(target_page) if target_page else 1
+                    pg = next((x for x in p.pages if x.page == pg_num), p.pages[0] if p.pages else None)
+                    if pg:
+                        context_parts.append(f"Page {pg.page} excerpt:\n{pg.text[:2500]}")
+                    linked = [c for c in vault.claims.values() if c.source == p.id]
+                    if linked:
+                        context_parts.append(
+                            "Existing claims on this paper: "
+                            + "; ".join(f"{c.id} (p.{c.page}, {c.status.value}): {c.statement}" for c in linked[:6])
+                        )
+                elif target_type == "hypothesis" and target_id in vault.hypotheses:
+                    h = vault.hypotheses[target_id]
+                    tlp_lvl = h.tlp
+                    context_parts.append(
+                        f"Hypothesis {h.id} ({h.status.value}, {h.tlp.value}): {h.title}\n"
+                        f"Statement: {h.statement}\nFalsification criterion: {h.falsification_criterion}"
+                    )
+                elif target_type == "claim" and target_id in vault.claims:
+                    c = vault.claims[target_id]
+                    tlp_lvl = c.tlp
+                    context_parts.append(
+                        f"Claim {c.id} ({c.source} p.{c.page}, {c.tlp.value}): {c.statement}\nQuote: {c.quote}"
+                    )
+
+                saved_runs = merge_saved_benchmarks(
+                    vault_dir / "benchmarks", vault_dir / ".claimthinking" / "benchmarks"
+                )
+                awareness = build_model_self_awareness(
+                    model_name=model,
+                    saved_runs=saved_runs,
+                    reference_profiles=get_reference_model_profiles(),
+                    tlp=tlp_lvl,
+                )
+
+                feature_gap_detected = mode == "feature_gap" or any(
+                    kw in message.lower()
+                    for kw in (
+                        "new feature",
+                        "add feature",
+                        "feature request",
+                        "missing unit",
+                        "connector",
+                        "plugin",
+                        "funktion",
+                        "neue funktion",
+                    )
+                )
+
+                user_prompt = (
+                    (f"FOCUSED WORKSPACE CONTEXT:\n{chr(10).join(context_parts)}\n\n" if context_parts else "")
+                    + f"MODE: {mode}\nRESEARCHER REQUEST: {message}"
+                )
+
+                reply_text = ""
+                source_mode = "deterministic_offline_advisor"
+                if requests is not None and mode != "offline_only":
+                    endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                    try:
+                        resp = requests.post(
+                            f"{endpoint}/api/chat",
+                            json={
+                                "model": model,
+                                "stream": False,
+                                "think": False,
+                                "options": {"temperature": 0.15, "num_predict": 500},
+                                "messages": [
+                                    {"role": "system", "content": awareness["system_instruction"]},
+                                    {"role": "user", "content": user_prompt},
+                                ],
+                            },
+                            timeout=30,
+                        )
+                        resp.raise_for_status()
+                        reply_text = ((resp.json().get("message") or {}).get("content") or "").strip()
+                        if reply_text:
+                            source_mode = f"ollama:{model}"
+                    except Exception:
+                        reply_text = ""
+
+                if not reply_text:
+                    reply_text = (
+                        f"[Self-Aware Advisory · {model} ({awareness['measured_score_text']})]\n"
+                        f"Routing guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
+                        + (f"Focused artifact context:\n{chr(10).join(context_parts[:2])}\n\n" if context_parts else "")
+                        + (
+                            "Tip: Start local Ollama (`ollama serve`) for interactive generation on TLP:RED documents, "
+                            "or queue TLP:CLEAR tasks to your subscription MCP inbox."
+                        )
+                    )
+
+                researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=researcher,
+                    action="copilot_assist",
+                    prompt_summary=f"[{mode}] {message[:120]}",
+                    agent_client="copilot-drawer",
+                    model_id=source_mode,
+                    tlp=tlp_lvl.value,
+                    verified_outcome="feature_gap" if feature_gap_detected else "advised",
+                )
+
+                self._send_json(
+                    200,
+                    {
+                        "source": source_mode,
+                        "reply": reply_text,
+                        "self_awareness": awareness,
+                        "feature_gap_detected": feature_gap_detected,
+                        "suggested_proposal_title": message[:72] if feature_gap_detected else "",
+                    },
+                )
+                return
+
+            if parsed.path == "/api/assistant/propose-feature":
+                title = str(body.get("title") or "").strip()
+                rationale = str(body.get("rationale") or "").strip()
+                create_branch = bool(body.get("create_branch", False))
+                detected_by = str(body.get("detected_by") or "local_copilot")
+                target_modules = body.get("target_modules")
+                if not title:
+                    self._send_json(400, {"error": "Provide a non-empty feature proposal title."})
+                    return
+                repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
+                if repo_root is None:
+                    self._send_json(500, {"error": "Repository root not found."})
+                    return
+                try:
+                    out = create_safe_feature_branch_proposal(
+                        repo_root=repo_root,
+                        title=title,
+                        rationale=rationale,
+                        target_modules=target_modules if isinstance(target_modules, list) else None,
+                        detected_by=detected_by,
+                        create_branch=create_branch,
+                    )
+                    researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=researcher,
+                        action="propose_feature_branch",
+                        prompt_summary=f"{out['branch']}: {title}",
+                        agent_client="copilot-drawer",
+                        model_id=detected_by,
+                        verified_outcome="branch_created" if out["branch_created"] else "spec_preview",
+                    )
+                    self._send_json(200, out)
+                except Exception as exc:
+                    self._send_json(409, {"error": str(exc)})
                 return
 
             self._send_json(404, {"error": f"Not found: {parsed.path}"})

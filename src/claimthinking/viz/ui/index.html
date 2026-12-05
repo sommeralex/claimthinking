@@ -46,6 +46,7 @@
         </button>
         <button type="button" class="btn btn-ghost btn-sm" id="copyViewLinkBtn" title="Copy direct link to active view">Link</button>
         <button type="button" class="btn btn-ghost btn-sm" id="quickJumpBtn" title="Quick jump palette (/)">⌘K</button>
+        <button type="button" class="btn btn-primary btn-sm" id="copilotToggleBtn" title="Self-aware local AI copilot & safe branch proposer">Copilot</button>
         <button class="btn btn-secondary btn-sm" id="exportHtmlBtn" title="Download self-contained standalone HTML snapshot">Export</button>
         <button class="btn btn-ghost btn-sm" id="themeToggleBtn" aria-label="Toggle color theme">Dark</button>
       </div>
@@ -90,6 +91,27 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="usp-section card">
+          <div class="card-header">
+            <div>
+              <h3 style="margin:0;">Why Claimthinking? Comparison with Research Tools</h3>
+              <p class="muted" style="margin:2px 0 0;font-size:12.5px;">Dedicated epistemic verification, TLP anti-scooping privacy, SI units, and self-aware local vs. Frontier routing.</p>
+            </div>
+            <span class="badge badge-info" id="homeSyncBadge">Home Synced</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table usp-table" id="homeComparisonTable"></table>
+          </div>
+          <details class="disclosure" style="margin-top:10px;">
+            <summary>
+              <span>Semi-Automatic Narrative Policy (20-Commit Rule)</span>
+              <span class="badge badge-muted" id="homeSyncCounterPill">0/20 commits</span>
+            </summary>
+            <p class="muted" style="margin:4px 0 6px;">Raw git commit logs aren’t self-explanatory for researchers. Every 20 commits, an LLM editorial pass refreshes this Startpage narrative &amp; USPs in plain language.</p>
+            <pre class="quote-box mono" id="homeSyncPromptPre" style="white-space:pre-wrap;font-size:0.8rem;"></pre>
+          </details>
         </div>
 
         <div class="scrolly-close">
@@ -622,6 +644,42 @@
       </div>
     </footer>
   </div>
+
+  <!-- Slide-Over Self-Aware Research Copilot & Feature Proposer Drawer -->
+  <aside id="copilotDrawer" class="copilot-drawer hidden" aria-label="Self-Aware Research Copilot">
+    <div class="modal-header">
+      <div>
+        <strong style="font-size:14.5px;">Self-Aware Research Copilot</strong>
+        <span class="badge badge-info" id="copilotContextBadge">General Vault</span>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
+    </div>
+    <div class="copilot-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <select id="copilotModelSelect" aria-label="Copilot model" style="flex:1;min-width:140px;"></select>
+        <select id="copilotModeSelect" aria-label="Copilot task mode" style="flex:1;min-width:160px;">
+          <option value="reflect">Reflect / Generate Hypotheses</option>
+          <option value="model_advice">Check Local vs. Edge vs. Frontier</option>
+          <option value="feature_gap">Propose Code Feature (ai-draft/*)</option>
+        </select>
+      </div>
+      <div id="copilotAwarenessBox" class="profile-card" style="margin-bottom:8px;font-size:12px;"></div>
+      <div id="copilotMessagesBox" class="copilot-messages"></div>
+      <form id="copilotForm" style="display:flex;flex-direction:column;gap:8px;">
+        <textarea id="copilotInput" rows="3" placeholder="Ask about the focused paper page, challenge a hypothesis, or describe a missing feature you need…"></textarea>
+        <button type="submit" class="btn btn-primary btn-sm">Ask Self-Aware Assistant</button>
+      </form>
+      <div id="copilotFeatureDraftBox" class="profile-card hidden" style="margin-top:8px;border-left:4px solid var(--violet);">
+        <div class="section-label" style="margin-top:0;">Safe Repo Evolution (Main Protected)</div>
+        <input type="text" id="copilotDraftTitle" placeholder="Feature proposal title…" style="width:100%;margin-bottom:6px;" />
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="copilotDraftPreviewBtn">Preview Spec</button>
+          <button type="button" class="btn btn-primary btn-sm" id="copilotDraftBranchBtn">Create ai-draft/* Branch</button>
+        </div>
+        <div id="copilotDraftOutput" class="muted" style="margin-top:6px;font-size:12px;"></div>
+      </div>
+    </div>
+  </aside>
 
   <!-- Source Proof Spotlight / Info Popover Modal -->
   <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">

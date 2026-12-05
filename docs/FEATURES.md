@@ -3,6 +3,8 @@
 > Single source of truth for major capabilities, thematic grouping, implementation status, module locations, and verification evidence. Updated continuously per [`AGENTS.md`](../AGENTS.md).
 >
 > **Status Legend:** `planned` · `in_progress` · `built_local` · `verified` · `released`
+>
+> <!-- home-narrative-sync: f13c9f5 2026-12-05 -->
 
 ---
 
@@ -63,3 +65,5 @@
 | **CT-020** | Live Project Status & Git Progress Tracking View | `src/claimthinking/project_status.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | Parses `docs/FEATURES.md`, `docs/IDEA_LOG.md`, and live `git log` / branch sync state directly in `/api/project` and View 7. |
 | **CT-023** | Apple-Style Scrollytelling Home Page Driven Live by `FEATURES.md` | `src/claimthinking/viz/ui/index.html`, `src/claimthinking/viz/ui/styles.css`, `src/claimthinking/viz/ui/app.js` | `verified` | Default Home overview (`#view-home`) with sticky scroll stages, `IntersectionObserver` progression, and live Git/Feature/Benchmark telemetry. |
 | **CT-025** | Standard Web Ergonomics & Workspace Agent Skills (`.agents/skills/`) | `src/claimthinking/viz/ui/`, `.agents/skills/*/SKILL.md` | `verified` | Clickable `#home` brand link, URL hash routing (`hashchange`), `⌘K`/`/` quick-jump palette, non-blocking toasts, back-to-top button, interactive TLP shield modal, and 3 workspace skills. |
+| **CT-026** | Semi-Automatic Home Narrative Sync (20-Commit Rule) & Competitive USP Matrix | `AGENTS.md`, `docs/FEATURES.md`, `src/claimthinking/project_status.py`, `src/claimthinking/viz/ui/` | `verified` | Tracks `commits_since_sync` vs. 20-commit threshold (`home-narrative-sync`), exposes copyable LLM refresh prompt, and displays research-tool USP comparison table on Home. |
+| **CT-027** | Graph-to-Document Reader, Self-Aware Research Copilot & Safe `ai-draft/*` Branch Governance | `CONTRIBUTING.md`, `.github/`, `src/claimthinking/agents.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | Direct jump from Graph/DMS to multi-page paper reader, self-aware Local/Edge/Frontier reflection drawer, and isolated `ai-draft/*` PR branch proposals protecting `main`. |

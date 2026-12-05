@@ -184,6 +184,22 @@
 
 ---
 
+## 2026-12-05 — 20-Commit Semi-Automatic Home Rule, USP Matrix, Graph-to-Doc Copilot & Open-Source Branch Governance
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `si-units`, `20-commit-rule`, `usp-comparison`, `graph-to-doc`, `self-aware-copilot`, `branch-governance`
+- **User Prompt / Core Ideas:**
+  1. Asked for clear layman-friendly explanation of SI units and how deterministic bounds prevent hidden cross-paper unit contradictions.
+  2. Defined the **Semi-Automatic Homepage Currency Rule**: raw git commit subjects aren't readable for end users; every 20 commits (or major milestones), an LLM editorial pass should refresh the Home narrative + competitive USP comparison table against typical research tools (`Zotero`, `Obsidian`, `Elicit`, `NotebookLM`, `PaperQA2`).
+  3. Requested jumping directly from Constellation Graph nodes into source documents to reflect or generate hypotheses using a **self-aware local LLM** (knowing when local MoE vs. small edge 7B vs. Frontier is strongest) via an omnipresent Copilot drawer that can also propose new features safely on isolated branches under clean open-source branch management.
+- **Synthesis & Architectural Implications:**
+  - Added **Rule 6 (20-Commit Narrative Sync)** & **Rule 7 (Branch & AI-Draft Guard)** to [`AGENTS.md`](../AGENTS.md) (+ synced copies), plus [`CONTRIBUTING.md`](../CONTRIBUTING.md), `.github/pull_request_template.md`, `.github/workflows/ci.yml`, and `parse_home_sync_status()` / `get_competitive_usp_matrix()` in [`project_status.py`](../src/claimthinking/project_status.py).
+  - Built [`build_model_self_awareness()`](../src/claimthinking/agents.py), [`create_safe_feature_branch_proposal()`](../src/claimthinking/agents.py), `POST /api/assistant/chat`, and `POST /api/assistant/propose-feature` in [`server.py`](../src/claimthinking/server.py).
+  - Built interactive **Document Reader Modal** (`openDocumentReaderModal` accessible from Graph claims/papers/proofs and DMS rows) + slide-over **Self-Aware Copilot Drawer** (`#copilotDrawer`) + **Home Competitive USP Table** (`#homeComparisonTable`).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

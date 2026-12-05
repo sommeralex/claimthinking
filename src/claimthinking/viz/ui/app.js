@@ -40,6 +40,8 @@
     nodePositions: new Map(),
     isSnapshot: false,
     benchJob: null,
+    copilotTarget: null,
+    copilotMessages: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -273,7 +275,11 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        closeModal();
+        if (!$("modalBackdrop").classList.contains("hidden")) {
+          closeModal();
+        } else {
+          $("copilotDrawer").classList.add("hidden");
+        }
         return;
       }
       const tag = (e.target && e.target.tagName) || "";
@@ -706,6 +712,20 @@
     $("modalBackdrop").addEventListener("click", (e) => {
       if (e.target === $("modalBackdrop")) closeModal();
     });
+
+    $("copilotToggleBtn").addEventListener("click", () => {
+      $("copilotDrawer").classList.toggle("hidden");
+      if (!$("copilotDrawer").classList.contains("hidden")) renderCopilotAwareness();
+    });
+    $("copilotCloseBtn").addEventListener("click", () => $("copilotDrawer").classList.add("hidden"));
+    $("copilotModelSelect").addEventListener("change", renderCopilotAwareness);
+    $("copilotModeSelect").addEventListener("change", () => {
+      $("copilotFeatureDraftBox").classList.toggle("hidden", $("copilotModeSelect").value !== "feature_gap");
+      renderCopilotAwareness();
+    });
+    $("copilotForm").addEventListener("submit", submitCopilotChat);
+    $("copilotDraftPreviewBtn").addEventListener("click", () => submitCopilotFeatureProposal(false));
+    $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
   }
 
   function renderAll() {
@@ -733,6 +753,8 @@
     renderDMSView();
     renderRadarAndTrafficView();
     renderProjectView();
+    populateCopilotModels();
+    renderCopilotAwareness();
     updateScrollyProgress();
   }
 
@@ -1015,6 +1037,23 @@
 
     syncHomeActiveChapter(chapters, state.homeChapter);
     $("homeCloseSub").textContent = `${features.length} tracked features · ${commits.length} recent Git commits on ${ps.git && ps.git.branch ? ps.git.branch : "main"} · Updated automatically from docs/FEATURES.md.`;
+
+    const usp = ps.usp_comparison || { columns: [], rows: [] };
+    if (usp.columns && usp.columns.length) {
+      $("homeComparisonTable").innerHTML = `
+        <thead><tr><th>Capability</th>${usp.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+        <tbody>${(usp.rows || []).map((row) => `
+          <tr>
+            <td><strong>${esc(row.dimension)}</strong></td>
+            ${(row.values || []).map((v, vIdx) => `<td>${vIdx === row.values.length - 1 ? `<span class="badge badge-success">${esc(v)}</span>` : esc(v)}</td>`).join("")}
+          </tr>`).join("")}</tbody>`;
+    }
+
+    const sync = ps.home_sync_status || { commits_since_sync: 0, threshold: 20, refresh_due: false, status_label: "Home Synced", refresh_prompt: "" };
+    $("homeSyncBadge").textContent = sync.refresh_due ? "Narrative Refresh Due" : "Home Synced";
+    $("homeSyncBadge").className = `badge ${sync.refresh_due ? "badge-warn" : "badge-success"}`;
+    $("homeSyncCounterPill").textContent = `${sync.commits_since_sync || 0}/${sync.threshold || 20} commits`;
+    $("homeSyncPromptPre").textContent = sync.refresh_prompt || "";
   }
 
   function populateHypothesisFilter() {
@@ -1189,6 +1228,17 @@
     } else if (concept) {
       box.innerHTML = `<span class="badge badge-info">Concept</span><h3>${esc(concept.title)}</h3><div class="quote-box">${esc(concept.body)}</div>`;
     }
+
+    box.querySelectorAll("[data-open-doc]").forEach((el) => {
+      el.addEventListener("click", () => {
+        openDocumentReaderModal(el.dataset.openDoc, Number(el.dataset.docPage || 1), el.dataset.docQuote || "");
+      });
+    });
+    box.querySelectorAll("[data-reflect-type]").forEach((el) => {
+      el.addEventListener("click", () => {
+        openCopilotForTarget(el.dataset.reflectType, el.dataset.reflectId, Number(el.dataset.reflectPage || 1));
+      });
+    });
   }
 
   function renderHypothesisInspector(hyp) {
@@ -1212,6 +1262,9 @@
       </div>
       <h3 style="margin:8px 0 4px;">${esc(hyp.id)} · ${esc(hyp.title)}</h3>
       <p style="margin:0 0 8px;">${esc(hyp.statement)}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">Reflect / Challenge (Self-Aware AI)</button>
+      </div>
       ${!hyp.counter_evidence_checked ? `<div class="quote-box quote-bad"><strong>UNTESTED:</strong> No counter-evidence check yet.</div>` : ""}
 
       <details class="disclosure" ${hood.contradicting.length ? "open" : ""}>
@@ -1254,6 +1307,8 @@
       <div class="muted">${esc(c.source)}, p. ${esc(c.page)} · ${esc(c.verification_reason)}</div>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" id="openProofFromInspector">Source Spotlight</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(c.source)}" data-doc-page="${esc(c.page)}" data-doc-quote="${esc(c.quote)}">Open Full Document →</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-reflect-type="claim" data-reflect-id="${esc(c.id)}">Reflect (Copilot)</button>
         ${!state.isSnapshot && c.status !== "approved" ? `<button class="btn btn-secondary btn-sm" data-set-claim-status="approved">Approve</button>` : ""}
         ${!state.isSnapshot && c.status !== "rejected" ? `<button class="btn btn-ghost btn-sm" data-set-claim-status="rejected">Reject</button>` : ""}
       </div>
@@ -1269,6 +1324,10 @@
       <h3 style="margin:8px 0 4px;">${esc(p.title)}</h3>
       <div class="muted">${esc(p.authors.join(", "))} (${esc(p.year)})</div>
       <p style="font-size:13px;">${esc(p.abstract)}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;">
+        <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(p.id)}" data-doc-page="1">Open Document Reader →</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="paper" data-reflect-id="${esc(p.id)}" data-reflect-page="1">Generate Hypotheses (Local AI)</button>
+      </div>
       <details class="disclosure">
         <summary><span>Archived Pages &amp; SHA-256 Fixity</span><span class="badge badge-muted">${p.pages.length}p</span></summary>
         <div class="mono" style="margin-bottom:8px;">SHA-256: ${esc(p.sha256.slice(0, 24))}…</div>
@@ -1668,7 +1727,10 @@
     `;
     const manifest = state.workspace.dms_manifest || [];
     $("dmsCountPill").textContent = `${manifest.length} papers`;
-    $("dmsTable").innerHTML = `<thead><tr><th>Citekey</th><th>Title</th><th>Year</th><th>TLP</th><th>SHA-256</th></tr></thead><tbody>${manifest.map((m) => `<tr><td class="mono"><strong>${esc(m.record_id)}</strong></td><td>${esc(m.title)}</td><td class="mono">${esc(m.year)}</td><td><span class="badge ${m.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(m.tlp)}</span></td><td class="mono">${esc(m.sha256.slice(0, 12))}…</td></tr>`).join("")}</tbody>`;
+    $("dmsTable").innerHTML = `<thead><tr><th>Citekey</th><th>Title</th><th>Year</th><th>TLP</th><th>SHA-256</th></tr></thead><tbody>${manifest.map((m) => `<tr><td class="mono"><button type="button" class="btn btn-ghost btn-sm mono" data-open-doc="${esc(m.record_id)}"><strong>${esc(m.record_id)}</strong></button></td><td>${esc(m.title)}</td><td class="mono">${esc(m.year)}</td><td><span class="badge ${m.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(m.tlp)}</span></td><td class="mono">${esc(m.sha256.slice(0, 12))}…</td></tr>`).join("")}</tbody>`;
+    $("dmsTable").querySelectorAll("[data-open-doc]").forEach((btn) => {
+      btn.addEventListener("click", () => openDocumentReaderModal(btn.dataset.openDoc, 1, ""));
+    });
     const st = stores.stats || {};
     const nosqlCols = Array.isArray(st.nosql_collections)
       ? st.nosql_collections
@@ -1914,7 +1976,217 @@
       <p><strong>Claim:</strong> ${esc(c.statement)}</p>
       <div class="quote-box ${c.verified ? "" : "quote-bad"}">${esc(c.quote)}</div>
       <div class="section-label">Archived Page Context</div>
-      <div class="quote-box">${pageHtml}</div>`);
+      <div class="quote-box">${pageHtml}</div>
+      <div class="toolbar-group" style="margin-top:10px;">
+        <button type="button" class="btn btn-primary btn-sm" data-proof-open-doc="${esc(c.source)}" data-proof-page="${esc(c.page)}" data-proof-quote="${esc(c.quote)}">Open Full Document Reader →</button>
+      </div>`);
+    const docBtn = $("modalBody").querySelector("[data-proof-open-doc]");
+    if (docBtn) {
+      docBtn.addEventListener("click", () => openDocumentReaderModal(docBtn.dataset.proofOpenDoc, Number(docBtn.dataset.proofPage || 1), docBtn.dataset.proofQuote || ""));
+    }
+  }
+
+  /* =====================================================================
+     DOCUMENT READER (JUMP FROM GRAPH) & SELF-AWARE RESEARCH COPILOT
+     ===================================================================== */
+  function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "") {
+    const ws = state.workspace || { papers: [], claims: [] };
+    const paper = (ws.papers || []).find((p) => p.id === paperId);
+    if (!paper) {
+      showToast(`Document '${paperId}' not found in vault.`, "warn");
+      return;
+    }
+    const pages = paper.pages || [];
+    const curPgObj = pages.find((pg) => pg.page === activePage) || pages[0] || { page: 1, text: "No text extracted." };
+    let textHtml = esc(curPgObj.text);
+    const linkedClaims = (ws.claims || []).filter((c) => c.source === paper.id);
+    const pageClaims = linkedClaims.filter((c) => c.page === curPgObj.page);
+    const needle = highlightQuote || (pageClaims[0] && pageClaims[0].verified ? pageClaims[0].quote : "");
+    if (needle) {
+      const idx = curPgObj.text.indexOf(needle);
+      if (idx !== -1) {
+        textHtml = esc(curPgObj.text.slice(0, idx)) + `<mark>${esc(curPgObj.text.slice(idx, idx + needle.length))}</mark>` + esc(curPgObj.text.slice(idx + needle.length));
+      }
+    }
+
+    openModal(
+      `Document Reader — ${paper.id} (Page ${curPgObj.page}/${pages.length || 1})`,
+      `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+          <span class="badge ${paper.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(paper.tlp)}</span>
+          <span class="muted">${esc((paper.authors || []).join(", "))} (${esc(paper.year)}) · SHA-256 ${esc((paper.sha256 || "").slice(0, 12))}…</span>
+        </div>
+        <h3 style="margin:0 0 6px;">${esc(paper.title)}</h3>
+        <div class="doc-page-pills">
+          ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">Page ${pg.page}</button>`).join("")}
+        </div>
+        <div class="quote-box" style="max-height:240px;overflow-y:auto;white-space:pre-wrap;">${textHtml}</div>
+        <div class="section-label">Linked Claims on This Paper (${linkedClaims.length})</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+          ${linkedClaims.length ? linkedClaims.map((c) => `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}">${esc(c.id)} (p.${esc(c.page)}) · ${esc(c.status)}</button>`).join("") : `<span class="muted">No claims extracted yet.</span>`}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Generate / Reflect Hypotheses on Page ${curPgObj.page}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Evaluate in ACH Matrix →</button>
+        </div>
+      `
+    );
+
+    $("modalBody").querySelectorAll("[data-doc-pg]").forEach((btn) => {
+      btn.addEventListener("click", () => openDocumentReaderModal(paper.id, Number(btn.dataset.docPg || 1), ""));
+    });
+    $("modalBody").querySelectorAll("[data-doc-jump-claim]").forEach((btn) => {
+      btn.addEventListener("click", () => openClaimProofModal(btn.dataset.docJumpClaim));
+    });
+    const copBtn = $("modalBody").querySelector("[data-doc-copilot]");
+    if (copBtn) {
+      copBtn.addEventListener("click", () => {
+        closeModal();
+        openCopilotForTarget("paper", paper.id, curPgObj.page);
+      });
+    }
+    const achBtn = $("modalBody").querySelector("[data-doc-ach]");
+    if (achBtn) {
+      achBtn.addEventListener("click", () => {
+        closeModal();
+        switchView("ach");
+      });
+    }
+  }
+
+  function populateCopilotModels() {
+    const bm = (state.workspace && state.workspace.benchmarks) || {};
+    const installed = (bm.ollama_models || []).filter((m) => !(m.capabilities || []).includes("embedding") || (m.capabilities || []).includes("completion"));
+    const options = installed.map((m) => m.name);
+    if (!options.includes("qwen4:35b-a3b")) options.unshift("qwen4:35b-a3b");
+    if (!options.includes("edge-small-7b")) options.push("edge-small-7b (reference)");
+    const sel = $("copilotModelSelect");
+    const prev = sel.value;
+    sel.innerHTML = options.map((name) => `<option value="${esc(name.replace(" (reference)", ""))}">${esc(name)}</option>`).join("");
+    if (prev) sel.value = prev;
+  }
+
+  function openCopilotForTarget(targetType, targetId, page = 1) {
+    state.copilotTarget = { type: targetType, id: targetId, page };
+    $("copilotContextBadge").textContent = `${targetType}: ${targetId}${targetType === "paper" ? ` (p.${page})` : ""}`;
+    $("copilotDrawer").classList.remove("hidden");
+    $("copilotModeSelect").value = "reflect";
+    $("copilotFeatureDraftBox").classList.add("hidden");
+    if (!$("copilotInput").value.trim()) {
+      $("copilotInput").value = targetType === "paper"
+        ? `Propose one testable hypothesis and one falsification check from ${targetId} page ${page}, noting whether local or Frontier is safer.`
+        : `Challenge ${targetId} with strongest counter-evidence and verify model suitability.`;
+    }
+    renderCopilotAwareness();
+  }
+
+  function renderCopilotAwareness() {
+    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+    const ws = state.workspace || { papers: [], hypotheses: [], claims: [], benchmarks: {} };
+    const tgt = state.copilotTarget;
+    let tlp = "TLP:CLEAR";
+    if (tgt && tgt.type === "paper") {
+      const p = (ws.papers || []).find((x) => x.id === tgt.id);
+      if (p) tlp = p.tlp;
+    } else if (tgt && tgt.type === "hypothesis") {
+      const h = (ws.hypotheses || []).find((x) => x.id === tgt.id);
+      if (h) tlp = h.tlp;
+    } else if (tgt && tgt.type === "claim") {
+      const c = (ws.claims || []).find((x) => x.id === tgt.id);
+      if (c) tlp = c.tlp;
+    }
+    const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
+    const loc = runs.find((r) => r.model === model) || runs.find((r) => !String(r.origin || "").includes("frontier"));
+    const isEdge = /7b|8b|3b|4b|edge|mini/i.test(model) && !/35b/i.test(model);
+    const localText = isEdge ? "Compact Edge (~50-65% est.)" : (loc ? `${loc.passed_cases}/${loc.total_cases} (${Math.round(loc.overall_score * 100)}%)` : "Local MoE");
+    const policy = tlp !== "TLP:CLEAR"
+      ? `<span class="badge badge-danger">${esc(tlp)} · Localhost Only</span>`
+      : `<span class="badge badge-success">${esc(tlp)} · Cloud Eligible</span>`;
+    const advice = tlp !== "TLP:CLEAR"
+      ? "Confidential work stays strictly on local Ollama. Never escalated externally."
+      : isEdge
+        ? "Good for fast tagging/screening; escalate deep hypothesis falsification to qwen4:35b-a3b or Frontier."
+        : "Good for verbatim triage & reflection; escalate multi-paper formal schema extraction to Frontier.";
+    $("copilotAwarenessBox").innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+        <strong>Self-Awareness: ${esc(model)} (${esc(localText)})</strong>
+        ${policy}
+      </div>
+      <div class="muted">${esc(advice)}</div>
+    `;
+  }
+
+  function appendCopilotMessage(role, text) {
+    state.copilotMessages.push({ role, text });
+    $("copilotMessagesBox").innerHTML = state.copilotMessages
+      .map((m) => `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? "You" : "Claimthinking AI"}:</strong>\n${esc(m.text)}</div>`)
+      .join("");
+    $("copilotMessagesBox").scrollTop = $("copilotMessagesBox").scrollHeight;
+  }
+
+  async function submitCopilotChat(e) {
+    e.preventDefault();
+    const message = $("copilotInput").value.trim();
+    if (!message) return;
+    const mode = $("copilotModeSelect").value;
+    const model = $("copilotModelSelect").value || "qwen4:35b-a3b";
+    const tgt = state.copilotTarget || {};
+    appendCopilotMessage("user", message);
+    $("copilotInput").value = "";
+
+    if (state.isSnapshot) {
+      appendCopilotMessage(
+        "assistant",
+        `Static demo snapshot mode: run locally via 'claimthinking serve' for live Ollama generation on ${model}. Branch proposals require local repo write access.`
+      );
+      return;
+    }
+
+    try {
+      const res = await apiPost("/api/assistant/chat", {
+        message,
+        mode,
+        model,
+        target_type: tgt.type || "",
+        target_id: tgt.id || "",
+        page: tgt.page || 1,
+        researcher: $("activeUserInput").value.trim() || "researcher",
+      });
+      appendCopilotMessage("assistant", `${res.reply}`);
+      if (res.feature_gap_detected || mode === "feature_gap") {
+        $("copilotFeatureDraftBox").classList.remove("hidden");
+        if (!$("copilotDraftTitle").value.trim()) {
+          $("copilotDraftTitle").value = res.suggested_proposal_title || message.slice(0, 64);
+        }
+      }
+    } catch (err) {
+      appendCopilotMessage("assistant", `Error: ${err.message}`);
+      showToast(err.message, "error");
+    }
+  }
+
+  async function submitCopilotFeatureProposal(createBranch) {
+    const title = $("copilotDraftTitle").value.trim() || "New Research Capability";
+    const lastUser = [...state.copilotMessages].reverse().find((m) => m.role === "user");
+    const rationale = (lastUser && lastUser.text) || title;
+    if (state.isSnapshot) {
+      showToast("Branch creation is available in local server mode only.", "warn");
+      return;
+    }
+    try {
+      const res = await apiPost("/api/assistant/propose-feature", {
+        title,
+        rationale,
+        detected_by: $("copilotModelSelect").value || "local_copilot",
+        create_branch: createBranch,
+        researcher: $("activeUserInput").value.trim() || "researcher",
+      });
+      $("copilotDraftOutput").innerHTML = `<strong>${esc(res.branch)}</strong> · ${esc(res.note)}<pre class="quote-box mono" style="margin-top:6px;white-space:pre-wrap;font-size:11px;">${esc(res.markdown)}</pre>`;
+      showToast(res.branch_created ? `Created isolated branch ${res.branch}` : `Generated preview for ${res.branch}`, "success");
+    } catch (err) {
+      $("copilotDraftOutput").textContent = err.message;
+      showToast(err.message, "error");
+    }
   }
 
   function openModal(title, html) { $("modalTitle").textContent = title; $("modalBody").innerHTML = html; $("modalBackdrop").classList.remove("hidden"); }

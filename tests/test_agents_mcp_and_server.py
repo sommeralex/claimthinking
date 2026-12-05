@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -10,7 +11,12 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from claimthinking.agents import evaluate_agent_traffic_light, simulate_shared_lab_economics
+from claimthinking.agents import (
+    build_model_self_awareness,
+    create_safe_feature_branch_proposal,
+    evaluate_agent_traffic_light,
+    simulate_shared_lab_economics,
+)
 from claimthinking.benchmark import (
     BenchmarkCancelledError,
     get_benchmark_suite,
@@ -279,6 +285,71 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
             bm04 = next(s for s in direct_guide["scenarios"] if s["case_id"] == "BM-04")
             self.assertEqual(bm04["recommended_tier"], "frontier")
             self.assertTrue(bm04["frontier_result"]["passed"])
+
+    def test_self_awareness_doc_copilot_and_safe_ai_draft_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir(parents=True)
+            subprocess.run(["git", "-C", str(root), "init", "-b", "main"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.org"], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+            (root / "README.md").write_text("# Test\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", "README.md"], check=True)
+            subprocess.run(["git", "-C", str(root), "commit", "-m", "init"], check=True, capture_output=True)
+
+            # TLP:RED enforces local only even when model self-awareness runs
+            aw_red = build_model_self_awareness("qwen4:35b-a3b", [], get_reference_model_profiles(), TLPLevel.RED)
+            self.assertFalse(aw_red["cloud_allowed"])
+            self.assertIn("LOCAL ONLY", aw_red["edge_vs_local_vs_frontier_advice"])
+
+            aw_edge = build_model_self_awareness("edge-small-7b", [], get_reference_model_profiles(), TLPLevel.CLEAR)
+            self.assertEqual(aw_edge["tier"], "edge_small")
+            self.assertIn("escalate", aw_edge["edge_vs_local_vs_frontier_advice"].lower())
+
+            # Creating an ai-draft/* proposal keeps main completely untouched
+            res = create_safe_feature_branch_proposal(
+                repo_root=root,
+                title="Add NASA ADS Query Connector",
+                rationale="Requested during hypothesis reflection.",
+                target_modules=["src/claimthinking/connectors/literature.py"],
+                detected_by="qwen4:35b-a3b",
+                create_branch=True,
+            )
+            self.assertTrue(res["branch_created"])
+            self.assertTrue(res["branch"].startswith("ai-draft/"))
+            cur = subprocess.run(["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(cur, "main")
+            self.assertFalse((root / res["proposal_path"]).exists())
+
+            # Test offline copilot endpoint over HTTP against copy of demo vault
+            vdir = Path(tmp) / "vault"
+            shutil.copytree(DEMO_VAULT, vdir)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(vdir))
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                req = Request(
+                    f"http://127.0.0.1:{port}/api/assistant/chat",
+                    data=json.dumps({
+                        "message": "Reflect on hypotheses for kim2025 page 6 and propose new feature for Jy/beam",
+                        "mode": "offline_only",
+                        "model": "qwen4:35b-a3b",
+                        "target_type": "paper",
+                        "target_id": "kim2025",
+                        "page": 6,
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req, timeout=5) as r:
+                    self.assertEqual(r.status, 200)
+                    data = json.loads(r.read().decode("utf-8"))
+                    self.assertTrue(data["feature_gap_detected"])
+                    self.assertIn("qwen4:35b-a3b", data["reply"])
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 if __name__ == "__main__":

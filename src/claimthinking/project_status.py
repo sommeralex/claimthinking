@@ -55,6 +55,85 @@ def parse_features_markdown(features_path: Path) -> List[Dict[str, Any]]:
     return rows
 
 
+def parse_home_sync_status(features_path: Path, repo_root: Path, threshold: int = 20) -> Dict[str, Any]:
+    """Check how many commits have landed since the last semantic Home narrative refresh."""
+    anchor_commit = ""
+    anchor_date = ""
+    if features_path.exists():
+        m = re.search(
+            r"<!--\s*home-narrative-sync:\s*([a-fA-F0-9]+)\s+(\d{4}-\d{2}-\d{2})\s*-->",
+            features_path.read_text(encoding="utf-8"),
+        )
+        if m:
+            anchor_commit = m.group(1)
+            anchor_date = m.group(2)
+
+    commits_since = 0
+    if anchor_commit and (repo_root / ".git").exists():
+        cnt_raw = _run_git(repo_root, "rev-list", "--count", f"{anchor_commit}..HEAD")
+        if cnt_raw.isdigit():
+            commits_since = int(cnt_raw)
+
+    refresh_due = commits_since >= threshold
+    return {
+        "anchor_commit": anchor_commit or "HEAD",
+        "anchor_date": anchor_date,
+        "commits_since_sync": commits_since,
+        "threshold": threshold,
+        "refresh_due": refresh_due,
+        "status_label": (
+            f"Narrative refresh due ({commits_since}/{threshold} commits)"
+            if refresh_due
+            else f"Home synced ({commits_since}/{threshold} commits until next LLM refresh)"
+        ),
+        "refresh_prompt": (
+            "Review recent Git commits and docs/FEATURES.md since "
+            f"{anchor_commit or 'HEAD'}, rewrite the plain-language Home narrative & USPs for domain researchers, "
+            "and advance the `<!-- home-narrative-sync: <HEAD> <YYYY-MM-DD> -->` anchor."
+        ),
+    }
+
+
+def get_competitive_usp_matrix() -> Dict[str, Any]:
+    """Return structured comparison of Claimthinking vs. typical research tools."""
+    return {
+        "columns": [
+            "Zotero + AI",
+            "Obsidian",
+            "Elicit / Consensus",
+            "NotebookLM",
+            "PaperQA2",
+            "Claimthinking",
+        ],
+        "rows": [
+            {
+                "dimension": "Anti-Scooping Firewall (TLP:RED Local Only)",
+                "values": ["Partial (local files)", "Local / cloud plugins", "Cloud SaaS", "Cloud SaaS", "API default", "Strict Localhost Firewall"],
+            },
+            {
+                "dimension": "Deterministic Verbatim Quote Check (Belegpflicht)",
+                "values": ["Manual", "Manual", "Opaque AI", "Clickable, no tamper check", "LLM-checked", "Character Checksum Proof"],
+            },
+            {
+                "dimension": "Falsification-First (Popper + Heuer ACH + Toulmin)",
+                "values": ["None", "Manual templates", "Confirm-biased", "Summaries", "Q&A only", "Interactive ACH + Counter-Probe"],
+            },
+            {
+                "dimension": "Deterministic SI Units & Interval Clash Checks",
+                "values": ["None", "None", "None", "None", "None", "Built-In SI & Bounds Solver"],
+            },
+            {
+                "dimension": "Self-Aware Local vs. Frontier Model Benchmarks",
+                "values": ["None", "None", "Fixed Cloud", "Fixed Cloud", "Config only", "Live Ollama vs. Frontier MCP"],
+            },
+            {
+                "dimension": "Graph -> Document Reader & Safe AI Branches",
+                "values": ["Folder tree", "Hairball graph", "Tables", "Chat notes", "CLI only", "Jump-to-Page + Copilot + PR Branches"],
+            },
+        ],
+    }
+
+
 def parse_pdf_coverage_markdown(doc_path: Path) -> Dict[str, Any]:
     """Parse original `paper-bibliothek.pdf` requirement coverage rows and counts."""
     empty = {
@@ -196,9 +275,13 @@ def get_git_progress(repo_root: Path, max_commits: int = 20) -> Dict[str, Any]:
     if current is not None:
         commits.append(current)
 
+    branches_raw = _run_git(repo_root, "branch", "--list")
+    branches = [ln.lstrip("* ").strip() for ln in branches_raw.splitlines() if ln.strip()]
+
     return {
         "available": True,
         "branch": branch,
+        "branches": branches,
         "remote_url": remote_url,
         "ahead": ahead,
         "behind": behind,
@@ -246,8 +329,10 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
                 "repo_rel_path": "docs/assets/claimthinking-updated-guide-en.pdf",
                 "github_url": f"{meta['repository_url']}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf",
             },
+            "home_sync_status": parse_home_sync_status(Path("/nonexistent"), Path("/nonexistent")),
+            "usp_comparison": get_competitive_usp_matrix(),
             "ideas": [],
-            "git": {"available": False, "commits": []},
+            "git": {"available": False, "branches": [], "commits": []},
         }
 
     features = parse_features_markdown(root / "docs" / "FEATURES.md")
@@ -274,6 +359,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
         "github_url": f"{meta['repository_url']}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf",
     }
 
+    features_path = root / "docs" / "FEATURES.md"
     return {
         **meta,
         "repo_root": str(root),
@@ -283,6 +369,8 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
         "counts": counts,
         "pdf_coverage": parse_pdf_coverage_markdown(root / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md"),
         "updated_guide_pdf": updated_guide_pdf,
+        "home_sync_status": parse_home_sync_status(features_path, root),
+        "usp_comparison": get_competitive_usp_matrix(),
         "ideas": parse_idea_log_headings(root / "docs" / "IDEA_LOG.md"),
         "git": get_git_progress(root),
     }

@@ -83,3 +83,10 @@
 5. **Explicit Deployment Only (No Auto-Deploy on Git Push):**
    - Automatic Vercel deployments on `git push` MUST remain disabled (`"git": { "deploymentEnabled": false }` in `vercel.json`).
    - A `git commit` or `git push` is NEVER an instruction to deploy; Vercel deployments happen **only when explicitly triggered** (`vercel --prod` or manual trigger in the Vercel dashboard).
+6. **Semi-Automatic Homepage Narrative Refresh (20-Commit Rule):**
+   - Maintain a baseline commit anchor `<!-- home-narrative-sync: <hash> <date> -->` inside `docs/FEATURES.md` (`parse_home_sync_status()`).
+   - Raw developer Git logs are not self-explanatory for researchers. Whenever **≥ 20 commits** accumulate since the anchor (or major milestones ship), an LLM editorial pass MUST update the Home page narrative & USP highlights in plain language and advance the anchor commit.
+7. **Open-Source Branch Management & AI-Draft Guard:**
+   - Never allow autonomous chatbot edits or external contributions to rewrite `main` directly.
+   - Use scoped branches (`feat/<id>-<slug>`, `fix/<slug>`, `docs/<slug>`, and `ai-draft/<slug>` for assistant-proposed code drafts).
+   - Every Pull Request MUST pass automated tests (`unittest`, JS check, TLP hygiene) and human maintainer review before merging into `main` (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
