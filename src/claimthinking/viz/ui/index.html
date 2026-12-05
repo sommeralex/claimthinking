@@ -31,6 +31,10 @@
       </nav>
 
       <div class="topbar-actions">
+        <div class="global-bench-pill hidden" id="globalBenchPill" title="Benchmark running in background">
+          <span id="globalBenchText" style="cursor:pointer;">Bench 0/6</span>
+          <button type="button" id="globalBenchCancelBtn" title="Cancel running benchmark">✕</button>
+        </div>
         <label class="field-inline" title="Attributed researcher identity for prompts, whiteboard, and audit logs">
           <span class="badge badge-info" id="osBadge">OS</span>
           <input type="text" id="activeUserInput" value="Alexander" style="width:98px;" aria-label="Active researcher name" />
@@ -172,7 +176,18 @@
           </div>
         </div>
 
-        <div id="benchLiveProgress" class="banner-info hidden"></div>
+        <div id="benchLiveProgress" class="progress-card hidden">
+          <div class="progress-header">
+            <div>
+              <strong id="benchProgressLabel">Preparing benchmark…</strong>
+              <span class="muted mono" id="benchProgressMeta" style="margin-left:8px;">0% · 0.0s</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-danger-outline" id="cancelLiveBenchBtn">Cancel</button>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="benchProgressTrack">
+            <div class="progress-fill" id="benchProgressFill"></div>
+          </div>
+        </div>
 
         <div class="two-col-grid">
           <div class="card">

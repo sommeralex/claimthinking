@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -379,13 +380,18 @@ def get_reference_model_profiles() -> List[Dict[str, Any]]:
     ]
 
 
+class BenchmarkCancelledError(Exception):
+    """Raised when a live benchmark case is cancelled by the user."""
+
+
 def run_single_benchmark_case(
     model: str,
     case_id: str,
     base_url: Optional[str] = None,
     timeout_s: int = 90,
+    cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
-    """Run a single deterministic benchmark case against local Ollama for interactive UI feedback."""
+    """Run a single deterministic benchmark case against local Ollama with streaming cancellation."""
     if requests is None:
         raise RuntimeError("requests package is required for live Ollama benchmarks.")
     endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
@@ -397,7 +403,7 @@ def run_single_benchmark_case(
     t0 = time.perf_counter()
     payload = {
         "model": model,
-        "stream": False,
+        "stream": True,
         "think": False,
         "options": {"temperature": 0.0, "num_predict": 320},
         "messages": [
@@ -405,13 +411,31 @@ def run_single_benchmark_case(
             {"role": "user", "content": case.prompt},
         ],
     }
-    resp = requests.post(f"{endpoint}/api/chat", json=payload, timeout=timeout_s)
-    resp.raise_for_status()
-    data = resp.json()
+    chunks: List[str] = []
+    eval_count = 0
+    eval_dur = 0
+
+    with requests.post(f"{endpoint}/api/chat", json=payload, stream=True, timeout=timeout_s) as resp:
+        resp.raise_for_status()
+        for raw_line in resp.iter_lines(decode_unicode=True):
+            if cancel_event is not None and cancel_event.is_set():
+                raise BenchmarkCancelledError(f"Cancelled during {case_id}")
+            if not raw_line:
+                continue
+            data = json.loads(raw_line)
+            msg = (data.get("message") or {}).get("content") or ""
+            if msg:
+                chunks.append(msg)
+            if data.get("done"):
+                eval_count = int(data.get("eval_count") or 0)
+                eval_dur = int(data.get("eval_duration") or 0)
+                break
+
+    if cancel_event is not None and cancel_event.is_set():
+        raise BenchmarkCancelledError(f"Cancelled during {case_id}")
+
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    content = (data.get("message") or {}).get("content") or ""
-    eval_count = int(data.get("eval_count") or 0)
-    eval_dur = int(data.get("eval_duration") or 0)
+    content = "".join(chunks)
     grade = case.grader(content)
     tok_per_sec = (eval_count / (eval_dur / 1e9)) if eval_dur > 0 else 0.0
 

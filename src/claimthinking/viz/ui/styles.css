@@ -708,3 +708,65 @@ details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; b
 }
 .commit-item:last-child { border-bottom: none; }
 
+/* Non-blocking Benchmark Progress Bar & Topbar Background Pill */
+.progress-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+}
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.progress-track {
+  width: 100%;
+  height: 10px;
+  background: var(--bg-sunken);
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--good));
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.btn-danger-outline {
+  border-color: var(--bad);
+  color: var(--bad);
+  background: transparent;
+}
+.btn-danger-outline:hover { background: var(--bad-soft); }
+
+.global-bench-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.global-bench-pill button {
+  border: none;
+  background: transparent;
+  color: var(--bad);
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+

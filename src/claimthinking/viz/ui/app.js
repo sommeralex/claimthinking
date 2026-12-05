@@ -33,6 +33,7 @@
     featureFilter: "ALL",
     nodePositions: new Map(),
     isSnapshot: false,
+    benchJob: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -51,11 +52,12 @@
     return res.json();
   }
 
-  async function apiPost(path, body) {
+  async function apiPost(path, body, signal = undefined) {
     const res = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
     if (!res.ok) {
       const txt = await res.text();
@@ -211,8 +213,30 @@
       openModal("W3C SHACL Epistemic Graph Shapes", `<pre class="quote-box">${esc(state.workspace.shacl_ttl)}</pre>`);
     });
 
+    const cancelRunningBenchmark = async () => {
+      const job = state.benchJob;
+      if (!job || job.cancelled) return;
+      job.cancelled = true;
+      $("benchProgressLabel").textContent = `Cancelling benchmark on ${job.model}…`;
+      $("cancelLiveBenchBtn").disabled = true;
+      job.abortController.abort();
+      try {
+        await fetch("/api/benchmarks/cancel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ job_id: job.jobId }),
+        });
+      } catch (_) {}
+    };
+
+    $("cancelLiveBenchBtn").addEventListener("click", cancelRunningBenchmark);
+    $("globalBenchCancelBtn").addEventListener("click", cancelRunningBenchmark);
+    $("globalBenchText").addEventListener("click", () => {
+      document.querySelector('[data-view="benchmarks"]').click();
+    });
+
     $("runLiveBenchBtn").addEventListener("click", async () => {
-      if (state.isSnapshot) return;
+      if (state.isSnapshot || state.benchJob) return;
       const model = $("ollamaModelSelect").value;
       if (!model) {
         alert("No chat-capable local Ollama model detected.");
@@ -220,15 +244,42 @@
       }
       const btn = $("runLiveBenchBtn");
       const progressBox = $("benchLiveProgress");
+      const pill = $("globalBenchPill");
       const cases = state.workspace.benchmarks.suite_cases || [];
       const researcher = $("activeUserInput").value.trim() || "researcher";
+      const jobId = `job-${Date.now()}`;
+      const abortController = new AbortController();
+      const started = performance.now();
+
+      const job = { jobId, model, abortController, cancelled: false, completed: 0, total: cases.length };
+      state.benchJob = job;
 
       btn.disabled = true;
+      $("cancelLiveBenchBtn").disabled = false;
       progressBox.classList.remove("hidden");
-      const started = performance.now();
+      pill.classList.remove("hidden");
+
       const liveResults = [];
       let totalEvalTokens = 0;
       let totalEvalNs = 0;
+
+      const updateProgressUI = (labelText, pct) => {
+        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        $("benchProgressLabel").textContent = labelText;
+        $("benchProgressMeta").textContent = `${clamped}% · ${elapsed}s`;
+        $("benchProgressFill").style.width = `${clamped}%`;
+        $("benchProgressTrack").setAttribute("aria-valuenow", String(clamped));
+        $("globalBenchText").textContent = `Bench ${job.completed}/${job.total} (${clamped}%)`;
+        $("liveBenchStatus").textContent = `${labelText} (${elapsed}s)`;
+      };
+
+      const timer = setInterval(() => {
+        if (!state.benchJob) return;
+        const pct = job.total ? ((job.completed + 0.35) / job.total) * 100 : 10;
+        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+        $("benchProgressMeta").textContent = `${Math.min(99, Math.round(pct))}% · ${elapsed}s`;
+      }, 250);
 
       const buildPartialReport = () => {
         const avgScore = liveResults.length
@@ -251,14 +302,20 @@
 
       try {
         for (let i = 0; i < cases.length; i++) {
+          if (job.cancelled) break;
           const c = cases[i];
           btn.textContent = `Running ${i + 1}/${cases.length}…`;
-          const msg = `Running ${c.id} (${i + 1}/${cases.length}): ${c.title} on ${model}…`;
-          progressBox.textContent = msg;
-          $("liveBenchStatus").textContent = msg;
+          updateProgressUI(`Running ${c.id} (${i + 1}/${cases.length}): ${c.title} on ${model}`, (i / cases.length) * 100);
 
-          const res = await apiPost("/api/benchmarks/run-case", { model, case_id: c.id });
+          const res = await apiPost(
+            "/api/benchmarks/run-case",
+            { model, case_id: c.id, job_id: jobId },
+            abortController.signal
+          );
+          if (job.cancelled) break;
+
           liveResults.push(res);
+          job.completed = i + 1;
           totalEvalTokens += Number(res.eval_count || 0);
           totalEvalNs += Number(res.eval_duration_ns || 0);
 
@@ -266,18 +323,38 @@
           const others = (state.workspace.benchmarks.saved_local_runs || []).filter((r) => r.model !== model);
           state.workspace.benchmarks.saved_local_runs = [partial, ...others];
           renderLiveBenchmarkRuns();
+          updateProgressUI(`Completed ${c.id} (${i + 1}/${cases.length})`, ((i + 1) / cases.length) * 100);
         }
-        const finalReport = buildPartialReport();
-        await apiPost("/api/benchmarks/save", { report: finalReport, researcher });
-        const doneMsg = `Finished ${model}: ${finalReport.passed_cases}/${finalReport.total_cases} passed (${finalReport.avg_tokens_per_sec} tok/s in ${(finalReport.total_latency_ms / 1000).toFixed(1)}s).`;
-        progressBox.textContent = doneMsg;
-        $("liveBenchStatus").textContent = doneMsg;
+
+        if (job.cancelled) {
+          updateProgressUI(
+            `Cancelled after ${liveResults.length}/${cases.length} case(s) on ${model}.`,
+            (liveResults.length / Math.max(1, cases.length)) * 100
+          );
+        } else {
+          const finalReport = buildPartialReport();
+          await apiPost("/api/benchmarks/save", { report: finalReport, researcher });
+          updateProgressUI(
+            `Finished ${model}: ${finalReport.passed_cases}/${finalReport.total_cases} passed (${finalReport.avg_tokens_per_sec} tok/s)`,
+            100
+          );
+        }
       } catch (err) {
-        progressBox.textContent = `Benchmark error: ${err.message}`;
-        $("liveBenchStatus").textContent = `Error: ${err.message}`;
+        if (job.cancelled || err.name === "AbortError") {
+          updateProgressUI(
+            `Cancelled after ${liveResults.length}/${cases.length} case(s) on ${model}.`,
+            (liveResults.length / Math.max(1, cases.length)) * 100
+          );
+        } else {
+          updateProgressUI(`Error on ${model}: ${err.message}`, (liveResults.length / Math.max(1, cases.length)) * 100);
+        }
       } finally {
+        clearInterval(timer);
+        state.benchJob = null;
         btn.disabled = false;
         btn.textContent = "Run Live Local Benchmark";
+        $("cancelLiveBenchBtn").disabled = true;
+        pill.classList.add("hidden");
       }
     });
 

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 import urllib.parse
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from .agents import run_maxim_counter_probe
 from .benchmark import (
+    BenchmarkCancelledError,
     get_benchmark_suite,
     get_reference_model_profiles,
     list_ollama_models,
@@ -60,6 +62,8 @@ except ImportError:  # pragma: no cover
 
 
 _UI_DIR = Path(__file__).parent / "viz" / "ui"
+_BENCH_CANCEL_LOCK = threading.Lock()
+_BENCH_CANCEL_EVENTS: Dict[str, threading.Event] = {}
 
 
 def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> Dict[str, Any]:
@@ -334,11 +338,31 @@ def make_handler(vault_dir: Path):
             if parsed.path == "/api/benchmarks/run-case":
                 model = str(body.get("model") or "qwen4:35b-a3b")
                 case_id = str(body.get("case_id") or "")
+                job_id = str(body.get("job_id") or "default")
+                with _BENCH_CANCEL_LOCK:
+                    cancel_ev = _BENCH_CANCEL_EVENTS.setdefault(job_id, threading.Event())
+                if cancel_ev.is_set():
+                    self._send_json(499, {"cancelled": True, "case_id": case_id})
+                    return
                 try:
-                    result = run_single_benchmark_case(model=model, case_id=case_id)
+                    result = run_single_benchmark_case(
+                        model=model,
+                        case_id=case_id,
+                        cancel_event=cancel_ev,
+                    )
                     self._send_json(200, result)
+                except BenchmarkCancelledError:
+                    self._send_json(499, {"cancelled": True, "case_id": case_id})
                 except Exception as exc:
                     self._send_json(502, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/benchmarks/cancel":
+                job_id = str(body.get("job_id") or "default")
+                with _BENCH_CANCEL_LOCK:
+                    ev = _BENCH_CANCEL_EVENTS.setdefault(job_id, threading.Event())
+                    ev.set()
+                self._send_json(200, {"cancelled": True, "job_id": job_id})
                 return
 
             if parsed.path == "/api/benchmarks/save":

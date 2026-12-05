@@ -3,10 +3,10 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from claimthinking.agents import evaluate_agent_traffic_light, simulate_shared_lab_economics
-from claimthinking.benchmark import get_benchmark_suite, get_reference_model_profiles, run_single_benchmark_case
+from claimthinking.benchmark import BenchmarkCancelledError, get_benchmark_suite, get_reference_model_profiles, run_single_benchmark_case
 from claimthinking.connectors.peacethinking import PeacethinkingClient, PrivacyFirewallError
 from claimthinking.connectors.quotethinking import QuotethinkingClient
 from claimthinking.mcp_server import ClaimthinkingMCPServer
@@ -134,6 +134,19 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
             safe_ws = build_workspace_payload(DEMO_VAULT, exclude_tlp_red=True)
             self.assertFalse(any(p["tlp"] == "TLP:RED" for p in safe_ws["papers"]))
             self.assertFalse(any(h["tlp"] == "TLP:RED" for h in safe_ws["hypotheses"]))
+
+            # Test benchmark job cancellation endpoint
+            cancel_req = Request(
+                f"http://127.0.0.1:{port}/api/benchmarks/cancel",
+                data=json.dumps({"job_id": "job-test-cancel"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(cancel_req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                c_out = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(c_out["cancelled"])
+                self.assertEqual(c_out["job_id"], "job-test-cancel")
         finally:
             server.shutdown()
             server.server_close()
