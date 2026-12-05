@@ -1106,11 +1106,11 @@
       {
         idx: 2,
         category: gBench.cat || "Local & Frontier AI",
-        eyebrow: "03 · PRIVATE & COST-SMART AI",
+        eyebrow: "03 · TOKEN-EFFICIENT LOCAL & GLOBAL AI",
         pillText: `${redCount} private files kept offline`,
         pillKind: "badge-danger",
-        headline: "Free local AI where it shines. Cloud AI only when safe.",
-        pitch: "Keep unpublished discoveries locked on your computer for €0 API cost. For public papers, clear task examples show when your local AI works well and when a Frontier model genuinely helps.",
+        headline: "The best mix of local & global AI — optionally collaborative.",
+        pitch: "Work token-efficiently on free local AI for private drafts, PDF triage, and quote pulls. Combine global Frontier models and optional team bridges only when complex synthesis genuinely needs them.",
         techLabel: `Under the hood: privacy firewall & benchmark tasks (${gBench.features.length})`,
         features: gBench.features,
         verifiedCount: gBench.verifiedCount,
@@ -1320,7 +1320,7 @@
     const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
     const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
 
-    $("homeKickerPill").textContent = "Private Research Workbench · Every Claim Checked";
+    $("homeKickerPill").textContent = "Private Research Workbench · Token-Efficient AI · Optionally Collaborative";
     $("homePdfGuideLink").href = state.isSnapshot
       ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
       : "/api/docs/updated-guide.pdf";
@@ -1331,7 +1331,7 @@
       <div class="scrolly-metric-chip"><strong>${verifiedClaims} / ${totalClaims} Quotes Checked</strong><span>Verified word-for-word against original paper pages</span></div>
       <div class="scrolly-metric-chip"><strong>${(ws.hypotheses || []).length} Competing Ideas</strong><span>Ranked by contradicting facts, not cherry-picking</span></div>
       <div class="scrolly-metric-chip"><strong>${redCount} Local-Only Files</strong><span>Unpublished discoveries stay strictly on your computer</span></div>
-      <div class="scrolly-metric-chip"><strong>Local vs. Cloud Guide</strong><span>See when free local AI works cleanly (${bestRun ? `${bestPct}% top` : "6 tasks"})</span></div>
+      <div class="scrolly-metric-chip"><strong>Local + Global AI Mix</strong><span>Token-efficient routing, optionally collaborative (${bestRun ? `${bestPct}% top` : "6 tasks"})</span></div>
     `;
 
     const chapters = buildHomeChapters(ps, ws);

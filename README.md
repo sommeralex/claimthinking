@@ -1,10 +1,12 @@
 <p align="left">
-  <img src="docs/assets/claimthinking-logo.svg" alt="Claimthinking Epistemic Delta Logo" width="56" height="56" />
+  <img src="docs/assets/claimthinking-logo.svg" alt="Claimthinking Black Hole & Discovery Star Logo" width="56" height="56" />
 </p>
 
 # Claimthinking
 
-> **Local-first open-source epistemic workbench for scientific hypothesis navigation, deterministic citation verification, knowledge linting, and local vs. frontier model benchmarking.**
+> **Question every claim. Prove what holds.** — *Token-efficient AI with the best mix of free local and global models, optionally collaborative across isolated projects and shareable synthesis bridges.*
+
+**Local-first open-source epistemic research workbench** combining integrated Mozilla `PDF.js` source reading, competing-hypothesis testing (`ACH` + Popper falsification + Consequence Graphs), deterministic citation/unit verification, and strict anti-scooping privacy (`TLP:RED`).
 
 Claimthinking empowers researchers who want strict scientific verification, interactive hypothesis navigation, and airtight protection against premature idea leakage ("anti-scooping" via Traffic Light Protocol confidentiality boundaries + local open-weight models like `qwen4:35b-a3b`).
 

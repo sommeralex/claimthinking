@@ -286,6 +286,18 @@
 
 ---
 
+## 2026-12-05 — Core Brand Principle: Token-Efficient Hybrid AI (Local + Global, Optionally Collaborative) & Falsification-First Motto
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `positioning`, `motto`, `token-efficiency`, `local-global-mix`, `collaborative`
+- **User Prompt / Core Idea:** Questioned whether "verification" alone captures Claimthinking's primary motto and proposed explicitly surfacing: working with AI in a **token-efficient** way using **the best mix of local and global models — optionally also collaborative**.
+- **Synthesis & Architectural Implications:**
+  - Elevated the Hero headline from verification-only wording to **`Question every claim. Prove what holds.`** paired with the explicit positioning principle: *"Work with AI token-efficiently using the best mix of free local and global models—optionally collaborative across shareable project bridges."*
+  - Refreshed [`index.html`](../src/claimthinking/viz/ui/index.html), [`app.js`](../src/claimthinking/viz/ui/app.js) (Hero, Chapter 03, Model Guide, Team Collaboration), and [`README.md`](../README.md) with unified, non-nerdy language.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
