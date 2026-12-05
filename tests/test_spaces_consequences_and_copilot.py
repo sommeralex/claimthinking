@@ -426,6 +426,110 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_persistent_copilot_sessions_multiturn_and_context_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault"
+            shutil.copytree(EXO_VAULT, root)
+            create_space(root, name="Beta Project", kind="project", space_id="beta")
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                def _post_json(path, obj):
+                    req = Request(
+                        f"http://127.0.0.1:{port}{path}",
+                        data=json.dumps(obj).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(req, timeout=5) as resp:
+                        return json.loads(resp.read().decode("utf-8"))
+
+                # 1. Turn 1 offline creates a persistent session inside default space
+                r1 = _post_json(
+                    "/api/assistant/chat",
+                    {
+                        "space_id": "default",
+                        "mode": "offline_only",
+                        "model": "qwen4:35b-a3b",
+                        "message": "Welche Hypothesen haben wir?",
+                    },
+                )
+                sid = r1["session"]["id"]
+                self.assertEqual(len(r1["session"]["messages"]), 2)
+                self.assertGreater(r1["context_window"]["used_tokens"], 100)
+                self.assertGreaterEqual(r1["context_window"]["ctx_limit"], 4096)
+
+                # 2. Simulate page reload /api/copilot/sessions & /api/workspace recovery
+                with urlopen(f"http://127.0.0.1:{port}/api/copilot/sessions?space=default", timeout=5) as resp:
+                    sess_default = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(sess_default["sessions"][0]["id"], sid)
+                self.assertEqual(len(sess_default["sessions"][0]["messages"]), 2)
+
+                # Beta project must stay isolated with zero sessions from default
+                with urlopen(f"http://127.0.0.1:{port}/api/copilot/sessions?space=beta", timeout=5) as resp:
+                    sess_beta = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(sess_beta["sessions"], [])
+
+                # 3. Turn 2 with mocked Ollama verifies full prior history + num_ctx forwarded AND real token metrics recorded
+                class FakeChatResp:
+                    def raise_for_status(self):
+                        return None
+
+                    def json(self):
+                        return {
+                            "message": {"content": "Based on turn 1, H-002 leads with 0 contradictions."},
+                            "prompt_eval_count": 2410,
+                            "eval_count": 48,
+                            "load_duration": 0,
+                            "total_duration": 1_200_000_000,
+                        }
+
+                captured_payload = {}
+
+                def _fake_post(url, json=None, timeout=None):
+                    captured_payload["url"] = url
+                    captured_payload["json"] = json
+                    return FakeChatResp()
+
+                with patch("claimthinking.server.requests") as mock_req, patch(
+                    "claimthinking.benchmark.requests", new=mock_req
+                ):
+                    mock_req.post.side_effect = _fake_post
+                    r2 = _post_json(
+                        "/api/assistant/chat",
+                        {
+                            "space_id": "default",
+                            "session_id": sid,
+                            "mode": "reflect",
+                            "model": "qwen4:35b-a3b",
+                            "message": "Erkläre Punkt 1 genauer.",
+                        },
+                    )
+
+                sent_msgs = captured_payload["json"]["messages"]
+                self.assertEqual(len(sent_msgs), 4)  # system+grounding, prior user, prior assistant, current user
+                self.assertEqual(sent_msgs[1]["content"], "Welche Hypothesen haben wir?")
+                self.assertIn("num_ctx", captured_payload["json"]["options"])
+                self.assertTrue(r2["context_window"]["measured"])
+                self.assertEqual(r2["context_window"]["prompt_tokens"], 2410)
+                self.assertEqual(r2["context_window"]["completion_tokens"], 48)
+                self.assertEqual(r2["context_window"]["used_tokens"], 2458)
+                self.assertEqual(len(r2["session"]["messages"]), 4)
+
+                # 4. Delete session endpoint removes it cleanly
+                del_res = _post_json(
+                    "/api/copilot/sessions",
+                    {"space_id": "default", "action": "delete", "session_id": sid},
+                )
+                self.assertTrue(del_res["deleted"])
+                self.assertEqual(del_res["sessions"], [])
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -817,6 +817,9 @@ def list_ollama_models(base_url: Optional[str] = None) -> List[Dict[str, Any]]:
         return []
 
 
+_MODEL_CTX_CACHE: Dict[str, int] = {}
+
+
 def _model_name_matches(candidate: str, target: str) -> bool:
     c = (candidate or "").strip().lower()
     t = (target or "").strip().lower()
@@ -825,12 +828,46 @@ def _model_name_matches(candidate: str, target: str) -> bool:
     return c == t or c.split(":")[0] == t or c == f"{t}:latest" or f"{c}:latest" == t
 
 
+def get_ollama_model_context_info(
+    model: Optional[str] = None,
+    base_url: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Inspect model's native max context via `/api/show` and return active `num_ctx`."""
+    target = (model or "qwen4:35b-a3b").strip()
+    is_small = any(k in target.lower() for k in ("7b", "8b", "3b", "4b", "mini", "edge")) and "35b" not in target.lower()
+    fallback_arch = 8192 if is_small else 32768
+    arch_ctx = _MODEL_CTX_CACHE.get(target, fallback_arch)
+    endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
+
+    if target not in _MODEL_CTX_CACHE and requests is not None:
+        try:
+            resp = requests.post(f"{endpoint}/api/show", json={"name": target}, timeout=2)
+            resp.raise_for_status()
+            data = resp.json() or {}
+            mi = data.get("model_info") or {}
+            for k, v in mi.items():
+                if "context" in str(k).lower() and isinstance(v, int) and v > 0:
+                    arch_ctx = v
+                    break
+            _MODEL_CTX_CACHE[target] = arch_ctx
+        except Exception:
+            pass
+
+    active_num_ctx = min(max(4096, arch_ctx), 32768)
+    return {
+        "model": target,
+        "arch_context_length": arch_ctx,
+        "active_num_ctx": active_num_ctx,
+    }
+
+
 def get_ollama_runtime_status(
     base_url: Optional[str] = None,
     model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Query local Ollama `/api/ps` and `/api/tags` to report warm vs. cold load state."""
+    """Query local Ollama `/api/ps` and `/api/show` to report warm load state & context window."""
     target = (model or "qwen4:35b-a3b").strip()
+    ctx_info = get_ollama_model_context_info(model=target, base_url=base_url)
     if requests is None:
         return {
             "reachable": False,
@@ -838,6 +875,8 @@ def get_ollama_runtime_status(
             "target_loaded": False,
             "cold_load_likely": False,
             "running_models": [],
+            "context_window_limit": ctx_info["active_num_ctx"],
+            "arch_context_length": ctx_info["arch_context_length"],
             "status_message": "Python 'requests' package unavailable.",
         }
     endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
@@ -851,6 +890,7 @@ def get_ollama_runtime_status(
                     "name": m.get("name") or m.get("model") or "",
                     "size_vram_gb": round((m.get("size_vram") or 0) / 1e9, 1),
                     "size_gb": round((m.get("size") or 0) / 1e9, 1),
+                    "context_length": m.get("context_length"),
                     "expires_at": m.get("expires_at") or "",
                 }
             )
@@ -861,16 +901,23 @@ def get_ollama_runtime_status(
             "target_loaded": False,
             "cold_load_likely": False,
             "running_models": [],
+            "context_window_limit": ctx_info["active_num_ctx"],
+            "arch_context_length": ctx_info["arch_context_length"],
             "status_message": "Local Ollama not detected at localhost:11434.",
         }
 
-    loaded = any(_model_name_matches(r["name"], target) for r in running)
+    matched_run = next((r for r in running if _model_name_matches(r["name"], target)), None)
+    loaded = matched_run is not None
+    running_ctx = matched_run.get("context_length") if matched_run else None
     return {
         "reachable": True,
         "target_model": target,
         "target_loaded": loaded,
         "cold_load_likely": not loaded,
         "running_models": running,
+        "context_window_limit": ctx_info["active_num_ctx"],
+        "running_context_length": running_ctx,
+        "arch_context_length": ctx_info["arch_context_length"],
         "status_message": (
             f"'{target}' is warm in memory — instant answers."
             if loaded

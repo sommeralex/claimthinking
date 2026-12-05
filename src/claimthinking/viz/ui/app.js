@@ -44,6 +44,9 @@
     copilotTarget: null,
     copilotProposedHyp: null,
     copilotMessages: [],
+    copilotSessions: [],
+    activeSessionId: null,
+    copilotBaselineCtx: null,
     editingHypId: null,
     consequenceResult: null,
     ollamaStatus: null,
@@ -746,13 +749,19 @@
       if (!$("copilotDrawer").classList.contains("hidden")) {
         renderCopilotAwareness();
         refreshOllamaRuntimeStatus();
+        refreshCopilotSessions();
       }
     });
     $("copilotCloseBtn").addEventListener("click", () => $("copilotDrawer").classList.add("hidden"));
     $("copilotModelSelect").addEventListener("change", () => {
       renderCopilotAwareness();
       refreshOllamaRuntimeStatus();
+      refreshCopilotSessions();
     });
+    $("copilotSessionSelect").addEventListener("change", (e) => selectCopilotSession(e.target.value));
+    $("copilotNewSessionBtn").addEventListener("click", createNewCopilotSession);
+    $("copilotDeleteSessionBtn").addEventListener("click", deleteCurrentCopilotSession);
+    $("copilotInput").addEventListener("input", () => renderCopilotContextMeter(null));
     $("copilotModeSelect").addEventListener("change", () => {
       $("copilotFeatureDraftBox").classList.toggle("hidden", $("copilotModeSelect").value !== "feature_gap");
       renderCopilotAwareness();
@@ -1046,6 +1055,7 @@
     renderRadarAndTrafficView();
     renderProjectView();
     populateCopilotModels();
+    restoreCopilotSessionsFromWorkspace();
     renderCopilotAwareness();
     updateScrollyProgress();
   }
@@ -3396,12 +3406,214 @@
     `;
   }
 
+  function copilotStorageKey() {
+    return `ct_copilot_sess_${state.activeSpaceId || "default"}`;
+  }
+
+  function snapshotSessionsStorageKey() {
+    return `ct_demo_sessions_${state.activeSpaceId || "default"}`;
+  }
+
+  function restoreCopilotSessionsFromWorkspace() {
+    const ws = state.workspace || {};
+    let sessions = ws.copilot_sessions || [];
+    if (state.isSnapshot) {
+      try {
+        sessions = JSON.parse(localStorage.getItem(snapshotSessionsStorageKey()) || "[]");
+      } catch (_) {
+        sessions = [];
+      }
+    }
+    state.copilotSessions = sessions;
+    const savedId = localStorage.getItem(copilotStorageKey());
+    const chosen = sessions.find((s) => s.id === savedId) || sessions[0] || null;
+    if (chosen) {
+      state.activeSessionId = chosen.id;
+      localStorage.setItem(copilotStorageKey(), chosen.id);
+      state.copilotMessages = (chosen.messages || []).map((m) => ({
+        role: m.role,
+        text: m.content || m.text || "",
+        timing: m.timing,
+        context_window: m.context_window,
+      }));
+    } else {
+      state.activeSessionId = null;
+      state.copilotMessages = [];
+    }
+    renderCopilotSessionBar();
+    renderCopilotMessages();
+    renderCopilotContextMeter((chosen && chosen.last_context_metrics) || null);
+  }
+
+  async function refreshCopilotSessions() {
+    if (state.isSnapshot) {
+      restoreCopilotSessionsFromWorkspace();
+      return;
+    }
+    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+    try {
+      const res = await apiGet(`/api/copilot/sessions?space=${encodeURIComponent(state.activeSpaceId || "default")}&model=${encodeURIComponent(model)}`);
+      state.workspace.copilot_sessions = res.sessions || [];
+      state.copilotBaselineCtx = res.baseline_context || null;
+      restoreCopilotSessionsFromWorkspace();
+    } catch (_) {}
+  }
+
+  function renderCopilotSessionBar() {
+    const sel = $("copilotSessionSelect");
+    const sessions = state.copilotSessions || [];
+    if (!sessions.length) {
+      sel.innerHTML = `<option value="">New Research Chat (Unsaved yet)</option>`;
+      sel.value = "";
+      $("copilotDeleteSessionBtn").disabled = true;
+      return;
+    }
+    sel.innerHTML = sessions.map((s) => {
+      const cnt = (s.messages || []).length;
+      const lbl = `${(s.title || "Research Chat").slice(0, 34)} (${cnt} msgs)`;
+      return `<option value="${esc(s.id)}">${esc(lbl)}</option>`;
+    }).join("");
+    if (state.activeSessionId && sessions.some((s) => s.id === state.activeSessionId)) {
+      sel.value = state.activeSessionId;
+    } else {
+      sel.value = sessions[0].id;
+    }
+    $("copilotDeleteSessionBtn").disabled = false;
+  }
+
+  function selectCopilotSession(sessionId) {
+    const sess = (state.copilotSessions || []).find((s) => s.id === sessionId);
+    if (!sess) {
+      state.activeSessionId = null;
+      state.copilotMessages = [];
+      renderCopilotMessages();
+      renderCopilotContextMeter(null);
+      return;
+    }
+    state.activeSessionId = sess.id;
+    localStorage.setItem(copilotStorageKey(), sess.id);
+    state.copilotMessages = (sess.messages || []).map((m) => ({
+      role: m.role,
+      text: m.content || m.text || "",
+      timing: m.timing,
+      context_window: m.context_window,
+    }));
+    renderCopilotMessages();
+    renderCopilotContextMeter(sess.last_context_metrics || null);
+  }
+
+  async function createNewCopilotSession() {
+    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+    if (state.isSnapshot) {
+      const sess = {
+        id: `demo-sess-${Date.now()}`,
+        space_id: state.activeSpaceId || "default",
+        title: "New Research Chat",
+        model,
+        updated_at: new Date().toISOString(),
+        messages: [],
+        last_context_metrics: null,
+      };
+      const next = [sess, ...(state.copilotSessions || [])];
+      localStorage.setItem(snapshotSessionsStorageKey(), JSON.stringify(next));
+      localStorage.setItem(copilotStorageKey(), sess.id);
+      restoreCopilotSessionsFromWorkspace();
+      showToast("Started fresh sandbox chat session.", "success");
+      return;
+    }
+    try {
+      const res = await apiPost("/api/copilot/sessions", {
+        space_id: state.activeSpaceId || "default",
+        action: "create",
+        model,
+      });
+      state.workspace.copilot_sessions = res.sessions || [];
+      localStorage.setItem(copilotStorageKey(), res.session.id);
+      restoreCopilotSessionsFromWorkspace();
+      showToast("Started fresh persistent chat session.", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function deleteCurrentCopilotSession() {
+    const sid = state.activeSessionId;
+    if (!sid) return;
+    if (state.isSnapshot) {
+      const filtered = (state.copilotSessions || []).filter((s) => s.id !== sid);
+      localStorage.setItem(snapshotSessionsStorageKey(), JSON.stringify(filtered));
+      localStorage.removeItem(copilotStorageKey());
+      restoreCopilotSessionsFromWorkspace();
+      return;
+    }
+    try {
+      const res = await apiPost("/api/copilot/sessions", {
+        space_id: state.activeSpaceId || "default",
+        action: "delete",
+        session_id: sid,
+      });
+      state.workspace.copilot_sessions = res.sessions || [];
+      localStorage.removeItem(copilotStorageKey());
+      restoreCopilotSessionsFromWorkspace();
+      showToast("Deleted chat session.", "info");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderCopilotContextMeter(explicitMetrics) {
+    const ws = state.workspace || { ollama_status: {} };
+    const limit = Number(
+      (explicitMetrics && explicitMetrics.ctx_limit) ||
+      (state.copilotBaselineCtx && state.copilotBaselineCtx.ctx_limit) ||
+      (state.ollamaStatus && state.ollamaStatus.context_window_limit) ||
+      (ws.ollama_status && ws.ollama_status.context_window_limit) ||
+      32768
+    );
+    const draftChars = ($("copilotInput") && $("copilotInput").value.length) || 0;
+    const draftTokens = draftChars ? Math.ceil(draftChars / 4) : 0;
+
+    let used = 0;
+    let measured = false;
+    let histTok = 0;
+    let wsTok = (state.copilotBaselineCtx && state.copilotBaselineCtx.used_tokens) || 950;
+    let turnsCount = (state.copilotMessages || []).length;
+    let trimmed = 0;
+
+    if (explicitMetrics && explicitMetrics.used_tokens) {
+      used = Number(explicitMetrics.used_tokens) + draftTokens;
+      measured = Boolean(explicitMetrics.measured);
+      const bd = explicitMetrics.breakdown || {};
+      wsTok = Number(bd.workspace_tokens_est || wsTok);
+      histTok = Number(bd.history_tokens_est || 0);
+      trimmed = Number(explicitMetrics.trimmed_turns || 0);
+    } else {
+      histTok = (state.copilotMessages || []).reduce((acc, m) => acc + Math.ceil(String(m.text || "").length / 4) + 4, 0);
+      used = wsTok + histTok + draftTokens;
+    }
+
+    const pct = Math.min(100, (used / Math.max(1024, limit)) * 100);
+    $("copilotCtxLabel").textContent = `${used.toLocaleString()} / ${limit.toLocaleString()} tokens`;
+    const pctEl = $("copilotCtxPct");
+    pctEl.textContent = `${pct.toFixed(1)}%${measured ? " · measured" : " · est"}`;
+    pctEl.className = `mono badge ${pct > 85 ? "badge-danger" : pct > 65 ? "badge-warn" : "badge-muted"}`;
+    const fill = $("copilotCtxFill");
+    fill.style.width = `${Math.max(2, pct).toFixed(1)}%`;
+    fill.style.background = pct > 85 ? "var(--bad)" : pct > 65 ? "var(--warn)" : "var(--accent)";
+    $("copilotCtxDetail").textContent = `Space+Codebase: ~${wsTok} tok · Session history (${turnsCount} msgs): ~${histTok} tok${trimmed ? ` · Pruned ${trimmed} oldest turn(s)` : ""}`;
+  }
+
+  function renderCopilotMessages() {
+    const msgs = state.copilotMessages || [];
+    $("copilotMessagesBox").innerHTML = msgs.length
+      ? msgs.map((m) => `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? "You" : "Claimthinking AI"}:</strong>\n${esc(m.text)}</div>`).join("")
+      : `<div class="muted" style="font-size:13px;padding:6px;">Start asking about hypotheses, papers, PDFs, consequences, or code — your multi-turn session persists automatically across page reloads.</div>`;
+    $("copilotMessagesBox").scrollTop = $("copilotMessagesBox").scrollHeight;
+  }
+
   function appendCopilotMessage(role, text) {
     state.copilotMessages.push({ role, text });
-    $("copilotMessagesBox").innerHTML = state.copilotMessages
-      .map((m) => `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? "You" : "Claimthinking AI"}:</strong>\n${esc(m.text)}</div>`)
-      .join("");
-    $("copilotMessagesBox").scrollTop = $("copilotMessagesBox").scrollHeight;
+    renderCopilotMessages();
   }
 
   async function submitCopilotChat(e) {
@@ -3415,10 +3627,20 @@
     $("copilotInput").value = "";
 
     if (state.isSnapshot) {
-      appendCopilotMessage(
-        "assistant",
-        `Static demo snapshot mode: run locally via 'claimthinking serve' for live Ollama generation on ${model}. Branch proposals require local repo write access.`
-      );
+      const reply = `Static demo snapshot mode: run locally via 'claimthinking serve' for live Ollama generation on ${model}. Branch proposals require local repo write access.`;
+      appendCopilotMessage("assistant", reply);
+      let sess = (state.copilotSessions || []).find((s) => s.id === state.activeSessionId);
+      if (!sess) {
+        sess = { id: `demo-sess-${Date.now()}`, space_id: state.activeSpaceId || "default", title: message.slice(0, 48), model, messages: [] };
+        state.copilotSessions = [sess, ...(state.copilotSessions || [])];
+        state.activeSessionId = sess.id;
+      }
+      sess.messages = [...(sess.messages || []), { role: "user", content: message }, { role: "assistant", content: reply }];
+      if (sess.title === "New Research Chat") sess.title = message.slice(0, 48);
+      localStorage.setItem(snapshotSessionsStorageKey(), JSON.stringify(state.copilotSessions));
+      localStorage.setItem(copilotStorageKey(), sess.id);
+      renderCopilotSessionBar();
+      renderCopilotContextMeter(null);
       return;
     }
 
@@ -3433,7 +3655,7 @@
     btn.textContent = "Thinking…";
     label.textContent = wasCold
       ? `Loading ${model} weights into VRAM (~10–25s on first call)…`
-      : `Analyzing ${(state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "project"}, hypotheses & codebase…`;
+      : `Analyzing ${(state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "project"}, hypotheses & session history…`;
     const timer = setInterval(() => {
       const sec = (performance.now() - started) / 1000;
       timerEl.textContent = `${sec.toFixed(1)}s`;
@@ -3448,6 +3670,7 @@
         mode,
         model,
         space_id: state.activeSpaceId || "default",
+        session_id: state.activeSessionId || "",
         target_type: tgt.type || "",
         target_id: tgt.id || "",
         page: tgt.page || 1,
@@ -3455,10 +3678,22 @@
         researcher: $("activeUserInput").value.trim() || "researcher",
       });
       state.copilotProposedHyp = null;
+      const ctxW = res.context_window || {};
+      const tokNote = ctxW.used_tokens ? ` · Ctx: ${ctxW.used_tokens}/${ctxW.ctx_limit} (${ctxW.pct_used}%)` : "";
       const timingNote = res.timing && res.timing.total_sec
-        ? `\n\n[Time: ${res.timing.total_sec}s total${res.timing.load_sec ? ` · ${res.timing.load_sec}s model load` : " (warm)"} · Context: ${(res.context_summary || {}).hypotheses ?? "?"} hyps, ${(res.context_summary || {}).papers ?? "?"} papers]`
-        : "";
+        ? `\n\n[Time: ${res.timing.total_sec}s total${res.timing.load_sec ? ` · ${res.timing.load_sec}s load` : " (warm)"}${tokNote}]`
+        : tokNote ? `\n\n[${tokNote.replace(/^ · /, "")}]` : "";
+      if (res.session) {
+        state.activeSessionId = res.session.id;
+        localStorage.setItem(copilotStorageKey(), res.session.id);
+      }
+      if (res.sessions) {
+        state.workspace.copilot_sessions = res.sessions;
+        state.copilotSessions = res.sessions;
+      }
       appendCopilotMessage("assistant", `${res.reply}${timingNote}`);
+      renderCopilotSessionBar();
+      renderCopilotContextMeter(res.context_window || null);
       if (res.ollama_status) renderOllamaStatusPills(res.ollama_status);
       if (res.feature_gap_detected || mode === "feature_gap") {
         $("copilotFeatureDraftBox").classList.remove("hidden");

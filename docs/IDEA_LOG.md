@@ -298,6 +298,19 @@
 
 ---
 
+## 2026-12-05 — Persistent Multi-Turn Copilot Sessions, Context Window Meter & Dark Mode Input Polish
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `copilot-sessions`, `context-window`, `persistence`, `multi-turn`, `dark-mode-css`
+- **User Prompt / Core Idea:** Pointed out unstyled `<textarea>` white box & cramped helper text in Dark Mode screenshot, asked whether Copilot calls were stateless fire-and-forget vs. true persistent sessions across page reloads, and requested live Context Window metering.
+- **Synthesis & Architectural Implications:**
+  - Built [`sessions.py`](../src/claimthinking/sessions.py) storing gitignored per-space multi-turn chat sessions (`<space_dir>/.claimthinking/sessions/*.json`) plus `localStorage` active-session ID recovery so conversations survive browser reloads and remain strictly isolated per Project Space.
+  - Upgraded `/api/assistant/chat` to forward multi-turn history within active `num_ctx` budgets (`get_ollama_model_context_info()` via `/api/show`), track exact `prompt_eval_count + eval_count`, and display a live Context Window bar inside `#copilotDrawer`.
+  - Fixed global `<textarea>` styling (`background: var(--bg-surface)`, crisp Dark Mode contrast) and bumped `.view-subtitle` / `.subtab-hint` / placeholder sizing to `13–13.5px`.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

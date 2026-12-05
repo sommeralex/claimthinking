@@ -26,6 +26,7 @@ from .benchmark import (
     evaluate_and_save_external_run,
     generate_frontier_benchmark_prompt,
     get_benchmark_suite,
+    get_ollama_model_context_info,
     get_ollama_runtime_status,
     get_reference_model_profiles,
     get_researcher_decision_guide,
@@ -66,6 +67,16 @@ from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
 from .search import SearchIndex
+from .sessions import (
+    append_turn_to_session,
+    build_context_window_metrics,
+    create_session,
+    delete_session,
+    estimate_tokens,
+    list_sessions,
+    load_session,
+    select_history_within_budget,
+)
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
 from .thematic import build_thematic_links, propose_claims_with_local_ollama
@@ -277,6 +288,7 @@ def build_workspace_payload(
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
         "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
+        "copilot_sessions": [] if exclude_tlp_red else list_sessions(space_dir, space_id=active_space["id"]),
         "maxims": vault.maxims,
         "papers": papers_payload,
         "claims": claims_payload,
@@ -560,6 +572,45 @@ def make_handler(vault_dir: Path):
             if path == "/api/ollama/ps":
                 model = (qs.get("model") or ["qwen4:35b-a3b"])[0]
                 self._send_json(200, get_ollama_runtime_status(model=model))
+                return
+
+            if path == "/api/copilot/sessions":
+                space_id = (qs.get("space") or ["default"])[0]
+                model = (qs.get("model") or ["qwen4:35b-a3b"])[0]
+                try:
+                    vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                sessions = list_sessions(space_dir, space_id=space_meta["id"])
+                repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
+                base_ctx, _ = _build_copilot_context(
+                    vault=vault,
+                    space_meta=space_meta,
+                    repo_root=repo_root,
+                    target_type="",
+                    target_id="",
+                    target_page=1,
+                    mode="reflect",
+                    message="",
+                )
+                ctx_info = get_ollama_model_context_info(model=model)
+                baseline = build_context_window_metrics(
+                    system_text="You are Claimthinking Local Assistant.",
+                    workspace_context_text=base_ctx,
+                    history_turns=[],
+                    current_user_text="",
+                    reply_text="",
+                    ctx_limit=ctx_info["active_num_ctx"],
+                )
+                self._send_json(
+                    200,
+                    {
+                        "space_id": space_meta["id"],
+                        "sessions": sessions,
+                        "baseline_context": baseline,
+                    },
+                )
                 return
 
             if path == "/api/search":
@@ -1142,6 +1193,41 @@ def make_handler(vault_dir: Path):
                     self._send_json(502, {"error": str(exc)})
                 return
 
+            if parsed.path == "/api/copilot/sessions":
+                space_id = str(body.get("space_id") or "default")
+                action = str(body.get("action") or "create").lower()
+                model = str(body.get("model") or "qwen4:35b-a3b")
+                try:
+                    _, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                if action == "delete":
+                    sid = str(body.get("session_id") or "")
+                    deleted = delete_session(space_dir, sid)
+                    self._send_json(
+                        200,
+                        {
+                            "deleted": deleted,
+                            "sessions": list_sessions(space_dir, space_id=space_meta["id"]),
+                        },
+                    )
+                    return
+                sess = create_session(
+                    space_dir=space_dir,
+                    space_id=space_meta["id"],
+                    title=str(body.get("title") or "New Research Chat"),
+                    model=model,
+                )
+                self._send_json(
+                    200,
+                    {
+                        "session": sess,
+                        "sessions": list_sessions(space_dir, space_id=space_meta["id"]),
+                    },
+                )
+                return
+
             if parsed.path == "/api/assistant/chat":
                 message = str(body.get("message") or "").strip()
                 if not message:
@@ -1150,12 +1236,20 @@ def make_handler(vault_dir: Path):
                 mode = str(body.get("mode") or "reflect")
                 model = str(body.get("model") or "qwen4:35b-a3b")
                 space_id = str(body.get("space_id") or "default")
+                session_id = str(body.get("session_id") or "").strip() or None
                 target_type = str(body.get("target_type") or "")
                 target_id = str(body.get("target_id") or "")
                 target_page = body.get("page")
                 proposed_hyp = body.get("proposed_hypothesis") if isinstance(body.get("proposed_hypothesis"), dict) else None
 
-                vault, space_meta, _ = load_space_vault(vault_dir, space_id)
+                vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                active_session = load_session(
+                    space_dir=space_dir,
+                    session_id=session_id,
+                    space_id=space_meta["id"],
+                    model=model,
+                    create_if_missing=True,
+                )
                 repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
                 full_context, tlp_lvl = _build_copilot_context(
                     vault=vault,
@@ -1193,15 +1287,33 @@ def make_handler(vault_dir: Path):
                     )
                 )
 
-                user_prompt = (
-                    f"{full_context}\n\n"
-                    f"TASK MODE: {mode}\n"
-                    f"USER QUESTION: {message}"
+                ctx_info = get_ollama_model_context_info(model=model)
+                ctx_limit = int(ctx_info["active_num_ctx"])
+                system_with_grounding = (
+                    f"{awareness['system_instruction']}\n\n"
+                    f"LIVE PROJECT SPACE GROUNDING (ALWAYS CURRENT):\n{full_context}"
+                )
+                cur_user_turn = f"[TASK MODE: {mode}]\n{message}"
+
+                # Reserve 75% of active num_ctx for system + workspace + prior history turns
+                fixed_est = estimate_tokens(system_with_grounding) + estimate_tokens(cur_user_turn) + 900
+                history_budget = max(1024, int(ctx_limit * 0.75) - fixed_est)
+                history_turns, _, trimmed_turns = select_history_within_budget(
+                    active_session.get("messages") or [],
+                    budget_tokens=history_budget,
+                )
+
+                ollama_messages = (
+                    [{"role": "system", "content": system_with_grounding}]
+                    + history_turns
+                    + [{"role": "user", "content": cur_user_turn}]
                 )
 
                 reply_text = ""
                 source_mode = "deterministic_offline_advisor"
                 timing: Dict[str, Any] = {}
+                measured_prompt_tokens: Optional[int] = None
+                measured_eval_tokens: Optional[int] = None
                 endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 if requests is not None and mode != "offline_only":
                     t0 = time.perf_counter()
@@ -1213,11 +1325,12 @@ def make_handler(vault_dir: Path):
                                 "stream": False,
                                 "think": False,
                                 "keep_alive": "10m",
-                                "options": {"temperature": 0.15, "num_predict": 700},
-                                "messages": [
-                                    {"role": "system", "content": awareness["system_instruction"]},
-                                    {"role": "user", "content": user_prompt},
-                                ],
+                                "options": {
+                                    "temperature": 0.15,
+                                    "num_predict": 700,
+                                    "num_ctx": ctx_limit,
+                                },
+                                "messages": ollama_messages,
                             },
                             timeout=120,
                         )
@@ -1226,6 +1339,8 @@ def make_handler(vault_dir: Path):
                         reply_text = ((data_j.get("message") or {}).get("content") or "").strip()
                         load_ns = data_j.get("load_duration") or 0
                         tot_ns = data_j.get("total_duration") or 0
+                        measured_prompt_tokens = data_j.get("prompt_eval_count")
+                        measured_eval_tokens = data_j.get("eval_count")
                         timing = {
                             "load_sec": round(load_ns / 1e9, 2) if load_ns else 0.0,
                             "total_sec": round(tot_ns / 1e9, 2) if tot_ns else round(time.perf_counter() - t0, 2),
@@ -1238,7 +1353,7 @@ def make_handler(vault_dir: Path):
                 if not reply_text:
                     hyp_lines = [
                         f"- {h.id} ({h.status.value if h.counter_evidence_checked else 'untested'}, {h.tlp.value}): {h.title}"
-                        for hid, h in sorted(vault.hypotheses.items())
+                        for hid in sorted(vault.hypotheses)
                         for h in [vault.hypotheses[hid]]
                     ]
                     reply_text = (
@@ -1251,12 +1366,36 @@ def make_handler(vault_dir: Path):
                         )
                     )
 
+                context_window = build_context_window_metrics(
+                    system_text=awareness["system_instruction"],
+                    workspace_context_text=full_context,
+                    history_turns=history_turns,
+                    current_user_text=cur_user_turn,
+                    reply_text=reply_text,
+                    ctx_limit=ctx_limit,
+                    measured_prompt_tokens=measured_prompt_tokens,
+                    measured_eval_tokens=measured_eval_tokens,
+                    trimmed_turns=trimmed_turns,
+                )
+
+                updated_session = append_turn_to_session(
+                    space_dir=space_dir,
+                    space_id=space_meta["id"],
+                    session_id=active_session["id"],
+                    user_message=message,
+                    assistant_reply=reply_text,
+                    source_mode=source_mode,
+                    model=model,
+                    timing=timing,
+                    context_window=context_window,
+                )
+
                 researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
                 record_agent_event(
                     vault_dir=vault_dir,
                     researcher=researcher,
                     action="copilot_assist",
-                    prompt_summary=f"[{space_id}/{mode}] {message[:120]}",
+                    prompt_summary=f"[{space_id}/{mode}/{updated_session['id']}] {message[:110]}",
                     agent_client="copilot-drawer",
                     model_id=source_mode,
                     tlp=tlp_lvl.value,
@@ -1268,6 +1407,9 @@ def make_handler(vault_dir: Path):
                     {
                         "source": source_mode,
                         "reply": reply_text,
+                        "session": updated_session,
+                        "sessions": list_sessions(space_dir, space_id=space_meta["id"]),
+                        "context_window": context_window,
                         "self_awareness": awareness,
                         "timing": timing,
                         "ollama_status": get_ollama_runtime_status(base_url=endpoint, model=model),

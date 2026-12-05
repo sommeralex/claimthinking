@@ -830,6 +830,11 @@
       <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
     </div>
     <div class="copilot-body">
+      <div class="copilot-session-bar">
+        <select id="copilotSessionSelect" aria-label="Active Copilot chat session" style="flex:1;min-width:140px;"></select>
+        <button type="button" class="btn btn-secondary btn-sm" id="copilotNewSessionBtn" title="Start a fresh multi-turn session saved per Project Space">+ New Chat</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="copilotDeleteSessionBtn" title="Delete selected chat session">Delete</button>
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
         <select id="copilotModelSelect" aria-label="Copilot model" style="flex:1;min-width:140px;"></select>
         <select id="copilotModeSelect" aria-label="Copilot task mode" style="flex:1;min-width:160px;">
@@ -842,8 +847,18 @@
         <span class="badge badge-muted" id="copilotOllamaStatus">Checking Ollama VRAM…</span>
         <button type="button" class="btn btn-ghost btn-sm" id="copilotWarmupBtn">Warm Up Model</button>
       </div>
+      <div id="copilotContextMeter" class="copilot-context-meter">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;">
+          <span>Context Window: <strong id="copilotCtxLabel">0 / 32,768 tokens</strong></span>
+          <span class="mono badge badge-muted" id="copilotCtxPct">0%</span>
+        </div>
+        <div class="progress-track" style="height:6px;margin-top:4px;">
+          <div class="progress-fill" id="copilotCtxFill" style="width:2%;"></div>
+        </div>
+        <div class="muted" id="copilotCtxDetail" style="font-size:12px;margin-top:3px;">Space + history ready</div>
+      </div>
       <div id="copilotLoadingBar" class="profile-card hidden" style="margin-bottom:8px;padding:8px 10px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;">
           <strong id="copilotLoadLabel">Sending request…</strong>
           <span class="mono" id="copilotLoadTimer">0.0s</span>
         </div>
@@ -851,7 +866,7 @@
           <div class="progress-fill copilot-load-pulse" id="copilotLoadFill" style="width:45%;"></div>
         </div>
       </div>
-      <div id="copilotAwarenessBox" class="profile-card" style="margin-bottom:8px;font-size:12px;"></div>
+      <div id="copilotAwarenessBox" class="profile-card" style="margin-bottom:8px;"></div>
       <div id="copilotMessagesBox" class="copilot-messages"></div>
       <form id="copilotForm" style="display:flex;flex-direction:column;gap:8px;">
         <textarea id="copilotInput" rows="3" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
@@ -864,7 +879,7 @@
           <button type="button" class="btn btn-secondary btn-sm" id="copilotDraftPreviewBtn">Preview Spec</button>
           <button type="button" class="btn btn-primary btn-sm" id="copilotDraftBranchBtn">Create ai-draft/* Branch</button>
         </div>
-        <div id="copilotDraftOutput" class="muted" style="margin-top:6px;font-size:12px;"></div>
+        <div id="copilotDraftOutput" class="muted" style="margin-top:6px;font-size:13px;"></div>
       </div>
     </div>
   </aside>
