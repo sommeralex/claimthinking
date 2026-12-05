@@ -10,13 +10,13 @@
   <div class="app-shell">
     <!-- Top Header & Navigation -->
     <header class="topbar">
-      <div class="brand" id="brandHomeBtn" style="cursor:pointer;" title="Back to Home Overview">
+      <a href="#home" class="brand brand-link" id="brandHomeBtn" aria-label="Claimthinking Home Overview" title="Back to Home Overview">
         <div class="brand-mark" aria-hidden="true">CT</div>
         <div>
           <div class="brand-title">Claimthinking <span class="badge badge-muted">v0.2</span></div>
           <div class="brand-sub" id="vaultSummaryLine">Loading vault…</div>
         </div>
-      </div>
+      </a>
 
       <nav class="nav-tabs" role="tablist" aria-label="Primary Workspace Views">
         <button class="nav-tab active" data-view="home" role="tab" aria-selected="true">Home</button>
@@ -40,10 +40,12 @@
           <span class="badge badge-info" id="osBadge">OS</span>
           <input type="text" id="activeUserInput" value="Alexander" style="width:98px;" aria-label="Active researcher name" />
         </label>
-        <div class="privacy-chip" id="privacyShieldChip" title="Traffic Light Protocol boundary active">
+        <button type="button" class="privacy-chip" id="privacyShieldChip" title="Inspect Traffic Light Protocol privacy rules">
           <span class="dot dot-red"></span>
           <span id="tlpRedCount">0</span> TLP:RED
-        </div>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="copyViewLinkBtn" title="Copy direct link to active view">Link</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="quickJumpBtn" title="Quick jump palette (/)">⌘K</button>
         <button class="btn btn-secondary btn-sm" id="exportHtmlBtn" title="Download self-contained standalone HTML snapshot">Export</button>
         <button class="btn btn-ghost btn-sm" id="themeToggleBtn" aria-label="Toggle color theme">Dark</button>
       </div>
@@ -631,6 +633,9 @@
       <div class="modal-body" id="modalBody"></div>
     </div>
   </div>
+
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <button type="button" id="scrollTopBtn" class="btn btn-secondary btn-sm scroll-top-btn hidden" aria-label="Scroll back to top" title="Back to top">↑ Top</button>
 
   <script id="claimthinking-snapshot" type="application/json"></script>
   <script src="/app.js"></script>

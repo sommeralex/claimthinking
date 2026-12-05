@@ -172,6 +172,18 @@
 
 ---
 
+## 2026-12-05 — Web Ergonomics Polish & Project-Native Workspace Skills (`.agents/skills/`)
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `web-ux`, `hash-routing`, `toasts`, `quick-jump`, `workspace-skills`, `plugins`
+- **User Prompt / Core Idea:** Requested semantic clickable Claimthinking brand logo returning to `#home`, standard modern website ergonomics, and an evaluation of whether dedicated workspace skills or plugins are needed.
+- **Synthesis & Architectural Implications:**
+  - Upgraded UI ergonomics across [`index.html`](../src/claimthinking/viz/ui/index.html), [`styles.css`](../src/claimthinking/viz/ui/styles.css), and [`app.js`](../src/claimthinking/viz/ui/app.js): semantic `<a href="#home">` brand link, full URL hash routing (`hashchange` / Browser Back-Forward), non-blocking toast stack (`#toastRegion`) replacing `alert()`, `⌘K`/`/` quick-jump palette + `Esc` modal closing, Permalink copy, floating `↑ Top` scroll button, clickable `TLP:RED` privacy modal, and horizontal mobile nav scrolling.
+  - Added three repository-scoped Antigravity/agent skills under `.agents/skills/`: `claimthinking-ui-standards`, `claimthinking-epistemic-review`, and `claimthinking-benchmark-frontier`.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

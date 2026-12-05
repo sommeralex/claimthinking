@@ -45,10 +45,32 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertIn("https://www.linkedin.com/in/matthiasfrenzl/", html)
         self.assertIn('id="view-home"', html)
         self.assertIn('id="scrollyStepsContainer"', html)
+        self.assertIn('href="#home"', html)
+        self.assertIn('id="scrollTopBtn"', html)
+        self.assertIn('id="toastRegion"', html)
+        self.assertIn('id="copyViewLinkBtn"', html)
+        self.assertIn('id="quickJumpBtn"', html)
         self.assertIn("renderHomeView", js)
+        self.assertIn("hashchange", js)
+        self.assertNotIn("alert(", js)
         html_ids = set(re.findall(r'id="([^"]+)"', html))
         js_ids = set(re.findall(r'\$\("([^"]+)"\)', js))
         self.assertEqual(sorted(js_ids - html_ids), [])
+
+    def test_workspace_skills_exist_with_valid_frontmatter(self):
+        skills_dir = REPO_ROOT / ".agents" / "skills"
+        expected = {
+            "claimthinking-ui-standards",
+            "claimthinking-epistemic-review",
+            "claimthinking-benchmark-frontier",
+        }
+        for name in expected:
+            skill_md = skills_dir / name / "SKILL.md"
+            self.assertTrue(skill_md.exists(), f"Missing skill file: {skill_md}")
+            text = skill_md.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---\n"))
+            self.assertIn(f"name: {name}", text)
+            self.assertIn("description:", text)
 
     def test_http_project_endpoint(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(DEMO_VAULT))

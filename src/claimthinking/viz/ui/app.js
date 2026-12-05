@@ -102,7 +102,28 @@
       state.workspace = await apiGet("/api/workspace");
     }
 
+    const rawHash = (window.location.hash || "").replace(/^#/, "").trim();
+    const validViews = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+    if (validViews.has(rawHash)) {
+      state.activeView = rawHash;
+      applyActiveViewUI(rawHash, false);
+    } else if (!window.location.hash) {
+      history.replaceState(null, "", `#${state.activeView}`);
+    }
+
     renderAll();
+  }
+
+  function showToast(message, kind = "info") {
+    const region = $("toastRegion");
+    if (!region) return;
+    const toast = document.createElement("div");
+    toast.className = `toast toast-${kind}`;
+    toast.textContent = message;
+    region.appendChild(toast);
+    setTimeout(() => {
+      toast.remove();
+    }, 3600);
   }
 
   function initTheme() {
@@ -119,45 +140,149 @@
     });
   }
 
+  function applyActiveViewUI(view, syncHash = true) {
+    state.activeView = view;
+    document.querySelectorAll(".nav-tab").forEach((b) => {
+      const match = b.dataset.view === view;
+      b.classList.toggle("active", match);
+      b.setAttribute("aria-selected", match ? "true" : "false");
+    });
+    document.querySelectorAll(".view").forEach((sec) => {
+      sec.classList.toggle("active", sec.id === `view-${view}`);
+    });
+    if (syncHash && window.location.hash !== `#${view}`) {
+      window.location.hash = `#${view}`;
+    }
+    window.scrollTo({ top: 0 });
+    updateScrollyProgress();
+    if (view === "constellation" && state.workspace) renderConstellationGraph();
+  }
+
   function switchView(view) {
-    const btn = document.querySelector(`.nav-tab[data-view="${view}"]`);
-    if (btn) btn.click();
+    applyActiveViewUI(view, true);
   }
 
   function updateScrollyProgress() {
     const track = $("scrollyProgressTrack");
     const fill = $("scrollyProgressFill");
-    if (!track || !fill) return;
-    if (state.activeView !== "home") {
-      track.classList.add("hidden");
-      return;
+    if (track && fill) {
+      if (state.activeView !== "home") {
+        track.classList.add("hidden");
+      } else {
+        track.classList.remove("hidden");
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const pct = Math.max(0, Math.min(100, (window.scrollY / maxScroll) * 100));
+        fill.style.width = `${pct.toFixed(1)}%`;
+      }
     }
-    track.classList.remove("hidden");
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const pct = Math.max(0, Math.min(100, (window.scrollY / maxScroll) * 100));
-    fill.style.width = `${pct.toFixed(1)}%`;
+    const topBtn = $("scrollTopBtn");
+    if (topBtn) topBtn.classList.toggle("hidden", window.scrollY < 320);
+  }
+
+  function openQuickJumpModal() {
+    const views = [
+      ["home", "Home · Scrollytelling Overview"],
+      ["constellation", "Constellation · Graph & Timeline"],
+      ["ach", "ACH Matrix · Competing Hypotheses"],
+      ["linter", "Knowledge Linter · SI Units & SHACL"],
+      ["benchmarks", "Benchmarks · Local vs. Frontier Playbook"],
+      ["dms", "Search & DMS · Vault & Active DBs"],
+      ["radar", "Collab & Radar · MCP Inbox & Whiteboard"],
+      ["project", "Project & Git · Themes & PDF Coverage"],
+    ];
+    openModal(
+      "Quick Navigation & Shortcuts",
+      `<p class="muted" style="margin:0 0 10px;">Press <kbd>/</kbd> or <kbd>⌘K</kbd> anytime to open, <kbd>Esc</kbd> to close.</p>
+       <div class="profiles-stack">${views.map(([id, lbl]) => `<button type="button" class="btn btn-secondary btn-sm" style="text-align:left;" data-quick-view="${id}">${esc(lbl)}</button>`).join("")}</div>`
+    );
+    $("modalBody").querySelectorAll("[data-quick-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        closeModal();
+        switchView(btn.dataset.quickView);
+      });
+    });
   }
 
   function bindNavigation() {
     document.querySelectorAll(".nav-tab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const view = btn.dataset.view;
-        state.activeView = view;
-        document.querySelectorAll(".nav-tab").forEach((b) => {
-          b.classList.toggle("active", b === btn);
-          b.setAttribute("aria-selected", b === btn ? "true" : "false");
-        });
-        document.querySelectorAll(".view").forEach((sec) => {
-          sec.classList.toggle("active", sec.id === `view-${view}`);
-        });
-        window.scrollTo({ top: 0 });
-        updateScrollyProgress();
-        if (view === "constellation") renderConstellationGraph();
-      });
+      btn.addEventListener("click", () => applyActiveViewUI(btn.dataset.view, true));
     });
 
-    $("brandHomeBtn").addEventListener("click", () => switchView("home"));
+    $("brandHomeBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      switchView("home");
+    });
+
+    window.addEventListener("hashchange", () => {
+      const target = (window.location.hash || "").replace(/^#/, "").trim();
+      const valid = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+      if (valid.has(target) && target !== state.activeView) {
+        applyActiveViewUI(target, false);
+      }
+    });
+
     window.addEventListener("scroll", updateScrollyProgress, { passive: true });
+    $("scrollTopBtn").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+    $("copyViewLinkBtn").addEventListener("click", async () => {
+      const url = window.location.href;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast(`Copied link to #${state.activeView}.`, "success");
+      } catch (_err) {
+        showToast(url, "info");
+      }
+    });
+
+    $("quickJumpBtn").addEventListener("click", openQuickJumpModal);
+
+    $("privacyShieldChip").addEventListener("click", () => {
+      const ws = state.workspace || { papers: [], hypotheses: [] };
+      const redP = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length;
+      const redH = (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+      openModal(
+        "Traffic Light Protocol (TLP) Privacy Boundary",
+        `<p><strong>${redP + redH} confidential artifacts</strong> are currently marked <span class="badge badge-danger">TLP:RED</span>.</p>
+         <ul style="padding-left:18px;font-size:13px;">
+           <li><strong>TLP:RED:</strong> Strictly air-gapped on <code>localhost</code>. Never sent to cloud LLMs, external APIs, or public snapshots.</li>
+           <li><strong>TLP:CLEAR:</strong> Public literature eligible for Frontier escalation &amp; MCP benchmarking.</li>
+         </ul>
+         <div class="toolbar-group" style="margin-top:10px;">
+           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="filter-red">Filter Graph to TLP:RED</button>
+           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="open-linter">Check Linter Privacy Rules</button>
+         </div>`
+      );
+      const redBtn = $("modalBody").querySelector("[data-tlp-action='filter-red']");
+      if (redBtn) {
+        redBtn.addEventListener("click", () => {
+          closeModal();
+          state.tlpFilter = "TLP:RED";
+          if ($("tlpFilterSelect")) $("tlpFilterSelect").value = "TLP:RED";
+          switchView("constellation");
+          renderConstellationGraph();
+        });
+      }
+      const linterBtn = $("modalBody").querySelector("[data-tlp-action='open-linter']");
+      if (linterBtn) {
+        linterBtn.addEventListener("click", () => {
+          closeModal();
+          switchView("linter");
+        });
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeModal();
+        return;
+      }
+      const tag = (e.target && e.target.tagName) || "";
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if ((e.key === "/" && !typing) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        openQuickJumpModal();
+      }
+    });
 
     document.querySelectorAll("[data-info-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -282,7 +407,7 @@
       if (state.isSnapshot || state.benchJob) return;
       const model = $("ollamaModelSelect").value;
       if (!model) {
-        alert("No chat-capable local Ollama model detected.");
+        showToast("No chat-capable local Ollama model detected.", "warn");
         return;
       }
       const btn = $("runLiveBenchBtn");
@@ -428,7 +553,7 @@
 
     $("exportHtmlBtn").addEventListener("click", () => {
       if (state.isSnapshot) {
-        alert("Static demo snapshot mode.");
+        showToast("Static demo snapshot mode — export runs on local server.", "info");
         return;
       }
       window.location.href = "/api/export/html";
@@ -573,7 +698,7 @@
         $("inboxPromptInput").value = "";
         renderCollabPanels();
       } catch (err) {
-        alert(err.message);
+        showToast(err.message, "error");
       }
     });
 
