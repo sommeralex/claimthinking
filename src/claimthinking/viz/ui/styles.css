@@ -956,11 +956,11 @@ details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; b
   padding-bottom: 6vh;
 }
 .scrolly-step {
-  min-height: 46vh;
+  min-height: clamp(200px, 26vh, 250px);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 26px 24px;
+  padding: 22px 24px;
   border-radius: 18px;
   border: 1px solid var(--border);
   background: var(--bg-surface);

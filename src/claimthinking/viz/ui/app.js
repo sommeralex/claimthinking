@@ -940,7 +940,7 @@
           <div class="section-label">Privacy &amp; Model Routing</div>
           <div class="kpi-grid" style="margin:8px 0 10px;grid-template-columns:1fr 1fr;">
             <div class="kpi-card">
-              <div class="kpi-lbl">Private On Your Mac</div>
+              <div class="kpi-lbl">Private On-Device</div>
               <div class="kpi-val" style="color:var(--bad);">${redCount} Local-Only</div>
             </div>
             <div class="kpi-card">
@@ -1053,7 +1053,7 @@
     $("homeLiveMetrics").innerHTML = `
       <div class="scrolly-metric-chip"><strong>${verifiedClaims} / ${totalClaims} Quotes Checked</strong><span>Verified word-for-word against original paper pages</span></div>
       <div class="scrolly-metric-chip"><strong>${(ws.hypotheses || []).length} Competing Ideas</strong><span>Ranked by contradicting facts, not cherry-picking</span></div>
-      <div class="scrolly-metric-chip"><strong>${redCount} Local-Only Files</strong><span>Unpublished discoveries stay strictly on your Mac</span></div>
+      <div class="scrolly-metric-chip"><strong>${redCount} Local-Only Files</strong><span>Unpublished discoveries stay strictly on your computer</span></div>
       <div class="scrolly-metric-chip"><strong>Local vs. Cloud Guide</strong><span>See when free local AI works cleanly (${bestRun ? `${bestPct}% top` : "6 tasks"})</span></div>
     `;
 
