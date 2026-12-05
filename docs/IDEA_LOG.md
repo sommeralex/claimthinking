@@ -449,6 +449,22 @@
 
 ---
 
+## 2026-12-05 — Owner decisions: guests, cloud hand-off, demo documents, comparison columns
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `decisions`, `guest-access`, `frontier-handoff`, `demo-projects`, `comparison`, `privacy`
+- **User Prompt / Core Idea:** Answers to five open questions. (1) "You can upload anything into the demo folder, right?" (2) Guests need the usual functions, such as signing in as a guest. (3) Handing a project with private items to a cloud model is fine; the user only has to know it and get information when switching. (4) Search for openly licensed documents yourself or write fictional ones. (5) Find fitting products for the comparison yourself; "Next release" rows are public.
+- **Synthesis & Architectural Implications:**
+  - (1) Technically yes, and that is the problem: `serve` started in the repository uses `examples/exoplanet_vault` by default, uploaded PDFs are ignored by Git, but their extracted text (`papers/*.md`) is not, so one `git add -A` publishes the full text of an uploaded book in a public repository. The demo build is safe since CT-048; the repository is not. Recommendation to the owner: start without `--vault` in a personal folder outside the repository and open the example explicitly. Awaiting the owner's choice.
+  - (2) Guest sign-in needs a place where the app is reachable for others; today it listens on this computer only and has no sign-in (CT-B14). The hosting choice (tunnel, lab server, hosted service) is still the owner's, because it decides cost, uptime and where private data lives.
+  - (3) Matches what exists: "Continue in a frontier model" sends nothing by itself; it prepares a prompt, warns when the project has private items and needs a confirmation before copying. The charter (section 2.4) stays as it is: the app itself never sends private (TLP:RED) items to a cloud API. A future direct cloud model in the assistant must therefore leave private items out and say so when the user switches ("3 private items are left out"). If the owner wants the app itself to send private items, that is a charter change and would make the Home claim "never leave this computer" false.
+  - (4) Fictional documents are allowed for the demo projects if they are labelled as fictional; openly licensed ones need license and source. Fictional is the safer default: no license risk, and quotes can be designed to exercise contradictions and unit conflicts.
+  - (5) Added scite and AnythingLLM after a web search, as the closest tools on two of our claims (contrasting citations; local document chat). Fairness: their cells name what they do well ("Contrasting citations", "Local possible") instead of a dash. Not added: Consensus, SciSpace, Undermind (search and summary tools, already represented by Elicit); open ACH tools (Open Synthesis, in maintenance, no AI). More columns would make the table hard to read at 1440 px.
+- **Status / Linked Files:** comparison table in [`FEATURES.md`](FEATURES.md) section 7; CT-B01 and CT-B08 updated; (1) and (2) await the owner.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
