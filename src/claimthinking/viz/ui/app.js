@@ -1168,7 +1168,7 @@
     const counts = ps.counts || {}, git = ps.git || {};
     const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
     const authors = ps.authors || [
-      { name: "Alexander Sommer", role: "Initiator & Architecture", linkedin: "https://www.linkedin.com/in/sommeralex/" },
+      { name: "Alexander Sommer", role: "Architect and Developer", linkedin: "https://www.linkedin.com/in/sommeralex/" },
       { name: "Matthias Frenzl", role: "Research Concept & Physics Domain", linkedin: "https://www.linkedin.com/in/matthiasfrenzl/" },
     ];
     if ($("projectMetaStrip")) {

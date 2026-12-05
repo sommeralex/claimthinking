@@ -160,7 +160,7 @@ def get_project_metadata() -> Dict[str, Any]:
         "authors": [
             {
                 "name": "Alexander Sommer",
-                "role": "Initiator & Architecture",
+                "role": "Architect and Developer",
                 "linkedin": "https://www.linkedin.com/in/sommeralex/",
             },
             {

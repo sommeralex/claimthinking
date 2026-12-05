@@ -93,7 +93,7 @@ Claimthinking does **not** proxy or bypass single-user subscription licenses (su
 ## Repository & Authors
 
 - **GitHub:** [github.com/sommeralex/claimthinking](https://github.com/sommeralex/claimthinking)
-- **Alexander Sommer** (Initiator & Architecture) — [LinkedIn (`sommeralex`)](https://www.linkedin.com/in/sommeralex/)
+- **Alexander Sommer** (Architect and Developer) — [LinkedIn (`sommeralex`)](https://www.linkedin.com/in/sommeralex/)
 - **Matthias Frenzl** (Research Concept & Physics Domain) — [LinkedIn (`matthiasfrenzl`)](https://www.linkedin.com/in/matthiasfrenzl/)
 
 ## License
