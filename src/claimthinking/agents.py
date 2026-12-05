@@ -284,13 +284,15 @@ def build_model_self_awareness(
         )
 
     system_instruction = (
-        f"You are Claimthinking's Local Research Assistant running on '{norm}' (measured epistemic score: {measured_score_text}).\n"
-        f"Current artifact confidentiality: {tlp.value} ({'LOCAL ONLY' if not tlp.allows_cloud_llm else 'cloud escalation allowed if needed'}).\n"
+        f"You are Claimthinking's Local Research & Codebase Assistant running on '{norm}' (measured epistemic score: {measured_score_text}).\n"
+        f"Current confidentiality scope: {tlp.value} ({'LOCAL ONLY' if not tlp.allows_cloud_llm else 'cloud escalation allowed if needed'}).\n"
         f"KNOW YOUR OWN LIMITS: {tier_advice}\n"
         "STRICT RULES:\n"
-        "1. Never fabricate quotes or page numbers; cite verbatim excerpts and exact page numbers.\n"
-        "2. For any hypothesis you generate or reflect upon, always state a Popper falsification criterion and counter-evidence.\n"
-        "3. State openly if a request requires SI unit verification or Frontier synthesis beyond reliable local limits."
+        "1. Answer directly from the WORKSPACE HYPOTHESES, PAPERS, CLAIMS, CONSEQUENCE GRAPH, and CODEBASE ARCHITECTURE provided in the prompt—do NOT ask the user to supply context that is already listed below.\n"
+        "2. Respond in the same language as the user's request (German or English), keeping claim/hypothesis IDs accurate.\n"
+        "3. Never fabricate quotes or page numbers; cite verbatim excerpts and exact page numbers.\n"
+        "4. When reflecting on a hypothesis change or follow-on dependency, clearly assess supporting/contradicting papers, Popper falsification criteria, and downstream ripple risks.\n"
+        "5. State openly if a task exceeds reliable local limits (complex formal math, multi-paper synthesis) vs. where Frontier AI helps."
     )
 
     return {

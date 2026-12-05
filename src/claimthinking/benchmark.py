@@ -815,3 +815,92 @@ def list_ollama_models(base_url: Optional[str] = None) -> List[Dict[str, Any]]:
         ]
     except Exception:
         return []
+
+
+def _model_name_matches(candidate: str, target: str) -> bool:
+    c = (candidate or "").strip().lower()
+    t = (target or "").strip().lower()
+    if not c or not t:
+        return False
+    return c == t or c.split(":")[0] == t or c == f"{t}:latest" or f"{c}:latest" == t
+
+
+def get_ollama_runtime_status(
+    base_url: Optional[str] = None,
+    model: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Query local Ollama `/api/ps` and `/api/tags` to report warm vs. cold load state."""
+    target = (model or "qwen4:35b-a3b").strip()
+    if requests is None:
+        return {
+            "reachable": False,
+            "target_model": target,
+            "target_loaded": False,
+            "cold_load_likely": False,
+            "running_models": [],
+            "status_message": "Python 'requests' package unavailable.",
+        }
+    endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
+    running: List[Dict[str, Any]] = []
+    try:
+        ps_resp = requests.get(f"{endpoint}/api/ps", timeout=2)
+        ps_resp.raise_for_status()
+        for m in ps_resp.json().get("models") or []:
+            running.append(
+                {
+                    "name": m.get("name") or m.get("model") or "",
+                    "size_vram_gb": round((m.get("size_vram") or 0) / 1e9, 1),
+                    "size_gb": round((m.get("size") or 0) / 1e9, 1),
+                    "expires_at": m.get("expires_at") or "",
+                }
+            )
+    except Exception:
+        return {
+            "reachable": False,
+            "target_model": target,
+            "target_loaded": False,
+            "cold_load_likely": False,
+            "running_models": [],
+            "status_message": "Local Ollama not detected at localhost:11434.",
+        }
+
+    loaded = any(_model_name_matches(r["name"], target) for r in running)
+    return {
+        "reachable": True,
+        "target_model": target,
+        "target_loaded": loaded,
+        "cold_load_likely": not loaded,
+        "running_models": running,
+        "status_message": (
+            f"'{target}' is warm in memory — instant answers."
+            if loaded
+            else f"'{target}' is cold — first message loads model weights (~10–25s)."
+        ),
+    }
+
+
+def warmup_ollama_model(
+    model: str = "qwen4:35b-a3b",
+    base_url: Optional[str] = None,
+    timeout: int = 120,
+) -> Dict[str, Any]:
+    """Preload `model` into local Ollama GPU/RAM memory with `keep_alive=10m`."""
+    target = (model or "qwen4:35b-a3b").strip()
+    if requests is None:
+        raise RuntimeError("Python 'requests' library is required to warm up Ollama.")
+    endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
+    t0 = time.perf_counter()
+    resp = requests.post(
+        f"{endpoint}/api/chat",
+        json={"model": target, "messages": [], "keep_alive": "10m"},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    elapsed = round(time.perf_counter() - t0, 2)
+    status = get_ollama_runtime_status(base_url=endpoint, model=target)
+    return {
+        "warmed": True,
+        "model": target,
+        "duration_sec": elapsed,
+        "runtime_status": status,
+    }

@@ -78,6 +78,22 @@
       <div class="scrolly-progress-fill" id="scrollyProgressFill"></div>
     </div>
 
+    <div class="space-context-bar" id="spaceContextBar" aria-label="Active Research Project Space">
+      <div class="space-bar-left">
+        <label class="field-inline" style="font-size:12px;">
+          <span class="muted">Project Space:</span>
+          <select id="activeSpaceSelect" aria-label="Select active Project Space or Cross-Project Bridge"></select>
+        </label>
+        <span class="badge badge-info" id="activeSpaceKindBadge">Isolated Project</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="newSpaceBtn" title="Create a new isolated project or connect multiple projects into a shareable Bridge Instance">+ New Project / Bridge</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="shareSpaceBtn" title="Download shareable HTML brief of this space (excludes private TLP:RED artifacts)">Share Instance</button>
+      </div>
+      <div class="space-bar-right">
+        <span class="badge badge-muted" id="ollamaRuntimePill" title="Local Ollama model memory status">Local AI: Checking…</span>
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="ollamaTopWarmupBtn" title="Preload local model weights into GPU/RAM">Warm Up Model</button>
+      </div>
+    </div>
+
     <main class="main-stage">
 
       <!-- VIEW 0: SCROLLYTELLING HOME OVERVIEW (LIVE FROM FEATURES.md) -->
@@ -224,28 +240,118 @@
         </div>
       </section>
 
-      <!-- VIEW 2: INTERACTIVE HEUER ACH MATRIX -->
+      <!-- VIEW 2: HYPOTHESIS WORKBENCH, CONSEQUENCE GRAPH & HEUER ACH MATRIX -->
       <section class="view" id="view-ach">
         <div class="view-toolbar">
           <div>
             <div class="toolbar-group">
-              <h2>Compare Competing Hypotheses (ACH Matrix)</h2>
+              <h2>Hypotheses, Consequence Graph &amp; ACH Matrix</h2>
               <button class="info-btn" data-info-key="ach" aria-label="About Hypothesis Matrix">i</button>
             </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Winning theories are ranked by <strong>fewest hard contradictions</strong> rather than confirming hits. Toggle rows to run live what-if checks.</p>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">See all hypotheses in your active Project Space, edit or create new ones, inspect downstream consequences, and rank competing explanations by fewest contradictions.</p>
           </div>
           <div class="toolbar-group">
+            <button type="button" class="btn btn-primary btn-sm" id="newHypothesisBtn">+ New Hypothesis</button>
             <label class="checkbox-inline">
               <input type="checkbox" id="achIncludeCandidates" checked />
-              <span>Include Unapproved Draft Claims</span>
+              <span>Include Pending Claims</span>
             </label>
           </div>
         </div>
 
         <div class="ach-ranking-strip" id="achRankingStrip"></div>
+
         <div class="card">
-          <div class="table-scroll">
-            <table class="ach-table" id="achTable"></table>
+          <div class="sub-tabs" id="achSubTabs">
+            <button class="sub-tab active" data-subpanel="ach-hypotheses" title="View, edit, or add hypotheses inside your active Project Space">1. All Hypotheses &amp; Editor</button>
+            <button class="sub-tab" data-subpanel="ach-consequence" title="See what happens to upstream papers, unit checks, and follow-on hypotheses if you change an idea">2. Consequence Graph (Impact)</button>
+            <button class="sub-tab" data-subpanel="ach-matrix" title="Heuer Matrix comparing evidence across competing hypotheses">3. Competing Matrix (ACH)</button>
+          </div>
+          <p class="subtab-hint">Use <strong>1. All Hypotheses</strong> to create/revise ideas, <strong>2. Consequence Graph</strong> to check ripple effects before saving, or <strong>3. Competing Matrix</strong> to compare contradictions.</p>
+
+          <div class="sub-panel active" id="ach-hypotheses">
+            <div id="hypothesesOverviewList" class="profiles-stack"></div>
+            <div id="hypEditorCard" class="profile-card hidden" style="margin-top:12px;border-left:4px solid var(--accent);">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <strong id="hypEditorHeading">Edit Hypothesis</strong>
+                <button type="button" class="btn btn-ghost btn-sm" id="hypEditCancelBtn">Close Editor</button>
+              </div>
+              <form id="hypEditForm" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="two-col-grid">
+                  <label class="field-inline"><span>ID</span><input type="text" id="hypEditId" placeholder="H-005" style="flex:1;" /></label>
+                  <label class="field-inline"><span>Title</span><input type="text" id="hypEditTitle" placeholder="Short hypothesis title…" style="flex:1;" required /></label>
+                </div>
+                <div class="two-col-grid">
+                  <label class="field-inline"><span>Status</span>
+                    <select id="hypEditStatus" style="flex:1;">
+                      <option value="open">Open / Active</option>
+                      <option value="supported">Supported</option>
+                      <option value="contested">Contested</option>
+                      <option value="refuted">Refuted</option>
+                      <option value="untested">Untested</option>
+                    </select>
+                  </label>
+                  <label class="field-inline"><span>Privacy (TLP)</span>
+                    <select id="hypEditTlp" style="flex:1;">
+                      <option value="TLP:CLEAR">TLP:CLEAR (Public Literature)</option>
+                      <option value="TLP:GREEN">TLP:GREEN (Collaborators)</option>
+                      <option value="TLP:RED">TLP:RED (Local-Only Private)</option>
+                    </select>
+                  </label>
+                </div>
+                <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+                  <span>Statement (Core Claim)</span>
+                  <textarea id="hypEditStatement" rows="2" placeholder="Clear testable scientific statement…" required></textarea>
+                </label>
+                <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+                  <span>Popper Falsification Criterion (What observation would prove this wrong?)</span>
+                  <textarea id="hypEditFalsification" rows="2" placeholder="Measurable condition that would refute this hypothesis…"></textarea>
+                </label>
+                <div class="two-col-grid">
+                  <div>
+                    <div class="section-label" style="margin-top:0;">Depends On (Prerequisite Hypotheses)</div>
+                    <div id="hypDependsChips" class="chip-select-wrap"></div>
+                  </div>
+                  <div>
+                    <div class="section-label" style="margin-top:0;">Conflicts With (Incompatible Hypotheses)</div>
+                    <div id="hypConflictsChips" class="chip-select-wrap"></div>
+                  </div>
+                </div>
+                <div class="two-col-grid">
+                  <label class="field-inline"><span>Competing Group</span><input type="text" id="hypEditGroup" placeholder="e.g., S-42-origin" style="flex:1;" /></label>
+                  <label class="checkbox-inline"><input type="checkbox" id="hypEditCounterChecked" /><span>Counter-evidence checked</span></label>
+                </div>
+                <div class="toolbar-group" style="margin-top:4px;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="hypEditPreviewConseqBtn">Simulate Consequence Graph</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="hypEditReflectBtn">Reflect Change (Local AI)</button>
+                  <button type="submit" class="btn btn-primary btn-sm" id="hypEditSaveBtn">Save to Active Space</button>
+                  <span id="hypEditStatusMsg" class="muted" style="font-size:12px;"></span>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="sub-panel" id="ach-consequence">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <div class="toolbar-group">
+                <select id="conseqTargetSelect" aria-label="Select hypothesis to analyze"></select>
+                <button type="button" class="btn btn-primary btn-sm" id="runConseqCheckBtn">Check Consequences</button>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="conseqReflectAiBtn">Reflect Consequence with Local AI</button>
+            </div>
+            <div id="conseqVerdictBanner" class="profile-card" style="margin-bottom:10px;"></div>
+            <div class="two-col-grid">
+              <div class="chart-box" style="min-height:290px;">
+                <svg id="consequenceSvg" viewBox="0 0 680 300" class="responsive-svg"></svg>
+              </div>
+              <div id="consequenceDetailsBox" class="profiles-stack"></div>
+            </div>
+          </div>
+
+          <div class="sub-panel" id="ach-matrix">
+            <div class="table-scroll">
+              <table class="ach-table" id="achTable"></table>
+            </div>
           </div>
         </div>
       </section>
@@ -724,19 +830,32 @@
       <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
     </div>
     <div class="copilot-body">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
         <select id="copilotModelSelect" aria-label="Copilot model" style="flex:1;min-width:140px;"></select>
         <select id="copilotModeSelect" aria-label="Copilot task mode" style="flex:1;min-width:160px;">
-          <option value="reflect">Reflect / Generate Hypotheses</option>
+          <option value="reflect">Reflect Hypotheses, Spaces &amp; Codebase</option>
           <option value="model_advice">Check Local vs. Edge vs. Frontier</option>
           <option value="feature_gap">Propose Code Feature (ai-draft/*)</option>
         </select>
       </div>
+      <div id="copilotOllamaBar" class="copilot-ollama-bar">
+        <span class="badge badge-muted" id="copilotOllamaStatus">Checking Ollama VRAM…</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="copilotWarmupBtn">Warm Up Model</button>
+      </div>
+      <div id="copilotLoadingBar" class="profile-card hidden" style="margin-bottom:8px;padding:8px 10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+          <strong id="copilotLoadLabel">Sending request…</strong>
+          <span class="mono" id="copilotLoadTimer">0.0s</span>
+        </div>
+        <div class="progress-track" style="margin-top:5px;">
+          <div class="progress-fill copilot-load-pulse" id="copilotLoadFill" style="width:45%;"></div>
+        </div>
+      </div>
       <div id="copilotAwarenessBox" class="profile-card" style="margin-bottom:8px;font-size:12px;"></div>
       <div id="copilotMessagesBox" class="copilot-messages"></div>
       <form id="copilotForm" style="display:flex;flex-direction:column;gap:8px;">
-        <textarea id="copilotInput" rows="3" placeholder="Ask about the focused paper page, challenge a hypothesis, or describe a missing feature you need…"></textarea>
-        <button type="submit" class="btn btn-primary btn-sm">Ask Self-Aware Assistant</button>
+        <textarea id="copilotInput" rows="3" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
+        <button type="submit" class="btn btn-primary btn-sm" id="copilotSubmitBtn">Ask Self-Aware Assistant</button>
       </form>
       <div id="copilotFeatureDraftBox" class="profile-card hidden" style="margin-top:8px;border-left:4px solid var(--violet);">
         <div class="section-label" style="margin-top:0;">Safe Repo Evolution (Main Protected)</div>

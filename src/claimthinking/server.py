@@ -8,12 +8,13 @@ import os
 import re
 import tempfile
 import threading
+import time
 import urllib.parse
 from dataclasses import asdict
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .agents import (
     build_model_self_awareness,
@@ -25,6 +26,7 @@ from .benchmark import (
     evaluate_and_save_external_run,
     generate_frontier_benchmark_prompt,
     get_benchmark_suite,
+    get_ollama_runtime_status,
     get_reference_model_profiles,
     get_researcher_decision_guide,
     list_ollama_models,
@@ -33,6 +35,7 @@ from .benchmark import (
     run_live_ollama_benchmark,
     run_single_benchmark_case,
     save_benchmark_report,
+    warmup_ollama_model,
 )
 from .collab import (
     add_whiteboard_note,
@@ -52,12 +55,14 @@ from .dms import (
     parse_tlp,
 )
 from .graph import ResearchVault, load_vault
+from .hypotheses_mgr import analyze_hypothesis_consequences, save_hypothesis_markdown
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
 from .search import SearchIndex
+from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
 from .thematic import build_thematic_links, propose_claims_with_local_ollama
 from .utils import dump_frontmatter, parse_frontmatter
@@ -94,9 +99,17 @@ def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
     }
 
 
-def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> Dict[str, Any]:
-    """Assemble the full deterministic workspace state JSON for the Visualization Studio."""
-    vault: ResearchVault = load_vault(vault_dir)
+def build_workspace_payload(
+    vault_dir: Path,
+    exclude_tlp_red: bool = False,
+    space_id: str = "default",
+) -> Dict[str, Any]:
+    """Assemble the full deterministic workspace state JSON for the active Project Space."""
+    try:
+        vault, active_space, space_dir = load_space_vault(vault_dir, space_id)
+    except KeyError:
+        vault, active_space, space_dir = load_space_vault(vault_dir, "default")
+
     if exclude_tlp_red:
         vault.papers = {k: v for k, v in vault.papers.items() if v.tlp != TLPLevel.RED}
         vault.claims = {
@@ -147,6 +160,7 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
                     c.verification.status.value if c.verification else "unverified"
                 ),
                 "verification_reason": c.verification.reason if c.verification else "",
+                "origin_project": c.origin_project or active_space["id"],
             }
         )
 
@@ -165,6 +179,12 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
                 "falsification_criterion": h.falsification_criterion,
                 "counter_evidence_checked": h.counter_evidence_checked,
                 "competing_group": h.competing_group,
+                "depends_on": list(h.depends_on),
+                "conflicts_with": list(h.conflicts_with),
+                "supporting_claims": list(h.supporting_claims),
+                "contradicting_claims": list(h.contradicting_claims),
+                "origin_project": h.origin_project or active_space["id"],
+                "readonly_ref": bool(h.readonly_ref),
                 "toulmin": asdict(h.toulmin),
             }
         )
@@ -181,6 +201,7 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
             "tlp": p.tlp.value,
             "abstract": p.abstract,
             "sha256": p.sha256,
+            "origin_project": p.origin_project or active_space["id"],
             "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages],
         }
         for p in sorted(papers_list, key=lambda x: x.id)
@@ -188,6 +209,9 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
 
     return {
         "vault_root": str(vault_dir),
+        "active_space": active_space,
+        "spaces": list_spaces(vault_dir),
+        "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
         "maxims": vault.maxims,
         "papers": papers_payload,
         "claims": claims_payload,
@@ -210,11 +234,168 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
         "runtime_env": detect_runtime_environment(),
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),
-        "store_capabilities": get_store_capabilities(vault_dir),
+        "store_capabilities": get_store_capabilities(space_dir),
         "thematic_links": build_thematic_links(vault),
         "mcp_inbox": list_inbox_tasks(vault_dir),
         "project_status": get_project_status_payload(vault_dir),
     }
+
+
+def _build_codebase_summary(repo_root: Optional[Path], question: str) -> str:
+    """Summarize Claimthinking modules & relevant source files so Copilot answers codebase queries."""
+    if repo_root is None:
+        return ""
+    lines: List[str] = ["CLAIMTHINKING REPOSITORY ARCHITECTURE:"]
+    src_pkg = repo_root / "src" / "claimthinking"
+    q_low = (question or "").lower()
+    matched_snippets: List[str] = []
+    if src_pkg.exists():
+        for pyf in sorted(src_pkg.glob("*.py")):
+            first_doc = ""
+            try:
+                head = pyf.read_text(encoding="utf-8", errors="replace").splitlines()[:12]
+                joined = " ".join(ln.strip().strip('"').strip("'") for ln in head[:4] if ln.strip())
+                first_doc = joined[:110]
+                if pyf.stem.lower() in q_low or pyf.name.lower() in q_low:
+                    raw_txt = pyf.read_text(encoding="utf-8", errors="replace")
+                    defs = [ln.strip() for ln in raw_txt.splitlines() if ln.strip().startswith(("def ", "class "))]
+                    matched_snippets.append(f"Symbols in {pyf.name}: {', '.join(defs[:20])}")
+            except Exception:
+                pass
+            lines.append(f"- src/claimthinking/{pyf.name}: {first_doc}")
+    if (repo_root / "src" / "claimthinking" / "viz" / "ui").exists():
+        lines.append("- src/claimthinking/viz/ui/{index.html,styles.css,app.js}: Local Web Visualization Studio")
+    if matched_snippets:
+        lines.extend(matched_snippets)
+    ps = get_project_status_payload(repo_root)
+    feat_cnt = ps.get("counts") or {}
+    lines.append(
+        f"Tracked Features (docs/FEATURES.md): {feat_cnt.get('verified', 0)}/{len(ps.get('features') or [])} verified. "
+        f"Top categories: {', '.join(ps.get('categories') or [])}."
+    )
+    return "\n".join(lines)
+
+
+def _build_copilot_context(
+    vault: ResearchVault,
+    space_meta: Dict[str, Any],
+    repo_root: Optional[Path],
+    target_type: str,
+    target_id: str,
+    target_page: Any,
+    mode: str,
+    message: str,
+    proposed_hypothesis: Optional[Dict[str, Any]] = None,
+) -> Tuple[str, TLPLevel]:
+    """Build complete, ground-truth Project Space + Codebase context for the AI assistant."""
+    parts: List[str] = []
+    highest_tlp = TLPLevel.CLEAR
+
+    def _bump_tlp(tlp_val: TLPLevel) -> None:
+        nonlocal highest_tlp
+        order = {TLPLevel.CLEAR: 0, TLPLevel.GREEN: 1, TLPLevel.AMBER: 2, TLPLevel.RED: 3}
+        if order.get(tlp_val, 0) > order.get(highest_tlp, 0):
+            highest_tlp = tlp_val
+
+    parts.append(
+        f"ACTIVE PROJECT SPACE: '{space_meta.get('name')}' (id={space_meta.get('id')}, "
+        f"kind={space_meta.get('kind')}, sources={space_meta.get('source_projects') or 'isolated'})"
+    )
+
+    # Always supply complete list of hypotheses in active Project Space
+    if vault.hypotheses:
+        h_lines = ["HYPOTHESES IN ACTIVE SPACE:"]
+        for hid in sorted(vault.hypotheses):
+            h = vault.hypotheses[hid]
+            _bump_tlp(h.tlp)
+            eff = h.status.value if h.counter_evidence_checked else "untested"
+            origin_tag = f" [from {h.origin_project}{' read-only' if h.readonly_ref else ''}]" if h.origin_project else ""
+            h_lines.append(
+                f"- {h.id} | {h.title} | status={eff} | {h.tlp.value}{origin_tag}\n"
+                f"  Statement: {h.statement}\n"
+                f"  Falsification: {h.falsification_criterion or 'MISSING'}\n"
+                f"  DependsOn: {h.depends_on or []} | ConflictsWith: {h.conflicts_with or []} | "
+                f"SupportsClaims: {h.supporting_claims or []} | ContradictsClaims: {h.contradicting_claims or []}"
+            )
+        parts.append("\n".join(h_lines))
+    else:
+        parts.append("HYPOTHESES IN ACTIVE SPACE: None created yet.")
+
+    # Papers digest
+    if vault.papers:
+        p_lines = ["PAPERS IN ACTIVE SPACE:"]
+        for pid in sorted(vault.papers):
+            p = vault.papers[pid]
+            _bump_tlp(p.tlp)
+            p_lines.append(
+                f"- {p.id} ({p.year}, {p.tlp.value}, project={p.origin_project or space_meta.get('id')}): {p.title}"
+            )
+        parts.append("\n".join(p_lines))
+
+    # Verified & pending claims digest
+    if vault.claims:
+        c_lines = ["CLAIMS & VERIFICATION IN ACTIVE SPACE:"]
+        for cid in sorted(vault.claims):
+            c = vault.claims[cid]
+            _bump_tlp(c.tlp)
+            vstat = c.verification.status.value if c.verification else "unverified"
+            unit_txt = f" [{c.quantity}={c.value}±{c.uncertainty} {c.unit}]" if c.value is not None else ""
+            c_lines.append(
+                f"- {c.id} ({c.source} p.{c.page}, {vstat}, {c.status.value}{unit_txt}): {c.statement} | "
+                f"supports={c.supports} contradicts={c.contradicts}"
+            )
+        parts.append("\n".join(c_lines))
+
+    # ACH & Linter concise summary
+    ach = vault.get_ach_matrix()
+    ranking = ach.get("ranking") or []
+    if ranking:
+        parts.append(
+            "ACH RANKING (FEWEST CONTRADICTIONS WIN): "
+            + "; ".join(f"{r['hypothesis_id']} ({r['contradictions']} contra, {r['supports']} sup)" for r in ranking)
+        )
+    linter = lint_vault(vault)
+    issues = linter.get("issues") or []
+    if issues:
+        parts.append(
+            "DETERMINISTIC LINTER FINDINGS: "
+            + "; ".join(f"[{it.get('severity')}] {it.get('target_id')}: {it.get('message')}" for it in issues[:6])
+        )
+
+    # Extra deep focus on selected artifact or consequence simulation
+    if target_type == "paper" and target_id in vault.papers:
+        p = vault.papers[target_id]
+        pg_num = int(target_page) if target_page else 1
+        pg = next((x for x in p.pages if x.page == pg_num), p.pages[0] if p.pages else None)
+        if pg:
+            parts.append(f"FOCUSED PAPER PAGE ({p.id} p.{pg.page}):\n{pg.text[:2500]}")
+    elif (target_type == "hypothesis" or target_type == "consequence") and (target_id in vault.hypotheses or proposed_hypothesis):
+        try:
+            conseq = analyze_hypothesis_consequences(
+                vault,
+                target_id or str((proposed_hypothesis or {}).get("id") or ""),
+                proposed=proposed_hypothesis,
+            )
+            parts.append(
+                "FOCUSED HYPOTHESIS CONSEQUENCE SIMULATION:\n"
+                f"- Target: {conseq['hypothesis_id']} ({conseq['simulated_status']}) -> Verdict: {conseq['verdict']} ({conseq['headline']})\n"
+                f"- Upstream papers/premises: {len(conseq['upstream'])}, Downstream affected: {len(conseq['downstream'])}\n"
+                + "\n".join(f"  * [{w['severity']}] {w['message']}" for w in conseq["warnings"])
+            )
+        except Exception:
+            pass
+    elif target_type == "claim" and target_id in vault.claims:
+        c = vault.claims[target_id]
+        parts.append(f"FOCUSED CLAIM {c.id} VERBATIM QUOTE ({c.source} p.{c.page}):\n\"{c.quote}\"")
+
+    # Codebase & Architecture awareness whenever asking about features, code, or repository
+    code_kws = ("code", "repo", "module", "funktion", "feature", "bug", "server", "python", "api", "unit", "test", "arch", ".py", ".js")
+    if mode in ("feature_gap", "code") or any(k in message.lower() for k in code_kws) or repo_root is not None:
+        cb = _build_codebase_summary(repo_root, message)
+        if cb:
+            parts.append(cb)
+
+    return "\n\n".join(parts), highest_tlp
 
 
 def make_handler(vault_dir: Path):
@@ -258,15 +439,26 @@ def make_handler(vault_dir: Path):
                 return
 
             if path == "/api/workspace":
-                self._send_json(200, build_workspace_payload(vault_dir))
+                space_id = (qs.get("space") or ["default"])[0]
+                self._send_json(200, build_workspace_payload(vault_dir, space_id=space_id))
+                return
+
+            if path == "/api/spaces":
+                self._send_json(200, {"spaces": list_spaces(vault_dir)})
+                return
+
+            if path == "/api/ollama/ps":
+                model = (qs.get("model") or ["qwen4:35b-a3b"])[0]
+                self._send_json(200, get_ollama_runtime_status(model=model))
                 return
 
             if path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 probe = (qs.get("probe") or ["0"])[0] == "1"
+                space_id = (qs.get("space") or ["default"])[0]
                 user = (qs.get("user") or [self.headers.get("X-Claimthinking-User") or ""])[0]
-                vault = load_vault(vault_dir)
-                idx = SearchIndex(vault_dir / ".claimthinking" / "index.sqlite")
+                vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
                 idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
                 s_res = idx.search(q, maxims=vault.maxims)
                 record_agent_event(
@@ -326,12 +518,20 @@ def make_handler(vault_dir: Path):
                 return
 
             if path == "/api/export/html":
-                html = render_standalone_html(build_workspace_payload(vault_dir))
+                space_id = (qs.get("space") or ["default"])[0]
+                shareable = (qs.get("shareable") or ["0"])[0] == "1"
+                payload = build_workspace_payload(
+                    vault_dir,
+                    exclude_tlp_red=shareable,
+                    space_id=space_id,
+                )
+                html = render_standalone_html(payload)
+                fname = f"claimthinking-{re.sub(r'[^a-zA-Z0-9_-]', '-', space_id)}.html"
                 self._send_bytes(
                     200,
                     html.encode("utf-8"),
                     "text/html; charset=utf-8",
-                    {"Content-Disposition": 'attachment; filename="claimthinking-snapshot.html"'},
+                    {"Content-Disposition": f'attachment; filename="{fname}"'},
                 )
                 return
 
@@ -497,11 +697,117 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, {"note": note, "notes": load_whiteboard_notes(vault_dir)})
                 return
 
+            if parsed.path == "/api/ollama/warmup":
+                model = str(body.get("model") or "qwen4:35b-a3b")
+                try:
+                    out = warmup_ollama_model(model=model)
+                    self._send_json(200, out)
+                except Exception as exc:
+                    self._send_json(
+                        502,
+                        {
+                            "warmed": False,
+                            "error": str(exc),
+                            "runtime_status": get_ollama_runtime_status(model=model),
+                        },
+                    )
+                return
+
+            if parsed.path == "/api/spaces":
+                try:
+                    sp = create_space(
+                        vault_dir,
+                        name=str(body.get("name") or "").strip(),
+                        kind=str(body.get("kind") or "project").strip(),
+                        description=str(body.get("description") or ""),
+                        source_projects=body.get("source_projects") or [],
+                        share_mode=str(body.get("share_mode") or "shareable_clear"),
+                        space_id=body.get("id"),
+                    )
+                    user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=user,
+                        action="create_project_space",
+                        prompt_summary=f"Created {sp['kind']} space '{sp['id']}' (sources={sp.get('source_projects') or []})",
+                        agent_client="web-ui",
+                        model_id="workspace-router",
+                        verified_outcome=sp["kind"],
+                    )
+                    self._send_json(
+                        200,
+                        {
+                            "space": sp,
+                            "spaces": list_spaces(vault_dir),
+                            "workspace": build_workspace_payload(vault_dir, space_id=sp["id"]),
+                        },
+                    )
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/hypotheses/consequence":
+                space_id = str(body.get("space_id") or "default")
+                hid = str(body.get("hypothesis_id") or (body.get("proposed") or {}).get("id") or "").strip()
+                if not hid:
+                    self._send_json(400, {"error": "Provide 'hypothesis_id'."})
+                    return
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                    conseq = analyze_hypothesis_consequences(
+                        vault,
+                        hypothesis_id=hid,
+                        proposed=body.get("proposed") if isinstance(body.get("proposed"), dict) else None,
+                    )
+                    self._send_json(200, {"consequence": conseq})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/hypotheses/save":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    saved = save_hypothesis_markdown(
+                        space_dir=space_dir,
+                        payload=body,
+                        vault=vault,
+                        space_id=space_id,
+                    )
+                    updated_vault, _, _ = load_space_vault(vault_dir, space_id)
+                    conseq = analyze_hypothesis_consequences(updated_vault, saved["id"])
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=user,
+                        action="save_hypothesis",
+                        prompt_summary=f"[{space_id}] Saved {saved['id']}: {saved['meta']['title']}",
+                        agent_client="web-ui",
+                        model_id="human-researcher",
+                        tlp=saved["meta"]["tlp"],
+                        verified_outcome=conseq["verdict"],
+                    )
+                    self._send_json(
+                        200,
+                        {
+                            "saved": saved,
+                            "consequence": conseq,
+                            "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+                        },
+                    )
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
             if parsed.path == "/api/ingest/upload":
                 files = body.get("files") or []
                 if not files:
                     self._send_json(400, {"error": "No files supplied"})
                     return
+                space_id = str(body.get("space_id") or "default")
+                space_dir, _ = resolve_space_dir(vault_dir, space_id)
                 tlp_lvl = parse_tlp(body.get("tlp"), TLPLevel.RED)
                 user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
                 ingested_ids: List[str] = []
@@ -521,7 +827,7 @@ def make_handler(vault_dir: Path):
                             for ent in entries:
                                 ck = re.sub(r"[^a-zA-Z0-9_-]", "", str(ent.get("id") or "ref"))
                                 doc = ingest_document_to_vault(
-                                    vault_dir=vault_dir,
+                                    vault_dir=space_dir,
                                     citation_key=ck,
                                     title=str(ent.get("title") or ck),
                                     authors=ent.get("authors") or ["Unknown"],
@@ -539,7 +845,7 @@ def make_handler(vault_dir: Path):
                         tmp_path.write_bytes(raw_bytes)
                         stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
                         doc = ingest_document_to_vault(
-                            vault_dir=vault_dir,
+                            vault_dir=space_dir,
                             citation_key=str(item.get("citation_key") or stem),
                             title=str(item.get("title") or Path(fname).stem.replace("_", " ").title()),
                             authors=item.get("authors") or [user or "Researcher Upload"],
@@ -549,15 +855,15 @@ def make_handler(vault_dir: Path):
                         )
                         ingested_ids.append(doc.id)
 
-                vault = load_vault(vault_dir)
-                idx = SearchIndex(vault_dir / ".claimthinking" / "index.sqlite")
+                vault, _, _ = load_space_vault(vault_dir, space_id)
+                idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
                 idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
                 thematic = build_thematic_links(vault)
                 record_agent_event(
                     vault_dir=vault_dir,
                     researcher=user,
                     action="multi_doc_upload",
-                    prompt_summary=f"Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
+                    prompt_summary=f"[{space_id}] Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
                     agent_client="web-ui",
                     model_id="dms-ingestion",
                     tlp=tlp_lvl.value,
@@ -567,13 +873,14 @@ def make_handler(vault_dir: Path):
                     {
                         "ingested_ids": ingested_ids,
                         "thematic_links": thematic,
-                        "workspace": build_workspace_payload(vault_dir),
+                        "workspace": build_workspace_payload(vault_dir, space_id=space_id),
                     },
                 )
                 return
 
             if parsed.path == "/api/graph/auto-link":
-                vault = load_vault(vault_dir)
+                space_id = str(body.get("space_id") or "default")
+                vault, _, _ = load_space_vault(vault_dir, space_id)
                 use_emb = bool(body.get("use_ollama_embeddings", False))
                 thematic = build_thematic_links(vault, use_ollama_embeddings=use_emb)
                 llm_proposals = None
@@ -592,11 +899,12 @@ def make_handler(vault_dir: Path):
 
             if parsed.path == "/api/claims/status":
                 cid = str(body.get("claim_id") or "")
+                space_id = str(body.get("space_id") or "default")
                 new_status = str(body.get("status") or "").lower()
                 if new_status not in ("approved", "rejected", "candidate"):
                     self._send_json(400, {"error": "Invalid claim status"})
                     return
-                vault = load_vault(vault_dir)
+                vault, _, _ = load_space_vault(vault_dir, space_id)
                 claim = vault.claims.get(cid)
                 if claim is None or not claim.file_path:
                     self._send_json(404, {"error": f"Unknown claim: {cid}"})
@@ -613,12 +921,19 @@ def make_handler(vault_dir: Path):
                     vault_dir=vault_dir,
                     researcher=user,
                     action=f"claim_{new_status}",
-                    prompt_summary=f"Set claim {cid} status -> {new_status}",
+                    prompt_summary=f"[{space_id}] Set claim {cid} status -> {new_status}",
                     agent_client="web-ui",
                     model_id="human-reviewer",
                     tlp=claim.tlp.value,
                 )
-                self._send_json(200, {"claim_id": cid, "status": new_status, "workspace": build_workspace_payload(vault_dir)})
+                self._send_json(
+                    200,
+                    {
+                        "claim_id": cid,
+                        "status": new_status,
+                        "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+                    },
+                )
                 return
 
             if parsed.path == "/api/inbox":
@@ -687,41 +1002,25 @@ def make_handler(vault_dir: Path):
                     return
                 mode = str(body.get("mode") or "reflect")
                 model = str(body.get("model") or "qwen4:35b-a3b")
+                space_id = str(body.get("space_id") or "default")
                 target_type = str(body.get("target_type") or "")
                 target_id = str(body.get("target_id") or "")
                 target_page = body.get("page")
+                proposed_hyp = body.get("proposed_hypothesis") if isinstance(body.get("proposed_hypothesis"), dict) else None
 
-                vault = load_vault(vault_dir)
-                context_parts: List[str] = []
-                tlp_lvl = TLPLevel.CLEAR
-
-                if target_type == "paper" and target_id in vault.papers:
-                    p = vault.papers[target_id]
-                    tlp_lvl = p.tlp
-                    context_parts.append(f"Paper {p.id}: {p.title} ({p.year}, {p.tlp.value})")
-                    pg_num = int(target_page) if target_page else 1
-                    pg = next((x for x in p.pages if x.page == pg_num), p.pages[0] if p.pages else None)
-                    if pg:
-                        context_parts.append(f"Page {pg.page} excerpt:\n{pg.text[:2500]}")
-                    linked = [c for c in vault.claims.values() if c.source == p.id]
-                    if linked:
-                        context_parts.append(
-                            "Existing claims on this paper: "
-                            + "; ".join(f"{c.id} (p.{c.page}, {c.status.value}): {c.statement}" for c in linked[:6])
-                        )
-                elif target_type == "hypothesis" and target_id in vault.hypotheses:
-                    h = vault.hypotheses[target_id]
-                    tlp_lvl = h.tlp
-                    context_parts.append(
-                        f"Hypothesis {h.id} ({h.status.value}, {h.tlp.value}): {h.title}\n"
-                        f"Statement: {h.statement}\nFalsification criterion: {h.falsification_criterion}"
-                    )
-                elif target_type == "claim" and target_id in vault.claims:
-                    c = vault.claims[target_id]
-                    tlp_lvl = c.tlp
-                    context_parts.append(
-                        f"Claim {c.id} ({c.source} p.{c.page}, {c.tlp.value}): {c.statement}\nQuote: {c.quote}"
-                    )
+                vault, space_meta, _ = load_space_vault(vault_dir, space_id)
+                repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
+                full_context, tlp_lvl = _build_copilot_context(
+                    vault=vault,
+                    space_meta=space_meta,
+                    repo_root=repo_root,
+                    target_type=target_type,
+                    target_id=target_id,
+                    target_page=target_page,
+                    mode=mode,
+                    message=message,
+                    proposed_hypothesis=proposed_hyp,
+                )
 
                 saved_runs = merge_saved_benchmarks(
                     vault_dir / "benchmarks", vault_dir / ".claimthinking" / "benchmarks"
@@ -748,14 +1047,17 @@ def make_handler(vault_dir: Path):
                 )
 
                 user_prompt = (
-                    (f"FOCUSED WORKSPACE CONTEXT:\n{chr(10).join(context_parts)}\n\n" if context_parts else "")
-                    + f"MODE: {mode}\nRESEARCHER REQUEST: {message}"
+                    f"{full_context}\n\n"
+                    f"TASK MODE: {mode}\n"
+                    f"USER QUESTION: {message}"
                 )
 
                 reply_text = ""
                 source_mode = "deterministic_offline_advisor"
+                timing: Dict[str, Any] = {}
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 if requests is not None and mode != "offline_only":
-                    endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                    t0 = time.perf_counter()
                     try:
                         resp = requests.post(
                             f"{endpoint}/api/chat",
@@ -763,29 +1065,42 @@ def make_handler(vault_dir: Path):
                                 "model": model,
                                 "stream": False,
                                 "think": False,
-                                "options": {"temperature": 0.15, "num_predict": 500},
+                                "keep_alive": "10m",
+                                "options": {"temperature": 0.15, "num_predict": 700},
                                 "messages": [
                                     {"role": "system", "content": awareness["system_instruction"]},
                                     {"role": "user", "content": user_prompt},
                                 ],
                             },
-                            timeout=30,
+                            timeout=120,
                         )
                         resp.raise_for_status()
-                        reply_text = ((resp.json().get("message") or {}).get("content") or "").strip()
+                        data_j = resp.json()
+                        reply_text = ((data_j.get("message") or {}).get("content") or "").strip()
+                        load_ns = data_j.get("load_duration") or 0
+                        tot_ns = data_j.get("total_duration") or 0
+                        timing = {
+                            "load_sec": round(load_ns / 1e9, 2) if load_ns else 0.0,
+                            "total_sec": round(tot_ns / 1e9, 2) if tot_ns else round(time.perf_counter() - t0, 2),
+                        }
                         if reply_text:
                             source_mode = f"ollama:{model}"
                     except Exception:
                         reply_text = ""
 
                 if not reply_text:
+                    hyp_lines = [
+                        f"- {h.id} ({h.status.value if h.counter_evidence_checked else 'untested'}, {h.tlp.value}): {h.title}"
+                        for hid, h in sorted(vault.hypotheses.items())
+                        for h in [vault.hypotheses[hid]]
+                    ]
                     reply_text = (
-                        f"[Self-Aware Advisory · {model} ({awareness['measured_score_text']})]\n"
-                        f"Routing guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
-                        + (f"Focused artifact context:\n{chr(10).join(context_parts[:2])}\n\n" if context_parts else "")
+                        f"[Grounded Workspace Summary · Space '{space_meta['name']}' · {model}]\n"
+                        f"Active Hypotheses ({len(vault.hypotheses)}):\n"
+                        + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
+                        + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
                         + (
-                            "Tip: Start local Ollama (`ollama serve`) for interactive generation on TLP:RED documents, "
-                            "or queue TLP:CLEAR tasks to your subscription MCP inbox."
+                            "Tip: Start local Ollama (`ollama serve`) or click 'Warm Up' to generate live reflections over your hypotheses, papers, and codebase."
                         )
                     )
 
@@ -794,7 +1109,7 @@ def make_handler(vault_dir: Path):
                     vault_dir=vault_dir,
                     researcher=researcher,
                     action="copilot_assist",
-                    prompt_summary=f"[{mode}] {message[:120]}",
+                    prompt_summary=f"[{space_id}/{mode}] {message[:120]}",
                     agent_client="copilot-drawer",
                     model_id=source_mode,
                     tlp=tlp_lvl.value,
@@ -807,6 +1122,16 @@ def make_handler(vault_dir: Path):
                         "source": source_mode,
                         "reply": reply_text,
                         "self_awareness": awareness,
+                        "timing": timing,
+                        "ollama_status": get_ollama_runtime_status(base_url=endpoint, model=model),
+                        "context_summary": {
+                            "space_id": space_meta["id"],
+                            "space_name": space_meta["name"],
+                            "hypotheses": len(vault.hypotheses),
+                            "papers": len(vault.papers),
+                            "claims": len(vault.claims),
+                            "codebase_included": repo_root is not None,
+                        },
                         "feature_gap_detected": feature_gap_detected,
                         "suggested_proposal_title": message[:72] if feature_gap_detected else "",
                     },

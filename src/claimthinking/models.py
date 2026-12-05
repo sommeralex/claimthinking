@@ -143,6 +143,7 @@ class PaperDocument:
     pages: List[PageText] = field(default_factory=list)
     raw_markdown: str = ""
     file_path: str = ""
+    origin_project: str = ""
     provenance: ProvenanceRecord = field(default_factory=ProvenanceRecord)
 
     def to_dublin_core(self) -> Dict[str, Any]:
@@ -202,6 +203,7 @@ class Claim:
     verification: Optional[QuoteVerificationResult] = None
     provenance: ProvenanceRecord = field(default_factory=ProvenanceRecord)
     file_path: str = ""
+    origin_project: str = ""
 
 
 @dataclass
@@ -220,10 +222,14 @@ class Hypothesis:
     supporting_claims: List[str] = field(default_factory=list)
     contradicting_claims: List[str] = field(default_factory=list)
     neutral_claims: List[str] = field(default_factory=list)
+    depends_on: List[str] = field(default_factory=list)
+    conflicts_with: List[str] = field(default_factory=list)
     competing_group: str = ""
     tags: List[str] = field(default_factory=list)
     file_path: str = ""
     raw_body: str = ""
+    origin_project: str = ""
+    readonly_ref: bool = False
 
 
 @dataclass

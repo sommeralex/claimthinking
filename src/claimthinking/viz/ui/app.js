@@ -23,6 +23,7 @@
 
   const state = {
     workspace: null,
+    activeSpaceId: "default",
     selectedNodeId: null,
     activeView: "home",
     homeChapter: 0,
@@ -41,7 +42,11 @@
     isSnapshot: false,
     benchJob: null,
     copilotTarget: null,
+    copilotProposedHyp: null,
     copilotMessages: [],
+    editingHypId: null,
+    consequenceResult: null,
+    ollamaStatus: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -110,7 +115,12 @@
         }
       } catch (_) {}
     } else {
-      state.workspace = await apiGet("/api/workspace");
+      const qsSpace = new URLSearchParams(window.location.search).get("space") || localStorage.getItem("ct_space") || "default";
+      state.activeSpaceId = qsSpace;
+      state.workspace = await apiGet(`/api/workspace?space=${encodeURIComponent(qsSpace)}`);
+      if (state.workspace && state.workspace.active_space) {
+        state.activeSpaceId = state.workspace.active_space.id;
+      }
     }
 
     renderAll();
@@ -389,7 +399,7 @@
 
     $("rerunLinterBtn").addEventListener("click", async () => {
       if (state.isSnapshot) return;
-      state.workspace = await apiGet("/api/workspace");
+      state.workspace = await apiGet(`/api/workspace?space=${encodeURIComponent(state.activeSpaceId || "default")}`);
       renderAll();
     });
 
@@ -576,7 +586,7 @@
         showToast("Static demo snapshot mode — export runs on local server.", "info");
         return;
       }
-      window.location.href = "/api/export/html";
+      window.location.href = `/api/export/html?space=${encodeURIComponent(state.activeSpaceId || "default")}`;
     });
 
     $("activeUserInput").addEventListener("change", (e) => {
@@ -665,6 +675,7 @@
       try {
         const res = await apiPost("/api/ingest/upload", {
           files: encoded,
+          space_id: state.activeSpaceId || "default",
           tlp: $("uploadTlpSelect").value,
           researcher: $("activeUserInput").value.trim() || "researcher",
         });
@@ -679,7 +690,10 @@
 
     $("recomputeThematicBtn").addEventListener("click", async () => {
       if (state.isSnapshot) return;
-      const res = await apiPost("/api/graph/auto-link", { use_ollama_embeddings: false });
+      const res = await apiPost("/api/graph/auto-link", {
+        space_id: state.activeSpaceId || "default",
+        use_ollama_embeddings: false,
+      });
       state.workspace.thematic_links = res.thematic_links;
       $("uploadStatusMsg").textContent = `Indexed ${res.thematic_links.vector_count} vectors.`;
       renderDMSView();
@@ -729,10 +743,16 @@
 
     $("copilotToggleBtn").addEventListener("click", () => {
       $("copilotDrawer").classList.toggle("hidden");
-      if (!$("copilotDrawer").classList.contains("hidden")) renderCopilotAwareness();
+      if (!$("copilotDrawer").classList.contains("hidden")) {
+        renderCopilotAwareness();
+        refreshOllamaRuntimeStatus();
+      }
     });
     $("copilotCloseBtn").addEventListener("click", () => $("copilotDrawer").classList.add("hidden"));
-    $("copilotModelSelect").addEventListener("change", renderCopilotAwareness);
+    $("copilotModelSelect").addEventListener("change", () => {
+      renderCopilotAwareness();
+      refreshOllamaRuntimeStatus();
+    });
     $("copilotModeSelect").addEventListener("change", () => {
       $("copilotFeatureDraftBox").classList.toggle("hidden", $("copilotModeSelect").value !== "feature_gap");
       renderCopilotAwareness();
@@ -740,6 +760,262 @@
     $("copilotForm").addEventListener("submit", submitCopilotChat);
     $("copilotDraftPreviewBtn").addEventListener("click", () => submitCopilotFeatureProposal(false));
     $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
+    $("copilotWarmupBtn").addEventListener("click", triggerOllamaWarmup);
+    $("ollamaTopWarmupBtn").addEventListener("click", triggerOllamaWarmup);
+
+    $("activeSpaceSelect").addEventListener("change", (e) => switchSpace(e.target.value));
+    $("newSpaceBtn").addEventListener("click", openNewSpaceModal);
+    $("shareSpaceBtn").addEventListener("click", () => {
+      if (state.isSnapshot) {
+        showToast("Static demo snapshot mode — export runs on local server.", "info");
+        return;
+      }
+      window.location.href = `/api/export/html?space=${encodeURIComponent(state.activeSpaceId || "default")}&shareable=1`;
+      showToast("Exporting shareable snapshot (private TLP:RED artifacts excluded)…", "success");
+    });
+
+    $("newHypothesisBtn").addEventListener("click", () => {
+      activateAchSubTab("ach-hypotheses");
+      openHypEditor(null);
+    });
+    $("hypEditCancelBtn").addEventListener("click", () => {
+      state.editingHypId = null;
+      $("hypEditorCard").classList.add("hidden");
+    });
+    $("hypEditForm").addEventListener("submit", saveHypothesisFromEditor);
+    $("hypEditPreviewConseqBtn").addEventListener("click", async () => {
+      const payload = collectHypFormPayload();
+      if (!payload.id) {
+        showToast("Enter a hypothesis ID before simulating consequences.", "warn");
+        return;
+      }
+      await runConsequenceSimulation(payload.id, payload);
+      activateAchSubTab("ach-consequence");
+    });
+    $("hypEditReflectBtn").addEventListener("click", () => {
+      const payload = collectHypFormPayload();
+      state.copilotProposedHyp = payload;
+      openCopilotForTarget("consequence", payload.id, 1);
+      $("copilotInput").value = `Review my proposed change to ${payload.id} ('${payload.title}', status=${payload.status}). How does it affect upstream papers and downstream hypotheses? Does it make scientific sense or cause contradictions?`;
+    });
+    $("runConseqCheckBtn").addEventListener("click", async () => {
+      const hid = $("conseqTargetSelect").value;
+      if (hid) await runConsequenceSimulation(hid, null);
+    });
+    $("conseqReflectAiBtn").addEventListener("click", () => {
+      const hid = $("conseqTargetSelect").value || (state.consequenceResult && state.consequenceResult.hypothesis_id);
+      if (!hid) return;
+      state.copilotProposedHyp = null;
+      openCopilotForTarget("consequence", hid, 1);
+      $("copilotInput").value = `Reflect on the Consequence Graph for ${hid}: what happens to linked hypotheses and paper contradictions if this hypothesis changes or fails?`;
+    });
+  }
+
+  function renderSpaceBar() {
+    const ws = state.workspace || {};
+    const spaces = ws.spaces || [{ id: "default", name: "Primary Project", kind: "project", source_projects: [] }];
+    const active = ws.active_space || spaces[0];
+    state.activeSpaceId = active.id;
+
+    const sel = $("activeSpaceSelect");
+    sel.innerHTML = spaces.map((s) => {
+      const tag = s.kind === "bridge" ? "Bridge" : "Project";
+      return `<option value="${esc(s.id)}">${esc(s.name)} (${tag} · ${s.hypothesis_count ?? 0}H / ${s.paper_count ?? 0}P)</option>`;
+    }).join("");
+    sel.value = active.id;
+
+    const badge = $("activeSpaceKindBadge");
+    if (active.kind === "bridge") {
+      const srcNames = (active.source_projects || []).join(" + ") || "linked projects";
+      badge.className = "badge badge-violet";
+      badge.textContent = `Bridge (${srcNames}) · Originals Untouched`;
+    } else {
+      badge.className = "badge badge-info";
+      badge.textContent = "Isolated Project Room";
+    }
+
+    renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
+  }
+
+  function renderOllamaStatusPills(st) {
+    if (!st) return;
+    state.ollamaStatus = st;
+    const topPill = $("ollamaRuntimePill");
+    const topBtn = $("ollamaTopWarmupBtn");
+    const copPill = $("copilotOllamaStatus");
+    const copBtn = $("copilotWarmupBtn");
+    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || st.target_model || "qwen4:35b-a3b";
+
+    if (!st.reachable) {
+      topPill.className = "badge badge-muted";
+      topPill.textContent = "Local AI: Offline";
+      topBtn.classList.add("hidden");
+      copPill.className = "badge badge-muted";
+      copPill.textContent = "Ollama Offline (Rule Advisory Active)";
+      copBtn.disabled = true;
+    } else if (st.target_loaded) {
+      topPill.className = "badge badge-success";
+      topPill.textContent = `Local AI (${model}): Warm in Memory`;
+      topBtn.classList.add("hidden");
+      copPill.className = "badge badge-success";
+      copPill.textContent = `${model}: Warm in VRAM (Instant)`;
+      copBtn.disabled = false;
+      copBtn.textContent = "Keep Warm";
+    } else {
+      topPill.className = "badge badge-warn";
+      topPill.textContent = `Local AI (${model}): Cold (~10–25s load)`;
+      topBtn.classList.remove("hidden");
+      copPill.className = "badge badge-warn";
+      copPill.textContent = `Cold · First reply loads weights (~10–25s)`;
+      copBtn.disabled = false;
+      copBtn.textContent = "Warm Up Now";
+    }
+  }
+
+  async function refreshOllamaRuntimeStatus() {
+    if (state.isSnapshot) return;
+    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+    try {
+      const st = await apiGet(`/api/ollama/ps?model=${encodeURIComponent(model)}`);
+      renderOllamaStatusPills(st);
+    } catch (_) {}
+  }
+
+  async function triggerOllamaWarmup() {
+    if (state.isSnapshot) {
+      showToast("Warm-up runs against local Ollama server.", "info");
+      return;
+    }
+    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+    const bar = $("copilotLoadingBar");
+    const label = $("copilotLoadLabel");
+    const timerEl = $("copilotLoadTimer");
+    const copBtn = $("copilotWarmupBtn");
+    const topBtn = $("ollamaTopWarmupBtn");
+    copBtn.disabled = true;
+    topBtn.disabled = true;
+    bar.classList.remove("hidden");
+    const started = performance.now();
+    label.textContent = `Loading ${model} weights into GPU/RAM (first load can take 10–25s)…`;
+    const iv = setInterval(() => {
+      timerEl.textContent = `${((performance.now() - started) / 1000).toFixed(1)}s`;
+    }, 200);
+    try {
+      const res = await apiPost("/api/ollama/warmup", { model });
+      if (res.runtime_status) renderOllamaStatusPills(res.runtime_status);
+      showToast(`${model} warmed into VRAM in ${res.duration_sec}s.`, "success");
+    } catch (err) {
+      showToast(`Warm-up failed: ${err.message}`, "error");
+    } finally {
+      clearInterval(iv);
+      bar.classList.add("hidden");
+      copBtn.disabled = false;
+      topBtn.disabled = false;
+    }
+  }
+
+  async function switchSpace(spaceId) {
+    if (state.isSnapshot) {
+      showToast("Project Space switching requires local server (`claimthinking serve`).", "info");
+      return;
+    }
+    const target = spaceId || "default";
+    try {
+      const ws = await apiGet(`/api/workspace?space=${encodeURIComponent(target)}`);
+      state.activeSpaceId = target;
+      state.workspace = ws;
+      state.selectedNodeId = null;
+      state.focusHyp = "ALL";
+      state.achMaskedRows.clear();
+      state.editingHypId = null;
+      state.consequenceResult = null;
+      state.nodePositions.clear();
+      localStorage.setItem("ct_space", target);
+      if ($("hypEditorCard")) $("hypEditorCard").classList.add("hidden");
+      renderAll();
+      showToast(`Switched to '${ws.active_space ? ws.active_space.name : target}'.`, "success");
+    } catch (err) {
+      showToast(`Could not switch space: ${err.message}`, "error");
+    }
+  }
+
+  function openNewSpaceModal() {
+    if (state.isSnapshot) {
+      showToast("Creating Project Spaces or Bridges requires local server mode.", "info");
+      return;
+    }
+    const spaces = (state.workspace && state.workspace.spaces) || [];
+    const projChecks = spaces.map((s) => `
+      <label class="chip-check">
+        <input type="checkbox" name="bridgeSrc" value="${esc(s.id)}" ${s.id === state.activeSpaceId ? "checked" : ""} />
+        <span>${esc(s.name)} (${s.hypothesis_count ?? 0}H / ${s.paper_count ?? 0}P)</span>
+      </label>`).join("");
+
+    openModal(
+      "New Project Space or Cross-Project Bridge",
+      `<form id="createSpaceForm" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="section-label" style="margin-top:0;">1. Choose Workspace Mode</div>
+        <select id="newSpaceKind">
+          <option value="project">Isolated Project Space (Own papers &amp; hypotheses — zero bleed)</option>
+          <option value="bridge">Cross-Project Bridge Instance (Connect multiple projects read-only to reflect &amp; share without altering originals)</option>
+        </select>
+        <label class="field-inline"><span>Name</span><input type="text" id="newSpaceName" placeholder="e.g., Stellar Flare Archive or S-42 × Flare Synthesis" required style="flex:1;" /></label>
+        <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+          <span>Goal / Description</span>
+          <input type="text" id="newSpaceDesc" placeholder="What hypothesis corpus does this space explore?" />
+        </label>
+        <div id="bridgeConfigBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="section-label" style="margin-top:0;">2. Select Source Projects to Connect (Read-Only Import)</div>
+          <div class="chip-select-wrap">${projChecks}</div>
+          <label class="field-inline"><span>Confidentiality Policy</span>
+            <select id="newSpaceShareMode" style="flex:1;">
+              <option value="shareable_clear">Shareable Synthesis (Filter out private TLP:RED items automatically)</option>
+              <option value="private_local">Local Private Only (Include TLP:RED locally, never share externally)</option>
+            </select>
+          </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Create &amp; Open Space</button>
+      </form>`
+    );
+
+    const spaceForm = $("modalBody").querySelector("#createSpaceForm");
+    const kindSel = spaceForm.querySelector("#newSpaceKind");
+    const bridgeBox = spaceForm.querySelector("#bridgeConfigBox");
+    const syncKind = () => {
+      const isBridge = kindSel.value === "bridge";
+      bridgeBox.classList.toggle("hidden", !isBridge);
+      bridgeBox.style.display = isBridge ? "flex" : "none";
+    };
+    kindSel.addEventListener("change", syncKind);
+    syncKind();
+
+    spaceForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const kind = kindSel.value;
+      const name = spaceForm.querySelector("#newSpaceName").value.trim();
+      const description = spaceForm.querySelector("#newSpaceDesc").value.trim();
+      const source_projects = Array.from(spaceForm.querySelectorAll("input[name='bridgeSrc']:checked")).map((c) => c.value);
+      const share_mode = spaceForm.querySelector("#newSpaceShareMode").value;
+      try {
+        const res = await apiPost("/api/spaces", {
+          name,
+          kind,
+          description,
+          source_projects,
+          share_mode,
+          researcher: $("activeUserInput").value.trim() || "researcher",
+        });
+        state.activeSpaceId = res.space.id;
+        state.workspace = res.workspace;
+        state.selectedNodeId = null;
+        localStorage.setItem("ct_space", res.space.id);
+        closeModal();
+        renderAll();
+        showToast(`Opened ${kind === "bridge" ? "Cross-Project Bridge" : "Isolated Project"} '${res.space.name}'.`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
   }
 
   function renderAll() {
@@ -757,6 +1033,7 @@
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
+    renderSpaceBar();
     populateHypothesisFilter();
     renderHomeView();
     renderConstellationGraph();
@@ -1327,6 +1604,15 @@
     if (hyp) {
       box.innerHTML = renderHypothesisInspector(hyp);
       box.querySelectorAll("[data-inspect-claim]").forEach((el) => el.addEventListener("click", () => openClaimProofModal(el.dataset.inspectClaim)));
+      box.querySelectorAll("[data-edit-hyp]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          const hid = el.dataset.editHyp;
+          switchView("ach");
+          activateAchSubTab("ach-hypotheses");
+          openHypEditor(hid);
+          await runConsequenceSimulation(hid, null);
+        });
+      });
     } else if (claim) {
       box.innerHTML = renderClaimInspector(claim);
       const btn = box.querySelector("#openProofFromInspector");
@@ -1336,6 +1622,7 @@
           if (state.isSnapshot) return;
           const res = await apiPost("/api/claims/status", {
             claim_id: claim.id,
+            space_id: state.activeSpaceId || "default",
             status: b.dataset.setClaimStatus,
             researcher: $("activeUserInput").value.trim() || "researcher",
           });
@@ -1376,15 +1663,22 @@
           </div>`).join("")
       : `<div class="muted">None recorded.</div>`;
 
+    const originBadge = hyp.origin_project && state.workspace.active_space && hyp.origin_project !== state.workspace.active_space.id
+      ? `<span class="badge badge-info">From ${esc(hyp.origin_project)}${hyp.readonly_ref ? " · Read-Only" : ""}</span>`
+      : "";
     return `
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <span class="badge ${statusBadge}">${esc(hyp.status.toUpperCase())}</span>
         <span class="badge ${hyp.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(hyp.tlp)}</span>
+        ${originBadge}
       </div>
       <h3 style="margin:8px 0 4px;">${esc(hyp.id)} · ${esc(hyp.title)}</h3>
       <p style="margin:0 0 8px;">${esc(hyp.statement)}</p>
+      ${(hyp.depends_on || []).length ? `<div class="muted" style="font-size:12px;margin-bottom:4px;"><strong>Depends on:</strong> ${hyp.depends_on.map(esc).join(", ")}</div>` : ""}
+      ${(hyp.conflicts_with || []).length ? `<div class="muted" style="font-size:12px;margin-bottom:6px;"><strong>Conflicts with:</strong> ${hyp.conflicts_with.map(esc).join(", ")}</div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">Reflect / Challenge (Self-Aware AI)</button>
+        <button type="button" class="btn btn-primary btn-sm" data-edit-hyp="${esc(hyp.id)}">Edit / Consequence Check →</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">Reflect / Challenge (Local AI)</button>
       </div>
       ${!hyp.counter_evidence_checked ? `<div class="quote-box quote-bad"><strong>UNTESTED:</strong> No counter-evidence check yet.</div>` : ""}
 
@@ -1476,10 +1770,298 @@
   }
 
   /* =====================================================================
-     VIEW 2: ACH MATRIX
+     VIEW 2: HYPOTHESES WORKBENCH, CONSEQUENCE GRAPH & ACH MATRIX
      ===================================================================== */
+  function activateAchSubTab(subpanelId) {
+    const group = $("achSubTabs");
+    if (!group) return;
+    group.querySelectorAll(".sub-tab").forEach((t) => t.classList.toggle("active", t.dataset.subpanel === subpanelId));
+    group.parentElement.querySelectorAll(":scope > .sub-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === subpanelId);
+    });
+  }
+
+  function nextLocalHypothesisId() {
+    const ws = state.workspace || { hypotheses: [], active_space: {} };
+    const prefix = ws.active_space && ws.active_space.kind === "bridge" ? "BX" : "H";
+    let maxN = 0;
+    const rx = new RegExp(`^${prefix}-(\\d+)$`, "i");
+    (ws.hypotheses || []).forEach((h) => {
+      const m = rx.exec(h.id || "");
+      if (m) maxN = Math.max(maxN, Number(m[1]));
+    });
+    return `${prefix}-${String(maxN + 1).padStart(3, "0")}`;
+  }
+
+  function renderHypRelationPickers(targetId, selectedDeps = [], selectedConfs = []) {
+    const hyps = (state.workspace && state.workspace.hypotheses) || [];
+    const others = hyps.filter((h) => h.id !== targetId);
+    if (!others.length) {
+      $("hypDependsChips").innerHTML = `<span class="muted">No other hypotheses in this space yet.</span>`;
+      $("hypConflictsChips").innerHTML = `<span class="muted">No other hypotheses in this space yet.</span>`;
+      return;
+    }
+    $("hypDependsChips").innerHTML = others.map((h) => `
+      <label class="chip-check"><input type="checkbox" name="hypDepChk" value="${esc(h.id)}" ${selectedDeps.includes(h.id) ? "checked" : ""} /> <span>${esc(h.id)} · ${esc(h.title.slice(0, 26))}</span></label>`).join("");
+    $("hypConflictsChips").innerHTML = others.map((h) => `
+      <label class="chip-check"><input type="checkbox" name="hypConfChk" value="${esc(h.id)}" ${selectedConfs.includes(h.id) ? "checked" : ""} /> <span>${esc(h.id)} · ${esc(h.title.slice(0, 26))}</span></label>`).join("");
+  }
+
+  function openHypEditor(hypId) {
+    const ws = state.workspace || { hypotheses: [], active_space: {} };
+    const card = $("hypEditorCard");
+    card.classList.remove("hidden");
+    const existing = hypId ? (ws.hypotheses || []).find((h) => h.id === hypId) : null;
+    if (existing && existing.readonly_ref) {
+      // Non-destructive guard: inside a Bridge, prefill clone ID so source Project stays clean
+      const cloneId = nextLocalHypothesisId();
+      state.editingHypId = null;
+      $("hypEditorHeading").textContent = `Clone & Reflect Read-Only Reference (${existing.id} -> ${cloneId})`;
+      $("hypEditId").value = cloneId;
+      $("hypEditTitle").value = `${existing.title} (Bridge Synthesis)`;
+      $("hypEditStatus").value = existing.declared_status || existing.status || "open";
+      $("hypEditTlp").value = existing.tlp || "TLP:CLEAR";
+      $("hypEditStatement").value = existing.statement || "";
+      $("hypEditFalsification").value = existing.falsification_criterion || "";
+      $("hypEditGroup").value = existing.competing_group || "";
+      $("hypEditCounterChecked").checked = Boolean(existing.counter_evidence_checked);
+      renderHypRelationPickers(cloneId, [existing.id, ...(existing.depends_on || [])], existing.conflicts_with || []);
+      $("hypEditStatusMsg").textContent = `Cloned from '${existing.origin_project}' without modifying the original project.`;
+    } else if (existing) {
+      state.editingHypId = existing.id;
+      $("hypEditorHeading").textContent = `Edit Hypothesis ${existing.id}`;
+      $("hypEditId").value = existing.id;
+      $("hypEditTitle").value = existing.title || "";
+      $("hypEditStatus").value = existing.declared_status || existing.status || "open";
+      $("hypEditTlp").value = existing.tlp || "TLP:CLEAR";
+      $("hypEditStatement").value = existing.statement || "";
+      $("hypEditFalsification").value = existing.falsification_criterion || "";
+      $("hypEditGroup").value = existing.competing_group || "";
+      $("hypEditCounterChecked").checked = Boolean(existing.counter_evidence_checked);
+      renderHypRelationPickers(existing.id, existing.depends_on || [], existing.conflicts_with || []);
+      $("hypEditStatusMsg").textContent = "";
+    } else {
+      const nextId = nextLocalHypothesisId();
+      state.editingHypId = null;
+      $("hypEditorHeading").textContent = `Create New Hypothesis (${nextId})`;
+      $("hypEditId").value = nextId;
+      $("hypEditTitle").value = "";
+      $("hypEditStatus").value = "open";
+      $("hypEditTlp").value = "TLP:CLEAR";
+      $("hypEditStatement").value = "";
+      $("hypEditFalsification").value = "";
+      $("hypEditGroup").value = "";
+      $("hypEditCounterChecked").checked = false;
+      renderHypRelationPickers(nextId, [], []);
+      $("hypEditStatusMsg").textContent = "";
+    }
+    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function collectHypFormPayload() {
+    const depends_on = Array.from($("hypDependsChips").querySelectorAll("input[name='hypDepChk']:checked")).map((c) => c.value);
+    const conflicts_with = Array.from($("hypConflictsChips").querySelectorAll("input[name='hypConfChk']:checked")).map((c) => c.value);
+    return {
+      space_id: state.activeSpaceId || "default",
+      id: $("hypEditId").value.trim() || nextLocalHypothesisId(),
+      title: $("hypEditTitle").value.trim(),
+      status: $("hypEditStatus").value,
+      tlp: $("hypEditTlp").value,
+      statement: $("hypEditStatement").value.trim(),
+      falsification_criterion: $("hypEditFalsification").value.trim(),
+      competing_group: $("hypEditGroup").value.trim(),
+      counter_evidence_checked: $("hypEditCounterChecked").checked,
+      depends_on,
+      conflicts_with,
+      researcher: $("activeUserInput").value.trim() || "researcher",
+    };
+  }
+
+  async function saveHypothesisFromEditor(e) {
+    e.preventDefault();
+    if (state.isSnapshot) {
+      showToast("Saving hypotheses requires local server mode (`claimthinking serve`).", "info");
+      return;
+    }
+    const payload = collectHypFormPayload();
+    try {
+      const res = await apiPost("/api/hypotheses/save", payload);
+      state.workspace = res.workspace;
+      state.consequenceResult = res.consequence;
+      state.editingHypId = res.saved.id;
+      renderAll();
+      renderConsequenceView(res.consequence);
+      $("hypEditStatusMsg").textContent = `Saved ${res.saved.id} (${res.consequence.verdict}).`;
+      showToast(`Saved ${res.saved.id} to '${state.workspace.active_space.name}'.`, "success");
+    } catch (err) {
+      $("hypEditStatusMsg").textContent = err.message;
+      showToast(err.message, "error");
+    }
+  }
+
+  async function runConsequenceSimulation(hypId, proposed) {
+    if (state.isSnapshot) {
+      // Offline snapshot fallback computes clean consequence summary client-side
+      const ws = state.workspace || { hypotheses: [], claims: [] };
+      const orig = (ws.hypotheses || []).find((h) => h.id === hypId) || {};
+      const sim = { ...orig, ...(proposed || {}), id: hypId };
+      const deps = sim.depends_on || [];
+      const confs = sim.conflicts_with || [];
+      const downstream = (ws.hypotheses || [])
+        .filter((h) => h.id !== hypId && ((h.depends_on || []).includes(hypId) || confs.includes(h.id) || (sim.competing_group && h.competing_group === sim.competing_group)))
+        .map((h) => ({
+          id: h.id,
+          title: h.title,
+          status: h.status,
+          impact: (h.depends_on || []).includes(hypId) && (sim.status === "refuted" || sim.status === "contested") ? "invalidated_premise" : "competing_shift",
+          reason: (h.depends_on || []).includes(hypId) ? `Depends on ${hypId}` : "Competing/conflicting hypothesis",
+          origin_project: h.origin_project || "default",
+        }));
+      const upstream = (ws.claims || [])
+        .filter((c) => (c.supports || []).includes(hypId) || (c.contradicts || []).includes(hypId))
+        .map((c) => ({
+          id: c.id,
+          kind: "claim",
+          title: c.title,
+          relation: (c.contradicts || []).includes(hypId) ? "contradicts" : "supports",
+          status: c.status,
+        }));
+      const contraCnt = upstream.filter((u) => u.relation === "contradicts").length;
+      const verdict = (sim.status === "supported" && contraCnt > 0) || downstream.some((d) => d.impact === "invalidated_premise") ? "contradictory" : "coherent";
+      const out = {
+        hypothesis_id: hypId,
+        title: sim.title || hypId,
+        simulated_status: sim.status || "open",
+        verdict,
+        headline: verdict === "contradictory" ? "Contradiction / Premise Break Detected" : "Consistent with snapshot structure",
+        warnings: [],
+        upstream,
+        downstream,
+        unit_conflicts: [],
+        leader_changed: false,
+        consequence_graph: {
+          nodes: [
+            { id: hypId, label: sim.title || hypId, role: "target", status: sim.status || "open", impact: verdict },
+            ...upstream.map((u) => ({ id: u.id, label: u.title, role: "upstream_claim", impact: u.relation === "contradicts" ? "contradictory" : "coherent" })),
+            ...downstream.map((d) => ({ id: d.id, label: d.title, role: "downstream_hypothesis", impact: d.impact })),
+          ],
+          edges: [
+            ...upstream.map((u) => ({ source: u.id, target: hypId, relation: u.relation })),
+            ...downstream.map((d) => ({ source: hypId, target: d.id, relation: d.impact })),
+          ],
+        },
+      };
+      renderConsequenceView(out);
+      return;
+    }
+    try {
+      const res = await apiPost("/api/hypotheses/consequence", {
+        space_id: state.activeSpaceId || "default",
+        hypothesis_id: hypId,
+        proposed,
+      });
+      renderConsequenceView(res.consequence);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderConsequenceView(conseq) {
+    if (!conseq) return;
+    state.consequenceResult = conseq;
+    if ($("conseqTargetSelect") && Array.from($("conseqTargetSelect").options).some((o) => o.value === conseq.hypothesis_id)) {
+      $("conseqTargetSelect").value = conseq.hypothesis_id;
+    }
+
+    const vCls = conseq.verdict === "contradictory" ? "badge-danger" : conseq.verdict === "caution" ? "badge-warn" : "badge-success";
+    $("conseqVerdictBanner").innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <strong>${esc(conseq.hypothesis_id)} · ${esc(conseq.title)}</strong>
+          <span class="badge badge-muted" style="margin-left:6px;">status: ${esc(conseq.simulated_status)}</span>
+        </div>
+        <span class="badge ${vCls}">${esc(conseq.headline)}</span>
+      </div>
+      ${conseq.leader_changed ? `<div class="muted" style="font-size:12px;margin-top:4px;">ACH Leading Hypothesis shifts: <strong>${esc(conseq.leader_before)}</strong> → <strong>${esc(conseq.leader_after)}</strong></div>` : ""}
+    `;
+
+    // Render left (upstream) -> center (target) -> right (downstream) SVG Consequence Graph
+    const svg = $("consequenceSvg");
+    const cg = conseq.consequence_graph || { nodes: [], edges: [] };
+    const ups = cg.nodes.filter((n) => String(n.role).startsWith("upstream"));
+    const downs = cg.nodes.filter((n) => n.role === "downstream_hypothesis");
+    const target = cg.nodes.find((n) => n.role === "target") || { id: conseq.hypothesis_id, label: conseq.title, impact: conseq.verdict };
+
+    const pos = new Map();
+    pos.set(target.id, { x: 340, y: 150 });
+    ups.forEach((n, idx) => {
+      const y = ((idx + 1) * 300) / (ups.length + 1);
+      pos.set(n.id, { x: 110, y });
+    });
+    downs.forEach((n, idx) => {
+      const y = ((idx + 1) * 300) / (downs.length + 1);
+      pos.set(n.id, { x: 570, y });
+    });
+
+    const edgeColor = (rel) => {
+      if (rel === "contradicts" || rel === "invalidated_premise" || rel === "mutual_contradiction" || rel === "weak_premise") return "#dc2626";
+      if (rel === "ripple_review") return "#d97706";
+      if (rel === "competing_shift") return "#2563eb";
+      return "#059669";
+    };
+    const nodeFill = (n) => {
+      if (n.role === "target") return n.impact === "contradictory" ? "#dc2626" : n.impact === "caution" ? "#d97706" : "#2563eb";
+      if (n.impact === "contradictory" || n.impact === "invalidated_premise" || n.impact === "mutual_contradiction") return "#dc2626";
+      if (n.impact === "ripple_review") return "#d97706";
+      return n.role.startsWith("upstream") ? "#059669" : "#4f46e5";
+    };
+
+    const edgesMarkup = cg.edges.map((e) => {
+      const a = pos.get(e.source), b = pos.get(e.target);
+      if (!a || !b) return "";
+      const col = edgeColor(e.relation);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2 - 6;
+      return `
+        <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="2.2" ${col === "#dc2626" ? 'stroke-dasharray="5 3"' : ""} />
+        <text x="${mx}" y="${my}" text-anchor="middle" fill="var(--muted)" font-size="9">${esc(e.relation.replace(/_/g, " "))}</text>`;
+    }).join("");
+
+    const nodesMarkup = cg.nodes.map((n) => {
+      const p = pos.get(n.id);
+      if (!p) return "";
+      const r = n.role === "target" ? 28 : 20;
+      return `
+        <g style="cursor:pointer;">
+          <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${nodeFill(n)}" stroke="#fff" stroke-width="2" />
+          <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="#fff" font-size="${n.role === "target" ? 11 : 9.5}" font-weight="700">${esc(n.id)}</text>
+          <text x="${p.x}" y="${p.y + r + 13}" text-anchor="middle" fill="var(--ink)" font-size="10">${esc((n.label || "").slice(0, 26))}</text>
+        </g>`;
+    }).join("");
+
+    svg.innerHTML = edgesMarkup + nodesMarkup;
+
+    const warnHtml = (conseq.warnings || []).length
+      ? conseq.warnings.map((w) => `<div class="story-proof-card ${w.severity === "contradictory" ? "is-bad" : "is-warn"}"><strong>${esc(w.code)}</strong><div class="muted" style="font-size:12px;">${esc(w.message)}</div></div>`).join("")
+      : `<div class="story-proof-card is-good"><strong>No Contradictions Detected</strong><div class="muted" style="font-size:12px;">All upstream paper evidence and downstream follow-on hypotheses are mutually consistent.</div></div>`;
+    const downHtml = (conseq.downstream || []).map((d) => `
+      <div class="profile-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong>${esc(d.id)} · ${esc(d.title)}</strong>
+          <span class="badge ${d.impact === "invalidated_premise" || d.impact === "mutual_contradiction" ? "badge-danger" : d.impact === "ripple_review" ? "badge-warn" : "badge-info"}">${esc(d.impact.replace(/_/g, " "))}</span>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:3px;">${esc(d.reason)}</div>
+      </div>`).join("") || `<div class="muted">No follow-on hypotheses affected yet. Link dependencies via 'Depends On' or 'Conflicts With'.</div>`;
+
+    $("consequenceDetailsBox").innerHTML = `
+      <div><div class="section-label" style="margin-top:0;">Consistency &amp; Unit Warnings</div><div class="profiles-stack" style="margin-top:6px;">${warnHtml}</div></div>
+      <div><div class="section-label">Downstream Follow-On Effects</div><div class="profiles-stack" style="margin-top:6px;">${downHtml}</div></div>
+    `;
+  }
+
   function renderACHView() {
-    const ach = state.workspace.ach, hyps = ach.hypotheses;
+    const ws = state.workspace || { hypotheses: [], ach: { hypotheses: [], rows: [] } };
+    const ach = ws.ach, hyps = ach.hypotheses;
     const rows = ach.rows.filter((r) => state.achIncludeCandidates || r.status !== "candidate");
     const liveCounts = {};
     hyps.forEach((h) => (liveCounts[h.id] = { contradictions: 0, supports: 0 }));
@@ -1493,17 +2075,87 @@
 
     const ranked = [...hyps].sort((a, b) => liveCounts[a.id].contradictions - liveCounts[b.id].contradictions || liveCounts[b.id].supports - liveCounts[a.id].supports);
     const minContra = ranked.length ? liveCounts[ranked[0].id].contradictions : 0;
-    $("achRankingStrip").innerHTML = ranked.map((h, idx) => {
-      const c = liveCounts[h.id];
-      const cls = c.contradictions > minContra ? "eliminated" : idx === 0 ? "leading" : "";
-      return `
-        <div class="ach-rank-card ${cls}">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>${esc(h.id)} · ${esc(h.title)}</strong>
-            <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}">${c.contradictions} contra</span>
-          </div>
-        </div>`;
-    }).join("");
+    $("achRankingStrip").innerHTML = ranked.length
+      ? ranked.map((h, idx) => {
+          const c = liveCounts[h.id];
+          const cls = c.contradictions > minContra ? "eliminated" : idx === 0 ? "leading" : "";
+          return `
+            <div class="ach-rank-card ${cls}">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+                <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}">${c.contradictions} contra</span>
+              </div>
+            </div>`;
+        }).join("")
+      : `<div class="muted" style="font-size:13px;">No hypotheses in this Project Space yet. Click <strong>+ New Hypothesis</strong> to add one.</div>`;
+
+    // Render Sub-Tab 1: All Hypotheses & Editor list
+    const fullHyps = ws.hypotheses || [];
+    $("hypothesesOverviewList").innerHTML = fullHyps.length
+      ? fullHyps.map((h) => {
+          const stCls = h.status === "supported" ? "badge-success" : h.status === "contested" ? "badge-warn" : h.status === "refuted" ? "badge-danger" : "badge-violet";
+          const isRef = Boolean(h.readonly_ref);
+          const originTxt = h.origin_project && ws.active_space && h.origin_project !== ws.active_space.id
+            ? `<span class="badge badge-info">From ${esc(h.origin_project)}${isRef ? " · Read-Only" : ""}</span>`
+            : `<span class="badge badge-muted">${esc((ws.active_space && ws.active_space.name) || "Primary")}</span>`;
+          return `
+            <div class="profile-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+                  <span class="badge ${stCls}">${esc(h.status.toUpperCase())}</span>
+                  <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(h.tlp)}</span>
+                  ${originTxt}
+                </div>
+                <div class="toolbar-group">
+                  <button type="button" class="btn btn-secondary btn-sm" data-hyp-edit="${esc(h.id)}">${isRef ? "Clone to Bridge" : "Edit"}</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-hyp-conseq="${esc(h.id)}">Consequence Graph</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-hyp-reflect="${esc(h.id)}">Reflect (AI)</button>
+                </div>
+              </div>
+              <div style="font-size:13px;margin-bottom:4px;">${esc(h.statement)}</div>
+              <div class="muted" style="font-size:12px;">
+                <strong>Falsified if:</strong> ${esc(h.falsification_criterion || "MISSING")} ·
+                <strong>Supports:</strong> ${(h.supporting_claims || []).length} ·
+                <strong>Contradicts:</strong> ${(h.contradicting_claims || []).length}
+                ${(h.depends_on || []).length ? ` · <strong>Depends on:</strong> ${h.depends_on.map(esc).join(", ")}` : ""}
+                ${(h.conflicts_with || []).length ? ` · <strong>Conflicts with:</strong> ${h.conflicts_with.map(esc).join(", ")}` : ""}
+              </div>
+            </div>`;
+        }).join("")
+      : `<div class="profile-card"><div class="muted">This space has no hypotheses yet. Click <strong>+ New Hypothesis</strong> above to create your first testable hypothesis.</div></div>`;
+
+    $("hypothesesOverviewList").querySelectorAll("[data-hyp-edit]").forEach((b) => {
+      b.addEventListener("click", () => openHypEditor(b.dataset.hypEdit));
+    });
+    $("hypothesesOverviewList").querySelectorAll("[data-hyp-conseq]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await runConsequenceSimulation(b.dataset.hypConseq, null);
+        activateAchSubTab("ach-consequence");
+      });
+    });
+    $("hypothesesOverviewList").querySelectorAll("[data-hyp-reflect]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.copilotProposedHyp = null;
+        openCopilotForTarget("hypothesis", b.dataset.hypReflect, 1);
+      });
+    });
+
+    // Populate Consequence target selector
+    if ($("conseqTargetSelect")) {
+      const prevC = $("conseqTargetSelect").value;
+      $("conseqTargetSelect").innerHTML = fullHyps.map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("");
+      if (prevC && fullHyps.some((h) => h.id === prevC)) $("conseqTargetSelect").value = prevC;
+      if (state.consequenceResult && fullHyps.some((h) => h.id === state.consequenceResult.hypothesis_id)) {
+        renderConsequenceView(state.consequenceResult);
+      } else if (fullHyps.length) {
+        runConsequenceSimulation(fullHyps[0].id, null);
+      } else {
+        $("conseqVerdictBanner").innerHTML = `<span class="muted">Create a hypothesis first to inspect its Consequence Graph.</span>`;
+        $("consequenceSvg").innerHTML = "";
+        $("consequenceDetailsBox").innerHTML = "";
+      }
+    }
 
     const headCols = hyps.map((h) => `<th>${esc(h.id)}</th>`).join("");
     const bodyRows = rows.map((r) => {
@@ -1826,7 +2478,7 @@
       });
       return;
     }
-    const res = await apiGet(`/api/search?q=${encodeURIComponent(q)}&probe=${probe ? "1" : "0"}&user=${encodeURIComponent($("activeUserInput").value.trim() || "researcher")}`);
+    const res = await apiGet(`/api/search?q=${encodeURIComponent(q)}&probe=${probe ? "1" : "0"}&space=${encodeURIComponent(state.activeSpaceId || "default")}&user=${encodeURIComponent($("activeUserInput").value.trim() || "researcher")}`);
     if (res.collab_audit) { state.workspace.collab_audit = res.collab_audit; renderCollabPanels(); }
     renderSearchPayload(res);
   }
@@ -2203,15 +2855,22 @@
     if (!$("copilotInput").value.trim()) {
       $("copilotInput").value = targetType === "paper"
         ? `Propose one testable hypothesis and one falsification check from ${targetId} page ${page}, noting whether local or Frontier is safer.`
-        : `Challenge ${targetId} with strongest counter-evidence and verify model suitability.`;
+        : targetType === "consequence"
+          ? `Review the consequence graph for ${targetId}: what breaks downstream or conflicts with existing papers?`
+          : `Challenge ${targetId} with strongest counter-evidence and verify model suitability.`;
     }
     renderCopilotAwareness();
+    refreshOllamaRuntimeStatus();
   }
 
   function renderCopilotAwareness() {
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
-    const ws = state.workspace || { papers: [], hypotheses: [], claims: [], benchmarks: {} };
+    const ws = state.workspace || { papers: [], hypotheses: [], claims: [], benchmarks: {}, active_space: {} };
     const tgt = state.copilotTarget;
+    if (!tgt && $("copilotContextBadge")) {
+      const spName = (ws.active_space && ws.active_space.name) || "Primary Project";
+      $("copilotContextBadge").textContent = `${spName} · ${(ws.hypotheses || []).length}H / ${(ws.papers || []).length}P + Codebase`;
+    }
     let tlp = "TLP:CLEAR";
     if (tgt && tgt.type === "paper") {
       const p = (ws.papers || []).find((x) => x.id === tgt.id);
@@ -2222,6 +2881,8 @@
     } else if (tgt && tgt.type === "claim") {
       const c = (ws.claims || []).find((x) => x.id === tgt.id);
       if (c) tlp = c.tlp;
+    } else if ((ws.papers || []).some((p) => p.tlp === "TLP:RED") || (ws.hypotheses || []).some((h) => h.tlp === "TLP:RED")) {
+      tlp = "TLP:RED";
     }
     const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
     const loc = runs.find((r) => r.model === model) || runs.find((r) => !String(r.origin || "").includes("frontier"));
@@ -2270,17 +2931,44 @@
       return;
     }
 
+    const bar = $("copilotLoadingBar");
+    const label = $("copilotLoadLabel");
+    const timerEl = $("copilotLoadTimer");
+    const btn = $("copilotSubmitBtn");
+    const wasCold = state.ollamaStatus && state.ollamaStatus.cold_load_likely;
+    const started = performance.now();
+    bar.classList.remove("hidden");
+    btn.disabled = true;
+    btn.textContent = "Thinking…";
+    label.textContent = wasCold
+      ? `Loading ${model} weights into VRAM (~10–25s on first call)…`
+      : `Analyzing ${(state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "project"}, hypotheses & codebase…`;
+    const timer = setInterval(() => {
+      const sec = (performance.now() - started) / 1000;
+      timerEl.textContent = `${sec.toFixed(1)}s`;
+      if (wasCold && sec > 8) {
+        label.textContent = `Generating grounded answer with ${model} (model load complete/finishing)…`;
+      }
+    }, 200);
+
     try {
       const res = await apiPost("/api/assistant/chat", {
         message,
         mode,
         model,
+        space_id: state.activeSpaceId || "default",
         target_type: tgt.type || "",
         target_id: tgt.id || "",
         page: tgt.page || 1,
+        proposed_hypothesis: state.copilotProposedHyp || null,
         researcher: $("activeUserInput").value.trim() || "researcher",
       });
-      appendCopilotMessage("assistant", `${res.reply}`);
+      state.copilotProposedHyp = null;
+      const timingNote = res.timing && res.timing.total_sec
+        ? `\n\n[Time: ${res.timing.total_sec}s total${res.timing.load_sec ? ` · ${res.timing.load_sec}s model load` : " (warm)"} · Context: ${(res.context_summary || {}).hypotheses ?? "?"} hyps, ${(res.context_summary || {}).papers ?? "?"} papers]`
+        : "";
+      appendCopilotMessage("assistant", `${res.reply}${timingNote}`);
+      if (res.ollama_status) renderOllamaStatusPills(res.ollama_status);
       if (res.feature_gap_detected || mode === "feature_gap") {
         $("copilotFeatureDraftBox").classList.remove("hidden");
         if (!$("copilotDraftTitle").value.trim()) {
@@ -2290,6 +2978,11 @@
     } catch (err) {
       appendCopilotMessage("assistant", `Error: ${err.message}`);
       showToast(err.message, "error");
+    } finally {
+      clearInterval(timer);
+      bar.classList.add("hidden");
+      btn.disabled = false;
+      btn.textContent = "Ask Self-Aware Assistant";
     }
   }
 

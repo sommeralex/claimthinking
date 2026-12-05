@@ -260,6 +260,19 @@
 
 ---
 
+## 2026-12-05 — Isolated Project Spaces, Cross-Project Bridge Instances, Hypothesis Consequence Graph & Grounded Copilot Context
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `project-spaces`, `cross-project-bridge`, `consequence-graph`, `copilot-context`, `ollama-warmup`
+- **User Prompt / Core Idea:** Reported that asking the local model *"Which hypotheses do we have?"* from General Vault returned a context-missing response, noted Ollama cold-load pauses need visual feedback, and asked for: (1) full codebase + vault grounding in Copilot, (2) a full Hypothesis Editor & interactive Consequence Graph showing upstream paper and downstream follow-on impact of any hypothesis revision, and (3) strict separation of hypotheses per Project Space with optional non-destructive Cross-Project Bridge instances for cross-domain synthesis & sharing without mutating original spaces.
+- **Synthesis & Architectural Implications:**
+  - Built [`spaces.py`](../src/claimthinking/spaces.py) isolating papers/claims/hypotheses per Project Space while supporting `bridge` instances (`shareable_clear` filtering out `TLP:RED`, read-only source attribution, blocking writes back to source spaces).
+  - Built [`hypotheses_mgr.py`](../src/claimthinking/hypotheses_mgr.py) for plain-text hypothesis CRUD (`depends_on`, `conflicts_with`), deterministic consequence propagation, Before/After ACH shifts, and SVG graph payloads.
+  - Fixed `/api/assistant/chat` (`_build_copilot_context()` in [`server.py`](../src/claimthinking/server.py)) so Copilot always receives all active hypotheses, papers, claims, consequence previews, and repository module summaries, paired with `/api/ollama/ps` + `/api/ollama/warmup` telemetry ([`benchmark.py`](../src/claimthinking/benchmark.py)) and a live UI load timer in [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

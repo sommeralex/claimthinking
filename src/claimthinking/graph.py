@@ -44,6 +44,8 @@ class ResearchVault:
     maxims: List[str] = field(default_factory=list)
     nodes: Dict[str, GraphNode] = field(default_factory=dict)
     edges: List[GraphEdge] = field(default_factory=list)
+    project_id: str = "default"
+    space_kind: str = "project"
 
     def get_ach_matrix(self, group: Optional[str] = None) -> Dict[str, Any]:
         """Build a Heuer Analysis of Competing Hypotheses (ACH) matrix.
@@ -450,6 +452,13 @@ def _load_hypothesis_markdown(path: Path) -> Hypothesis:
         rebuttal=str(t_meta.get("rebuttal") or meta.get("rebuttal") or ""),
     )
 
+    def _str_list(val: Any) -> List[str]:
+        if isinstance(val, str):
+            return [x.strip() for x in val.split(",") if x.strip()]
+        if isinstance(val, list):
+            return [str(x).strip() for x in val if str(x).strip()]
+        return []
+
     return Hypothesis(
         id=hid,
         title=str(meta.get("title") or hid),
@@ -460,10 +469,13 @@ def _load_hypothesis_markdown(path: Path) -> Hypothesis:
         counter_evidence_checked=bool(meta.get("counter_evidence_checked", False)),
         counter_evidence_checked_at=meta.get("counter_evidence_checked_at"),
         toulmin=toulmin,
+        depends_on=_str_list(meta.get("depends_on")),
+        conflicts_with=_str_list(meta.get("conflicts_with")),
         competing_group=str(meta.get("competing_group") or ""),
-        tags=[str(t) for t in (meta.get("tags") or [])],
+        tags=_str_list(meta.get("tags")),
         file_path=str(path),
         raw_body=body.strip(),
+        origin_project=str(meta.get("project_id") or ""),
     )
 
 
@@ -555,10 +567,24 @@ def _build_graph_topology(vault: ResearchVault) -> None:
                 "counter_evidence_checked": h.counter_evidence_checked,
                 "falsification_criterion": h.falsification_criterion,
                 "competing_group": h.competing_group,
+                "depends_on": list(h.depends_on),
+                "conflicts_with": list(h.conflicts_with),
+                "origin_project": h.origin_project or vault.project_id,
+                "readonly_ref": bool(h.readonly_ref),
                 "supporting_count": len(h.supporting_claims),
                 "contradicting_count": len(h.contradicting_claims),
             },
         )
+        for dep in h.depends_on:
+            if dep and dep in vault.hypotheses and dep != h.id:
+                vault.edges.append(
+                    GraphEdge(source=h.id, target=dep, edge_type=EdgeType.REQUIRES, status="approved")
+                )
+        for conf in h.conflicts_with:
+            if conf and conf in vault.hypotheses and conf != h.id:
+                vault.edges.append(
+                    GraphEdge(source=h.id, target=conf, edge_type=EdgeType.CONTRADICTS, status="approved")
+                )
 
     for cid, cdata in vault.concepts.items():
         vault.nodes[cid] = GraphNode(
