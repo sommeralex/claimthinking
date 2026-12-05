@@ -522,17 +522,17 @@
 
           <div class="sub-panel" id="bench-economist">
             <div class="two-col-grid">
-              <div class="sim-controls">
-                <label>
+              <div class="sim-controls form-stack">
+                <label class="field">
                   <span>Researchers sharing 1 seat: <strong id="simResVal">4</strong></span>
                   <input type="range" id="simResRange" min="1" max="12" value="4" />
                 </label>
-                <label>
+                <label class="field">
                   <span>Papers / researcher / month: <strong id="simPapersVal">25</strong></span>
                   <input type="range" id="simPapersRange" min="5" max="80" step="5" value="25" />
                 </label>
-                <label>
-                  <span>Confidential TLP:RED share: <strong id="simTlpVal">45%</strong></span>
+                <label class="field">
+                  <span>Share of private (<span class="term" data-term="tlp">TLP:RED</span>) papers: <strong id="simTlpVal">45%</strong></span>
                   <input type="range" id="simTlpRange" min="0" max="100" step="5" value="45" />
                 </label>
               </div>
@@ -846,10 +846,9 @@
         <div class="view-toolbar">
           <div>
             <div class="toolbar-group">
-              <h2>Project Roadmap, Original PDF Gaps &amp; Git History</h2>
+              <h2>Roadmap and progress</h2>
               <button class="info-btn" data-info-key="project" aria-label="About Roadmap and Status">i</button>
             </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Track built capabilities by domain, see what is built vs. still missing from the original PDF guide, and inspect live Git commits.</p>
           </div>
           <div class="toolbar-group">
             <select id="featureCategoryFilter" aria-label="Filter by thematic area">
@@ -874,11 +873,10 @@
             <button class="sub-tab" data-subpanel="proj-pdf" title="Line-by-line check against paper-bibliothek.pdf">2. Original PDF Checklist</button>
             <button class="sub-tab" data-subpanel="proj-git" title="Git commits and captured design decisions">3. Git Changes &amp; Idea Log</button>
           </div>
-          <p class="subtab-hint">Inspect <strong>1. Built Features</strong> grouped by topic, <strong>2. Original PDF Checklist</strong> for open gaps, or <strong>3. Git Changes</strong> for recent progress.</p>
 
           <div class="sub-panel active" id="proj-features">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <span class="muted">Grouped by engineering domain (<code>docs/FEATURES.md</code>)</span>
+              <span class="muted">Features by topic. Click one for details.</span>
               <span class="badge badge-info" id="featureCountBadge">0</span>
             </div>
             <div id="featuresGroupedList" class="profiles-stack"></div>

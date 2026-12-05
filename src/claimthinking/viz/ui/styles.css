@@ -574,7 +574,8 @@ input::placeholder, textarea::placeholder {
   border-bottom: 1px solid var(--border);
   padding: 10px 10px;
   text-align: left;
-  vertical-align: top;
+  /* One rule for all tables: cells of a row share their middle line (docs/UI_GUIDELINES.md). */
+  vertical-align: middle;
 }
 .ach-table th, .data-table th {
   font-size: var(--fs-1);
@@ -2308,3 +2309,10 @@ h4 { font-size: var(--fs-3); }
 .scrolly-dots { gap: 0; }
 /* In a toolbar a one-word label may stand beside its control; in forms it never does. */
 .toolbar-field { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-2); color: var(--ink-2); }
+
+/* Tables that repeat per group share one column grid (docs/UI_GUIDELINES.md section 7). */
+.grid-table { table-layout: fixed; width: 100%; }
+.grid-table td, .grid-table th { overflow-wrap: anywhere; }
+.grid-table .link-title { text-align: left; font-weight: 600; min-height: var(--control-h); }
+/* Links that stand alone (footer, lists) get a 24 px target; links inside running text are exempt. */
+.app-footer .ext-link, .project-meta-strip .ext-link { display: inline-flex; align-items: center; min-height: 24px; }

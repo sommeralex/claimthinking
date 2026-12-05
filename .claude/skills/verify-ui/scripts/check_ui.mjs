@@ -124,8 +124,8 @@ await send("Page.enable");
 await send("Page.navigate", { url: BASE });
 await sleep(4000);
 
-const views = (await evaluate(`[...document.querySelectorAll(".nav-tab[data-view]")].map((b) => b.dataset.view)`)) || [];
-if (!views.length) problems.push("[load] no .nav-tab[data-view] buttons found");
+const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
+if (!views.length) problems.push("[load] no views (section.view) found");
 
 for (const theme of ["light", "dark"]) {
   const current = await evaluate(`document.documentElement.getAttribute("data-theme") || localStorage.getItem("ct_theme") || "light"`);
@@ -135,7 +135,7 @@ for (const theme of ["light", "dark"]) {
   }
   for (const view of views) {
     where = `${theme}/${view}`;
-    await evaluate(`document.querySelector('.nav-tab[data-view="${view}"]').click()`);
+    await evaluate(`location.hash = "#${view}"`);
     await sleep(900);
     await overflowCheck();
     await shot(`${theme}-${view}`);
@@ -183,7 +183,7 @@ await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, dev
 const wordCounts = {};
 for (const view of views) {
   where = `density/${view}`;
-  await evaluate(`document.querySelector('.nav-tab[data-view="${view}"]').click()`);
+  await evaluate(`location.hash = "#${view}"`);
   await sleep(900);
   await evaluate(`window.scrollTo(0, 0)`);
   await sleep(150);

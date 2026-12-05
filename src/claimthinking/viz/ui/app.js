@@ -20,8 +20,10 @@
       "Step 1 of your research. Add documents, search them word for word, and open them in the reader to link paragraphs to hypotheses. Search shows only quotes that were found word-for-word; if nothing matches it says so instead of guessing. Every upload is logged and keeps a fingerprint (SHA-256) of the original file.",
     collab:
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
-    project:
-      "Live transparency view parsing docs/FEATURES.md, docs/IDEA_LOG.md, and Git repository history so collaborators can verify exactly what is implemented, tested, and committed.",
+    project: [
+      "What is built, what is still missing, and what changed recently.",
+      "Built features by topic come from the project's feature list; the PDF checklist compares the original project guide with what exists; Git changes and the idea log show recent progress. Everything is read live from the repository, so collaborators can check exactly what is implemented, tested and committed.",
+    ],
   };
 
   const state = {
@@ -3078,7 +3080,8 @@
           <span class="badge ${pillCls}">${esc(r.origin || "measured_local_run")} · ${esc(pillLabel)}</span>
         </summary>
         <div class="table-scroll" style="margin-top:6px;">
-          <table class="data-table">
+          <table class="data-table grid-table">
+            <colgroup><col style="width:200px" /><col style="width:96px" /><col style="width:120px" /><col /></colgroup>
             <thead><tr><th>Case</th><th>Result</th><th>Latency</th><th>Detail</th></tr></thead>
             <tbody>${(r.cases || []).map((c) => `<tr><td class="mono">${esc(c.case_id)}</td><td><span class="badge ${c.passed ? "badge-success" : "badge-danger"}">${c.passed ? "PASS" : "FAIL"}</span></td><td class="mono">${c.latency_ms} ms</td><td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
           </table>
@@ -3698,7 +3701,8 @@
       const catOk = state.featureCategoryFilter === "ALL" || (f.category || "General") === state.featureCategoryFilter;
       return stOk && catOk;
     });
-    $("featureCountBadge").textContent = `${features.length} / ${(ps.features || []).length}`;
+    const featTotal = (ps.features || []).length;
+    $("featureCountBadge").textContent = features.length === featTotal ? `${featTotal} features` : `${features.length} of ${featTotal} features`;
 
     const byCat = new Map();
     features.forEach((f) => {
@@ -3707,6 +3711,7 @@
       byCat.get(cat).push(f);
     });
     const catEntries = Array.from(byCat.entries());
+    state.featureIndex = new Map((ps.features || []).map((f) => [f.id, f]));
     $("featuresGroupedList").innerHTML = catEntries.length
       ? catEntries.map(([cat, rows], idx) => {
           const verN = rows.filter((r) => r.status === "verified").length;
@@ -3717,20 +3722,15 @@
                 <span><strong>${esc(cat)}</strong></span>
                 <span class="badge ${verN === rows.length ? "badge-success" : "badge-info"}">${verN}/${rows.length} verified</span>
               </summary>
-              <div class="table-scroll" style="margin-top:6px;">
-                <table class="data-table">
+              <div class="table-scroll" style="margin-top:8px;">
+                <table class="data-table grid-table">
+                  <colgroup><col style="width:112px" /><col /><col style="width:136px" /></colgroup>
                   <thead><tr><th>ID</th><th>Capability</th><th>Status</th></tr></thead>
                   <tbody>
                     ${rows.map((f) => `
                       <tr>
-                        <td class="mono"><strong>${esc(f.id)}</strong></td>
-                        <td>
-                          <details>
-                            <summary style="cursor:pointer;font-weight:600;">${esc(f.feature)}</summary>
-                            <div class="muted" style="margin-top:4px;font-size:12px;">${esc(f.notes)}</div>
-                            <div class="mono" style="margin-top:2px;font-size:12px;">${esc((f.modules || []).join(", "))}</div>
-                          </details>
-                        </td>
+                        <td class="mono">${esc(f.id)}</td>
+                        <td><button type="button" class="link-title" data-feature-id="${esc(f.id)}">${esc(f.feature)}</button></td>
                         <td><span class="badge ${f.status === "verified" ? "badge-success" : f.status === "built_local" ? "badge-info" : "badge-warn"}">${esc(f.status)}</span></td>
                       </tr>`).join("")}
                   </tbody>
@@ -3742,20 +3742,17 @@
 
     const pdfItems = (pdfCov.items || []).filter((it) => state.pdfStatusFilter === "ALL" || it.status === state.pdfStatusFilter);
     $("pdfCoverageBadge").textContent = `${pdfItems.length} / ${pdfCounts.total || (pdfCov.items || []).length}`;
+    state.pdfIndex = new Map((pdfCov.items || []).map((it) => [String(it.ref), it]));
     $("pdfCoverageTable").innerHTML = `
+      <colgroup><col style="width:112px" /><col /><col style="width:200px" /><col style="width:136px" /></colgroup>
       <thead><tr><th>Ref</th><th>Original PDF Requirement</th><th>Theme</th><th>Status</th></tr></thead>
       <tbody>
         ${pdfItems.map((it) => {
           const cls = it.status === "implemented" ? "badge-success" : it.status === "partial" ? "badge-warn" : "badge-danger";
           return `
             <tr>
-              <td class="mono"><strong>${esc(it.ref)}</strong></td>
-              <td>
-                <details>
-                  <summary style="cursor:pointer;font-weight:600;">${esc(it.requirement)}</summary>
-                  <div class="muted" style="margin-top:4px;font-size:12px;">${esc(it.detail)}</div>
-                </details>
-              </td>
+              <td class="mono">${esc(it.ref)}</td>
+              <td><button type="button" class="link-title" data-pdf-ref="${esc(it.ref)}">${esc(it.requirement)}</button></td>
               <td><span class="badge badge-muted">${esc(it.theme)}</span></td>
               <td><span class="badge ${cls}">${esc(it.status)}</span></td>
             </tr>`;
@@ -4702,6 +4699,28 @@
       $("sysCheckResult").innerHTML = `<p class="muted">${esc(err.message)}</p>`;
     }
   }
+
+  /* ---------------- Roadmap rows open their details ---------------- */
+  document.addEventListener("click", (e) => {
+    const feat = e.target.closest("[data-feature-id]");
+    if (feat && state.featureIndex) {
+      const f = state.featureIndex.get(feat.dataset.featureId);
+      if (!f) return;
+      openModal(`${f.id} · ${f.feature}`, `
+        <p><span class="badge ${f.status === "verified" ? "badge-success" : "badge-warn"}">${esc(f.status)}</span> <span class="muted">${esc(f.category || "")}</span></p>
+        <p>${esc(f.notes || "")}</p>
+        ${(f.modules || []).length ? `<div class="section-label">Where in the code</div><p class="mono">${esc(f.modules.join(", "))}</p>` : ""}`);
+      return;
+    }
+    const pdf = e.target.closest("[data-pdf-ref]");
+    if (pdf && state.pdfIndex) {
+      const it = state.pdfIndex.get(pdf.dataset.pdfRef);
+      if (!it) return;
+      openModal(`${it.ref} · ${it.requirement}`, `
+        <p><span class="badge badge-muted">${esc(it.theme || "")}</span> <span class="badge">${esc(it.status || "")}</span></p>
+        <p>${esc(it.detail || "")}</p>`);
+    }
+  });
 
   /* ---------------- Frontier hand-off ---------------- */
   function openFrontierHandoff() {

@@ -206,6 +206,46 @@ const AUDIT = String.raw`((scopeSel, where) => {
       if (Math.abs(r.left - L) > 1 || Math.abs(r.right - R) > 1) add("column-alignment", b, Math.round(r.left) + "-" + Math.round(r.right) + " vs " + L + "-" + R);
     }
   }
+  // Stacked tables with the same columns line their columns up (one grid, not one per table).
+  for (const root of roots) {
+    const groups = new Map();
+    root.querySelectorAll("table").forEach((t) => {
+      const ths = [...t.querySelectorAll("thead th")];
+      if (ths.length < 2 || !visible(t)) return;
+      const key = Math.round(t.getBoundingClientRect().left) + "|" + ths.map((th) => th.textContent.trim()).join("|");
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(ths.map((th) => Math.round(th.getBoundingClientRect().left)));
+    });
+    for (const [key, lefts] of groups) {
+      if (lefts.length < 2) continue;
+      const first = lefts[0];
+      const off = lefts.find((l) => l.some((x, i) => Math.abs(x - first[i]) > 2));
+      if (off) add("table-columns-align", root, key.split("|").slice(1).join("/") + ": columns at " + off.join(",") + " vs " + first.join(","));
+    }
+  }
+  // Cells of one table row share their middle line: single-line contents are centered at the same height.
+  for (const root of roots) {
+    root.querySelectorAll("tbody tr").forEach((tr) => {
+      if (!visible(tr)) return;
+      const mids = [];
+      tr.querySelectorAll(":scope > td").forEach((td) => {
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+        if (!rects.length) return;
+        const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...rects.map((r) => r.bottom));
+        const lh = parseFloat(getComputedStyle(td).lineHeight) || parseFloat(getComputedStyle(td).fontSize) * 1.4;
+        if (bottom - top <= Math.max(lh * 1.6, 40)) mids.push((top + bottom) / 2); // single-line content only
+      });
+      if (mids.length >= 2 && Math.max(...mids) - Math.min(...mids) > 4) add("row-alignment", tr, "cell middles differ by " + Math.round(Math.max(...mids) - Math.min(...mids)) + "px");
+    });
+  }
+  // Disclosures look the same everywhere: no browser-default triangle next to custom markers.
+  for (const root of roots) {
+    root.querySelectorAll("summary").forEach((s) => {
+      if (visible(s) && getComputedStyle(s).display === "list-item") add("disclosure-marker", s, "browser-default triangle");
+    });
+  }
   return out;
 })`;
 
@@ -220,7 +260,7 @@ await send("Runtime.enable");
 await send("Page.enable");
 await send("Page.navigate", { url: BASE });
 await sleep(4000);
-const views = (await evaluate(`[...document.querySelectorAll(".nav-tab[data-view]")].map((b) => b.dataset.view)`)) || [];
+const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
 // An audit that saw nothing must not pass: no app, no verdict.
 if (views.length < 5) {
   console.error(`DESIGN AUDIT FAILED: only ${views.length} views found at ${BASE}. Is the app running there?`);
@@ -233,7 +273,7 @@ for (const theme of ["light", "dark"]) {
     await sleep(400);
   }
   for (const view of views) {
-    await evaluate(`document.querySelector('.nav-tab[data-view="${view}"]').click()`);
+    await evaluate(`location.hash = "#${view}"`);
     await sleep(900);
     // Every sub-tab of the view, with every accordion open.
     const tabs = (await evaluate(`[...document.querySelectorAll(".view.active .sub-tab")].map((t, i) => i)`)) || [null];

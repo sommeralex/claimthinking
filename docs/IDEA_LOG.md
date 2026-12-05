@@ -481,6 +481,20 @@
 
 ---
 
+## 2026-12-05 — The core is combining hypotheses into new ones; own AI keys; layout that lines up
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `positioning`, `hypothesis-synthesis`, `ai-assist`, `api-keys`, `layout`, `design-audit`
+- **User Prompt / Core Idea:** (1) "It is not only about identifying contradicting papers, but about combining hypotheses from papers to derive or propose new hypotheses, isn't it? Exactly here AI should support, or the researcher's impulse." (2) "Besides Ollama, allow setting your own key: as administrator (global) or as user, overriding the global one with an own key." (3) A screenshot of the roadmap screen: "this does not look clean (layout)".
+- **Synthesis & Architectural Implications:**
+  - (1) Correct, and the product under-serves it. Home, the motto and the comparison table speak almost only about checking and contradictions; combining is the creative step those checks are for. Today there is only the `derived_from` field and one reader prompt, no workflow. Plan in CT-B21. The checks stay the guard rail: a combined hypothesis, from a person or from AI, starts `untested` and must pass counter-evidence search and the ACH ranking like any other. AI proposals must name their inputs and the bridging assumption, so the researcher can see why two findings were joined; quotes may only come from existing verified claims. The Home narrative needs a refresh once CT-B21 ships (lead: combine, then test).
+  - (2) Design in CT-B22. Key point: a personal key that stays in the browser and is used per request needs no sign-in and works the same on the own computer, an own server and Vercel. The global key is set by whoever runs the app until CT-B14 adds roles. Privacy does not change with a key: private items are never sent to a cloud model.
+  - (3) The roadmap screen was never checked: the audit only visited views in the main navigation, not the two in the Tools menu. Its tables each computed their own column widths (columns jumped between groups), the base table style aligned cells to the top while some tables overrode it (88 rows misaligned once measured), and feature details opened as browser-default triangles inside cells. Fixed with one rule (cells centered in every table), a shared fixed column grid for repeated tables, details in a dialog, and three new audit rules (row alignment, table columns across groups, disclosure marker), each shown to fail on the old state before the fix. Lesson repeated from earlier today: a check that does not visit a screen cannot vouch for it.
+- **Status / Linked Files:** CT-B21, CT-B22 `planned` and CT-047 updated in [`FEATURES.md`](FEATURES.md); [`UI_GUIDELINES.md`](UI_GUIDELINES.md) section 7; [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

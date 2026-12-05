@@ -108,7 +108,14 @@ Use the shared pattern. Do not build your own:
 ## 7. Tables and lists
 
 - One row per item: title (clickable, opens the item), one status badge, at most one number. Row
-  actions go into one `details.row-menu`.
+  actions go into one `details.row-menu`. Details open in a dialog, never as a disclosure inside a
+  cell.
+- **[audit] row-alignment** Cells of one row share their middle line (`vertical-align: middle` for
+  every table).
+- **[audit] table-columns-align** Tables repeated per group (one per topic, one per run) use
+  `.grid-table` with a `<colgroup>` of fixed widths, so their columns line up down the page.
+- **[audit] disclosure-marker** No browser-default triangle: every `summary` uses the shared
+  disclosure style.
 - Show a badge only when it differs from the default. For example, the privacy badge appears only
   when an item is not at the project's most common level.
 
@@ -136,7 +143,7 @@ CLAIMTHINKING_DEMO_OUT="$OUT/demo" python3 scripts/build_vercel_demo.py
 node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8799/ "$OUT/audit-demo"
 ```
 
-The audit visits every view in light and dark theme, every sub-tab with all accordions open, the
+The audit visits every view (also those only reachable from the Tools menu) in light and dark theme, every sub-tab with all accordions open, the
 Tools menu, the assistant drawer, the hypothesis editor and eight dialogs. It writes
 `design-audit.txt` and exits 1 on any violation, or 2 if it cannot find the app. A dialog that does
 not open is a violation (`dialog-opens`) unless the app shows a notice saying why; such dialogs are
