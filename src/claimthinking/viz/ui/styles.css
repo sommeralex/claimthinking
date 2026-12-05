@@ -2012,3 +2012,12 @@ body.is-dragging-files::after {
 /* Same label column in every interval group, so all bars start at the same x position */
 .iv-grid { grid-template-columns: 160px minmax(0, 1fr) 120px; }
 .help-steps li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+
+/* A badge must never push its row wider than the card: let the row wrap, and long badges wrap too. */
+details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
+.card .badge { max-width: 100%; }
+
+.settings-grid > .card-wide { grid-column: 1 / -1; }
+.storage-table .nowrap { white-space: nowrap; }
+.storage-table .badge { white-space: nowrap; }
+.storage-table .path-cell { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

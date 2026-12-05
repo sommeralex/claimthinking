@@ -3227,29 +3227,43 @@
   function renderStorageDetails() {
     const stores = state.workspace.store_capabilities || {};
     const st = stores.stats || {};
-    if ($("storeStatusBadge")) $("storeStatusBadge").textContent = stores.active_vector_backend ? `${stores.active_fts_backend} · ${stores.active_vector_backend}` : "–";
     const nosqlCols = Array.isArray(st.nosql_collections)
       ? st.nosql_collections
       : Object.entries(st.nosql_collections || {}).map(([k, v]) => `${k} (${v})`);
     if ($("dbSummaryPill")) $("dbSummaryPill").textContent = `${st.fts_chunks ?? 0} text pieces indexed`;
     if (!$("dbInspectorBox")) return;
-    const adapterRows = Object.entries(stores.pluggable_adapters || {}).map(([name, info]) => {
+    const inUse = `<span class="badge badge-success">In use</span>`;
+    const row = (name, engine, purpose, size, where) => `<tr>
+        <td><strong>${esc(name)}</strong><div class="muted mono" style="font-size:11px;">${esc(engine)}</div></td>
+        <td>${esc(purpose)}</td>
+        <td>${inUse}</td>
+        <td class="mono nowrap">${esc(size)}</td>
+        <td class="mono path-cell" title="${esc(where)}">${esc(where)}</td>
+      </tr>`;
+    const optional = Object.entries(stores.pluggable_adapters || {}).map(([name, info]) => {
+      // "ready" only means the adapter code is present; it does not mean a server is running.
       const ok = typeof info === "boolean" ? info : Boolean(info && (info.ready || info.available || info.configured || info.reachable || info.sdk_installed || info.installed));
+      const url = typeof info === "object" && info !== null ? (info.default_url || info.url || "") : "";
       const note = typeof info === "object" && info !== null
-        ? (info.default_url || info.url || info.note || (info.sdk_installed ? "SDK installed" : "Optional SDK not installed"))
+        ? (url ? `Needs its own server at ${url}` : info.note || (info.sdk_installed ? "Software installed" : "Software not installed"))
         : String(info);
-      return `<tr><td class="mono">${esc(name)}</td><td><span class="badge ${ok ? "badge-info" : "badge-muted"}">${ok ? "Ready" : "Optional"}</span></td><td class="muted">${esc(note)}</td></tr>`;
+      return `<tr>
+        <td><strong>${esc(name)}</strong><div class="muted" style="font-size:11px;">optional, for very large libraries</div></td>
+        <td class="muted">Alternative to the built-in store</td>
+        <td><span class="badge ${ok ? "badge-info" : "badge-muted"}" title="${ok ? "Supported by this app; not checked whether the server is running" : "The required software is not installed"}">${ok ? "Can be connected" : "Not set up"}</span></td>
+        <td></td>
+        <td class="mono path-cell" title="${esc(note)}">${esc(note)}</td>
+      </tr>`;
     }).join("");
     $("dbInspectorBox").innerHTML = `
-      <p class="muted" style="margin:0 0 8px;">Plain-text Markdown+YAML in Git is the permanent source of truth; embedded DBs inside <code>.claimthinking/</code> are 100% disposable and rebuildable.</p>
       <div class="table-scroll">
-        <table class="data-table">
-          <thead><tr><th>Store</th><th>Status / Size</th><th>Location / Collections</th></tr></thead>
+        <table class="data-table storage-table">
+          <thead><tr><th>Store</th><th>What it is for</th><th>Status</th><th>Size</th><th>Where</th></tr></thead>
           <tbody>
-            <tr><td><strong>SQLite FTS5 Index</strong></td><td><span class="badge badge-success">${esc(stores.active_fts_backend || "sqlite_fts5")}</span> <span class="mono">${st.fts_chunks ?? 0} chunks · ${st.fts_db_kb ?? 0} KB</span></td><td class="mono">${esc(st.fts_db_path || ".claimthinking/index.sqlite")}</td></tr>
-            <tr><td><strong>Embedded Vector DB</strong></td><td><span class="badge badge-success">${esc(stores.active_vector_backend || "sqlite_vector")}</span> <span class="mono">${st.vector_count ?? 0} vectors · ${st.vector_db_kb ?? 0} KB</span></td><td class="mono">${esc(st.vector_db_path || ".claimthinking/vectors.sqlite")}</td></tr>
-            <tr><td><strong>Embedded NoSQL Store</strong></td><td><span class="badge badge-info">${nosqlCols.length} JSON collections</span></td><td class="mono">${esc(st.nosql_dir || ".claimthinking/nosql")}${nosqlCols.length ? ` (${esc(nosqlCols.join(", "))})` : ""}</td></tr>
-            ${adapterRows}
+            ${row("Search index", stores.active_fts_backend || "SQLite FTS5", "Finds words in your documents", `${st.fts_chunks ?? 0} text pieces · ${st.fts_db_kb ?? 0} KB`, st.fts_db_path || ".claimthinking/index.sqlite")}
+            ${row("Similarity index", stores.active_vector_backend || "SQLite vectors", "Finds passages with a similar meaning", `${st.vector_count ?? 0} entries · ${st.vector_db_kb ?? 0} KB`, st.vector_db_path || ".claimthinking/vectors.sqlite")}
+            ${row("Extra data", "JSON files", "Related-document links and cached results", `${nosqlCols.length} collections`, `${st.nosql_dir || ".claimthinking/nosql"}${nosqlCols.length ? ` (${nosqlCols.join(", ")})` : ""}`)}
+            ${optional}
           </tbody>
         </table>
       </div>`;

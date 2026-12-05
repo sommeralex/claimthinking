@@ -95,6 +95,25 @@ const shot = async (name) => {
 const overflowCheck = async () => {
   const over = await evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1");
   if (over) problems.push(`[${where}] horizontal overflow`);
+  // Page-level overflow misses content that sticks out of its own card (e.g. a long badge in a
+  // narrow card's disclosure row), so also compare every visible element with its card's box.
+  const escaped = await evaluate(`(() => {
+    const out = [];
+    document.querySelectorAll(".view.active .card, .view.active details.disclosure").forEach((box) => {
+      const b = box.getBoundingClientRect();
+      if (!b.width) return;
+      box.querySelectorAll(".badge, summary > *, button, h3").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width || el.closest(".hidden")) return;
+        // A badge squeezed into a column too narrow for it wraps letter by letter.
+        if (el.matches(".badge") && r.height > 44) out.push((el.id || el.textContent.trim().slice(0, 40)) + " badge is squeezed onto several lines");
+        if (el.closest(".table-scroll, pre")) return;
+        if (r.right > b.right + 1 || r.left < b.left - 1) out.push((el.id || el.textContent.trim().slice(0, 40)) + " sticks out of its card");
+      });
+    });
+    return [...new Set(out)].slice(0, 10);
+  })()`);
+  for (const e of escaped || []) problems.push(`[${where}] ${e}`);
 };
 
 await send("Runtime.enable");
@@ -118,6 +137,12 @@ for (const theme of ["light", "dark"]) {
     await sleep(900);
     await overflowCheck();
     await shot(`${theme}-${view}`);
+    // Also check what is hidden in accordions: open them all, check, close them again.
+    where = `${theme}/${view}/opened`;
+    await evaluate(`document.querySelectorAll(".view.active details:not([open])").forEach((d) => { d.dataset.ctOpened = "1"; d.open = true; })`);
+    await sleep(300);
+    await overflowCheck();
+    await evaluate(`document.querySelectorAll("details[data-ct-opened]").forEach((d) => { d.open = false; delete d.dataset.ctOpened; })`);
   }
   where = `${theme}/copilot`;
   await evaluate(`document.getElementById("copilotToggleBtn") && document.getElementById("copilotToggleBtn").click()`);
