@@ -135,6 +135,19 @@
 
 ---
 
+## 2026-12-05 — Thematic Feature Grouping, Original PDF Coverage Matrix & Shareable English PDF Brief
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `thematic-grouping`, `pdf-coverage`, `matthias-alignment`, `english-pdf`, `project-status`
+- **User Prompt / Core Idea:** Requested (1) grouping implemented features by thematic domains, (2) a clear tracker showing which features from the original `paper-bibliothek.pdf` are already implemented vs. still missing, and (3) an updated shareable English PDF document for Matthias Frenzl summarizing mutual understanding, implemented status, and updated guide architecture.
+- **Synthesis & Architectural Implications:**
+  - Grouped [`docs/FEATURES.md`](../docs/FEATURES.md) into 5 thematic domains (`Governance & Alignment`, `Epistemic Verification & Graph`, `DMS, Search & Storage`, `AI, Benchmarks & Privacy`, `Studio UX & Delivery`) and updated `parse_features_markdown()` in [`src/claimthinking/project_status.py`](../src/claimthinking/project_status.py) plus View 7 filters/accordions.
+  - Created [`docs/UPDATED_GUIDE_AND_COMPARISON.md`](../docs/UPDATED_GUIDE_AND_COMPARISON.md) containing the Matthias/Alexander alignment table, honest 18-row Original PDF Coverage Matrix (`implemented` / `partial` / `missing`, flagging remaining items such as neural reranker, `Z3`/`pySHACL`/`Lean 4` external integration, `NASA ADS` automated scraping, `Docling`/`Marker` OCR, and Path C cloud DB), and updated v0.2 English guide.
+  - Built reproducible export script [`scripts/build_english_guide_pdf.py`](../scripts/build_english_guide_pdf.py) rendering [`docs/assets/claimthinking-updated-guide-en.pdf`](../docs/assets/claimthinking-updated-guide-en.pdf) and exposed `GET /api/docs/updated-guide.pdf` in View 7.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

@@ -31,6 +31,8 @@
     achMaskedRows: new Set(),
     linterSeverity: "ALL",
     featureFilter: "ALL",
+    featureCategoryFilter: "ALL",
+    pdfStatusFilter: "ALL",
     nodePositions: new Map(),
     isSnapshot: false,
     benchJob: null,
@@ -196,6 +198,16 @@
 
     $("featureStatusFilter").addEventListener("change", (e) => {
       state.featureFilter = e.target.value;
+      renderProjectView();
+    });
+
+    $("featureCategoryFilter").addEventListener("change", (e) => {
+      state.featureCategoryFilter = e.target.value;
+      renderProjectView();
+    });
+
+    $("pdfStatusFilter").addEventListener("change", (e) => {
+      state.pdfStatusFilter = e.target.value;
       renderProjectView();
     });
 
@@ -1262,12 +1274,16 @@
   }
 
   /* =====================================================================
-     VIEW 7: PROJECT PROGRESS & GIT HISTORY
+     VIEW 7: PROJECT PROGRESS, PDF COVERAGE & GIT HISTORY
      ===================================================================== */
   function renderProjectView() {
-    const ps = state.workspace.project_status || { features: [], counts: {}, ideas: [], git: { available: false, commits: [] } };
+    const ps = state.workspace.project_status || { features: [], categories: [], counts: {}, pdf_coverage: { items: [], counts: {} }, ideas: [], git: { available: false, commits: [] } };
     const counts = ps.counts || {}, git = ps.git || {};
+    const pdfCov = ps.pdf_coverage || { items: [], counts: {} };
+    const pdfCounts = pdfCov.counts || {};
     const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
+    const pdfInfo = ps.updated_guide_pdf || {};
+    const pdfHref = state.isSnapshot ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`) : "/api/docs/updated-guide.pdf";
     const authors = ps.authors || [
       { name: "Alexander Sommer", role: "Architect and Developer", linkedin: "https://www.linkedin.com/in/sommeralex/" },
       { name: "Matthias Frenzl", role: "Research Concept & Physics Domain", linkedin: "https://www.linkedin.com/in/matthiasfrenzl/" },
@@ -1277,6 +1293,7 @@
         <div>
           <strong>Repository:</strong>
           <a class="ext-link mono" href="${esc(repoUrl)}" target="_blank" rel="noopener noreferrer">${esc(ps.repository_label || "sommeralex/claimthinking")}</a>
+          ${pdfInfo.available ? ` · <a class="ext-link" href="${esc(pdfHref)}" target="_blank" rel="noopener noreferrer"><strong>Updated English PDF (${esc(pdfInfo.size_kb || "")} KB)</strong></a>` : ""}
         </div>
         <div class="footer-links">
           <strong>Authors:</strong>
@@ -1285,29 +1302,86 @@
       `;
     }
     $("projectKpiGrid").innerHTML = `
-      <div class="kpi-card"><div class="kpi-lbl">Verified Features</div><div class="kpi-val" style="color:var(--good)">${counts.verified || 0}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Built Local</div><div class="kpi-val" style="color:var(--accent)">${counts.built_local || 0}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Git Commits (${esc(git.branch || "main")})</div><div class="kpi-val">${(git.commits || []).length}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Ahead of Origin</div><div class="kpi-val" style="color:${(git.ahead || 0) > 0 ? "var(--warn)" : "var(--good)"}">${git.ahead || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Verified Features</div><div class="kpi-val" style="color:var(--good)">${counts.verified || 0}</div><div class="muted">${(ps.categories || []).length} themes</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">PDF Implemented</div><div class="kpi-val" style="color:var(--good)">${pdfCounts.implemented || 0}/${pdfCounts.total || 0}</div><div class="muted">from paper-bibliothek.pdf</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">PDF Partial / Missing</div><div class="kpi-val" style="color:var(--warn)">${(pdfCounts.partial || 0)} partial · ${(pdfCounts.missing || 0)} missing</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Git Commits (${esc(git.branch || "main")})</div><div class="kpi-val">${(git.commits || []).length}</div><div class="muted">Ahead: ${git.ahead || 0}</div></div>
     `;
 
-    const features = (ps.features || []).filter((f) => state.featureFilter === "ALL" || f.status === state.featureFilter);
+    const catSelect = $("featureCategoryFilter");
+    const prevCat = state.featureCategoryFilter;
+    const cats = ps.categories || [];
+    catSelect.innerHTML = `<option value="ALL">All Thematic Areas (${cats.length})</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    catSelect.value = cats.includes(prevCat) ? prevCat : "ALL";
+    state.featureCategoryFilter = catSelect.value;
+
+    const features = (ps.features || []).filter((f) => {
+      const stOk = state.featureFilter === "ALL" || f.status === state.featureFilter;
+      const catOk = state.featureCategoryFilter === "ALL" || (f.category || "General") === state.featureCategoryFilter;
+      return stOk && catOk;
+    });
     $("featureCountBadge").textContent = `${features.length} / ${(ps.features || []).length}`;
-    $("featuresTable").innerHTML = `
-      <thead><tr><th>ID</th><th>Capability</th><th>Status</th></tr></thead>
+
+    const byCat = new Map();
+    features.forEach((f) => {
+      const cat = f.category || "General";
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(f);
+    });
+    const catEntries = Array.from(byCat.entries());
+    $("featuresGroupedList").innerHTML = catEntries.length
+      ? catEntries.map(([cat, rows], idx) => {
+          const verN = rows.filter((r) => r.status === "verified").length;
+          const openAttr = idx === 0 || state.featureCategoryFilter !== "ALL" || state.featureFilter !== "ALL" ? " open" : "";
+          return `
+            <details class="disclosure"${openAttr}>
+              <summary>
+                <span><strong>${esc(cat)}</strong></span>
+                <span class="badge ${verN === rows.length ? "badge-success" : "badge-info"}">${verN}/${rows.length} verified</span>
+              </summary>
+              <div class="table-scroll" style="margin-top:6px;">
+                <table class="data-table">
+                  <thead><tr><th>ID</th><th>Capability</th><th>Status</th></tr></thead>
+                  <tbody>
+                    ${rows.map((f) => `
+                      <tr>
+                        <td class="mono"><strong>${esc(f.id)}</strong></td>
+                        <td>
+                          <details>
+                            <summary style="cursor:pointer;font-weight:600;">${esc(f.feature)}</summary>
+                            <div class="muted" style="margin-top:4px;font-size:12px;">${esc(f.notes)}</div>
+                            <div class="mono" style="margin-top:2px;font-size:11px;">${esc((f.modules || []).join(", "))}</div>
+                          </details>
+                        </td>
+                        <td><span class="badge ${f.status === "verified" ? "badge-success" : f.status === "built_local" ? "badge-info" : "badge-warn"}">${esc(f.status)}</span></td>
+                      </tr>`).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </details>`;
+        }).join("")
+      : `<p class="muted">No features match the active filter.</p>`;
+
+    const pdfItems = (pdfCov.items || []).filter((it) => state.pdfStatusFilter === "ALL" || it.status === state.pdfStatusFilter);
+    $("pdfCoverageBadge").textContent = `${pdfItems.length} / ${pdfCounts.total || (pdfCov.items || []).length}`;
+    $("pdfCoverageTable").innerHTML = `
+      <thead><tr><th>Ref</th><th>Original PDF Requirement</th><th>Theme</th><th>Status</th></tr></thead>
       <tbody>
-        ${features.map((f) => `
-          <tr>
-            <td class="mono"><strong>${esc(f.id)}</strong></td>
-            <td>
-              <details>
-                <summary style="cursor:pointer;font-weight:600;">${esc(f.feature)}</summary>
-                <div class="muted" style="margin-top:4px;font-size:12px;">${esc(f.notes)}</div>
-                <div class="mono" style="margin-top:2px;font-size:11px;">${esc((f.modules || []).join(", "))}</div>
-              </details>
-            </td>
-            <td><span class="badge ${f.status === "verified" ? "badge-success" : f.status === "built_local" ? "badge-info" : "badge-warn"}">${esc(f.status)}</span></td>
-          </tr>`).join("")}
+        ${pdfItems.map((it) => {
+          const cls = it.status === "implemented" ? "badge-success" : it.status === "partial" ? "badge-warn" : "badge-danger";
+          return `
+            <tr>
+              <td class="mono"><strong>${esc(it.ref)}</strong></td>
+              <td>
+                <details>
+                  <summary style="cursor:pointer;font-weight:600;">${esc(it.requirement)}</summary>
+                  <div class="muted" style="margin-top:4px;font-size:12px;">${esc(it.detail)}</div>
+                </details>
+              </td>
+              <td><span class="badge badge-muted">${esc(it.theme)}</span></td>
+              <td><span class="badge ${cls}">${esc(it.status)}</span></td>
+            </tr>`;
+        }).join("")}
       </tbody>
     `;
 

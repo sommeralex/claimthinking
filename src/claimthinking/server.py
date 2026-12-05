@@ -50,7 +50,7 @@ from .graph import ResearchVault, load_vault
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import PageText, TLPLevel, VerificationStatus
-from .project_status import get_project_status_payload
+from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
 from .search import SearchIndex
 from .stores import get_store_capabilities
@@ -293,6 +293,20 @@ def make_handler(vault_dir: Path):
 
             if path == "/api/project":
                 self._send_json(200, get_project_status_payload(vault_dir))
+                return
+
+            if path == "/api/docs/updated-guide.pdf":
+                repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
+                pdf_path = (repo_root / "docs" / "assets" / "claimthinking-updated-guide-en.pdf") if repo_root else None
+                if not pdf_path or not pdf_path.exists():
+                    self._send_json(404, {"error": "Updated English guide PDF not found."})
+                    return
+                self._send_bytes(
+                    200,
+                    pdf_path.read_bytes(),
+                    "application/pdf",
+                    {"Content-Disposition": 'inline; filename="claimthinking-updated-guide-en.pdf"'},
+                )
                 return
 
             if path == "/api/export/html":

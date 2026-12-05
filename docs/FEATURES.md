@@ -1,31 +1,62 @@
-# Claimthinking — Feature Progress Tracker
+# Claimthinking — Feature Progress Tracker (Grouped by Thematic Area)
 
-> Single source of truth for major capabilities, implementation status, module locations, and verification evidence. Updated continuously per [`AGENTS.md`](../AGENTS.md).
+> Single source of truth for major capabilities, thematic grouping, implementation status, module locations, and verification evidence. Updated continuously per [`AGENTS.md`](../AGENTS.md).
 >
 > **Status Legend:** `planned` · `in_progress` · `built_local` · `verified` · `released`
 
 ---
 
+### 1. Governance, Research Guide & Alignment
+
 | ID | Feature | Module(s) | Status | Verification / Notes |
 | :--- | :--- | :--- | :--- | :--- |
 | **CT-001** | Agent Rules, English Documentation Standard, Idea Log & Feature Tracker | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `docs/IDEA_LOG.md`, `docs/FEATURES.md` | `verified` | Rules synchronized identically across all agent entrypoints. |
 | **CT-002** | Complete English Translation of `paper-bibliothek.pdf` (All 20 Pages) | `docs/source-guide/research-system-guide.en.md` | `verified` | Full faithful translation of Sections 1–11, glossary, 23 questions, starter prompt, and appendix. |
-| **CT-003** | Proposal Gap Review (Matthias / PDF vs. Core Hypothesis), DMS Spec & Market Differentiation | `docs/PROPOSAL_REVIEW_AND_STRATEGY.md` | `verified` | Evaluates PDF alignment, TLP anti-scooping model, €100/mo shared pool economics, competitor matrix, and *thinking bridges. |
-| **CT-004** | DMS Vault & Ingestion Engine (ISO 15489 / OAIS / Dublin Core / BibTeX / CSL-JSON / RIS / Zotero RO / LaTeX / PDF / Mojibake Repair / TLP) | `src/claimthinking/dms.py`, `src/claimthinking/connectors/literature.py` | `verified` | Tested via `test_dms_and_verifier.py` (ingestion, audit log, BibTeX/CSL-JSON/RIS, Zotero read-only snapshot). |
-| **CT-005** | Hybrid Search & Deterministic Verbatim Quote Verifier | `src/claimthinking/search.py`, `src/claimthinking/verifier.py` | `verified` | SQLite FTS5 + pluggable embeddings + line-break/hyphenation-aware verbatim proof + zero-hit refusal tested. |
+| **CT-003** | Proposal Gap Review (Matthias / PDF vs. Core Hypothesis), DMS Spec & Market Differentiation | `docs/PROPOSAL_REVIEW_AND_STRATEGY.md` | `verified` | Evaluates PDF alignment, TLP anti-scooping model, €100/mo shared pool economics, competitor matrix, and `*thinking` bridges. |
+| **CT-022** | Thematic Feature Grouping, Original PDF Coverage Tracker & Updated English PDF Brief | `docs/UPDATED_GUIDE_AND_COMPARISON.md`, `docs/assets/claimthinking-updated-guide-en.pdf`, `scripts/build_english_guide_pdf.py`, `src/claimthinking/project_status.py` | `verified` | Parses thematic categories, Matthias/Alexander alignment, PDF coverage gaps, and builds the shareable English PDF edition. |
+
+---
+
+### 2. Epistemic Verification, Knowledge Graph & Linting
+
+| ID | Feature | Module(s) | Status | Verification / Notes |
+| :--- | :--- | :--- | :--- | :--- |
 | **CT-006** | Epistemic Knowledge Graph, Toulmin Model, Popper Falsification & Heuer ACH Matrix | `src/claimthinking/graph.py` | `verified` | Obsidian-compatible Markdown/YAML vault, neighborhood & chronology queries, ACH ranking by fewest contradictions. |
 | **CT-007** | Deterministic Knowledge Linter (SHACL Graph Rules, SI Units & Uncertainties, Numeric Contradiction Solver, TLP Firewall) | `src/claimthinking/linter.py`, `src/claimthinking/units.py` | `verified` | Catches quote tampering, missing falsification, untested echo risks, SI dimension clashes, interval contradictions, and TLP leaks. |
-| **CT-008** | Interactive Visualization Studio & Standalone HTML Snapshot Exporter | `src/claimthinking/viz/ui/`, `src/claimthinking/viz/exporter.py`, `src/claimthinking/server.py` | `built_local` | `node --check app.js`, HTTP API/HTML endpoints, and snapshot exporter verified; live Chrome DevTools inspection pending Chrome remote debugging setup. |
-| **CT-009** | Modular MCP Server (JSON-RPC 2.0 over stdio: Tools, Resources, Prompts) | `src/claimthinking/mcp_server.py` | `verified` | Verified via unit tests + full `claimthinking mcp` subprocess JSON-RPC roundtrip (`test_end_to_end_cli.py`). |
-| **CT-010** | Local vs. Frontier/Edge Epistemic Benchmark Suite, Agent Traffic Light & Shared Lab Economics | `src/claimthinking/benchmark.py`, `src/claimthinking/agents.py` | `verified` | Unit/grader tests pass + live Ollama `qwen4:35b-a3b` (4/6, 0.667, 36.6 tok/s) vs. live Frontier `Gemini 4 Hydrogen` (6/6, 0.95). |
-| **CT-011** | Optional Peacethinking & Quotethinking API Connectors | `src/claimthinking/connectors/peacethinking.py`, `src/claimthinking/connectors/quotethinking.py` | `verified` | TLP privacy gate (`TLP:RED`/`AMBER` blocked outbound) verified in `test_agents_mcp_and_server.py`. |
-| **CT-012** | Exoplanet Research Demo Vault & Automated Test Suite | `examples/exoplanet_vault/`, `tests/` | `verified` | Deterministic unit & integration tests passing. |
-| **CT-013** | Multi-Researcher Prompt Audit Ledger, ToS Access Policy & Epistemic Whiteboard | `src/claimthinking/collab.py`, `src/claimthinking/viz/ui/`, `src/claimthinking/mcp_server.py` | `verified` | Tracks researcher, OS, model, TLP, and ToS-safe access mode (`local_ollama_cluster`, `official_api_key_pool`, blocks `shared_personal_vm_seat`). |
-| **CT-014** | Cross-Platform Windows/Linux/macOS Compatibility & Docker Packaging | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | `built_local` | Cross-OS Python compatibility verified locally on macOS; Docker manifests authored (live `docker build` not executed in this turn). |
-| **CT-015** | Vercel Static Demo Build & TLP-Safe Public Snapshot Mode | `vercel.json`, `scripts/build_vercel_demo.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/app.js` | `verified` | Tested `build_vercel_demo.py`, `exclude_tlp_red=True` filtering, `git.deploymentEnabled=false` guardrail, and sandbox mode. |
+| **CT-012** | Exoplanet Research Demo Vault & Automated Test Suite | `examples/exoplanet_vault/`, `tests/` | `verified` | Deterministic unit & integration tests passing (29/29 checks). |
+
+---
+
+### 3. Document Management, Search & Hybrid Storage
+
+| ID | Feature | Module(s) | Status | Verification / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **CT-004** | DMS Vault & Ingestion Engine (ISO 15489 / OAIS / Dublin Core / BibTeX / CSL-JSON / RIS / Zotero RO / LaTeX / PDF / Mojibake Repair / TLP) | `src/claimthinking/dms.py`, `src/claimthinking/connectors/literature.py` | `verified` | Tested via `test_dms_and_verifier.py` (ingestion, audit log, BibTeX/CSL-JSON/RIS, Zotero read-only snapshot). |
+| **CT-005** | Hybrid Search & Deterministic Verbatim Quote Verifier | `src/claimthinking/search.py`, `src/claimthinking/verifier.py` | `verified` | SQLite FTS5 + pluggable embeddings + line-break/hyphenation-aware verbatim proof + zero-hit refusal tested. |
 | **CT-016** | Pluggable Vector DB & NoSQL Document Store Layer | `src/claimthinking/stores.py`, `docker-compose.yml` | `verified` | `SQLiteVectorStore` + `JsonFileNoSQLStore` active locally; pluggable `QdrantVectorStore` REST adapter + Docker Qdrant profile included. |
 | **CT-017** | GUI Multi-Document Upload, Candidate Approval & Thematic Auto-Linking | `src/claimthinking/thematic.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | Multi-file `.pdf`/`.tex`/`.md`/`.txt`/`.bib` batch upload, thematic cross-document linking, and claim approval verified via HTTP tests. |
+
+---
+
+### 4. Local & Frontier AI, Benchmarks & Privacy Firewall
+
+| ID | Feature | Module(s) | Status | Verification / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **CT-009** | Modular MCP Server (JSON-RPC 2.0 over stdio: Tools, Resources, Prompts) | `src/claimthinking/mcp_server.py` | `verified` | Verified via unit tests + full `claimthinking mcp` subprocess JSON-RPC roundtrip (`test_end_to_end_cli.py`). |
+| **CT-010** | Local vs. Frontier/Edge Epistemic Benchmark Suite, Agent Traffic Light & Shared Lab Economics | `src/claimthinking/benchmark.py`, `src/claimthinking/agents.py` | `verified` | Unit/grader tests pass + live Ollama `qwen4:35b-a3b` (4/6 baseline & 5/6 local live) vs. live Frontier `Gemini 4 Hydrogen` (6/6, 0.95). |
+| **CT-011** | Optional Peacethinking & Quotethinking API Connectors | `src/claimthinking/connectors/peacethinking.py`, `src/claimthinking/connectors/quotethinking.py` | `verified` | TLP privacy gate (`TLP:RED`/`AMBER` blocked outbound) verified in `test_agents_mcp_and_server.py`. |
 | **CT-018** | Hybrid Subscription-Native MCP Task Inbox (`list_pending_tasks` / `submit_task_result`) | `src/claimthinking/inbox.py`, `src/claimthinking/mcp_server.py`, `src/claimthinking/viz/ui/` | `verified` | Allows users to dispatch GUI tasks to their own active Claude Code/Antigravity/Cursor subscription session via MCP (€0 extra API cost) or local Ollama. |
+| **CT-021** | Active Frontier Self-Benchmark MCP/CLI Loop & Database Storage Inspector | `src/claimthinking/benchmark.py`, `src/claimthinking/mcp_server.py`, `src/claimthinking/stores.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | `get_benchmark_suite`, `submit_frontier_benchmark`, `--frontier-prompt`, `POST /api/benchmarks/submit-external`, and live DB stats inspector verified via tests. |
+
+---
+
+### 5. Visualization Studio, Collaboration & Delivery
+
+| ID | Feature | Module(s) | Status | Verification / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **CT-008** | Interactive Visualization Studio & Standalone HTML Snapshot Exporter | `src/claimthinking/viz/ui/`, `src/claimthinking/viz/exporter.py`, `src/claimthinking/server.py` | `built_local` | `node --check app.js`, HTTP API/HTML endpoints, and snapshot exporter verified; live Chrome DevTools inspection pending Chrome remote debugging setup. |
+| **CT-013** | Multi-Researcher Prompt Audit Ledger, ToS Access Policy & Epistemic Whiteboard | `src/claimthinking/collab.py`, `src/claimthinking/viz/ui/`, `src/claimthinking/mcp_server.py` | `verified` | Tracks researcher, OS, model, TLP, and ToS-safe access mode (`local_ollama_cluster`, `official_api_key_pool`, blocks `shared_personal_vm_seat`). |
+| **CT-014** | Cross-Platform Windows/Linux/macOS Compatibility & Docker Packaging | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | `built_local` | Cross-OS Python compatibility verified locally on macOS; Docker manifests authored (live `docker build` not executed). |
+| **CT-015** | Vercel Static Demo Build & TLP-Safe Public Snapshot Mode | `vercel.json`, `scripts/build_vercel_demo.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/app.js` | `verified` | Tested `build_vercel_demo.py`, `exclude_tlp_red=True` filtering, `git.deploymentEnabled=false` guardrail, and sandbox mode. |
 | **CT-019** | Progressive Disclosure UI Density Standard & Refactor | `AGENTS.md`, `src/claimthinking/viz/ui/index.html`, `src/claimthinking/viz/ui/styles.css`, `src/claimthinking/viz/ui/app.js` | `verified` | Enforced primary-visual-first density: collapsible `<details>` drawers, sub-tabs, model-profile selector, and `ⓘ` info modals across all views. |
 | **CT-020** | Live Project Status & Git Progress Tracking View | `src/claimthinking/project_status.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | Parses `docs/FEATURES.md`, `docs/IDEA_LOG.md`, and live `git log` / branch sync state directly in `/api/project` and View 7. |
-| **CT-021** | Active Frontier Self-Benchmark MCP/CLI Loop & Database Storage Inspector | `src/claimthinking/benchmark.py`, `src/claimthinking/mcp_server.py`, `src/claimthinking/stores.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | `get_benchmark_suite`, `submit_frontier_benchmark`, `--frontier-prompt`, `POST /api/benchmarks/submit-external`, and live DB stats inspector verified via tests. |

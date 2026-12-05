@@ -23,14 +23,20 @@ def find_repo_root(start: Path) -> Optional[Path]:
 
 
 def parse_features_markdown(features_path: Path) -> List[Dict[str, Any]]:
-    """Parse structured feature rows from `docs/FEATURES.md`."""
+    """Parse structured feature rows and thematic categories from `docs/FEATURES.md`."""
     if not features_path.exists():
         return []
     rows: List[Dict[str, Any]] = []
+    current_category = "General"
     for line in features_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip().startswith("|"):
+        stripped = line.strip()
+        heading_m = re.match(r"^###\s+(?:\d+\.\s*)?(.+)$", stripped)
+        if heading_m:
+            current_category = heading_m.group(1).strip()
             continue
-        parts = [p.strip() for p in line.strip().strip("|").split("|")]
+        if not stripped.startswith("|"):
+            continue
+        parts = [p.strip() for p in stripped.strip("|").split("|")]
         if len(parts) < 5:
             continue
         fid = re.sub(r"[*_`]", "", parts[0]).strip()
@@ -39,6 +45,7 @@ def parse_features_markdown(features_path: Path) -> List[Dict[str, Any]]:
         rows.append(
             {
                 "id": fid,
+                "category": current_category,
                 "feature": parts[1],
                 "modules": [m.strip(" `") for m in parts[2].split(",") if m.strip()],
                 "status": re.sub(r"[*_`]", "", parts[3]).strip().lower(),
@@ -46,6 +53,54 @@ def parse_features_markdown(features_path: Path) -> List[Dict[str, Any]]:
             }
         )
     return rows
+
+
+def parse_pdf_coverage_markdown(doc_path: Path) -> Dict[str, Any]:
+    """Parse original `paper-bibliothek.pdf` requirement coverage rows and counts."""
+    empty = {
+        "items": [],
+        "counts": {"implemented": 0, "partial": 0, "missing": 0, "total": 0},
+        "themes": [],
+    }
+    if not doc_path.exists():
+        return empty
+    text = doc_path.read_text(encoding="utf-8")
+    in_part_ii = False
+    items: List[Dict[str, str]] = []
+    themes: List[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## Part II"):
+            in_part_ii = True
+            continue
+        if in_part_ii and stripped.startswith("## Part III"):
+            break
+        if not in_part_ii or not stripped.startswith("|"):
+            continue
+        parts = [p.strip() for p in stripped.strip("|").split("|")]
+        if len(parts) < 5:
+            continue
+        ref = re.sub(r"[*_`]", "", parts[0]).strip()
+        if not re.match(r"^[A-Z]\d+\.\d+$", ref):
+            continue
+        theme = parts[2].strip()
+        status = re.sub(r"[*_`]", "", parts[3]).strip().lower()
+        if theme and theme not in themes:
+            themes.append(theme)
+        items.append(
+            {
+                "ref": ref,
+                "requirement": parts[1],
+                "theme": theme,
+                "status": status,
+                "detail": parts[4],
+            }
+        )
+    counts = {"implemented": 0, "partial": 0, "missing": 0, "total": len(items)}
+    for it in items:
+        if it["status"] in counts:
+            counts[it["status"]] += 1
+    return {"items": items, "counts": counts, "themes": themes}
 
 
 def parse_idea_log_headings(idea_path: Path) -> List[Dict[str, str]]:
@@ -173,29 +228,61 @@ def get_project_metadata() -> Dict[str, Any]:
 
 
 def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
-    """Assemble combined Feature Tracker, Idea Log, and Git Progress payload."""
+    """Assemble combined Feature Tracker, PDF Coverage Matrix, Idea Log, and Git Progress payload."""
     meta = get_project_metadata()
     root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
     if root is None:
         return {
             **meta,
             "features": [],
+            "categories": [],
+            "category_counts": {},
             "counts": {},
+            "pdf_coverage": {"items": [], "counts": {"implemented": 0, "partial": 0, "missing": 0, "total": 0}, "themes": []},
+            "updated_guide_pdf": {
+                "available": False,
+                "filename": "claimthinking-updated-guide-en.pdf",
+                "size_kb": 0.0,
+                "repo_rel_path": "docs/assets/claimthinking-updated-guide-en.pdf",
+                "github_url": f"{meta['repository_url']}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf",
+            },
             "ideas": [],
             "git": {"available": False, "commits": []},
         }
 
     features = parse_features_markdown(root / "docs" / "FEATURES.md")
     counts: Dict[str, int] = {}
+    categories: List[str] = []
+    category_counts: Dict[str, Dict[str, int]] = {}
     for f in features:
         st = f["status"]
         counts[st] = counts.get(st, 0) + 1
+        cat = f.get("category") or "General"
+        if cat not in categories:
+            categories.append(cat)
+            category_counts[cat] = {"total": 0, "verified": 0}
+        category_counts[cat]["total"] += 1
+        if st == "verified":
+            category_counts[cat]["verified"] += 1
+
+    pdf_file = root / "docs" / "assets" / "claimthinking-updated-guide-en.pdf"
+    updated_guide_pdf = {
+        "available": pdf_file.exists(),
+        "filename": pdf_file.name,
+        "size_kb": round(pdf_file.stat().st_size / 1024.0, 1) if pdf_file.exists() else 0.0,
+        "repo_rel_path": "docs/assets/claimthinking-updated-guide-en.pdf",
+        "github_url": f"{meta['repository_url']}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf",
+    }
 
     return {
         **meta,
         "repo_root": str(root),
         "features": features,
+        "categories": categories,
+        "category_counts": category_counts,
         "counts": counts,
+        "pdf_coverage": parse_pdf_coverage_markdown(root / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md"),
+        "updated_guide_pdf": updated_guide_pdf,
         "ideas": parse_idea_log_headings(root / "docs" / "IDEA_LOG.md"),
         "git": get_git_progress(root),
     }

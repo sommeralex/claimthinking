@@ -471,12 +471,15 @@
       <section class="view" id="view-project">
         <div class="view-toolbar">
           <div class="toolbar-group">
-            <h2>Project Progress &amp; Git History</h2>
+            <h2>Project Progress &amp; PDF Alignment</h2>
             <button class="info-btn" data-info-key="project" aria-label="About Project Status">i</button>
           </div>
           <div class="toolbar-group">
+            <select id="featureCategoryFilter" aria-label="Filter by thematic area">
+              <option value="ALL">All Thematic Areas</option>
+            </select>
             <select id="featureStatusFilter" aria-label="Filter feature status">
-              <option value="ALL">All Features</option>
+              <option value="ALL">All Statuses</option>
               <option value="verified">Verified Only</option>
               <option value="built_local">Built Local Only</option>
               <option value="in_progress">In Progress</option>
@@ -488,27 +491,59 @@
 
         <div class="kpi-grid" id="projectKpiGrid"></div>
 
-        <div class="two-col-grid">
-          <div class="card">
-            <div class="card-header">
-              <h3>Implemented Features (<code>docs/FEATURES.md</code>)</h3>
+        <div class="card mt-md">
+          <div class="sub-tabs" id="projectSubTabs">
+            <button class="sub-tab active" data-subpanel="proj-features">Features by Theme</button>
+            <button class="sub-tab" data-subpanel="proj-pdf">Original PDF Coverage &amp; Gaps</button>
+            <button class="sub-tab" data-subpanel="proj-git">Git History &amp; Idea Log</button>
+          </div>
+
+          <div class="sub-panel active" id="proj-features">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <span class="muted">Grouped by engineering domain (<code>docs/FEATURES.md</code>)</span>
               <span class="badge badge-info" id="featureCountBadge">0</span>
             </div>
-            <div class="table-scroll" style="max-height:480px;overflow-y:auto;">
-              <table class="data-table" id="featuresTable"></table>
+            <div id="featuresGroupedList" class="profiles-stack"></div>
+          </div>
+
+          <div class="sub-panel" id="proj-pdf">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+              <div class="toolbar-group">
+                <select id="pdfStatusFilter" aria-label="Filter original PDF requirement status">
+                  <option value="ALL">All Original PDF Items</option>
+                  <option value="implemented">Implemented Only</option>
+                  <option value="partial">Partial / Pure-Python Fallback</option>
+                  <option value="missing">Missing / Deferred</option>
+                </select>
+                <span class="badge badge-info" id="pdfCoverageBadge">0 / 0</span>
+              </div>
+              <details class="disclosure" style="margin:0;flex:1;min-width:260px;">
+                <summary><span>Mutual Alignment Summary: Matthias (PDF) ↔ Alexander</span></summary>
+                <p class="muted" style="margin:4px 0;">
+                  <strong>Agreed Core:</strong> Plain-text Git source of truth, rebuildable indices, mandatory quote proof, counter-evidence / ACH Matrix, Popper falsification, and deterministic Knowledge Linter.<br />
+                  <strong>Added by Claimthinking:</strong> Local MoE execution (<code>qwen4:35b-a3b</code>) + live Frontier MCP self-benchmarks, FIRST <code>TLP:RED</code> anti-scooping firewall, Hybrid MCP subscription handoff, <code>SQLiteVectorStore</code> / <code>JsonFileNoSQLStore</code> / Qdrant, and 7-view Studio UX. See the downloadable PDF link above for the full bilingual brief.
+                </p>
+              </details>
+            </div>
+            <div class="table-scroll" style="max-height:460px;overflow-y:auto;">
+              <table class="data-table" id="pdfCoverageTable"></table>
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-header">
-              <h3>Git Commit Timeline</h3>
-              <span class="badge badge-muted" id="gitSyncBadge">git</span>
+          <div class="sub-panel" id="proj-git">
+            <div class="two-col-grid">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <strong>Git Commit Timeline</strong>
+                  <span class="badge badge-muted" id="gitSyncBadge">git</span>
+                </div>
+                <div id="gitCommitsList" style="max-height:400px;overflow-y:auto;"></div>
+              </div>
+              <div>
+                <div style="margin-bottom:8px;"><strong>Captured Prompt &amp; Idea Log (<code>docs/IDEA_LOG.md</code>)</strong></div>
+                <div id="ideaLogList" class="profiles-stack" style="max-height:400px;overflow-y:auto;"></div>
+              </div>
             </div>
-            <div id="gitCommitsList" style="max-height:360px;overflow-y:auto;"></div>
-            <details class="disclosure">
-              <summary><span>Captured Prompt &amp; Idea Log (<code>docs/IDEA_LOG.md</code>)</span></summary>
-              <div id="ideaLogList" class="profiles-stack"></div>
-            </details>
           </div>
         </div>
       </section>
