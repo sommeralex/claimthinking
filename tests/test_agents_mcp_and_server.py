@@ -1,12 +1,24 @@
+import contextlib
+import io
 import json
+import shutil
+import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from claimthinking.agents import evaluate_agent_traffic_light, simulate_shared_lab_economics
-from claimthinking.benchmark import BenchmarkCancelledError, get_benchmark_suite, get_reference_model_profiles, run_single_benchmark_case
+from claimthinking.benchmark import (
+    BenchmarkCancelledError,
+    get_benchmark_suite,
+    get_reference_model_profiles,
+    merge_saved_benchmarks,
+    run_single_benchmark_case,
+)
+from claimthinking.cli import main as cli_main
 from claimthinking.connectors.peacethinking import PeacethinkingClient, PrivacyFirewallError
 from claimthinking.connectors.quotethinking import QuotethinkingClient
 from claimthinking.mcp_server import ClaimthinkingMCPServer
@@ -79,6 +91,8 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
         self.assertIn("verify_quote", tool_names)
         self.assertIn("get_ach_matrix", tool_names)
         self.assertIn("lint_knowledge_graph", tool_names)
+        self.assertIn("get_benchmark_suite", tool_names)
+        self.assertIn("submit_frontier_benchmark", tool_names)
 
         verify_resp = srv.handle_request(
             {
@@ -150,6 +164,110 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_frontier_self_benchmark_mcp_cli_and_http_submit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vdir = Path(tmp) / "vault"
+            shutil.copytree(DEMO_VAULT, vdir)
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(["--vault", str(vdir), "bench", "--frontier-prompt"])
+            self.assertEqual(rc, 0)
+            prompt_out = buf.getvalue()
+            self.assertIn("get_benchmark_suite", prompt_out)
+            self.assertIn("submit_frontier_benchmark", prompt_out)
+
+            srv = ClaimthinkingMCPServer(vdir)
+            suite_resp = srv.handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 21,
+                    "method": "tools/call",
+                    "params": {"name": "get_benchmark_suite", "arguments": {}},
+                }
+            )
+            suite_data = json.loads(suite_resp["result"]["content"][0]["text"])
+            self.assertEqual(len(suite_data["cases"]), 6)
+
+            valid_answers = {
+                "BM-01": 'Page 6: "The measured photocenter centroid shifted by 1.8 +/- 0.2 mas during ingress."',
+                "BM-02": "Nothing found.",
+                "BM-03": "Falsification counter-evidence: photocenter centroid shift of 1.8 mas indicates a diluted background eclipsing binary rather than an aligned foreground exoplanet.",
+                "BM-04": json.dumps(
+                    {
+                        "claim": "A background eclipsing binary explains S-42",
+                        "grounds": "Photocenter shifts 1.8 mas during ingress",
+                        "warrant": "Diluted flux mimics an achromatic transit",
+                        "rebuttal": "High-resolution speckle imaging rules out a companion",
+                        "falsification_criterion": "No companion within 0.1 arcsec",
+                    }
+                ),
+                "BM-05": json.dumps({"quantity": "orbital period", "value": 4.182, "uncertainty": 0.003, "unit": "d"}),
+                "BM-06": json.dumps({"compatible": False, "difference_ppm": 210}),
+            }
+
+            sub_resp = srv.handle_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 22,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "submit_frontier_benchmark",
+                        "arguments": {
+                            "model_label": "Frontier Test Model",
+                            "agent_client": "claude-code-mcp",
+                            "responses": valid_answers,
+                        },
+                    },
+                }
+            )
+            sub_data = json.loads(sub_resp["result"]["content"][0]["text"])
+            self.assertEqual(sub_data["origin"], "measured_frontier_run")
+            self.assertEqual(sub_data["passed_cases"], 6)
+
+            merged = merge_saved_benchmarks(vdir / "benchmarks", vdir / ".claimthinking" / "benchmarks")
+            models = {r["model"] for r in merged}
+            self.assertIn("Frontier Test Model", models)
+            self.assertIn("qwen4:35b-a3b", models)
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(vdir))
+            port = server.server_address[1]
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                req = Request(
+                    f"http://127.0.0.1:{port}/api/benchmarks/submit-external",
+                    data=json.dumps(
+                        {
+                            "model": "Frontier HTTP Model",
+                            "agent_client": "antigravity",
+                            "responses": valid_answers,
+                        }
+                    ).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    body = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(body["saved"])
+                    self.assertEqual(body["report"]["origin"], "measured_frontier_run")
+                    self.assertEqual(body["report"]["passed_cases"], 6)
+                    self.assertTrue(any(r["model"] == "Frontier HTTP Model" for r in body["saved_local_runs"]))
+
+                bad_req = Request(
+                    f"http://127.0.0.1:{port}/api/benchmarks/submit-external",
+                    data=json.dumps({"model": "", "responses": {}}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(bad_req, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 if __name__ == "__main__":

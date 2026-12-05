@@ -18,10 +18,13 @@ from typing import Any, Dict, List, Optional
 from .agents import run_maxim_counter_probe
 from .benchmark import (
     BenchmarkCancelledError,
+    evaluate_and_save_external_run,
+    generate_frontier_benchmark_prompt,
     get_benchmark_suite,
     get_reference_model_profiles,
     list_ollama_models,
     load_saved_benchmarks,
+    merge_saved_benchmarks,
     run_live_ollama_benchmark,
     run_single_benchmark_case,
     save_benchmark_report,
@@ -184,11 +187,12 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
                 for c in get_benchmark_suite()
             ],
             "reference_profiles": get_reference_model_profiles(),
-            "saved_local_runs": (
-                load_saved_benchmarks(vault_dir / ".claimthinking" / "benchmarks")
-                or load_saved_benchmarks(vault_dir / "benchmarks")
+            "saved_local_runs": merge_saved_benchmarks(
+                vault_dir / "benchmarks",
+                vault_dir / ".claimthinking" / "benchmarks",
             ),
             "ollama_models": list_ollama_models(),
+            "frontier_prompt": generate_frontier_benchmark_prompt(),
         },
         "runtime_env": detect_runtime_environment(),
         "collab_audit": load_agent_audit(vault_dir, limit=40),
@@ -382,6 +386,50 @@ def make_handler(vault_dir: Path):
                     verified_outcome=f"{report.get('passed_cases')}/{report.get('total_cases')}",
                 )
                 self._send_json(200, {"saved": True})
+                return
+
+            if parsed.path == "/api/benchmarks/submit-external":
+                model_label = str(body.get("model") or body.get("model_label") or "").strip()
+                responses_raw = body.get("responses")
+                if not model_label or not isinstance(responses_raw, dict) or not responses_raw:
+                    self._send_json(
+                        400,
+                        {"error": "Provide 'model' and non-empty 'responses' mapping case_id -> response."},
+                    )
+                    return
+                responses_by_id = {str(k): str(v) for k, v in responses_raw.items()}
+                origin = str(body.get("origin") or "measured_frontier_run")
+                agent_client = str(body.get("agent_client") or "mcp-agent")
+                notes = str(body.get("notes") or "")
+                report = evaluate_and_save_external_run(
+                    model_label=model_label,
+                    responses_by_id=responses_by_id,
+                    origin=origin,
+                    agent_client=agent_client,
+                    save_dir=vault_dir / ".claimthinking" / "benchmarks",
+                    notes=notes,
+                )
+                user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action="frontier_benchmark_submit",
+                    prompt_summary=f"External/frontier benchmark submitted by {model_label}",
+                    agent_client=agent_client,
+                    model_id=model_label,
+                    verified_outcome=f"{report.get('passed_cases')}/{report.get('total_cases')}",
+                )
+                self._send_json(
+                    200,
+                    {
+                        "saved": True,
+                        "report": report,
+                        "saved_local_runs": merge_saved_benchmarks(
+                            vault_dir / "benchmarks",
+                            vault_dir / ".claimthinking" / "benchmarks",
+                        ),
+                    },
+                )
                 return
 
             if parsed.path == "/api/collab/event":

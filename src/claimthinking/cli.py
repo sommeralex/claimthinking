@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import List, Optional
 
-from .benchmark import list_ollama_models, run_live_ollama_benchmark
+from .benchmark import generate_frontier_benchmark_prompt, list_ollama_models, run_live_ollama_benchmark
 from .collab import check_access_mode_policy, detect_runtime_environment, load_agent_audit, record_agent_event
 from .dms import build_dms_manifest, ingest_document_to_vault, parse_tlp
 from .graph import load_vault
@@ -68,8 +68,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_ach = sub.add_parser("ach", help="Evaluate Analysis of Competing Hypotheses (ACH) matrix")
     p_ach.add_argument("--group", default=None)
 
-    p_bench = sub.add_parser("bench", help="List local Ollama models or run live epistemic benchmark")
+    p_bench = sub.add_parser("bench", help="List local Ollama models, run live epistemic benchmark, or emit Frontier prompt")
     p_bench.add_argument("--model", default=None, help="Ollama model tag to benchmark live (e.g. qwen4:35b-a3b)")
+    p_bench.add_argument("--frontier-prompt", action="store_true", help="Print terminal prompt for active Frontier IDE model")
 
     sub.add_parser("radar", help="Evaluate Potential Radar open research opportunities")
     sub.add_parser("dms", help="Print ISO 15489 / Dublin Core DMS inventory manifest")
@@ -154,7 +155,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.command == "bench":
-        if args.model:
+        if args.frontier_prompt:
+            print(generate_frontier_benchmark_prompt())
+        elif args.model:
             report = run_live_ollama_benchmark(
                 model=args.model,
                 save_dir=args.vault / ".claimthinking" / "benchmarks",

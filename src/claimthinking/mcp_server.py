@@ -15,7 +15,13 @@ from pathlib import Path
 from typing import Any, Dict, IO, List, Optional
 
 from .agents import evaluate_agent_traffic_light, run_maxim_counter_probe
-from .benchmark import get_reference_model_profiles, list_ollama_models, load_saved_benchmarks
+from .benchmark import (
+    evaluate_and_save_external_run,
+    get_benchmark_prompts_for_agent,
+    get_reference_model_profiles,
+    list_ollama_models,
+    merge_saved_benchmarks,
+)
 from .collab import check_access_mode_policy, detect_runtime_environment, load_agent_audit, record_agent_event
 from .dms import build_dms_manifest, parse_tlp
 from .graph import ResearchVault, load_vault
@@ -181,6 +187,25 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
             "required": ["task_id", "result_text"],
         },
     },
+    {
+        "name": "get_benchmark_suite",
+        "description": "Retrieve the 6 standardized epistemic benchmark prompts (BM-01..BM-06) so the active Frontier or local model can run a self-benchmark.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "submit_frontier_benchmark",
+        "description": "Grade and persist a Frontier/IDE model's own responses to BM-01..BM-06 alongside measured local Ollama runs.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "model_label": {"type": "string", "description": "Human-readable model name (e.g. 'Gemini 4 Hydrogen', 'Claude Opus 4.5')"},
+                "agent_client": {"type": "string", "default": "mcp-agent"},
+                "responses": {"type": "object", "description": "Map of case_id (BM-01..BM-06) -> raw model response"},
+                "notes": {"type": "string", "default": ""},
+            },
+            "required": ["model_label", "responses"],
+        },
+    },
 ]
 
 
@@ -325,9 +350,24 @@ class ClaimthinkingMCPServer:
         elif name == "model_benchmarks":
             payload = {
                 "reference_profiles": get_reference_model_profiles(),
-                "saved_local_runs": load_saved_benchmarks(self.vault_dir / ".claimthinking" / "benchmarks"),
+                "saved_local_runs": merge_saved_benchmarks(
+                    self.vault_dir / "benchmarks",
+                    self.vault_dir / ".claimthinking" / "benchmarks",
+                ),
                 "ollama_models": list_ollama_models(),
             }
+        elif name == "get_benchmark_suite":
+            payload = {"cases": get_benchmark_prompts_for_agent()}
+        elif name == "submit_frontier_benchmark":
+            report = evaluate_and_save_external_run(
+                model_label=str(args["model_label"]),
+                responses_by_id=dict(args["responses"]),
+                origin="measured_frontier_run",
+                agent_client=str(args.get("agent_client") or "mcp-agent"),
+                save_dir=self.vault_dir / ".claimthinking" / "benchmarks",
+                notes=str(args.get("notes") or ""),
+            )
+            payload = report
         elif name == "log_agent_prompt":
             tlp_lvl = parse_tlp(args.get("tlp"), TLPLevel.CLEAR)
             access_mode = str(args.get("access_mode") or "local_ollama_cluster")

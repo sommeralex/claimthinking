@@ -550,7 +550,7 @@ def run_live_ollama_benchmark(
 
 
 def load_saved_benchmarks(bench_dir: Path) -> List[Dict[str, Any]]:
-    """Load any previously recorded live local benchmark runs."""
+    """Load previously recorded measured benchmark runs (local or frontier)."""
     if not bench_dir.exists():
         return []
     runs: List[Dict[str, Any]] = []
@@ -560,6 +560,98 @@ def load_saved_benchmarks(bench_dir: Path) -> List[Dict[str, Any]]:
         except json.JSONDecodeError:
             continue
     return runs
+
+
+def merge_saved_benchmarks(*dirs: Path) -> List[Dict[str, Any]]:
+    """Load and deduplicate saved benchmark runs across multiple directories."""
+    by_key: Dict[str, Dict[str, Any]] = {}
+    for d in dirs:
+        for run in load_saved_benchmarks(d):
+            key = f"{run.get('origin', '')}::{run.get('model', '')}"
+            prev = by_key.get(key)
+            if prev is None or str(run.get("timestamp", "")) >= str(prev.get("timestamp", "")):
+                by_key[key] = run
+    runs = list(by_key.values())
+    runs.sort(key=lambda r: (0 if "frontier" in str(r.get("origin", "")) else 1, str(r.get("model", ""))))
+    return runs
+
+
+def get_benchmark_prompts_for_agent() -> List[Dict[str, str]]:
+    """Return clean benchmark prompts (without grader spoilers) for Frontier/Agent execution."""
+    return [
+        {
+            "case_id": c.id,
+            "dimension": c.dimension,
+            "title": c.title,
+            "system_prompt": c.system_prompt,
+            "prompt": c.prompt,
+            "why_it_matters": c.why_it_matters,
+        }
+        for c in get_benchmark_suite()
+    ]
+
+
+def evaluate_and_save_external_run(
+    model_label: str,
+    responses_by_id: Dict[str, str],
+    origin: str = "measured_frontier_run",
+    agent_client: str = "mcp-agent",
+    save_dir: Optional[Path] = None,
+    notes: str = "",
+) -> Dict[str, Any]:
+    """Deterministically grade responses produced by an active Frontier/IDE model and persist."""
+    suite = get_benchmark_suite()
+    results: List[Dict[str, Any]] = []
+    for case in suite:
+        raw_resp = str(responses_by_id.get(case.id) or "")
+        grade = case.grader(raw_resp)
+        results.append(
+            {
+                "case_id": case.id,
+                "dimension": case.dimension,
+                "title": case.title,
+                "passed": grade["passed"],
+                "score": grade["score"],
+                "detail": grade["detail"],
+                "latency_ms": 0.0,
+                "tokens_per_sec": 0.0,
+                "output_preview": raw_resp.strip()[:400],
+            }
+        )
+
+    avg_score = round(sum(r["score"] for r in results) / max(1, len(results)), 3)
+    report = {
+        "origin": origin,
+        "model": model_label,
+        "agent_client": agent_client,
+        "endpoint": "active-ide-subscription",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "overall_score": avg_score,
+        "passed_cases": sum(1 for r in results if r["passed"]),
+        "total_cases": len(results),
+        "total_latency_ms": 0.0,
+        "avg_tokens_per_sec": 0.0,
+        "notes": notes,
+        "cases": results,
+    }
+    if save_dir is not None:
+        save_dir = Path(save_dir)
+        save_dir.mkdir(parents=True, exist_ok=True)
+        safe_slug = re.sub(r"[^a-zA-Z0-9._-]+", "_", model_label).strip("_")
+        out_path = save_dir / f"bench_frontier_{safe_slug}.json"
+        out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return report
+
+
+def generate_frontier_benchmark_prompt() -> str:
+    """Return a ready-to-run prompt instructing any active IDE/terminal Frontier model to self-benchmark via MCP."""
+    return (
+        "Run the Claimthinking Epistemic Self-Benchmark using the Claimthinking MCP server:\n"
+        "1. Call MCP tool `get_benchmark_suite` to retrieve the 6 standardized research tasks (BM-01..BM-06).\n"
+        "2. Answer each task faithfully obeying its exact `system_prompt` and `prompt` constraints (do not call external files or peek at graders).\n"
+        "3. Call MCP tool `submit_frontier_benchmark` with your human-readable `model_label` (e.g. 'Claude Opus 4.5' or 'Gemini 4 Hydrogen'), `agent_client` (e.g. 'claude-code' or 'antigravity'), and `responses` mapping BM-01..BM-06 to your exact replies.\n"
+        "4. Report the graded comparison against our local `qwen4:35b-a3b` run."
+    )
 
 
 def list_ollama_models(base_url: Optional[str] = None) -> List[Dict[str, Any]]:

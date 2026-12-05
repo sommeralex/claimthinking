@@ -151,6 +151,23 @@ class TestStoresThematicAndInbox(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_store_capabilities_reports_live_stats(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vdir = Path(tmp) / "vault"
+            shutil.copytree(DEMO_VAULT, vdir)
+            vault = load_vault(vdir)
+            build_thematic_links(vault)
+
+            caps = get_store_capabilities(vdir)
+            stats = caps["stats"]
+            self.assertGreater(stats["vector_count"], 5)
+            self.assertGreater(stats["vector_db_kb"], 0)
+            self.assertIn("thematic_links", stats["nosql_collections"])
+            self.assertIn("hypothesis_affinities", stats["nosql_collections"])
+            self.assertIn("qdrant_rest", caps["pluggable_adapters"])
+            self.assertIn("lancedb", caps["pluggable_adapters"])
+            self.assertIn("mongodb_nosql", caps["pluggable_adapters"])
+
 
 if __name__ == "__main__":
     unittest.main()

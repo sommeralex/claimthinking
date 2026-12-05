@@ -323,6 +323,7 @@
           const others = (state.workspace.benchmarks.saved_local_runs || []).filter((r) => r.model !== model);
           state.workspace.benchmarks.saved_local_runs = [partial, ...others];
           renderLiveBenchmarkRuns();
+          renderBenchmarkRadarChart(state.workspace.benchmarks.reference_profiles || []);
           updateProgressUI(`Completed ${c.id} (${i + 1}/${cases.length})`, ((i + 1) / cases.length) * 100);
         }
 
@@ -334,6 +335,7 @@
         } else {
           const finalReport = buildPartialReport();
           await apiPost("/api/benchmarks/save", { report: finalReport, researcher });
+          renderBenchmarkRadarChart(state.workspace.benchmarks.reference_profiles || []);
           updateProgressUI(
             `Finished ${model}: ${finalReport.passed_cases}/${finalReport.total_cases} passed (${finalReport.avg_tokens_per_sec} tok/s)`,
             100
@@ -391,6 +393,20 @@
 
     $("activeUserInput").addEventListener("change", (e) => {
       localStorage.setItem("ct_user", e.target.value.trim() || "researcher");
+    });
+
+    $("copyFrontierPromptBtn").addEventListener("click", async () => {
+      const text = $("frontierPromptPre").textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        $("copyFrontierStatus").textContent = "Copied prompt to clipboard.";
+      } catch (_err) {
+        $("copyFrontierStatus").textContent = "Copy failed — select and copy text below.";
+      }
+      setTimeout(() => {
+        if ($("copyFrontierStatus")) $("copyFrontierStatus").textContent = "";
+      }, 3000);
     });
 
     $("whiteboardForm").addEventListener("submit", async (e) => {
@@ -973,6 +989,33 @@
       { key: "deep_formal_proof", label: "Formal Proofs" },
     ];
     const colors = { "qwen4:35b-a3b": "#2563eb", "edge-small-7b": "#d97706", "frontier-cloud": "#7c3aed", "hybrid-claimthinking-mesh": "#059669" };
+    const suiteCases = (state.workspace.benchmarks && state.workspace.benchmarks.suite_cases) || [];
+    const measuredRuns = (state.workspace.benchmarks && state.workspace.benchmarks.saved_local_runs) || [];
+    const measuredOverlays = measuredRuns.map((r, mIdx) => {
+      const scores = {};
+      axes.forEach((ax, axIdx) => {
+        const expectedId = `BM-0${axIdx + 1}`;
+        const suiteDim = (suiteCases[axIdx] || {}).dimension;
+        const found = (r.cases || []).find((c) => c.case_id === expectedId || c.dimension === ax.key || (suiteDim && c.dimension === suiteDim));
+        scores[ax.key] = found ? Number(found.score || 0) : Number(r.overall_score || 0);
+      });
+      const isFrontier = r.origin === "measured_frontier_run";
+      return {
+        id: `${r.model} (${isFrontier ? "frontier" : "measured"})`,
+        scores,
+        color: isFrontier ? "#db2777" : (mIdx === 0 ? "#0891b2" : "#0ea5e9"),
+        isMeasured: true,
+      };
+    });
+    const series = [
+      ...profiles.map((p) => ({
+        id: `${p.id} (ref)`,
+        scores: p.scores || {},
+        color: colors[p.id] || "#2563eb",
+        isMeasured: false,
+      })),
+      ...measuredOverlays,
+    ];
     const cx = 230, cy = 180, rMax = 122;
     let svg = "";
     [0.25, 0.5, 0.75, 1.0].forEach((lvl) => {
@@ -984,13 +1027,15 @@
       svg += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * rMax).toFixed(1)}" y2="${(cy + Math.sin(a) * rMax).toFixed(1)}" stroke="currentColor" stroke-opacity="0.2" />`;
       svg += `<text x="${(cx + Math.cos(a) * (rMax + 24)).toFixed(1)}" y="${(cy + Math.sin(a) * (rMax + 20)).toFixed(1)}" font-size="11" font-weight="600" fill="currentColor" text-anchor="middle">${esc(ax.label)}</text>`;
     });
-    profiles.forEach((p) => {
-      const col = colors[p.id] || "#2563eb";
+    series.forEach((p) => {
       const pts = axes.map((ax, i) => { const a = -Math.PI / 2 + (i / axes.length) * Math.PI * 2; return `${(cx + Math.cos(a) * rMax * (p.scores[ax.key] || 0)).toFixed(1)},${(cy + Math.sin(a) * rMax * (p.scores[ax.key] || 0)).toFixed(1)}`; }).join(" ");
-      svg += `<polygon points="${pts}" fill="${col}" fill-opacity="0.14" stroke="${col}" stroke-width="2.2" />`;
+      const dash = p.isMeasured || !measuredOverlays.length ? "" : ' stroke-dasharray="4 3"';
+      const fillOp = p.isMeasured ? "0.18" : (measuredOverlays.length ? "0.05" : "0.14");
+      const strokeW = p.isMeasured ? "2.8" : (measuredOverlays.length ? "1.5" : "2.2");
+      svg += `<polygon points="${pts}" fill="${p.color}" fill-opacity="${fillOp}" stroke="${p.color}" stroke-width="${strokeW}"${dash} />`;
     });
     $("benchmarkRadarSvg").innerHTML = svg;
-    $("radarLegend").innerHTML = profiles.map((p) => `<span class="leg-item"><span class="swatch" style="background:${colors[p.id]}"></span>${esc(p.id)}</span>`).join("");
+    $("radarLegend").innerHTML = series.map((p) => `<span class="leg-item"><span class="swatch" style="background:${p.color}"></span>${esc(p.id)}</span>`).join("");
   }
 
   function renderBenchmarkScatterChart(profiles) {
@@ -1019,21 +1064,52 @@
   }
 
   function renderLiveBenchmarkRuns() {
-    const runs = state.workspace.benchmarks.saved_local_runs || [];
-    if (!runs.length) { $("liveBenchmarkResults").innerHTML = `<p class="muted">No live runs yet.</p>`; return; }
-    $("liveBenchmarkResults").innerHTML = runs.map((r) => `
-      <div class="profile-card" style="margin-bottom:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-          <strong>${esc(r.model)} · ${r.passed_cases}/${r.total_cases} (${Math.round(r.overall_score * 100)}%)</strong>
-          <span class="badge badge-success">${r.avg_tokens_per_sec} tok/s · ${(r.total_latency_ms / 1000).toFixed(1)}s</span>
-        </div>
+    const bm = state.workspace.benchmarks || {};
+    $("frontierPromptPre").textContent = bm.frontier_prompt || "";
+    const runs = bm.saved_local_runs || [];
+    if (!runs.length) {
+      $("benchHeadToHead").innerHTML = "";
+      $("liveBenchmarkResults").innerHTML = `<p class="muted">No live runs yet. Run Ollama locally above or use the Frontier Self-Benchmark prompt below.</p>`;
+      return;
+    }
+    $("benchHeadToHead").innerHTML = `
+      <div class="table-scroll" style="margin-bottom:10px;">
+        <table class="data-table">
+          <thead><tr><th>Model</th><th>Origin</th><th>Score</th><th>Passed</th><th>Throughput / Client</th></tr></thead>
+          <tbody>${runs.map((r) => {
+            const isFrontier = r.origin === "measured_frontier_run";
+            const badgeCls = isFrontier ? "badge-info" : "badge-success";
+            const metricText = Number(r.avg_tokens_per_sec || 0) > 0
+              ? `${r.avg_tokens_per_sec} tok/s · ${(Number(r.total_latency_ms || 0) / 1000).toFixed(1)}s`
+              : `${esc(r.agent_client || "subscription-cli")} · ${(Number(r.total_latency_ms || 0) / 1000).toFixed(1)}s`;
+            return `<tr>
+              <td><strong>${esc(r.model)}</strong></td>
+              <td><span class="badge ${badgeCls}">${esc(r.origin || "measured_local_run")}</span></td>
+              <td class="mono"><strong>${Math.round(Number(r.overall_score || 0) * 100)}%</strong></td>
+              <td class="mono">${r.passed_cases}/${r.total_cases}</td>
+              <td class="mono">${metricText}</td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table>
+      </div>`;
+    $("liveBenchmarkResults").innerHTML = runs.map((r, idx) => {
+      const isFrontier = r.origin === "measured_frontier_run";
+      const pillCls = isFrontier ? "badge-info" : "badge-success";
+      const pillLabel = isFrontier ? `${r.agent_client || "frontier"}` : `${r.avg_tokens_per_sec || 0} tok/s`;
+      return `
+      <details class="disclosure" style="margin-bottom:8px;"${idx < 2 ? " open" : ""}>
+        <summary>
+          <span><strong>${esc(r.model)}</strong> · ${r.passed_cases}/${r.total_cases} (${Math.round(Number(r.overall_score || 0) * 100)}%)</span>
+          <span class="badge ${pillCls}">${esc(r.origin || "measured_local_run")} · ${esc(pillLabel)}</span>
+        </summary>
         <div class="table-scroll" style="margin-top:6px;">
           <table class="data-table">
             <thead><tr><th>Case</th><th>Result</th><th>Latency</th><th>Detail</th></tr></thead>
-            <tbody>${r.cases.map((c) => `<tr><td class="mono">${esc(c.case_id)}</td><td><span class="badge ${c.passed ? "badge-success" : "badge-danger"}">${c.passed ? "PASS" : "FAIL"}</span></td><td class="mono">${c.latency_ms} ms</td><td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
+            <tbody>${(r.cases || []).map((c) => `<tr><td class="mono">${esc(c.case_id)}</td><td><span class="badge ${c.passed ? "badge-success" : "badge-danger"}">${c.passed ? "PASS" : "FAIL"}</span></td><td class="mono">${c.latency_ms} ms</td><td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
           </table>
         </div>
-      </div>`).join("");
+      </details>`;
+    }).join("");
   }
 
   /* =====================================================================
@@ -1089,6 +1165,31 @@
     const manifest = state.workspace.dms_manifest || [];
     $("dmsCountPill").textContent = `${manifest.length} papers`;
     $("dmsTable").innerHTML = `<thead><tr><th>Citekey</th><th>Title</th><th>Year</th><th>TLP</th><th>SHA-256</th></tr></thead><tbody>${manifest.map((m) => `<tr><td class="mono"><strong>${esc(m.record_id)}</strong></td><td>${esc(m.title)}</td><td class="mono">${esc(m.year)}</td><td><span class="badge ${m.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(m.tlp)}</span></td><td class="mono">${esc(m.sha256.slice(0, 12))}…</td></tr>`).join("")}</tbody>`;
+    const st = stores.stats || {};
+    const nosqlCols = Array.isArray(st.nosql_collections)
+      ? st.nosql_collections
+      : Object.entries(st.nosql_collections || {}).map(([k, v]) => `${k} (${v})`);
+    $("dbSummaryPill").textContent = `${st.fts_chunks ?? 0} chunks · ${st.vector_count ?? 0} vectors · ${nosqlCols.length} NoSQL`;
+    const adapterRows = Object.entries(stores.pluggable_adapters || {}).map(([name, info]) => {
+      const ok = typeof info === "boolean" ? info : Boolean(info && (info.ready || info.available || info.configured || info.reachable || info.sdk_installed || info.installed));
+      const note = typeof info === "object" && info !== null
+        ? (info.default_url || info.url || info.note || (info.sdk_installed ? "SDK installed" : "Optional SDK not installed"))
+        : String(info);
+      return `<tr><td class="mono">${esc(name)}</td><td><span class="badge ${ok ? "badge-info" : "badge-muted"}">${ok ? "Ready" : "Optional"}</span></td><td class="muted">${esc(note)}</td></tr>`;
+    }).join("");
+    $("dbInspectorBox").innerHTML = `
+      <p class="muted" style="margin:0 0 8px;">Plain-text Markdown+YAML in Git is the permanent source of truth; embedded DBs inside <code>.claimthinking/</code> are 100% disposable and rebuildable.</p>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th>Store</th><th>Status / Size</th><th>Location / Collections</th></tr></thead>
+          <tbody>
+            <tr><td><strong>SQLite FTS5 Index</strong></td><td><span class="badge badge-success">${esc(stores.active_fts_backend || "sqlite_fts5")}</span> <span class="mono">${st.fts_chunks ?? 0} chunks · ${st.fts_db_kb ?? 0} KB</span></td><td class="mono">${esc(st.fts_db_path || ".claimthinking/index.sqlite")}</td></tr>
+            <tr><td><strong>Embedded Vector DB</strong></td><td><span class="badge badge-success">${esc(stores.active_vector_backend || "sqlite_vector")}</span> <span class="mono">${st.vector_count ?? 0} vectors · ${st.vector_db_kb ?? 0} KB</span></td><td class="mono">${esc(st.vector_db_path || ".claimthinking/vectors.sqlite")}</td></tr>
+            <tr><td><strong>Embedded NoSQL Store</strong></td><td><span class="badge badge-info">${nosqlCols.length} JSON collections</span></td><td class="mono">${esc(st.nosql_dir || ".claimthinking/nosql")}${nosqlCols.length ? ` (${esc(nosqlCols.join(", "))})` : ""}</td></tr>
+            ${adapterRows}
+          </tbody>
+        </table>
+      </div>`;
   }
 
   /* =====================================================================

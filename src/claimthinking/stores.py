@@ -242,7 +242,9 @@ class JsonFileNoSQLStore(NoSQLDocumentStore):
 
 
 def get_store_capabilities(vault_dir: Path) -> Dict[str, Any]:
-    """Report active and pluggable NoSQL / Vector DB backends honestly."""
+    """Report active and pluggable NoSQL / Vector DB backends with live storage stats."""
+    vdir = Path(vault_dir)
+    ct_dir = vdir / ".claimthinking"
     qdrant_installed = False
     lancedb_installed = False
     pymongo_installed = False
@@ -258,15 +260,57 @@ def get_store_capabilities(vault_dir: Path) -> Dict[str, Any]:
         except ImportError:
             pass
 
+    fts_db = ct_dir / "index.sqlite"
+    vec_db = ct_dir / "vectors.sqlite"
+    nosql_dir = ct_dir / "nosql"
+
+    fts_chunks = 0
+    if fts_db.exists():
+        try:
+            with sqlite3.connect(str(fts_db)) as conn:
+                row = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()
+                fts_chunks = int(row[0]) if row else 0
+        except Exception:
+            pass
+
+    vec_count = 0
+    if vec_db.exists():
+        try:
+            with sqlite3.connect(str(vec_db)) as conn:
+                row = conn.execute("SELECT COUNT(*) FROM vector_items").fetchone()
+                vec_count = int(row[0]) if row else 0
+        except Exception:
+            pass
+
+    nosql_collections: Dict[str, int] = {}
+    if nosql_dir.exists():
+        for jf in sorted(nosql_dir.glob("*.json")):
+            try:
+                data = json.loads(jf.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    nosql_collections[jf.stem] = len(data)
+            except Exception:
+                pass
+
     return {
         "source_of_truth": "Plain-text Git Markdown + YAML frontmatter",
         "active_fts_backend": "SQLite FTS5 (unicode61)",
         "active_vector_backend": "SQLiteVectorStore (cosine + embedding_model tag)",
         "active_nosql_backend": "JsonFileNoSQLStore (.claimthinking/nosql/*.json)",
+        "stats": {
+            "fts_db_path": ".claimthinking/index.sqlite",
+            "fts_db_kb": round(fts_db.stat().st_size / 1024.0, 1) if fts_db.exists() else 0.0,
+            "fts_chunks": fts_chunks,
+            "vector_db_path": ".claimthinking/vectors.sqlite",
+            "vector_db_kb": round(vec_db.stat().st_size / 1024.0, 1) if vec_db.exists() else 0.0,
+            "vector_count": vec_count,
+            "nosql_dir": ".claimthinking/nosql/",
+            "nosql_collections": nosql_collections,
+        },
         "pluggable_adapters": {
             "qdrant_rest": {"ready": True, "sdk_installed": qdrant_installed, "default_url": "http://localhost:6333"},
             "lancedb": {"ready": lancedb_installed, "sdk_installed": lancedb_installed},
             "mongodb_nosql": {"ready": pymongo_installed, "sdk_installed": pymongo_installed},
         },
-        "vault_index_exists": (Path(vault_dir) / ".claimthinking" / "index.sqlite").exists(),
+        "vault_index_exists": fts_db.exists(),
     }

@@ -122,6 +122,19 @@
 
 ---
 
+## 2026-12-05 — Active Frontier Self-Benchmark MCP Loop & Live Database Transparency
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `benchmark`, `frontier-vs-local`, `mcp`, `sqlite-fts5`, `vector-db`, `nosql`, `transparency`
+- **User Prompt / Core Idea:** Clarify how head-to-head **Frontier vs. Local** benchmarking works by letting the user's active terminal/IDE Frontier model (using existing subscription tokens) run `BM-01..BM-06` itself via prompt/MCP and write deterministic graded scores back into the comparison, alongside clear inspection of active FTS5/Vector/NoSQL databases.
+- **Synthesis & Architectural Implications:**
+  - Added `get_benchmark_suite` + `submit_frontier_benchmark` MCP tools ([`src/claimthinking/mcp_server.py`](../src/claimthinking/mcp_server.py)), `claimthinking bench --frontier-prompt` ([`src/claimthinking/cli.py`](../src/claimthinking/cli.py)), `POST /api/benchmarks/submit-external` ([`src/claimthinking/server.py`](../src/claimthinking/server.py)), and `merge_saved_benchmarks` ([`src/claimthinking/benchmark.py`](../src/claimthinking/benchmark.py)) cleanly separating `measured_local_run`, `measured_frontier_run`, and `reference_baseline`.
+  - Executed a live `measured_frontier_run` self-benchmark with **Gemini 4 Hydrogen** (`6/6`, `0.95` overall) alongside live Ollama `qwen4:35b-a3b` (`4/6`, `0.667`, `36.6 tok/s`) in [`examples/exoplanet_vault/benchmarks/`](../examples/exoplanet_vault/benchmarks/).
+  - Surfaced a collapsible **Active Databases & Storage Inspector** inside Search & DMS fed by `get_store_capabilities()` reporting live paths, sizes, chunk/vector counts, NoSQL collections (`thematic_links`, `hypothesis_affinities`, `mcp_inbox`), and optional pluggable adapters (`qdrant_rest`, `lancedb`, `mongodb_nosql`).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
