@@ -57,7 +57,6 @@ html, body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  padding-bottom: 72px; /* keep the last content clear of the floating Ask AI button */
 }
 
 /* Topbar */
@@ -246,7 +245,9 @@ html, body {
 /* Main Stage */
 .main-stage {
   flex: 1;
-  padding: 16px 20px;
+  /* The bottom padding keeps the last content clear of the floating Ask AI button. It sits above the
+     footer (not after it), so the footer always ends at the bottom of the page. */
+  padding: 16px 20px 72px;
   max-width: 1520px;
   width: 100%;
   margin: 0 auto;
@@ -2028,3 +2029,80 @@ details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
 .up-state { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .up-retry-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--bad); border-radius: 10px; background: var(--bg-surface); font-size: 13px; }
 .up-known .up-state { color: var(--ink-2); }
+
+/* Hypotheses view (CT-B18): one scannable row per hypothesis, details in the smart card. */
+.hyp-default-note { margin: 4px 0 8px; }
+.hyp-table td, .hyp-table th { vertical-align: middle; }
+.hyp-table .num { text-align: right; white-space: nowrap; width: 1%; }
+.hyp-table tr.hyp-row { cursor: pointer; }
+.hyp-table tr.hyp-row:hover td { background: var(--bg-sunken); }
+.hyp-table .link-title { min-height: 38px; font-weight: 600; }
+.hyp-table .link-title .mono { color: var(--muted); margin-right: 4px; }
+.hyp-row-extra { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+.badge.nowrap, .ach-rank-card .badge { white-space: nowrap; }
+.row-menu { position: relative; display: inline-block; }
+.row-menu > summary { list-style: none; min-height: 38px; display: inline-flex; align-items: center; }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 220px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.row-menu-popover .menu-item-btn { min-height: 38px; }
+.ach-rank-card { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ach-matrix-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.type-list-compact { gap: 4px; }
+.type-list-compact li { font-size: 13px; padding: 2px 0 2px 10px; }
+.type-details { margin: 6px 0 8px; font-size: 12.5px; }
+.type-details dt { font-weight: 700; margin-top: 6px; }
+.type-details dd { margin: 0; color: var(--ink-2); }
+/* Stacked cards in a view keep one consistent gap (they touched each other in Collect & Read). */
+.view > .card + .card, .view > .card + .grid-2, .view > .grid-2 + .card { margin-top: 14px; }
+.upload-status .learn-more:not([open]) { flex-basis: auto; margin-top: 0; }
+
+/* Home (CT-B18): every block below the story shares one column width, one gap and one heading size. */
+.home-block { max-width: 1240px; margin: 0 auto 24px; }
+.home-block-title { margin: 0; font-size: 20px; letter-spacing: -0.01em; line-height: 1.3; }
+.why-section.home-block { padding: 20px 24px; }
+.why-section .home-block-title { margin-bottom: 8px; }
+.why-section .why-lead { max-width: 72ch; font-size: 15.5px; margin: 0 0 12px; }
+.scrolly-close.home-block { margin-top: 0; }
+.scrolly-close h2.home-block-title { margin-bottom: 6px; font-size: 20px; }
+.scrolly-stage { margin-bottom: 24px; }
+.usp-ours .badge { white-space: nowrap; }
+/* "Back to top" sits above Ask AI on the right, so it never covers the footer text on the left. */
+.scroll-top-btn { left: auto; right: 18px; bottom: 80px; }
+/* The hero shares the 1240 px column so the number tiles line up with the story and the cards below. */
+.scrolly-hero { max-width: 1240px; padding: 36px 0 8px; }
+.scrolly-metrics-row { gap: 16px; }
+
+/* Busy feedback (CLAUDE.md §4.9): a control that waits for an answer shows a spinner and cannot be
+   pressed twice. runBusy() also swaps the label ("Checking… 3 s"); the safety net only adds the spinner. */
+@keyframes ct-spin { to { transform: rotate(360deg); } }
+.is-busy { cursor: progress !important; pointer-events: none; }
+.is-busy::before {
+  content: "";
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 6px;
+  vertical-align: -0.15em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ct-spin 0.7s linear infinite;
+}
+button.is-busy:disabled { opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .is-busy::before { animation-duration: 2.4s; } }

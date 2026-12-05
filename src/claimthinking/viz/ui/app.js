@@ -7,14 +7,17 @@
       "Self-updating scrollytelling overview generated directly from docs/FEATURES.md, live benchmarks, storage metrics, and Git history.",
     constellation:
       "Interactive epistemic graph linking papers, verified verbatim claims, concepts, and hypotheses. Click any node to open its Toulmin argument structure and source proof.",
-    ach:
-      "Heuer's Analysis of Competing Hypotheses (ACH): ranks competing hypotheses by fewest hard contradictions rather than confirming hits. Toggle rows for live what-if evaluation or click cells to inspect the verbatim source.",
+    ach: [
+      "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
+      "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
+      "Compare (ACH) follows Richards Heuer's Analysis of Competing Hypotheses: hypotheses are ranked by fewest contradictions, not by most support, because supporting evidence is easy to find for almost any idea. Untick a row there to see what happens without that piece of evidence.",
+    ],
     linter:
       "Checks done by code, not AI: does every quote appear word-for-word on its page? Does every hypothesis say what would prove it wrong, and has anyone looked for counter-evidence? Do numbers with units agree once converted to the same unit? Are private items kept private?",
     benchmarks:
       "Contrasts curated reference profiles against live measured runs executed on your local Ollama instance (e.g., qwen4:35b-a3b) to show where local MoE models shine and where deterministic verifiers remain essential.",
     dms:
-      "Step 1 of your research. Add documents (PDF, LaTeX, Markdown, text, BibTeX), search them word for word, and open them in the reader to link paragraphs to hypotheses. Search shows only quotes that were found word-for-word; if nothing matches it says so instead of guessing. Every upload is logged and keeps a fingerprint (SHA-256) of the original file.",
+      "Step 1 of your research. Add documents, search them word for word, and open them in the reader to link paragraphs to hypotheses. Search shows only quotes that were found word-for-word; if nothing matches it says so instead of guessing. Every upload is logged and keeps a fingerprint (SHA-256) of the original file.",
     collab:
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
     project:
@@ -85,6 +88,8 @@
     maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
     searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
     shacl: ["Rules for the knowledge graph (SHACL)", "Machine-checkable rules every claim and hypothesis must follow.", "SHACL is a W3C standard for checking linked data, for example 'every hypothesis needs a falsification condition' or 'every claim needs a page'. The Check step runs these rules without AI."],
+    hypstatus: ["Status of a hypothesis", "Where a hypothesis stands right now.", "untested = nobody has searched for counter-evidence yet. open = being worked on. supported = evidence speaks for it and none against. contested = quotes speak for and against it. refuted = its falsification condition was met. The status never becomes 'strong' without a search for counter-evidence."],
+    contradiction: ["Quotes against", "How many quoted statements from papers speak against a hypothesis.", "Only quotes that were found word-for-word on their page count. In the comparison (ACH), contradictions weigh more than support: one solid contradiction can rule an idea out, while support is easy to find for almost anything."],
     job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
   };
 
@@ -106,6 +111,93 @@
     const res = await apiGet(`/api/papers/pages?space=${encodeURIComponent(state.activeSpaceId || "default")}&id=${encodeURIComponent(paper.id)}`);
     paper.pages = res.pages || [];
     return paper;
+  }
+
+  /* ---------------- Busy feedback for every async action (CLAUDE.md §4.9) ----------------
+     1. runBusy(): explicit, with a working label and a seconds counter. Use it for anything that
+        can take more than a moment, above all calls to the local AI.
+     2. Safety net: a click (or form submit) that starts a request marks its button busy until the
+        answer arrives, so no button that waits on the server ever looks dead. */
+  const BUSY_MIN_MS = 450; // long enough to be seen, short enough not to slow anyone down
+  async function runBusy(el, workingText, fn) {
+    if (!el) return fn();
+    if (el.getAttribute("aria-busy") === "true") return undefined; // a second click while working does nothing
+    const started = performance.now();
+    const isButton = el.tagName === "BUTTON";
+    const wasDisabled = isButton && el.disabled;
+    const original = el.innerHTML;
+    const label = document.createElement("span");
+    label.className = "busy-label";
+    label.textContent = workingText;
+    el.style.minWidth = `${el.offsetWidth}px`; // no jumping layout while the label changes
+    el.replaceChildren(label);
+    el.setAttribute("aria-busy", "true");
+    el.classList.add("is-busy");
+    if (isButton) el.disabled = true;
+    const tick = setInterval(() => {
+      const sec = Math.round((performance.now() - started) / 1000);
+      if (sec >= 2) label.textContent = `${workingText} ${sec} s`;
+    }, 500);
+    try {
+      return await fn();
+    } finally {
+      const left = BUSY_MIN_MS - (performance.now() - started);
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      clearInterval(tick);
+      // If the action itself wrote a new label (e.g. a status pill), keep it; otherwise restore.
+      if (el.contains(label)) el.innerHTML = original;
+      el.style.minWidth = "";
+      el.removeAttribute("aria-busy");
+      el.classList.remove("is-busy");
+      if (isButton) el.disabled = wasDisabled;
+    }
+  }
+
+  // Status pills are re-rendered by background polls; keep the spinner while a check started by a click still runs.
+  function setStatusClass(el, cls) {
+    el.className = cls;
+    if (el.getAttribute("aria-busy") === "true") el.classList.add("is-busy");
+  }
+
+  let busyOrigin = null;
+  const autoBusyCount = new WeakMap();
+  function trackActionOrigin(el) {
+    busyOrigin = el;
+    setTimeout(() => { if (busyOrigin === el) busyOrigin = null; }, 0);
+  }
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest && e.target.closest("button, [role='button'], summary.btn, a.btn");
+    if (el && !el.hasAttribute("data-no-busy")) trackActionOrigin(el);
+  }, true);
+  document.addEventListener("submit", (e) => {
+    const el = e.submitter || (e.target.querySelector && e.target.querySelector("[type='submit'], button:not([type])"));
+    if (el && !el.hasAttribute("data-no-busy")) trackActionOrigin(el);
+  }, true);
+  if (window.fetch) {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (...args) => {
+      const origin = busyOrigin;
+      const p = nativeFetch(...args);
+      if (origin && origin.isConnected && origin.getAttribute("aria-busy") !== "true") {
+        autoBusyCount.set(origin, (autoBusyCount.get(origin) || 0) + 1);
+        origin.classList.add("is-busy", "is-auto-busy");
+        origin.setAttribute("aria-busy", "true");
+        const started = performance.now();
+        const done = () => {
+          const left = BUSY_MIN_MS - (performance.now() - started);
+          setTimeout(() => {
+            const n = (autoBusyCount.get(origin) || 1) - 1;
+            autoBusyCount.set(origin, n);
+            if (n <= 0) {
+              origin.classList.remove("is-busy", "is-auto-busy");
+              origin.removeAttribute("aria-busy");
+            }
+          }, Math.max(0, left));
+        };
+        p.then(done, done);
+      }
+      return p;
+    };
   }
 
   async function apiPost(path, body, signal = undefined) {
@@ -306,6 +398,17 @@
       if (menu && menu.open && !menu.contains(e.target)) {
         menu.open = false;
       }
+      document.querySelectorAll("details.row-menu[open]").forEach((d) => {
+        if (!d.contains(e.target)) d.open = false;
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      document.querySelectorAll("details.row-menu[open]").forEach((d) => {
+        d.open = false;
+        const s = d.querySelector("summary");
+        if (s) s.focus();
+      });
     });
 
     $("privacyShieldChip").addEventListener("click", () => {
@@ -364,7 +467,8 @@
     document.querySelectorAll("[data-info-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const copy = INFO_COPY[btn.dataset.infoKey] || "";
-        openModal("About This View", `<p style="margin:0;">${esc(copy)}</p>`);
+        const paras = Array.isArray(copy) ? copy : [copy];
+        openModal("About This View", paras.map((t, i) => `<p style="margin:${i ? "10px" : "0"} 0 0;">${esc(t)}</p>`).join(""));
       });
     });
   }
@@ -511,7 +615,7 @@
     $("globalBenchCancelBtn").addEventListener("click", cancelRunningBenchmark);
     $("globalBenchText").addEventListener("click", () => switchView("benchmarks"));
     $("homeExploreStudioBtn").addEventListener("click", () => switchView("constellation"));
-    $("homeOpenProjectBtn").addEventListener("click", () => switchView("project"));
+    $("homeStartBtn").addEventListener("click", () => switchView("dms"));
     $("homeLaunchBenchBtn").addEventListener("click", () => switchView("benchmarks"));
     $("homeLaunchAchBtn").addEventListener("click", () => switchView("ach"));
     $("homeLaunchDmsBtn").addEventListener("click", () => switchView("dms"));
@@ -813,8 +917,9 @@
     $("copilotForm").addEventListener("submit", submitCopilotChat);
     $("copilotDraftPreviewBtn").addEventListener("click", () => submitCopilotFeatureProposal(false));
     $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
-    $("copilotWarmupBtn").addEventListener("click", triggerOllamaWarmup);
-    $("ollamaTopWarmupBtn").addEventListener("click", triggerOllamaWarmup);
+    $("copilotWarmupBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Loading model…", triggerOllamaWarmup));
+    $("ollamaTopWarmupBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Loading model…", triggerOllamaWarmup));
+    $("ollamaRuntimePill").addEventListener("click", (e) => runBusy(e.currentTarget, "Local AI: checking…", () => refreshOllamaRuntimeStatus(true)));
 
     $("activeSpaceSelect").addEventListener("change", (e) => switchSpace(e.target.value));
     $("newSpaceBtn").addEventListener("click", openNewSpaceModal);
@@ -899,35 +1004,47 @@
     const model = st.target_model || "the local model";
     const term = (word) => `<span class="term" data-term="localai">Local AI: ${word}</span>`;
     if (!st.reachable) {
-      pill.className = "badge badge-muted";
+      setStatusClass(pill, "badge badge-muted");
       pill.innerHTML = term("off");
       pill.title = "The local AI (Ollama) is not running. Uploads still work; Ask AI and summaries need it. Settings → 1 shows how to start it.";
       btn.classList.add("hidden");
     } else if (st.target_loaded) {
-      pill.className = "badge badge-success";
+      setStatusClass(pill, "badge badge-success");
       pill.innerHTML = term("ready");
       pill.title = `${model} is in memory and answers immediately.`;
       btn.classList.add("hidden");
     } else {
-      pill.className = "badge badge-warn";
+      setStatusClass(pill, "badge badge-warn");
       pill.innerHTML = term("asleep");
       pill.title = `${model} is installed but not in memory. Uploads do not need it; its first answer takes about 10–25 s.`;
       btn.classList.remove("hidden");
     }
+    syncUploadCheckAgain();
   }
 
-  function renderOllamaStatusPills(st) {
+  // "Check again" is only offered when something is not fine, to keep the upload card calm.
+  function syncUploadCheckAgain() {
+    const app = $("uploadServerPill"), ai = $("uploadAiPill"), btn = $("uploadStatusRefreshBtn");
+    if (!app || !ai || !btn) return;
+    const fine = app.classList.contains("badge-success") && ai.classList.contains("badge-success");
+    btn.classList.toggle("hidden", fine);
+  }
+
+  function renderOllamaStatusPills(st, fromClickedCheck = false) {
     if (!st) return;
     state.ollamaStatus = st;
     renderUploadAiPill(st);
-    const topPill = $("ollamaRuntimePill");
+    // While the researcher's own check runs, a status from an unrelated request must not
+    // overwrite the pill's "checking…" label; the clicked check writes the result itself.
+    const realPill = $("ollamaRuntimePill");
+    const topPill = realPill.getAttribute("aria-busy") === "true" && !fromClickedCheck ? document.createElement("button") : realPill;
     const topBtn = $("ollamaTopWarmupBtn");
     const copPill = $("copilotOllamaStatus");
     const copBtn = $("copilotWarmupBtn");
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || st.target_model || "qwen4:35b-a3b";
 
     if (!st.reachable) {
-      topPill.className = "badge badge-muted";
+      setStatusClass(topPill, "badge badge-btn badge-muted");
       topPill.textContent = "Local AI: off";
       topPill.title = "Ollama is not reachable on this computer. Settings → 1. Is local AI working? shows how to start it.";
       topBtn.classList.add("hidden");
@@ -935,7 +1052,7 @@
       copPill.textContent = "Ollama Offline (Rule Advisory Active)";
       copBtn.disabled = true;
     } else if (st.target_loaded) {
-      topPill.className = "badge badge-success";
+      setStatusClass(topPill, "badge badge-btn badge-success");
       topPill.textContent = "Local AI: ready";
       topPill.title = `${model} is loaded in memory and answers immediately.`;
       topBtn.classList.add("hidden");
@@ -944,7 +1061,7 @@
       copBtn.disabled = false;
       copBtn.textContent = "Keep Warm";
     } else {
-      topPill.className = "badge badge-warn";
+      setStatusClass(topPill, "badge badge-btn badge-warn");
       topPill.textContent = "Local AI: asleep";
       topPill.title = `${model} is installed but not in memory (asleep): the first answer takes about 10–25 s. Click "Load model" to wake it now.`;
       topBtn.classList.remove("hidden");
@@ -955,12 +1072,12 @@
     }
   }
 
-  async function refreshOllamaRuntimeStatus() {
+  async function refreshOllamaRuntimeStatus(fromClickedCheck = false) {
     if (state.isSnapshot) return;
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
     try {
       const st = await apiGet(`/api/ollama/ps?model=${encodeURIComponent(model)}`);
-      renderOllamaStatusPills(st);
+      renderOllamaStatusPills(st, fromClickedCheck === true);
     } catch (_) {}
   }
 
@@ -1174,76 +1291,76 @@
       {
         idx: 0,
         category: gDoc.cat || "Document Management & Search",
-        eyebrow: "01 · ZERO HALLUCINATIONS",
+        eyebrow: "01 · Quotes you can check",
         pillText: `${verifiedClaims}/${totalClaims} quotes verified`,
         pillKind: "badge-success",
         headline: "Check every quote against the original page.",
-        pitch: "A quote only counts when it is found word-for-word on the cited page.",
-        techLabel: `Technical specs: search, checksums & storage (${gDoc.features.length})`,
+        pitch: "A quote only counts when code finds it word-for-word on the cited page.",
+        techLabel: `What is built (${gDoc.features.length})`,
         features: gDoc.features,
         verifiedCount: gDoc.verifiedCount,
         targetView: "dms",
-        ctaLabel: "Open Papers & Search →",
+        ctaLabel: "1 Collect & Read →",
         stageKind: "quotes",
       },
       {
         idx: 1,
         category: gEpi.cat || "Epistemic Verification",
-        eyebrow: "02 · FAIR HYPOTHESIS TESTING",
+        eyebrow: "02 · Fair hypothesis testing",
         pillText: `${(ws.hypotheses || []).length} hypotheses weighed`,
         pillKind: "badge-info",
         headline: "Let contradictions decide, not confirmations.",
-        pitch: "Compare competing ideas side by side; the one with the fewest contradictions leads.",
-        techLabel: `Under the hood: Popper, Toulmin, ACH & unit checks (${gEpi.features.length})`,
+        pitch: "Each hypothesis is one card with its sources, author and every earlier version. The one with the fewest contradictions leads.",
+        techLabel: `What is built (${gEpi.features.length})`,
         features: gEpi.features,
         verifiedCount: gEpi.verifiedCount,
         targetView: "ach",
-        ctaLabel: "Open Hypothesis Matrix →",
+        ctaLabel: "2 Hypotheses →",
         stageKind: "hypotheses",
       },
       {
         idx: 2,
         category: gBench.cat || "Local & Frontier AI",
-        eyebrow: "03 · TOKEN-EFFICIENT LOCAL & GLOBAL AI",
+        eyebrow: "03 · Private by default",
         pillText: `${redCount} private ${redCount === 1 ? "item" : "items"} stay on this computer`,
         pillKind: "badge-danger",
-        headline: "Private by default, powerful when needed.",
-        pitch: "Free local AI handles private work; frontier models join only when you choose.",
-        techLabel: `Under the hood: privacy firewall & benchmark tasks (${gBench.features.length})`,
+        headline: "Your unpublished work stays with you.",
+        pitch: "Free AI on your own computer reads private work. Cloud AI joins only when you choose.",
+        techLabel: `What is built (${gBench.features.length})`,
         features: gBench.features,
         verifiedCount: gBench.verifiedCount,
         targetView: "benchmarks",
-        ctaLabel: "Open AI Model Guide →",
+        ctaLabel: "Which AI fits my task? →",
         stageKind: "privacy",
       },
       {
         idx: 3,
         category: gStudio.cat || "Visualization Studio & Teamwork",
-        eyebrow: "04 · VISUAL GRAPH & TEAMWORK",
+        eyebrow: "04 · Graphs you can click",
         pillText: "Page jump + AI",
         pillKind: "badge-info",
         headline: "Jump from connections directly into your papers.",
-        pitch: "See how papers and hypotheses connect, and open the exact paragraph with one click.",
-        techLabel: `Under the hood: studio UX, teamwork & safe drafts (${gStudio.features.length})`,
+        pitch: "Click any circle to see where it comes from: document, page and paragraph.",
+        techLabel: `What is built (${gStudio.features.length})`,
         features: gStudio.features,
         verifiedCount: gStudio.verifiedCount,
         targetView: "constellation",
-        ctaLabel: "Open Evidence Graph →",
+        ctaLabel: "3 Explore Graph →",
         stageKind: "graph",
       },
       {
         idx: 4,
         category: gGov.cat || "Open-Source Governance",
-        eyebrow: "05 · FOR ENGINEERS & REVIEWERS",
+        eyebrow: "05 · Open and auditable",
         pillText: `${(ps.counts && ps.counts.verified) || 0}/${features.length} specs verified`,
         pillKind: "badge-muted",
-        headline: "Open source, plain text, and auditable from day one.",
-        pitch: "Everything is plain text with full history, so reviewers can audit every step.",
-        techLabel: `View engineering specs & PDF checklist (${gGov.features.length})`,
+        headline: "Plain files you own, open source code.",
+        pitch: "Everything is plain text with full history, so reviewers can follow every step.",
+        techLabel: `What is built (${gGov.features.length})`,
         features: gGov.features,
         verifiedCount: gGov.verifiedCount,
         targetView: "project",
-        ctaLabel: "Open Roadmap & PDF →",
+        ctaLabel: "Roadmap →",
         stageKind: "engineering",
       },
     ];
@@ -1266,24 +1383,21 @@
           <div class="profiles-stack" style="margin-top:8px;">
             <div class="story-proof-card is-good">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong>✓ Exact Source Match Found</strong>
+                <strong>✓ Found on the page</strong>
                 <span class="badge badge-success">Verified · Page 4</span>
               </div>
-              <div class="muted" style="font-size:12px;">The quoted number and sentence match the archived paper character-for-character.</div>
+              <div class="muted" style="font-size:12px;">Matches the archived page letter for letter.</div>
             </div>
             <div class="story-proof-card is-bad">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong>✕ Altered or Invented Quote Blocked</strong>
+                <strong>✕ Changed or invented quote</strong>
                 <span class="badge badge-danger">Flagged</span>
               </div>
-              <div class="muted" style="font-size:12px;">If an AI changes a word or no source exists above threshold, Claimthinking refuses to fake support.</div>
+              <div class="muted" style="font-size:12px;">Never counted as evidence.</div>
             </div>
           </div>
         </div>
-        <div class="profile-card">
-          <strong>Workspace Status: ${verifiedClaims} of ${totalClaims} quotes verified</strong>
-          <div class="muted" style="font-size:12px;">Click any flagged claim to inspect the exact difference against its source PDF.</div>
-        </div>`;
+        `;
     }
 
     if (ch.stageKind === "hypotheses") {
@@ -1418,7 +1532,6 @@
     const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
     const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
 
-    $("homeKickerPill").textContent = "Local-first AI · Frontier models when you choose · Built for research teams";
     $("homePdfGuideLink").href = state.isSnapshot
       ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
       : "/api/docs/updated-guide.pdf";
@@ -1426,10 +1539,10 @@
     const bestRun = (ws.benchmarks && ws.benchmarks.saved_local_runs && ws.benchmarks.saved_local_runs[0]) || null;
     const bestPct = bestRun ? Math.round(Number(bestRun.overall_score || 0) * 100) : 0;
     $("homeLiveMetrics").innerHTML = `
-      <div class="scrolly-metric-chip"><strong>${verifiedClaims} / ${totalClaims} Quotes Checked</strong><span>Verified word-for-word against original paper pages</span></div>
-      <div class="scrolly-metric-chip"><strong>${(ws.hypotheses || []).length} Competing Ideas</strong><span>Ranked by contradicting facts, not cherry-picking</span></div>
-      <div class="scrolly-metric-chip"><strong>${redCount} Private ${redCount === 1 ? "Item" : "Items"}</strong><span>${redCount ? `${esc(countPrivateItems(ws).breakdown)} — read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}</span></div>
-      <div class="scrolly-metric-chip"><strong>Local + Frontier AI</strong><span>${bestRun ? `Best local model scored ${bestPct}% on our test tasks` : "Run the AI Model Guide to see which model fits which task"}</span></div>
+      <div class="scrolly-metric-chip" title="Quotes found word-for-word on the cited page of the archived document"><strong>${verifiedClaims} of ${totalClaims} quotes</strong><span>found word-for-word</span></div>
+      <div class="scrolly-metric-chip" title="Competing hypotheses in this project, ranked by contradicting quotes"><strong>${(ws.hypotheses || []).length} hypotheses</strong><span>ranked by contradictions</span></div>
+      <div class="scrolly-metric-chip" title="${redCount ? `${esc(countPrivateItems(ws).breakdown)}: read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}"><strong>${redCount} private ${redCount === 1 ? "item" : "items"}</strong><span>never leave this computer</span></div>
+      <div class="scrolly-metric-chip" title="${bestRun ? "Measured on this computer with our own test tasks" : "Run the AI Model Guide to see which model fits which task"}"><strong>${bestRun ? `${bestPct}% score` : "Local AI"}</strong><span>${bestRun ? "best local AI, our test tasks" : "not measured yet"}</span></div>
     `;
 
     const chapters = buildHomeChapters(ps, ws);
@@ -1516,7 +1629,7 @@
     window.addEventListener("scroll", state.homeScrollHandler, { passive: true });
 
     syncHomeActiveChapter(chapters, state.homeChapter);
-    $("homeCloseSub").textContent = "Explore the Evidence Graph, compare competing theories in the Hypothesis Matrix, or check which AI fits your task.";
+    $("homeCloseSub").textContent = "Start with your own documents, then write a hypothesis that could be proven wrong.";
 
     $("homeTechSummaryRow").innerHTML = `
       <div class="kpi-grid" style="margin-bottom:0;">
@@ -1554,12 +1667,12 @@
             </td>
             ${vals.slice(0, -1).map(cell).join("")}
             <td class="usp-cell usp-ours">${next
-              ? `<span class="badge badge-warn" title="Planned and tracked in docs/FEATURES.md; not built yet">Next release</span><div class="usp-ours-label">${esc(ours)}</div>`
+              ? `<span class="badge badge-warn" title="Next release: planned and tracked in docs/FEATURES.md, not built yet">Next: ${esc(ours)}</span>`
               : `<span class="badge badge-success">${esc(ours)}</span>`}</td>
           </tr>`;
         }).join("")}</tbody>`;
       if ($("homeComparisonNote")) {
-        $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row switches from "Next release" to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
+        $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row marked "Next:" switches to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
       }
     }
 
@@ -2503,67 +2616,98 @@
 
     const ranked = [...hyps].sort((a, b) => liveCounts[a.id].contradictions - liveCounts[b.id].contradictions || liveCounts[b.id].supports - liveCounts[a.id].supports);
     const minContra = ranked.length ? liveCounts[ranked[0].id].contradictions : 0;
+    const againstLabel = (n) => `${n} against`;
     $("achRankingStrip").innerHTML = ranked.length
       ? ranked.map((h, idx) => {
           const c = liveCounts[h.id];
           const cls = c.contradictions > minContra ? "eliminated" : idx === 0 ? "leading" : "";
           return `
             <div class="ach-rank-card ${cls}" data-hyp-card="${esc(h.id)}" role="button" tabindex="0" title="Open the full card">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong>${esc(h.id)} · ${esc(h.title)}</strong>
-                <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}">${c.contradictions} contra</span>
-              </div>
+              <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+              <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}" title="${c.contradictions} verified quote(s) speak against it">${againstLabel(c.contradictions)}</span>
             </div>`;
         }).join("")
-      : `<div class="muted" style="font-size:13px;">No hypotheses in this Project Space yet. Click <strong>+ New Hypothesis</strong> to add one.</div>`;
+      : "";
 
-    // Render Sub-Tab 1: All Hypotheses & Editor list
+    // Sub-tab 1: one scannable row per hypothesis; everything else opens in the smart card (CLAUDE.md §4.3, §4.7).
     const fullHyps = ws.hypotheses || [];
+    const activeId = (ws.active_space && ws.active_space.id) || state.activeSpaceId || "default";
+    // Contradictions as ACH counts them (approved, verified quotes), independent of what-if toggles in the matrix.
+    const contraFor = (h) => {
+      if (!hyps.some((x) => x.id === h.id)) return (h.contradicting_claims || []).length;
+      return ach.rows.filter((r) => r.status === "approved" && r.verified && r.cells[h.id] === "contradicts").length;
+    };
+    // The project's usual privacy level is the most common one; only hypotheses that differ get a badge.
+    const tlpCount = {};
+    fullHyps.forEach((h) => (tlpCount[h.tlp] = (tlpCount[h.tlp] || 0) + 1));
+    const defaultTlp = Object.keys(tlpCount).sort((a, b) => tlpCount[b] - tlpCount[a])[0] || "";
+    $("hypDefaultNote").innerHTML = fullHyps.length
+      ? `${fullHyps.length} hypothes${fullHyps.length === 1 ? "is" : "es"}. Click one to see everything about it. Who may read them: <span class="term" data-term="tlp" role="button" tabindex="0">${esc(TLP_PLAIN[defaultTlp] || defaultTlp)}</span>${Object.keys(tlpCount).length > 1 ? ", unless marked" : ""}.`
+      : "";
+    const stBadge = (st) => {
+      const cls = st === "supported" ? "badge-success" : st === "contested" ? "badge-warn" : st === "refuted" ? "badge-danger" : "badge-violet";
+      return `<span class="badge ${cls}">${esc(st)}</span>`;
+    };
+    const rowHtml = (h) => {
+      const isRef = Boolean(h.readonly_ref);
+      const foreign = h.origin_project && h.origin_project !== activeId;
+      const n = contraFor(h);
+      const extra = [
+        h.tlp !== defaultTlp ? `<span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}" title="${esc(h.tlp)}">${esc(TLP_PLAIN[h.tlp] || h.tlp)}</span>` : "",
+        foreign ? `<span class="badge badge-info" title="Comes from another project${isRef ? " and is read-only here" : ""}">from ${esc(h.origin_project)}</span>` : "",
+      ].join("");
+      return `<tr class="hyp-row" data-hyp-row="${esc(h.id)}">
+        <td><button type="button" class="link-title" data-hyp-card="${esc(h.id)}" title="Open everything about ${esc(h.id)}: statement, evidence, sources, history"><span class="mono">${esc(h.id)}</span> ${esc(h.title)}</button>${extra ? ` <span class="hyp-row-extra">${extra}</span>` : ""}</td>
+        <td>${stBadge(h.status)}</td>
+        <td class="num"><span class="badge ${n ? "badge-danger" : "badge-muted"} nowrap" title="${n} verified quote(s) speak against it">${n}</span></td>
+        <td class="num">
+          <details class="row-menu">
+            <summary class="btn btn-ghost btn-sm" aria-label="Actions for ${esc(h.id)}">Actions ▾</summary>
+            <div class="row-menu-popover">
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-edit="${esc(h.id)}">${isRef ? "Copy into this project and edit" : "Edit"}</button>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-conseq="${esc(h.id)}">What depends on it?</button>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-reflect="${esc(h.id)}">Ask AI about it</button>
+            </div>
+          </details>
+        </td>
+      </tr>`;
+    };
     $("hypothesesOverviewList").innerHTML = fullHyps.length
-      ? fullHyps.map((h) => {
-          const stCls = h.status === "supported" ? "badge-success" : h.status === "contested" ? "badge-warn" : h.status === "refuted" ? "badge-danger" : "badge-violet";
-          const isRef = Boolean(h.readonly_ref);
-          const originTxt = h.origin_project && ws.active_space && h.origin_project !== ws.active_space.id
-            ? `<span class="badge badge-info">From ${esc(h.origin_project)}${isRef ? " · Read-Only" : ""}</span>`
-            : `<span class="badge badge-muted">${esc((ws.active_space && ws.active_space.name) || "Primary")}</span>`;
-          return `
-            <div class="profile-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="link-title" data-hyp-card="${esc(h.id)}" title="Open the full card: sources, author, history">${esc(h.id)} · ${esc(h.title)}</button>
-                  <span class="badge ${stCls}">${esc(h.status.toUpperCase())}</span>
-                  <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(h.tlp)}</span>
-                  ${originTxt}
-                </div>
-                <div class="toolbar-group">
-                  <button type="button" class="btn btn-secondary btn-sm" data-hyp-edit="${esc(h.id)}">${isRef ? "Clone to Bridge" : "Edit"}</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-hyp-conseq="${esc(h.id)}">Consequence Graph</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-hyp-reflect="${esc(h.id)}">Reflect (AI)</button>
-                </div>
-              </div>
-              <div style="font-size:13px;margin-bottom:4px;">${esc(h.statement)}</div>
-              <div class="muted" style="font-size:12px;">
-                <strong>Falsified if:</strong> ${esc(h.falsification_criterion || "MISSING")} ·
-                <strong>Supports:</strong> ${(h.supporting_claims || []).length} ·
-                <strong>Contradicts:</strong> ${(h.contradicting_claims || []).length}
-                ${(h.depends_on || []).length ? ` · <strong>Depends on:</strong> ${h.depends_on.map(esc).join(", ")}` : ""}
-                ${(h.conflicts_with || []).length ? ` · <strong>Conflicts with:</strong> ${h.conflicts_with.map(esc).join(", ")}` : ""}
-              </div>
-            </div>`;
-        }).join("")
-      : `<div class="profile-card"><div class="muted">This space has no hypotheses yet. Click <strong>+ New Hypothesis</strong> above to create your first testable hypothesis.</div></div>`;
+      ? `<table class="data-table hyp-table" id="hypTable"><thead><tr>
+          <th><span class="term" data-term="hypothesis" role="button" tabindex="0">Hypothesis</span></th>
+          <th><span class="term" data-term="hypstatus" role="button" tabindex="0">Status</span></th>
+          <th class="num"><span class="term" data-term="contradiction" role="button" tabindex="0">Quotes against</span></th>
+          <th class="num"><span class="visually-hidden">Actions</span></th>
+        </tr></thead><tbody>${fullHyps.map(rowHtml).join("")}</tbody></table>`
+      : `<div class="profile-card"><div class="muted">This project has no hypotheses yet. Click <strong>+ New Hypothesis</strong> to write your first testable idea.</div></div>`;
 
-    $("hypothesesOverviewList").querySelectorAll("[data-hyp-edit]").forEach((b) => {
-      b.addEventListener("click", () => openHypEditor(b.dataset.hypEdit));
+    const list = $("hypothesesOverviewList");
+    const closeMenus = () => list.querySelectorAll("details.row-menu[open]").forEach((d) => (d.open = false));
+    list.querySelectorAll("details.row-menu").forEach((d) => {
+      d.addEventListener("toggle", () => {
+        if (d.open) list.querySelectorAll("details.row-menu[open]").forEach((o) => o !== d && (o.open = false));
+      });
     });
-    $("hypothesesOverviewList").querySelectorAll("[data-hyp-conseq]").forEach((b) => {
+    // A click anywhere on a row (outside the menu) opens the smart card, like clicking the title.
+    list.querySelectorAll("tr[data-hyp-row]").forEach((tr) => {
+      tr.addEventListener("click", (e) => {
+        if (e.target.closest("details.row-menu, button, [data-term]")) return;
+        openHypothesisCard(tr.dataset.hypRow);
+      });
+    });
+    list.querySelectorAll("[data-hyp-edit]").forEach((b) => {
+      b.addEventListener("click", () => { closeMenus(); openHypEditor(b.dataset.hypEdit); });
+    });
+    list.querySelectorAll("[data-hyp-conseq]").forEach((b) => {
       b.addEventListener("click", async () => {
+        closeMenus();
         await runConsequenceSimulation(b.dataset.hypConseq, null);
         activateAchSubTab("ach-consequence");
       });
     });
-    $("hypothesesOverviewList").querySelectorAll("[data-hyp-reflect]").forEach((b) => {
+    list.querySelectorAll("[data-hyp-reflect]").forEach((b) => {
       b.addEventListener("click", () => {
+        closeMenus();
         state.copilotProposedHyp = null;
         openCopilotForTarget("hypothesis", b.dataset.hypReflect, 1);
       });
@@ -3048,11 +3192,12 @@
   function renderAppPill(ok) {
     const pill = $("uploadServerPill");
     if (!pill) return;
-    pill.className = `badge ${ok ? "badge-success" : "badge-danger"}`;
+    setStatusClass(pill, `badge ${ok ? "badge-success" : "badge-danger"}`);
     pill.textContent = ok ? "App: connected" : "App: not reachable";
     pill.title = ok
       ? "This page is connected to the app running on your computer."
       : "This page cannot reach the app on your computer. Start it again in the terminal (claimthinking serve), then press Check again.";
+    syncUploadCheckAgain();
   }
 
   async function refreshUploadStatus() {
@@ -3259,8 +3404,8 @@
       const b = e.target.closest("[data-retry-upload]");
       if (b) retryUploads(b.dataset.retryUpload);
     });
-    $("uploadStatusRefreshBtn").addEventListener("click", refreshUploadStatus);
-    $("uploadAiWarmBtn").addEventListener("click", triggerOllamaWarmup);
+    $("uploadStatusRefreshBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Checking…", refreshUploadStatus));
+    $("uploadAiWarmBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Waking up…", triggerOllamaWarmup));
     zone.addEventListener("click", (e) => { if (e.target !== input) input.click(); });
     input.addEventListener("change", () => { const fs = Array.from(input.files || []); input.value = ""; uploadFiles(fs); });
     const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
@@ -4368,8 +4513,8 @@
       if (q) startJob("deep_search", { query: q });
     });
     $("jobsPill").addEventListener("click", () => switchView("settings"));
-    $("sysCheckBtn").addEventListener("click", () => runSystemCheck(false));
-    $("sysHelloBtn").addEventListener("click", () => runSystemCheck(true));
+    $("sysCheckBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Checking…", () => runSystemCheck(false)));
+    $("sysHelloBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Asking the model…", () => runSystemCheck(true)));
     $("copyMcpConfigBtn").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText($("mcpConfigSnippet").textContent);

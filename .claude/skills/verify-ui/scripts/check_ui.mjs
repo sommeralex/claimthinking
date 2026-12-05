@@ -155,6 +155,70 @@ for (const theme of ["light", "dark"]) {
   await sleep(300);
 }
 
+// Information density (CLAUDE.md §4.1, CT-B18): count the words a first-time researcher sees on the
+// first screen (1440 x 900, scrolled to the top, closed accordions and graph labels not counted).
+// Budget: 150 words. Adults read English non-fiction silently at about 238 words per minute
+// (Brysbaert 2019, J. Memory and Language 109, meta-analysis), so 150 words take about 40 seconds:
+// the most a first screen may ask before the researcher can act. Views not reworked yet carry a
+// higher cap that may only go down (they are listed as open work in CT-B18); never raise a cap.
+const WORD_BUDGET = 150;
+const WORD_CAPS_NOT_REWORKED = { linter: 190, settings: 240 };
+const countVisibleWords = `(() => {
+  const root = document.querySelector(".view.active"); if (!root) return -1;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let n = 0, node;
+  while ((node = walker.nextNode())) {
+    const el = node.parentElement;
+    if (!el || el.closest("svg, script, style, .hidden, details:not([open]) > :not(summary)")) continue;
+    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (!r.width || r.top >= innerHeight || r.bottom <= 0) continue;
+    n += node.textContent.split(/\\s+/).filter((t) => /[A-Za-z0-9]/.test(t)).length;
+  }
+  return n;
+})()`;
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+const wordCounts = {};
+for (const view of views) {
+  where = `density/${view}`;
+  await evaluate(`document.querySelector('.nav-tab[data-view="${view}"]').click()`);
+  await sleep(900);
+  await evaluate(`window.scrollTo(0, 0)`);
+  await sleep(150);
+  const n = await evaluate(countVisibleWords);
+  wordCounts[view] = n;
+  const cap = WORD_CAPS_NOT_REWORKED[view] ?? WORD_BUDGET;
+  if (n > cap) problems.push(`[${where}] ${n} visible words above the fold (budget ${cap}): move explanations into ⓘ or "Learn more"`);
+}
+
+// Home is one column: every block shares the same left and right edge, and the footer ends the page.
+where = "layout/home-alignment";
+await evaluate(`location.hash = "#home"`);
+await sleep(900);
+const homeEdges = await evaluate(`(() => {
+  const out = [];
+  document.querySelectorAll("#view-home .scrolly-metrics-row, #view-home .scrolly-stage, #view-home .home-block").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width) out.push([el.className.split(" ").slice(0, 2).join("."), Math.round(r.left), Math.round(r.right)]);
+  });
+  return out;
+})()`);
+if (!homeEdges || homeEdges.length < 4) problems.push(`[${where}] expected at least 4 home blocks, found ${homeEdges ? homeEdges.length : 0}`);
+else for (const [name, l, r] of homeEdges) {
+  if (Math.abs(l - homeEdges[0][1]) > 1 || Math.abs(r - homeEdges[0][2]) > 1) problems.push(`[${where}] ${name} spans ${l}-${r} px, not the shared column ${homeEdges[0][1]}-${homeEdges[0][2]} px`);
+}
+for (const hash of ["#home", "#ach", "#settings"]) {
+  await evaluate(`location.hash = "${hash}"`);
+  await sleep(700);
+  await evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await sleep(300);
+  const gap = await evaluate(`Math.round(document.documentElement.scrollHeight - (document.querySelector(".app-footer").getBoundingClientRect().bottom + scrollY))`);
+  if (gap > 1) problems.push(`[layout/footer${hash}] ${gap} px of empty page below the footer`);
+}
+await evaluate(`window.scrollTo(0, 0)`);
+
 // Interaction checks (CLAUDE.md §4.6-4.7): graph nodes are clickable and sync with the cards,
 // hypotheses open as smart cards, terms open explanations, the reader numbers paragraphs.
 const expect = async (label, expr) => {
@@ -192,6 +256,27 @@ await expect("reader numbers paragraphs for precise references", `document.query
 await shot("interaction-reader");
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+// 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
+where = "interaction/hypothesis-list";
+await evaluate(`location.hash = "#ach"`);
+await sleep(900);
+await evaluate(`document.querySelector('[data-subpanel="ach-hypotheses"]').click()`);
+await sleep(300);
+await expect("hypotheses are listed one row each", `document.querySelectorAll("#hypTable tbody tr[data-hyp-row]").length === (window.__ctHypCount = document.querySelectorAll("#hypTable tbody tr").length) && window.__ctHypCount > 0`);
+await expect("the list shows no statements or falsification text (they live in the card)", `!/Falsified if/i.test(document.getElementById("hypothesesOverviewList").textContent)`);
+await expect("each row has one action menu, not loose buttons", `[...document.querySelectorAll("#hypTable tbody tr")].every((tr) => tr.querySelectorAll("details.row-menu").length === 1 && tr.querySelectorAll(":scope > td > button.btn").length === 0)`);
+await evaluate(`(() => { const d = document.querySelector("#hypTable details.row-menu"); d.open = true; })()`);
+await sleep(200);
+await expect("the action menu offers Edit, What depends on it? and Ask AI", `(() => { const t = document.querySelector("#hypTable details.row-menu[open] .row-menu-popover").textContent; return /Edit|Copy into/.test(t) && /What depends on it/.test(t) && /Ask AI/.test(t); })()`);
+await shot("interaction-hypothesis-menu");
+await evaluate(`document.body.click()`);
+await sleep(200);
+await expect("clicking outside closes the action menu", `!document.querySelector("#hypTable details.row-menu[open]")`);
+await evaluate(`document.querySelector("#hypTable tbody tr td:nth-child(2)").click()`);
+await sleep(800);
+await expect("clicking a row opens the hypothesis card", `!!document.querySelector("#modalBody .hyp-card") && !document.getElementById("modalBackdrop").classList.contains("hidden")`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
 // Upload is the primary action of step 1 (CLAUDE.md §4.1): visible without clicking anything.
 where = "interaction/upload";
 await evaluate(`location.hash = "#dms"`);
@@ -217,14 +302,14 @@ await expect("upload card shows the local AI state", `/Local AI: (ready|asleep|o
 where = "interaction/upload-retry";
 let failUploads = true;
 eventHooks.push((m) => {
-  if (m.method !== "Fetch.requestPaused") return;
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/ingest\/upload/.test(m.params.request.url)) return;
   if (failUploads) send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionClosed" });
   else send("Fetch.continueRequest", { requestId: m.params.requestId });
 });
 await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/ingest/upload*" }] });
 const injected = await evaluate(`(() => { try {
   const dt = new DataTransfer();
-  dt.items.add(new File(["# Retry check\\n\\nA short note written by the UI check."], "verify-ui-retry-note.md", { type: "text/markdown" }));
+  dt.items.add(new File(["# Retry check\\n\\nA short note written by the UI check at " + new Date().toISOString() + "."], "verify-ui-retry-note.md", { type: "text/markdown" }));
   const input = document.getElementById("multiFileInput");
   input.files = dt.files;
   input.dispatchEvent(new Event("change"));
@@ -246,6 +331,41 @@ for (let i = 0; i < 40; i++) {
 await send("Fetch.disable");
 await expect("Try again adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent) && /1 document added/.test(document.getElementById("uploadResultBox").textContent)`);
 await shot("interaction-upload-retried");
+
+// Every control that waits for an answer shows it (CLAUDE.md §4.9). The answers are held back for
+// 1.5 s; nothing here asks the local AI to generate text or load a model (only status pings).
+where = "interaction/busy-feedback";
+const HOLD_MS = 1500;
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/(system\/check|ollama\/ps|workspace)/.test(m.params.request.url)) return;
+  setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), HOLD_MS);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/system/check*" }, { urlPattern: "*/api/ollama/ps*" }, { urlPattern: "*/api/workspace*" }] });
+const busyCheck = async (label, clickExpr, idExpr, textRe) => {
+  await evaluate(clickExpr);
+  await sleep(250);
+  const st = await evaluate(`(() => { const el = ${idExpr}; return el ? { busy: el.getAttribute("aria-busy") === "true" && el.classList.contains("is-busy"), text: el.textContent.trim(), spinner: getComputedStyle(el, "::before").animationName } : null; })()`);
+  if (!st || !st.busy || st.spinner !== "ct-spin") problems.push(`[${where}] ${label}: no visible busy state while waiting (${JSON.stringify(st)})`);
+  else if (textRe && !textRe.test(st.text)) problems.push(`[${where}] ${label}: busy label "${st.text}" does not say what it is doing`);
+  return st;
+};
+await evaluate(`location.hash = "#settings"`);
+await sleep(900);
+await busyCheck("Settings → Check connection", `document.getElementById("sysCheckBtn").click()`, `document.getElementById("sysCheckBtn")`, /Checking/);
+await shot("interaction-busy-settings");
+await sleep(HOLD_MS + 1200);
+await expect("Check connection shows a result after the wait", `!/Not checked|Checking/.test(document.getElementById("sysCheckBadge").textContent) && document.getElementById("sysCheckBtn").getAttribute("aria-busy") !== "true"`);
+await busyCheck("Top bar → Local AI status", `document.getElementById("ollamaRuntimePill").click()`, `document.getElementById("ollamaRuntimePill")`, /checking/i);
+await shot("interaction-busy-topbar");
+await sleep(HOLD_MS + 1000);
+await expect("Local AI status pill shows a state again after the check", `/Local AI: (ready|asleep|off)/.test(document.getElementById("ollamaRuntimePill").textContent) && document.getElementById("ollamaRuntimePill").getAttribute("aria-busy") !== "true"`);
+// Safety net: a button without its own busy code still shows it waits for the server.
+await evaluate(`location.hash = "#linter"`);
+await sleep(900);
+await busyCheck("Check → re-run (safety net)", `document.getElementById("rerunLinterBtn").click()`, `document.getElementById("rerunLinterBtn")`, null);
+await sleep(HOLD_MS + 1200);
+await send("Fetch.disable");
+await expect("the safety-net spinner goes away after the answer", `!document.querySelector(".is-busy")`);
 
 where = "interaction/check-plots";
 await evaluate(`location.hash = "#linter"`);
@@ -306,6 +426,7 @@ for (const width of [1280, 1440, 1920]) {
 
 ws.close();
 proc.kill();
+console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
 console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
 if (problems.length) {
   console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));

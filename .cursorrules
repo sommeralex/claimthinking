@@ -84,6 +84,8 @@
 7. **Hypotheses Are Smart Cards With Provenance:** A hypothesis is shown as one card that carries all its references: statement, author and creation date, last editor and change note, optional author context, falsification condition, quoted evidence (claims with page), document references at document / page / paragraph precision, related hypotheses, and a navigable version history (older/newer). Text shown next to a document reference is read from the archived page at display time — never stored or generated.
 8. **Scroll Stories Are Short and Deterministic:** Each scroll-story step shows one headline and one short sentence; details live in collapsible sections. The sticky stage switches by a fixed geometric rule (the step card's top edge reaching the stage's top edge; last step at page end), never by fuzzy visibility thresholds.
 
+9. **Every Waiting Control Shows That It Works (Hard Rule):** Any button, pill or menu item that starts asynchronous work (a server request, a check, a job, and above all any call to a local or frontier LLM) MUST show visible feedback within 100 ms: a spinner plus a working label ("Checking…", "Asking the model…"), a running seconds counter for anything that can take longer than 2 s, and no second start while it runs (`runBusy()` in `app.js`; a fetch-based safety net marks any other clicked control busy until its answer arrives). The result or error MUST then be shown where the user clicked, not only in a hidden panel. verify-ui delays the local-AI endpoints and fails if the clicked control does not show it is busy.
+
 ---
 
 ## 5. Verification & Deployment Discipline

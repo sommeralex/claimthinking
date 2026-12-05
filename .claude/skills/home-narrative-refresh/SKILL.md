@@ -26,14 +26,14 @@ Only features with status `verified` or `released` may be promoted on Home. `bui
 ## 3. Rewrite for researchers, not developers
 
 Where the text lives:
-- Hero: `#homeKickerPill`, `.scrolly-headline`, `.scrolly-lead` in `src/claimthinking/viz/ui/index.html`; kicker is also set in `renderHomeView()` in `app.js`.
+- Hero: `.scrolly-headline`, `.scrolly-lead` and the start buttons in `src/claimthinking/viz/ui/index.html` (the kicker line was removed in CT-B18 to stay within the word budget).
 - Metric chips: `#homeLiveMetrics` in `app.js`.
 - Chapters: `buildHomeChapters()` in `app.js`.
 - README tagline (line under `# Claimthinking`).
 
 The motto is **"Every hypothesis, tested on every page."** (IDEA_LOG 2026-12-05). Keep it unless the researcher decides otherwise; adapt the lead and chips around it. The three pillars the Home page must carry: hypotheses (own, collaborators', AI's) laid over one or many documents; word-for-word verification with contradictions weighted first; local-first AI with frontier models only by choice.
 
-Rules: every number has a noun and a one-line meaning; no unexplained abbreviations (TLP, ACH, num_ctx, MoE) in headings; one primary visual per screen; long detail goes into `<details>`. Run the `plain-language-pass` skill on the result.
+Rules: the first screen stays within the verify-ui word budget (visible words above the fold); every number has a noun and a one-line meaning; no unexplained abbreviations (TLP, ACH, num_ctx, MoE) in headings; one primary visual per screen; long detail goes into `<details>`. Run the `plain-language-pass` skill on the result.
 
 ## 4. Verify and advance the anchor
 

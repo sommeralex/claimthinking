@@ -398,6 +398,24 @@
 
 ---
 
+## 2026-12-05 — Density is measured, waiting is visible, and the GUI needs a written design guideline
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `usability`, `density`, `layout`, `busy-feedback`, `local-ai`, `design-guideline`, `home-narrative`
+- **User Prompt / Core Idea:** (1) Lower the information density, starting with 2 Hypotheses (one row per hypothesis, details on click, badges only when they carry information, actions in one menu), then Collect & Read and Home, with a measurable check. (2) Home "is not professional": the footer is not at the bottom, elements are not aligned, some are bigger than others for no visible reason. (3) Make it a rule that every button with an asynchronous function shows that it is working, above all for local LLM calls: clicking the local-AI status in the top bar or the checks in Settings gave no visual feedback at all. (4) "It is not lean and clean, it looks carelessly thrown together. Are there no guidelines we can record as a rule?"
+- **Synthesis & Architectural Implications:**
+  - Density is now a number, not an opinion: verify-ui counts visible words above the fold at 1440x900 and fails above 150 (about 40 s of reading at 238 words/min, Brysbaert 2019). Measured on the demo vault: Hypotheses 314 -> 68, Collect & Read 193 -> 125, Home 186 -> 146. Check (179) and Settings (211) still exceed it and carry caps that may only go down. Limitation stated openly: a word count does not judge visual quality; a calm screen can still look careless.
+  - The project's usual privacy level is derived from the hypotheses (most common level) because projects have no stored default; only deviations get a badge and the level is stated once above the list, so private items are never silently hidden. If the owner wants a stored per-project default, that is a model change (space.json), not a UI tweak.
+  - "Include Pending Claims" only filters matrix rows (the ranking already counts approved, verified quotes only), so it moved into Compare (ACH); keeping it in the view toolbar was the cause of the clipping.
+  - Footer root cause: the Ask AI clearance was padding on the page shell after the footer, so every short page ended with 72 px of empty background below the footer. The clearance now sits above the footer.
+  - Home narrative refresh (21 commits since the anchor): kicker removed, lead shortened, number tiles say what each number means, chapter eyebrows in plain words. "Zero hallucinations" was removed as an overclaim: code verifies quotes, but AI synthesis can still be wrong. The local-model tile says "score", not "solved tasks", because the stored value is a score.
+  - Busy feedback is a charter rule (section 4.9) with two layers: `runBusy()` with a working label and seconds counter for slow actions, and a fetch-based safety net that marks any clicked control busy until its request answers. The safety net cannot see requests started after an await, so slow actions must still use `runBusy()` explicitly. Two real bugs were found by the new check: status re-renders wiped the busy state, and the verify-ui upload hook released every intercepted request.
+  - On (4), honestly: the repository has rules for density and self-explanation but no visual design guideline (spacing scale, type scale, control sizes, form and dialog patterns), so every view was styled locally and fixes were per screen. Example from the researcher's screenshot of "New project": one label left of its field and the next above its field, a learn-more link rendered as a full-size box, a full-width primary button, an all-caps section label, and jargon in a placeholder. Decision: write a short, checkable guideline (tokens plus component patterns) and enforce the measurable parts in verify-ui, instead of more per-view patches.
+- **Status / Linked Files:** `verified`: CT-045, CT-046 in [`FEATURES.md`](FEATURES.md); CT-B18 `in_progress`; design guideline next; [`app.js`](../src/claimthinking/viz/ui/app.js), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs), charter section 4.9 in [`CLAUDE.md`](../CLAUDE.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

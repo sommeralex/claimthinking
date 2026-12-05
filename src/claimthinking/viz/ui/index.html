@@ -91,7 +91,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="shareSpaceBtn" title="Download a shareable HTML page of this project. Private items (TLP:RED) are left out.">Share</button>
       </div>
       <div class="space-bar-right">
-        <span class="badge badge-muted" id="ollamaRuntimePill" title="Local Ollama model memory status">Local AI: Checking…</span>
+        <button type="button" class="badge badge-btn badge-muted" id="ollamaRuntimePill" title="Whether the local AI model is running. Click to check again.">Local AI: checking…</button>
         <button type="button" class="btn btn-ghost btn-sm hidden" id="ollamaTopWarmupBtn" title="Load the local AI model into memory now, so the first answer is fast">Load model</button>
       </div>
     </div>
@@ -118,17 +118,16 @@
               <path d="M34.8 9.2 L35.8 12.1 L38.7 13.1 L35.8 14.1 L34.8 17.0 L33.8 14.1 L30.9 13.1 L33.8 12.1 Z" fill="#fbbf24" />
             </svg>
           </div>
-          <div class="scrolly-kicker" id="homeKickerPill">Local-first AI · Frontier models when you choose · Built for research teams</div>
           <h1 class="scrolly-headline">
             Every hypothesis, <span class="scrolly-headline-accent">tested on every page.</span>
           </h1>
           <p class="scrolly-lead">
-            Lay your own hypotheses, your collaborators' and the AI's over one paper or a whole library. Every quote is checked word-for-word against the original page, and contradictions weigh more than agreement. Unpublished work stays with AI on your own computer; frontier models join only when you choose.
+            Lay your hypotheses, your colleagues' and the AI's over one paper or a whole library. Every quote is checked word-for-word against its page; contradictions count more than agreement.
           </p>
           <div class="scrolly-cta-row">
-            <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeExploreStudioBtn">Explore Research Graph</button>
-            <a class="btn btn-secondary scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Read Overview Guide (PDF)</a>
-            <button type="button" class="btn btn-ghost scrolly-cta-lg" id="homeOpenProjectBtn">Roadmap &amp; PDF Progress</button>
+            <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeStartBtn">Add your documents</button>
+            <button type="button" class="btn btn-secondary scrolly-cta-lg" id="homeExploreStudioBtn">See the example graph</button>
+            <a class="btn btn-ghost scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Overview (PDF)</a>
           </div>
           <div class="scrolly-metrics-row" id="homeLiveMetrics"></div>
         </div>
@@ -150,11 +149,11 @@
           </div>
         </div>
 
-        <div class="usp-section card">
+        <div class="usp-section card home-block">
           <div class="card-header">
             <div>
-              <h3 style="margin:0;">Why Claimthinking? Comparison with Research Tools</h3>
-              <p class="muted" style="margin:2px 0 0;font-size:12.5px;">What a researcher can do here compared with tools you may already use. Click a row for details.</p>
+              <h2 class="home-block-title">What you can do here, compared with other tools</h2>
+              <p class="muted" style="margin:2px 0 0;font-size:13px;">Click a row for details.</p>
             </div>
           </div>
           <div class="table-scroll">
@@ -163,8 +162,8 @@
           <p class="muted usp-note" id="homeComparisonNote"></p>
         </div>
 
-        <section class="why-section" aria-labelledby="whyHeading">
-          <h2 id="whyHeading">Why we built this</h2>
+        <section class="card why-section home-block" aria-labelledby="whyHeading">
+          <h2 id="whyHeading" class="home-block-title">Why we built this</h2>
           <p class="why-lead">AI makes it easy to mine every published paper. We think researchers should test their ideas with trusted colleagues first, and publish their discoveries themselves.</p>
           <details class="disclosure why-details">
             <summary><span>Read our reasoning</span></summary>
@@ -177,9 +176,9 @@
           </details>
         </section>
 
-        <details class="disclosure usp-section" id="homeTechDetails">
+        <details class="disclosure usp-section home-block" id="homeTechDetails">
           <summary>
-            <span>For Engineers &amp; Power Users: Storage Engines, Git Progress &amp; Narrative Auto-Sync</span>
+            <span>For developers: storage, Git progress, home page refresh</span>
             <span class="badge badge-info" id="homeSyncBadge">Home Synced</span>
           </summary>
           <div id="homeTechSummaryRow" style="margin-bottom:10px;"></div>
@@ -194,13 +193,13 @@
           </div>
         </details>
 
-        <div class="scrolly-close">
-          <h2>Ready to test your first hypothesis?</h2>
-          <p class="muted" id="homeCloseSub" style="max-width:620px;margin:0 auto 16px;">Open any view below to explore papers, compare competing ideas, or check which AI fits your task.</p>
+        <div class="scrolly-close home-block">
+          <h2 class="home-block-title">Ready to test your first hypothesis?</h2>
+          <p class="muted" id="homeCloseSub" style="max-width:620px;margin:0 auto 16px;">Start with your own documents, then write a hypothesis that could be proven wrong.</p>
           <div class="scrolly-cta-row" style="margin-bottom:0;">
-            <button type="button" class="btn btn-primary btn-sm" id="homeLaunchBenchBtn">Compare Local vs. Cloud AI</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchAchBtn">Open Hypothesis Matrix</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchDmsBtn">Search &amp; Upload Papers</button>
+            <button type="button" class="btn btn-primary btn-sm" id="homeLaunchDmsBtn">1 · Add your documents</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchAchBtn">2 · Write a hypothesis</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="homeLaunchBenchBtn">Which AI fits my task?</button>
           </div>
         </div>
       </section>
@@ -260,34 +259,23 @@
       <!-- VIEW 2: HYPOTHESIS WORKBENCH, CONSEQUENCE GRAPH & HEUER ACH MATRIX -->
       <section class="view" id="view-ach">
         <div class="view-toolbar">
-          <div>
-            <div class="toolbar-group">
-              <h2>Hypotheses, Consequence Graph &amp; ACH Matrix</h2>
-              <button class="info-btn" data-info-key="ach" aria-label="About Hypothesis Matrix">i</button>
-            </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">See all hypotheses in your active Project Space, edit or create new ones, inspect downstream consequences, and rank competing explanations by fewest contradictions.</p>
-          </div>
           <div class="toolbar-group">
-            <button type="button" class="btn btn-primary btn-sm" id="newHypothesisBtn">+ New Hypothesis</button>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="achIncludeCandidates" checked />
-              <span>Include Pending Claims</span>
-            </label>
+            <h2>Hypotheses</h2>
+            <button class="info-btn" data-info-key="ach" aria-label="About this view">i</button>
           </div>
+          <button type="button" class="btn btn-primary btn-sm" id="newHypothesisBtn">+ New Hypothesis</button>
         </div>
-
-        <div class="ach-ranking-strip" id="achRankingStrip"></div>
 
         <div class="card">
           <div class="sub-tabs" id="achSubTabs">
-            <button class="sub-tab active" data-subpanel="ach-hypotheses" title="View, edit, or add hypotheses inside your active Project Space">1. All Hypotheses &amp; Editor</button>
-            <button class="sub-tab" data-subpanel="ach-consequence" title="See what happens to upstream papers, unit checks, and follow-on hypotheses if you change an idea">2. Consequence Graph (Impact)</button>
-            <button class="sub-tab" data-subpanel="ach-matrix" title="Heuer Matrix comparing evidence across competing hypotheses">3. Competing Matrix (ACH)</button>
+            <button class="sub-tab active" data-subpanel="ach-hypotheses" title="All hypotheses of this project. Click one to see everything about it.">All hypotheses</button>
+            <button class="sub-tab" data-subpanel="ach-consequence" title="What would change if this hypothesis were wrong or changed?">What depends on it?</button>
+            <button class="sub-tab" data-subpanel="ach-matrix" title="Compare competing hypotheses against the same evidence">Compare (ACH)</button>
           </div>
-          <p class="subtab-hint">Use <strong>1. All Hypotheses</strong> to create/revise ideas, <strong>2. Consequence Graph</strong> to check ripple effects before saving, or <strong>3. Competing Matrix</strong> to compare contradictions.</p>
 
           <div class="sub-panel active" id="ach-hypotheses">
-            <div id="hypothesesOverviewList" class="profiles-stack"></div>
+            <p class="muted hyp-default-note" id="hypDefaultNote"></p>
+            <div id="hypothesesOverviewList"></div>
             <div id="hypEditorCard" class="profile-card hidden" style="margin-top:12px;border-left:4px solid var(--accent);">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
                 <strong id="hypEditorHeading">Edit Hypothesis</strong>
@@ -385,6 +373,14 @@
           </div>
 
           <div class="sub-panel" id="ach-matrix">
+            <div class="ach-matrix-head">
+              <p class="muted" style="margin:0;">Fewest contradictions first. Only quotes found word-for-word count.</p>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="achIncludeCandidates" checked />
+                <span>Show unreviewed claims</span>
+              </label>
+            </div>
+            <div class="ach-ranking-strip" id="achRankingStrip"></div>
             <div class="table-scroll">
               <table class="ach-table" id="achTable"></table>
             </div>
@@ -559,12 +555,9 @@
       <!-- VIEW 1: COLLECT & READ (upload first, then search, background tools, document list) -->
       <section class="view" id="view-dms">
         <div class="view-toolbar">
-          <div>
-            <div class="toolbar-group">
-              <h2>Collect &amp; Read</h2>
-              <button class="info-btn" data-info-key="dms" aria-label="About Collect and Read">i</button>
-            </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Add your documents, search them word for word, and open them to link passages to your hypotheses.</p>
+          <div class="toolbar-group">
+            <h2>Collect &amp; Read</h2>
+            <button class="info-btn" data-info-key="dms" aria-label="About Collect and Read">i</button>
           </div>
         </div>
 
@@ -573,52 +566,61 @@
           <div class="upload-grid">
             <div class="dropzone" id="uploadDropZone" aria-describedby="uploadTypesBox">
               <div class="dropzone-icon" aria-hidden="true">⇪</div>
-              <div class="dropzone-title">Drop PDFs here or choose files</div>
+              <div class="dropzone-title">Drop documents here or choose files</div>
               <div class="dropzone-sub muted" id="uploadEmptyHint">Several files at once are fine. Up to 100 MB per file.</div>
               <button type="button" class="btn btn-primary" id="chooseFilesBtn">Choose files…</button>
               <input type="file" id="multiFileInput" multiple accept=".pdf,.tex,.md,.txt,.bib" class="visually-hidden" tabindex="-1" aria-hidden="true" />
             </div>
             <div class="upload-types" id="uploadTypesBox">
               <div class="section-label" style="margin-top:0;">What you can add</div>
-              <ul class="type-list">
-                <li><strong>PDF</strong> <span class="muted">.pdf</span><div>Text is read page by page; the original is kept so you can view it in the reader. Scanned PDFs without a text layer give no text: there is no <span class="term" data-term="ocr">text recognition (OCR)</span> yet. You will get a warning.</div></li>
-                <li><strong>LaTeX</strong> <span class="muted">.tex</span><div>Each section becomes one page.</div></li>
-                <li><strong>Markdown or plain text</strong> <span class="muted">.md .txt</span><div>The whole file becomes one page.</div></li>
-                <li><strong><span class="term" data-term="bibtex">BibTeX</span></strong> <span class="muted">.bib</span><div>Only references and abstracts, <strong>no full text</strong>. Add the PDFs to read and quote them.</div></li>
+              <ul class="type-list type-list-compact">
+                <li><strong>PDF</strong> <span class="muted">.pdf</span></li>
+                <li><strong>LaTeX</strong> <span class="muted">.tex</span></li>
+                <li><strong>Markdown, plain text</strong> <span class="muted">.md .txt</span></li>
+                <li><strong><span class="term" data-term="bibtex">BibTeX</span></strong> <span class="muted">.bib</span> · references only, no full text</li>
               </ul>
-              <div class="muted" style="font-size:12px;">Other file types (Word, images, …) are refused with a message.</div>
+              <details class="learn-more">
+                <summary>What happens to each type?</summary>
+                <dl class="type-details">
+                  <dt>PDF</dt><dd>Text is read page by page; the original is kept so you can view it in the reader. Scanned PDFs without a text layer give no text: there is no <span class="term" data-term="ocr">text recognition (OCR)</span> yet. You will get a warning.</dd>
+                  <dt>LaTeX</dt><dd>Each section becomes one page.</dd>
+                  <dt>Markdown, plain text</dt><dd>The whole file becomes one page.</dd>
+                  <dt>BibTeX</dt><dd>Only references and abstracts, no full text. Add the PDFs to read and quote them.</dd>
+                </dl>
+                <p class="muted" style="margin:0;">Other file types (images, …) are refused with a message.</p>
+              </details>
+            <fieldset class="privacy-choice" id="uploadPrivacyChoice">
+              <legend>Who may read the new documents? <span class="muted">(<span class="term" data-term="tlp">privacy level</span>)</span></legend>
+              <div class="segmented" role="radiogroup">
+                <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:RED" checked /><span>Private · this computer only</span></label>
+                <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:AMBER" /><span>My lab</span></label>
+                <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:GREEN" /><span>Collaborators</span></label>
+                <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:CLEAR" /><span>Public</span></label>
+              </div>
+              <details class="learn-more">
+                <summary>What is the difference?</summary>
+                <ul>
+                  <li><strong>Private (TLP:RED)</strong>: unpublished or sensitive work. Only AI running on this computer may read it; it never goes to cloud AI and is left out of anything you share. Choose this when in doubt.</li>
+                  <li><strong>My lab (TLP:AMBER)</strong>: may be used with your lab's own shared AI server, only after you approve it.</li>
+                  <li><strong>Collaborators (TLP:GREEN)</strong>: preprint-ready; may be shared with trusted collaborators.</li>
+                  <li><strong>Public (TLP:CLEAR)</strong>: already published; may be sent to cloud AI and outside search services.</li>
+                </ul>
+                <p class="muted" style="margin:0;">You can change the level of a document later in its file. New documents are private unless you choose otherwise.</p>
+              </details>
+            </fieldset>
             </div>
           </div>
           <div class="upload-status" id="uploadStatusStrip" aria-live="polite">
             <span class="badge badge-muted" id="uploadServerPill" title="Whether this page can reach the app running on your computer">App: checking…</span>
             <span class="badge badge-muted" id="uploadAiPill" title="Whether the local AI model is in memory"><span class="term" data-term="localai">Local AI: checking…</span></span>
             <button type="button" class="btn btn-ghost btn-sm hidden" id="uploadAiWarmBtn">Wake up local AI</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="uploadStatusRefreshBtn">Check again</button>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="uploadStatusRefreshBtn">Check again</button>
             <details class="learn-more">
-              <summary>Does adding documents need the local AI?</summary>
+              <summary>Is AI needed?</summary>
               <p>No. Reading and storing documents works without any AI, so a sleeping local AI never stops an upload. The local AI is used later, for Ask AI and document summaries. If it is asleep (installed but not loaded), the first answer takes about 10–25 s; <em>Wake up local AI</em> loads it now.</p>
               <p class="muted" style="margin:0;">If the app itself is not reachable, uploads wait up to 30 seconds for it and then offer <em>Try again</em>. Files that were already added are recognised and never stored twice.</p>
             </details>
           </div>
-          <fieldset class="privacy-choice" id="uploadPrivacyChoice">
-            <legend>Who may read the new documents? <span class="muted">(<span class="term" data-term="tlp">privacy level</span>)</span></legend>
-            <div class="segmented" role="radiogroup">
-              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:RED" checked /><span>Private · this computer only</span></label>
-              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:AMBER" /><span>My lab</span></label>
-              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:GREEN" /><span>Collaborators</span></label>
-              <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:CLEAR" /><span>Public</span></label>
-            </div>
-            <details class="learn-more">
-              <summary>What is the difference?</summary>
-              <ul>
-                <li><strong>Private (TLP:RED)</strong>: unpublished or sensitive work. Only AI running on this computer may read it; it never goes to cloud AI and is left out of anything you share. Choose this when in doubt.</li>
-                <li><strong>My lab (TLP:AMBER)</strong>: may be used with your lab's own shared AI server, only after you approve it.</li>
-                <li><strong>Collaborators (TLP:GREEN)</strong>: preprint-ready; may be shared with trusted collaborators.</li>
-                <li><strong>Public (TLP:CLEAR)</strong>: already published; may be sent to cloud AI and outside search services.</li>
-              </ul>
-              <p class="muted" style="margin:0;">You can change the level of a document later in its file. New documents are private unless you choose otherwise.</p>
-            </details>
-          </fieldset>
           <div id="uploadProgressList" class="upload-progress" aria-live="polite"></div>
           <div id="uploadResultBox" class="upload-result hidden"></div>
         </div>
@@ -640,10 +642,13 @@
         <!-- Step 3: background tools for large libraries -->
         <div class="card dms-when-docs">
           <div class="card-header">
-            <h3 style="margin:0;">Large libraries: tools that run in the background</h3>
+            <h3 style="margin:0;">Tools for large libraries</h3>
             <button type="button" class="badge badge-muted badge-btn" id="digestStatusPill" data-term="digest" title="What is a summary? Click for an explanation.">No summaries yet</button>
           </div>
-          <p class="muted" style="margin:4px 0 10px;font-size:13px;">A <span class="term" data-term="digest">summary</span> is a short overview of one document with key points and a map of which pages cover what. Create them so deep search and the <span class="term" data-term="assistant">AI Assistant</span> find the right pages in a big library. Tools run in the <span class="term" data-term="job">background</span>: keep working and watch the progress bars. The <span class="term" data-term="searchindex">search index</span> updates by itself.</p>
+          <details class="learn-more" style="margin:2px 0 10px;">
+            <summary>What do these tools do?</summary>
+            <p class="muted" style="font-size:13px;">A <span class="term" data-term="digest">summary</span> is a short overview of one document with key points and a map of which pages cover what. Create them so deep search and the <span class="term" data-term="assistant">AI Assistant</span> find the right pages in a big library. Tools run in the <span class="term" data-term="job">background</span>: keep working and watch the progress bars. The <span class="term" data-term="searchindex">search index</span> updates by itself.</p>
+          </details>
           <div class="corpus-tools">
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" title="Short summary + key points + a map of which pages cover what, for every document. Offline, a few seconds per 100 documents.">Summarize all documents</button>
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" data-job-mode="llm" title="Better summaries written by your local AI model. Slow: roughly 20–60 s per document.">Summarize with local AI (slow)</button>
