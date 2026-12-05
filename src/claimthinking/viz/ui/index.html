@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Claimthinking — Epistemic Research Workbench</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Navigation -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CT</div>
+        <div>
+          <div class="brand-title">Claimthinking <span class="badge badge-muted">v0.1</span></div>
+          <div class="brand-sub" id="vaultSummaryLine">Loading epistemic vault…</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="Primary Workspace Views">
+        <button class="nav-tab active" data-view="constellation" role="tab" aria-selected="true">
+          Hypothesis Constellation
+        </button>
+        <button class="nav-tab" data-view="ach" role="tab" aria-selected="false">
+          ACH Matrix
+        </button>
+        <button class="nav-tab" data-view="linter" role="tab" aria-selected="false">
+          Knowledge Linter
+          <span class="nav-pill" id="linterBadge">0</span>
+        </button>
+        <button class="nav-tab" data-view="benchmarks" role="tab" aria-selected="false">
+          Model Benchmarks
+        </button>
+        <button class="nav-tab" data-view="dms" role="tab" aria-selected="false">
+          Search &amp; DMS Vault
+        </button>
+        <button class="nav-tab" data-view="radar" role="tab" aria-selected="false">
+          Radar, Agents &amp; Collab
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <label class="field-inline" title="Attributed researcher identity for prompts, whiteboard notes, and audit logs">
+          <span class="badge badge-info" id="osBadge">OS</span>
+          <input type="text" id="activeUserInput" value="Alexander" style="width:110px;" aria-label="Active researcher name" />
+        </label>
+        <div class="privacy-chip" id="privacyShieldChip" title="Traffic Light Protocol boundary active">
+          <span class="dot dot-red"></span>
+          <span id="tlpRedCount">0</span> TLP:RED Air-Gapped
+        </div>
+        <button class="btn btn-secondary btn-sm" id="exportHtmlBtn" title="Download self-contained standalone HTML snapshot">
+          Export Snapshot
+        </button>
+        <button class="btn btn-ghost btn-sm" id="themeToggleBtn" aria-label="Toggle color theme">
+          Dark
+        </button>
+      </div>
+    </header>
+
+    <!-- Main View Stage -->
+    <main class="main-stage">
+
+      <!-- VIEW 1: HYPOTHESIS CONSTELLATION & TIMELINE + INSPECTOR -->
+      <section class="view active" id="view-constellation">
+        <div class="view-toolbar">
+          <div class="toolbar-group">
+            <div class="segmented" id="graphSubmodeGroup">
+              <button class="seg-btn active" data-submode="graph">Constellation Graph</button>
+              <button class="seg-btn" data-submode="timeline">Chronological Lineage</button>
+            </div>
+            <label class="field-inline">
+              <span>Focus Hypothesis:</span>
+              <select id="focusHypSelect"></select>
+            </label>
+            <label class="field-inline">
+              <span>TLP Filter:</span>
+              <select id="tlpFilterSelect">
+                <option value="ALL">All Levels</option>
+                <option value="TLP:RED">TLP:RED Only</option>
+                <option value="TLP:CLEAR">TLP:CLEAR Only</option>
+              </select>
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="showCandidatesToggle" checked />
+              <span>Show Candidates</span>
+            </label>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-secondary btn-sm" id="resetLayoutBtn">Re-center Graph</button>
+          </div>
+        </div>
+
+        <div class="split-workspace">
+          <div class="canvas-panel">
+            <!-- Interactive SVG Graph -->
+            <div id="graphContainer" class="graph-container">
+              <svg id="constellationSvg" width="100%" height="100%" aria-label="Epistemic Hypothesis Knowledge Graph"></svg>
+              <div class="graph-legend">
+                <span class="leg-item"><span class="swatch sw-hyp-supported"></span>Hypothesis (Supported/Leading)</span>
+                <span class="swatch-sep"></span>
+                <span class="leg-item"><span class="swatch sw-hyp-contested"></span>Contested</span>
+                <span class="leg-item"><span class="swatch sw-hyp-untested"></span>Untested (No Counter-Check)</span>
+                <span class="leg-item"><span class="swatch sw-claim"></span>Verified Claim</span>
+                <span class="leg-item"><span class="swatch sw-paper"></span>Paper Source</span>
+                <span class="leg-item"><span class="swatch sw-edge-contra"></span>Contradicts</span>
+              </div>
+            </div>
+
+            <!-- Chronological Lineage Subview -->
+            <div id="timelineContainer" class="timeline-container hidden"></div>
+          </div>
+
+          <!-- Right Epistemic Inspector Drawer -->
+          <aside class="inspector-panel" id="inspectorPanel">
+            <div class="inspector-empty" id="inspectorEmpty">
+              <h3>Select a Node to Inspect</h3>
+              <p>Click any hypothesis, claim, paper, or concept in the constellation to navigate its Toulmin structure, falsification criterion, supporting/contradicting links, and verbatim source quotes.</p>
+            </div>
+            <div id="inspectorContent" class="hidden"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 2: INTERACTIVE HEUER ACH MATRIX -->
+      <section class="view" id="view-ach">
+        <div class="view-toolbar">
+          <div class="toolbar-group">
+            <h2>Analysis of Competing Hypotheses (Heuer ACH Matrix)</h2>
+            <span class="muted">Least hard contradictions wins — not highest confirmation count.</span>
+          </div>
+          <div class="toolbar-group">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="achIncludeCandidates" checked />
+              <span>Show Unapproved Candidates</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="ach-ranking-strip" id="achRankingStrip"></div>
+        <div class="card table-card">
+          <div class="table-scroll">
+            <table class="ach-table" id="achTable"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: KNOWLEDGE LINTER & INTERVAL CONTRADICTION PLOTS -->
+      <section class="view" id="view-linter">
+        <div class="view-toolbar">
+          <div class="toolbar-group">
+            <h2>Deterministic Knowledge Linter (Zero AI)</h2>
+            <span class="muted">Checks verbatim quotes, SHACL shapes, Popper rules, SI dimensions, numeric clashes &amp; TLP leaks.</span>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-primary btn-sm" id="rerunLinterBtn">Re-run Linter</button>
+            <button class="btn btn-secondary btn-sm" id="viewShaclBtn">View SHACL Shapes</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="linterKpiGrid"></div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Measurement Interval &amp; Unit Consistency Plots</h3>
+              <span class="muted">Overlapping bars = compatible; disjoint red intervals = Z3/numeric contradiction</span>
+            </div>
+            <div id="intervalPlotsContainer" class="interval-plots"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Deterministic Linter Findings</h3>
+              <select id="linterSeverityFilter">
+                <option value="ALL">All Severities</option>
+                <option value="error">Errors Only</option>
+                <option value="warning">Warnings Only</option>
+                <option value="info">Info / Candidates</option>
+              </select>
+            </div>
+            <div id="linterIssuesList" class="issues-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: LOCAL VS FRONTIER BENCHMARK OBSERVATORY -->
+      <section class="view" id="view-benchmarks">
+        <div class="view-toolbar">
+          <div class="toolbar-group">
+            <h2>Local vs. Frontier/Edge Epistemic Benchmark Observatory</h2>
+            <span class="muted">Empirical strengths &amp; failure modes of local MoE models (e.g. qwen4:35b-a3b) + shared €100/mo lab economics.</span>
+          </div>
+          <div class="toolbar-group" id="liveBenchControls">
+            <select id="ollamaModelSelect"></select>
+            <button class="btn btn-primary btn-sm" id="runLiveBenchBtn">Run Live Local Benchmark</button>
+          </div>
+        </div>
+
+        <div class="banner-info">
+          <strong>Epistemic Transparency:</strong> Curated <code>reference_baseline</code> profiles are clearly separated from <code>measured_local_run</code> executions run live on your Ollama instance.
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Capability Radar (6 Research Verification Axes)</h3>
+              <span class="badge badge-info">Reference + Verified Hybrid</span>
+            </div>
+            <div class="chart-box">
+              <svg id="benchmarkRadarSvg" viewBox="0 0 460 360" class="responsive-svg"></svg>
+            </div>
+            <div id="radarLegend" class="inline-legend"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Cost vs. Epistemic Reliability Quadrant</h3>
+              <span class="badge badge-info">Why Deterministic Verification Matters</span>
+            </div>
+            <div class="chart-box">
+              <svg id="benchmarkScatterSvg" viewBox="0 0 460 320" class="responsive-svg"></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-grid mt-md">
+          <div class="card">
+            <div class="card-header">
+              <h3>Model Strengths &amp; Limitations Matrix</h3>
+            </div>
+            <div id="modelProfilesContainer" class="profiles-stack"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Economical Shared Lab Simulator (€100/mo Frontier Pool)</h3>
+              <span class="badge badge-success">Anti-Scooping + Cost Control</span>
+            </div>
+            <div class="sim-controls">
+              <label>
+                <span>Researchers sharing 1 seat: <strong id="simResVal">4</strong></span>
+                <input type="range" id="simResRange" min="1" max="12" value="4" />
+              </label>
+              <label>
+                <span>Papers / researcher / month: <strong id="simPapersVal">25</strong></span>
+                <input type="range" id="simPapersRange" min="5" max="80" step="5" value="25" />
+              </label>
+              <label>
+                <span>Confidential TLP:RED share: <strong id="simTlpVal">45%</strong></span>
+                <input type="range" id="simTlpRange" min="0" max="100" step="5" value="45" />
+              </label>
+            </div>
+            <div id="simResultsBox" class="sim-results"></div>
+          </div>
+        </div>
+
+        <div class="card mt-md">
+          <div class="card-header">
+            <h3>Measured Local Benchmark Runs (Live Ollama Executions)</h3>
+            <span id="liveBenchStatus" class="muted">Ready</span>
+          </div>
+          <div id="liveBenchmarkResults"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: EVIDENCE-BACKED SEARCH, MAXIM COUNTER-PROBE & DMS VAULT -->
+      <section class="view" id="view-dms">
+        <div class="view-toolbar">
+          <div class="toolbar-group">
+            <h2>Evidence-Backed Search &amp; DMS Standards Vault</h2>
+            <span class="muted">ISO 15489 · OAIS AIP · Dublin Core · W3C PROV-O · TLP Confidentiality</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <form id="evidenceSearchForm" class="search-bar">
+            <input type="text" id="searchQueryInput" placeholder="Ask a concrete research question or search terms (e.g., photocenter shift mas, orbital period)…" value="photocenter shift exoplanet" />
+            <label class="checkbox-inline">
+              <input type="checkbox" id="counterProbeToggle" checked />
+              <span>Run Maxim Counter-Probe (With vs. Without Maxims)</span>
+            </label>
+            <button type="submit" class="btn btn-primary">Search with Proof</button>
+          </form>
+          <div id="searchResultsContainer" class="search-results"></div>
+        </div>
+
+        <div class="card mt-md">
+          <div class="card-header">
+            <h3>Archival DMS Inventory &amp; Citation Exports</h3>
+            <div class="toolbar-group">
+              <button class="btn btn-secondary btn-sm" data-export-fmt="bibtex">BibTeX</button>
+              <button class="btn btn-secondary btn-sm" data-export-fmt="csl">CSL-JSON</button>
+              <button class="btn btn-secondary btn-sm" data-export-fmt="ris">RIS</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="dmsTable"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: POTENTIAL RADAR, AGENT TRAFFIC LIGHT & ECOSYSTEM APIS -->
+      <section class="view" id="view-radar">
+        <div class="view-toolbar">
+          <div class="toolbar-group">
+            <h2>Potential Radar, Agent Traffic Light &amp; *thinking Ecosystem Bridges</h2>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Potential Radar — Smallest Verifiable Contributions</h3>
+              <span class="badge badge-muted">5 Cited Criteria</span>
+            </div>
+            <div id="potentialRadarList" class="radar-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Agent Traffic Light &amp; Privacy Router</h3>
+              <span class="badge badge-muted">Rule 10 Guardrail</span>
+            </div>
+            <div class="traffic-form">
+              <label>
+                <span>Independent tasks / papers: <strong id="tlItemsVal">8</strong></span>
+                <input type="range" id="tlItemsRange" min="1" max="40" value="8" />
+              </label>
+              <label>
+                <span>Confidentiality Classification:</span>
+                <select id="tlTlpSelect">
+                  <option value="TLP:RED">TLP:RED (Unpublished / Air-Gapped)</option>
+                  <option value="TLP:AMBER">TLP:AMBER (Lab Restricted)</option>
+                  <option value="TLP:CLEAR" selected>TLP:CLEAR (Published Literature)</option>
+                </select>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="tlVerifierCheck" checked />
+                <span>Deterministic machine verifier active</span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="tlFrontierCheck" />
+                <span>Request Frontier Cloud escalation</span>
+              </label>
+            </div>
+            <div id="trafficLightOutput" class="traffic-output"></div>
+          </div>
+        </div>
+
+        <div class="card mt-md">
+          <div class="card-header">
+            <h3>Optional Modular Ecosystem Bridges (Peacethinking &amp; Quotethinking)</h3>
+            <span class="badge badge-info">TLP:RED Outbound Blocked</span>
+          </div>
+          <div id="ecosystemBridgesBox" class="ecosystem-grid"></div>
+        </div>
+
+        <div class="two-col-grid mt-md">
+          <div class="card">
+            <div class="card-header">
+              <h3>Multiplayer Epistemic Whiteboard</h3>
+              <span class="badge badge-success">Cross-OS Attributed Notes</span>
+            </div>
+            <form id="whiteboardForm" class="search-bar" style="margin-bottom:10px;">
+              <select id="wbTargetSelect"></select>
+              <select id="wbTypeSelect">
+                <option value="observation">Observation</option>
+                <option value="challenge">Challenge</option>
+                <option value="question">Question</option>
+                <option value="action">Action</option>
+              </select>
+              <input type="text" id="wbTextInput" placeholder="Post attributed observation or challenge to team whiteboard…" />
+              <button type="submit" class="btn btn-primary btn-sm">Post Note</button>
+            </form>
+            <div id="whiteboardList" class="issues-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Standardized Prompt Audit Ledger &amp; Multi-User Policy</h3>
+              <span class="badge badge-info">Windows · Linux · macOS · Docker</span>
+            </div>
+            <div id="accessPolicyBox" class="profiles-stack" style="margin-bottom:10px;"></div>
+            <div id="collabAuditBox" class="table-scroll"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Source Proof Spotlight / Export Modal -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modalTitle">Source Proof Spotlight</h3>
+        <button class="btn btn-ghost btn-sm" id="closeModalBtn">Close</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script id="claimthinking-snapshot" type="application/json"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

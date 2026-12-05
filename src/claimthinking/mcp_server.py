@@ -1,0 +1,444 @@
+"""Pure-Python JSON-RPC 2.0 MCP Server (stdio) for Claimthinking.
+
+Zero external MCP SDK requirement on Python 3.9+ so any IDE/agent (Antigravity,
+Claude Code, Cursor, local Ollama tool-use agents) receives deterministic citation
+verification, knowledge linting, hypothesis navigation, ACH matrices, and Agent
+Traffic Light governance over standard MCP tools, resources, and prompts.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Dict, IO, List, Optional
+
+from .agents import evaluate_agent_traffic_light, run_maxim_counter_probe
+from .benchmark import get_reference_model_profiles, list_ollama_models, load_saved_benchmarks
+from .collab import check_access_mode_policy, detect_runtime_environment, load_agent_audit, record_agent_event
+from .dms import build_dms_manifest, parse_tlp
+from .graph import ResearchVault, load_vault
+from .linter import export_shacl_shapes_ttl, lint_vault
+from .models import TLPLevel
+from .radar import evaluate_potential_radar
+from .search import SearchIndex
+from .verifier import verify_quote_against_paper
+
+
+MCP_PROTOCOL_VERSION = "2024-11-05"
+
+
+TOOL_DEFINITIONS: List[Dict[str, Any]] = [
+    {
+        "name": "search_evidence",
+        "description": "Search papers and approved claims with strict Evidence vs. Synthesis separation and zero-guess threshold refusal.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Research query or technical terms."},
+                "limit": {"type": "integer", "default": 6},
+                "include_candidates": {"type": "boolean", "default": False},
+                "apply_maxims": {"type": "boolean", "default": True},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "verify_quote",
+        "description": "Deterministically verify whether a verbatim quote appears on the cited page of a vault paper.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "citation_key": {"type": "string"},
+                "quote": {"type": "string"},
+                "page": {"type": "integer"},
+            },
+            "required": ["citation_key", "quote"],
+        },
+    },
+    {
+        "name": "navigate_hypothesis",
+        "description": "Return a hypothesis neighborhood (supporting, contradicting, candidate claims, Toulmin tree, and papers).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "hypothesis_id": {"type": "string"},
+            },
+            "required": ["hypothesis_id"],
+        },
+    },
+    {
+        "name": "get_ach_matrix",
+        "description": "Evaluate competing hypotheses in a Heuer ACH Matrix ranked by fewest hard contradictions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "competing_group": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "lint_knowledge_graph",
+        "description": "Run the deterministic Knowledge Linter (provenance, SHACL rules, Popper falsification, SI units, numeric contradictions, TLP privacy).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "maxim_counter_probe",
+        "description": "Compare search rankings with vs. without maxims to detect methodological bias.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "agent_traffic_light",
+        "description": "Evaluate task scale, TLP privacy constraints, and multi-agent cost/verifier guardrails.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "num_items": {"type": "integer"},
+                "has_machine_verifier": {"type": "boolean"},
+                "tlp": {"type": "string", "default": "TLP:CLEAR"},
+                "requires_frontier_reasoning": {"type": "boolean", "default": False},
+                "max_spend_eur": {"type": "number", "default": 0.0},
+            },
+            "required": ["num_items", "has_machine_verifier"],
+        },
+    },
+    {
+        "name": "potential_radar",
+        "description": "Rank open research problems across 5 cited criteria and propose smallest verifiable contributions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "model_benchmarks",
+        "description": "Return local vs. frontier epistemic benchmark profiles, saved Ollama runs, and available local Ollama models.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "log_agent_prompt",
+        "description": "Record a standardized, researcher-attributed prompt/action audit entry across Windows/Linux/macOS with ToS & TLP compliance check.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "researcher": {"type": "string"},
+                "agent_client": {"type": "string", "default": "mcp"},
+                "model_id": {"type": "string", "default": "ollama:qwen4:35b-a3b"},
+                "access_mode": {"type": "string", "default": "local_ollama_cluster"},
+                "tlp": {"type": "string", "default": "TLP:CLEAR"},
+                "prompt_summary": {"type": "string"},
+                "estimated_tokens": {"type": "integer", "default": 0},
+            },
+            "required": ["prompt_summary"],
+        },
+    },
+]
+
+
+PROMPT_DEFINITIONS: List[Dict[str, Any]] = [
+    {
+        "name": "adversarial-falsify",
+        "description": "Challenge a hypothesis using verified counter-evidence and Heuer ACH prioritization.",
+        "arguments": [
+            {"name": "hypothesis_id", "description": "Target hypothesis ID (e.g. H-001)", "required": True}
+        ],
+    },
+    {
+        "name": "toulmin-extract",
+        "description": "Extract a candidate claim with verbatim quote, page locator, and Toulmin role.",
+        "arguments": [
+            {"name": "citation_key", "description": "Paper ID in vault", "required": True}
+        ],
+    },
+]
+
+
+class ClaimthinkingMCPServer:
+    """Stateful MCP JSON-RPC 2.0 handler bound to a Claimthinking vault."""
+
+    def __init__(self, vault_dir: Path):
+        self.vault_dir = Path(vault_dir)
+        self.vault: ResearchVault = load_vault(self.vault_dir)
+        self.index = SearchIndex(self.vault_dir / ".claimthinking" / "index.sqlite")
+        self.index.rebuild(list(self.vault.papers.values()), list(self.vault.claims.values()))
+
+    def refresh_vault(self) -> None:
+        """Reload vault files from disk and rebuild index."""
+        self.vault = load_vault(self.vault_dir)
+        self.index.rebuild(list(self.vault.papers.values()), list(self.vault.claims.values()))
+
+    def handle_request(self, req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Process a single JSON-RPC 2.0 message and return a response dict (or None for notifications)."""
+        req_id = req.get("id")
+        method = req.get("method", "")
+        params = req.get("params") or {}
+
+        # Notifications have no id and expect no reply
+        if req_id is None and method.startswith("notifications/"):
+            return None
+
+        try:
+            if method == "initialize":
+                return self._ok(
+                    req_id,
+                    {
+                        "protocolVersion": MCP_PROTOCOL_VERSION,
+                        "capabilities": {
+                            "tools": {"listChanged": False},
+                            "resources": {"subscribe": False, "listChanged": False},
+                            "prompts": {"listChanged": False},
+                        },
+                        "serverInfo": {
+                            "name": "claimthinking-mcp",
+                            "version": "0.1.0",
+                        },
+                    },
+                )
+            if method == "ping":
+                return self._ok(req_id, {})
+            if method == "tools/list":
+                return self._ok(req_id, {"tools": TOOL_DEFINITIONS})
+            if method == "tools/call":
+                return self._ok(req_id, self._call_tool(params.get("name", ""), params.get("arguments") or {}))
+            if method == "resources/list":
+                return self._ok(req_id, {"resources": self._list_resources()})
+            if method == "resources/read":
+                return self._ok(req_id, self._read_resource(params.get("uri", "")))
+            if method == "prompts/list":
+                return self._ok(req_id, {"prompts": PROMPT_DEFINITIONS})
+            if method == "prompts/get":
+                return self._ok(req_id, self._get_prompt(params.get("name", ""), params.get("arguments") or {}))
+            return self._err(req_id, -32601, f"Method not found: {method}")
+        except KeyError as exc:
+            return self._err(req_id, -32602, str(exc))
+        except Exception as exc:
+            return self._err(req_id, -32000, str(exc))
+
+    def _call_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        payload: Any
+        if name == "search_evidence":
+            res = self.index.search(
+                query=str(args.get("query", "")),
+                limit=int(args.get("limit", 6)),
+                include_candidates=bool(args.get("include_candidates", False)),
+                maxims=self.vault.maxims if args.get("apply_maxims", True) else [],
+            )
+            payload = {
+                "query": res.query,
+                "found": res.found,
+                "message": res.message,
+                "evidenced_hits": [asdict(h) for h in res.evidenced_hits],
+                "unverified_hits": [asdict(h) for h in res.unverified_hits],
+                "synthesis": res.synthesis,
+                "maxims_applied": res.maxims_applied,
+            }
+        elif name == "verify_quote":
+            ckey = str(args.get("citation_key", ""))
+            paper = self.vault.papers.get(ckey)
+            vres = verify_quote_against_paper(
+                quote=str(args.get("quote", "")),
+                paper=paper,
+                cited_page=args.get("page"),
+                citation_key=ckey,
+            )
+            payload = {
+                "status": vres.status.value,
+                "citation_key": vres.citation_key,
+                "cited_page": vres.page,
+                "matched_page": vres.matched_page,
+                "similarity": vres.similarity,
+                "context_excerpt": vres.context_excerpt,
+                "reason": vres.reason,
+            }
+        elif name == "navigate_hypothesis":
+            payload = self.vault.get_hypothesis_neighborhood(str(args["hypothesis_id"]))
+        elif name == "get_ach_matrix":
+            payload = self.vault.get_ach_matrix(group=args.get("competing_group"))
+        elif name == "lint_knowledge_graph":
+            payload = lint_vault(self.vault)
+        elif name == "maxim_counter_probe":
+            payload = run_maxim_counter_probe(
+                query=str(args.get("query", "")),
+                maxims=self.vault.maxims,
+                search_fn=self.index.search,
+            )
+        elif name == "agent_traffic_light":
+            dec = evaluate_agent_traffic_light(
+                num_items=int(args.get("num_items", 1)),
+                has_machine_verifier=bool(args.get("has_machine_verifier", False)),
+                tlp=parse_tlp(args.get("tlp"), TLPLevel.CLEAR),
+                requires_frontier_reasoning=bool(args.get("requires_frontier_reasoning", False)),
+                max_spend_eur=float(args.get("max_spend_eur", 0.0)),
+            )
+            payload = asdict(dec)
+        elif name == "potential_radar":
+            payload = evaluate_potential_radar(self.vault)
+        elif name == "model_benchmarks":
+            payload = {
+                "reference_profiles": get_reference_model_profiles(),
+                "saved_local_runs": load_saved_benchmarks(self.vault_dir / ".claimthinking" / "benchmarks"),
+                "ollama_models": list_ollama_models(),
+            }
+        elif name == "log_agent_prompt":
+            tlp_lvl = parse_tlp(args.get("tlp"), TLPLevel.CLEAR)
+            access_mode = str(args.get("access_mode") or "local_ollama_cluster")
+            policy = check_access_mode_policy(access_mode, tlp_lvl)
+            env_info = detect_runtime_environment()
+            ev = record_agent_event(
+                vault_dir=self.vault_dir,
+                researcher=str(args.get("researcher") or env_info["default_user"]),
+                action="mcp_prompt",
+                prompt_summary=str(args.get("prompt_summary") or ""),
+                agent_client=str(args.get("agent_client") or "mcp"),
+                model_id=str(args.get("model_id") or "ollama:qwen4:35b-a3b"),
+                access_mode=access_mode,
+                tlp=tlp_lvl.value,
+                estimated_tokens=int(args.get("estimated_tokens") or 0),
+                verified_outcome="allowed" if policy["allowed"] else "policy_blocked",
+            )
+            payload = {
+                "logged": asdict(ev),
+                "policy": policy,
+                "audit_totals": load_agent_audit(self.vault_dir, limit=10)["by_researcher"],
+            }
+        else:
+            raise KeyError(f"Unknown MCP tool: {name}")
+
+        return {
+            "content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}],
+            "isError": False,
+        }
+
+    def _list_resources(self) -> List[Dict[str, Any]]:
+        resources = [
+            {
+                "uri": "claimthinking://vault/dms-manifest",
+                "name": "DMS Inventory Manifest (ISO 15489 / Dublin Core)",
+                "mimeType": "application/json",
+            },
+            {
+                "uri": "claimthinking://vault/shacl-shapes",
+                "name": "W3C SHACL Epistemic Graph Shapes",
+                "mimeType": "text/turtle",
+            },
+            {
+                "uri": "claimthinking://vault/maxims",
+                "name": "Active Methodological Maxims",
+                "mimeType": "text/markdown",
+            },
+        ]
+        for hid in sorted(self.vault.hypotheses):
+            resources.append(
+                {
+                    "uri": f"claimthinking://hypotheses/{hid}",
+                    "name": f"Hypothesis {hid}: {self.vault.hypotheses[hid].title}",
+                    "mimeType": "application/json",
+                }
+            )
+        return resources
+
+    def _read_resource(self, uri: str) -> Dict[str, Any]:
+        if uri == "claimthinking://vault/dms-manifest":
+            text = json.dumps(build_dms_manifest(list(self.vault.papers.values())), indent=2)
+            mime = "application/json"
+        elif uri == "claimthinking://vault/shacl-shapes":
+            text = export_shacl_shapes_ttl()
+            mime = "text/turtle"
+        elif uri == "claimthinking://vault/maxims":
+            text = "\n".join(f"- {m}" for m in self.vault.maxims)
+            mime = "text/markdown"
+        elif uri.startswith("claimthinking://hypotheses/"):
+            hid = uri.split("claimthinking://hypotheses/", 1)[1]
+            text = json.dumps(self.vault.get_hypothesis_neighborhood(hid), indent=2)
+            mime = "application/json"
+        else:
+            raise KeyError(f"Unknown resource URI: {uri}")
+        return {"contents": [{"uri": uri, "mimeType": mime, "text": text}]}
+
+    def _get_prompt(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        if name == "adversarial-falsify":
+            hid = str(args.get("hypothesis_id", "H-001"))
+            hood = self.vault.get_hypothesis_neighborhood(hid)
+            return {
+                "description": f"Adversarial falsification prompt for {hid}",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": {
+                            "type": "text",
+                            "text": (
+                                f"Review hypothesis {hid} ({hood['hypothesis']['title']}) and its "
+                                f"falsification criterion: '{hood['hypothesis']['falsification_criterion']}'. "
+                                "Use verify_quote and get_ach_matrix to surface the strongest counter-evidence."
+                            ),
+                        },
+                    }
+                ],
+            }
+        if name == "toulmin-extract":
+            ckey = str(args.get("citation_key", ""))
+            return {
+                "description": f"Toulmin claim extraction prompt for {ckey}",
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": {
+                            "type": "text",
+                            "text": (
+                                f"Inspect paper '{ckey}', extract candidate claims with exact verbatim quotes "
+                                "and page numbers, verify each via verify_quote, and classify its Toulmin role."
+                            ),
+                        },
+                    }
+                ],
+            }
+        raise KeyError(f"Unknown prompt: {name}")
+
+    @staticmethod
+    def _ok(req_id: Any, result: Dict[str, Any]) -> Dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+    @staticmethod
+    def _err(req_id: Any, code: int, message: str) -> Dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+
+def run_stdio_server(
+    vault_dir: Path,
+    stdin: Optional[IO[str]] = None,
+    stdout: Optional[IO[str]] = None,
+) -> None:
+    """Run line-delimited JSON-RPC 2.0 MCP loop over stdio."""
+    in_stream = stdin or sys.stdin
+    out_stream = stdout or sys.stdout
+    server = ClaimthinkingMCPServer(vault_dir=vault_dir)
+
+    for raw_line in in_stream:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError as exc:
+            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
+            out_stream.write(json.dumps(err) + "\n")
+            out_stream.flush()
+            continue
+
+        resp = server.handle_request(req)
+        if resp is not None:
+            out_stream.write(json.dumps(resp, ensure_ascii=False) + "\n")
+            out_stream.flush()

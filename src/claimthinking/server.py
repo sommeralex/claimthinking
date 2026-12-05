@@ -1,0 +1,341 @@
+"""Local HTTP API and Visualization Studio Server for Claimthinking."""
+
+from __future__ import annotations
+
+import json
+import urllib.parse
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from .agents import run_maxim_counter_probe
+from .benchmark import (
+    get_reference_model_profiles,
+    list_ollama_models,
+    load_saved_benchmarks,
+    run_live_ollama_benchmark,
+)
+from .collab import (
+    add_whiteboard_note,
+    check_access_mode_policy,
+    detect_runtime_environment,
+    load_agent_audit,
+    load_whiteboard_notes,
+    record_agent_event,
+)
+from .dms import build_dms_manifest, export_bibtex, export_csl_json, export_ris, parse_tlp
+from .graph import ResearchVault, load_vault
+from .linter import export_shacl_shapes_ttl, lint_vault
+from .models import TLPLevel, VerificationStatus
+from .radar import evaluate_potential_radar
+from .search import SearchIndex
+from .viz.exporter import render_standalone_html
+
+
+_UI_DIR = Path(__file__).parent / "viz" / "ui"
+
+
+def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> Dict[str, Any]:
+    """Assemble the full deterministic workspace state JSON for the Visualization Studio."""
+    vault: ResearchVault = load_vault(vault_dir)
+    if exclude_tlp_red:
+        vault.papers = {k: v for k, v in vault.papers.items() if v.tlp != TLPLevel.RED}
+        vault.claims = {
+            k: v
+            for k, v in vault.claims.items()
+            if v.tlp != TLPLevel.RED and (not v.source or v.source in vault.papers)
+        }
+        vault.hypotheses = {k: v for k, v in vault.hypotheses.items() if v.tlp != TLPLevel.RED}
+        from .graph import _build_graph_topology
+        _build_graph_topology(vault)
+
+    linter = lint_vault(vault)
+    ach = vault.get_ach_matrix()
+    timeline = vault.get_chronological_timeline()
+    radar = evaluate_potential_radar(vault)
+    papers_list = list(vault.papers.values())
+
+    neighborhoods = {
+        hid: vault.get_hypothesis_neighborhood(hid) for hid in sorted(vault.hypotheses)
+    }
+
+    claims_payload = []
+    for cid in sorted(vault.claims):
+        c = vault.claims[cid]
+        verified = (
+            c.verification is not None
+            and c.verification.status == VerificationStatus.VERIFIED
+        )
+        claims_payload.append(
+            {
+                "id": c.id,
+                "title": c.title,
+                "source": c.source,
+                "page": c.page,
+                "quote": c.quote,
+                "statement": c.statement,
+                "kind": c.kind,
+                "status": c.status.value,
+                "tlp": c.tlp.value,
+                "supports": c.supports,
+                "contradicts": c.contradicts,
+                "quantity": c.quantity,
+                "value": c.value,
+                "uncertainty": c.uncertainty,
+                "unit": c.unit,
+                "verified": verified,
+                "verification_status": (
+                    c.verification.status.value if c.verification else "unverified"
+                ),
+                "verification_reason": c.verification.reason if c.verification else "",
+            }
+        )
+
+    hypotheses_payload = []
+    for hid in sorted(vault.hypotheses):
+        h = vault.hypotheses[hid]
+        eff_status = h.status.value if h.counter_evidence_checked else "untested"
+        hypotheses_payload.append(
+            {
+                "id": h.id,
+                "title": h.title,
+                "statement": h.statement,
+                "status": eff_status,
+                "declared_status": h.status.value,
+                "tlp": h.tlp.value,
+                "falsification_criterion": h.falsification_criterion,
+                "counter_evidence_checked": h.counter_evidence_checked,
+                "competing_group": h.competing_group,
+                "toulmin": asdict(h.toulmin),
+            }
+        )
+
+    papers_payload = [
+        {
+            "id": p.id,
+            "title": p.title,
+            "authors": p.authors,
+            "year": p.year,
+            "venue": p.venue,
+            "doi": p.doi,
+            "arxiv_id": p.arxiv_id,
+            "tlp": p.tlp.value,
+            "abstract": p.abstract,
+            "sha256": p.sha256,
+            "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages],
+        }
+        for p in sorted(papers_list, key=lambda x: x.id)
+    ]
+
+    return {
+        "vault_root": str(vault_dir),
+        "maxims": vault.maxims,
+        "papers": papers_payload,
+        "claims": claims_payload,
+        "hypotheses": hypotheses_payload,
+        "concepts": list(vault.concepts.values()),
+        "graph": vault.to_graph_payload(),
+        "neighborhoods": neighborhoods,
+        "timeline": timeline,
+        "ach": ach,
+        "linter": linter,
+        "shacl_ttl": export_shacl_shapes_ttl(),
+        "dms_manifest": build_dms_manifest(papers_list),
+        "dms_exports": {
+            "bibtex": export_bibtex(papers_list),
+            "csl_json": export_csl_json(papers_list),
+            "ris": export_ris(papers_list),
+        },
+        "radar": radar,
+        "benchmarks": {
+            "reference_profiles": get_reference_model_profiles(),
+            "saved_local_runs": (
+                load_saved_benchmarks(vault_dir / ".claimthinking" / "benchmarks")
+                or load_saved_benchmarks(vault_dir / "benchmarks")
+            ),
+            "ollama_models": list_ollama_models(),
+        },
+        "runtime_env": detect_runtime_environment(),
+        "collab_audit": load_agent_audit(vault_dir, limit=40),
+        "whiteboard": load_whiteboard_notes(vault_dir),
+    }
+
+
+def make_handler(vault_dir: Path):
+    """Build a request handler bound to `vault_dir`."""
+
+    class ClaimthinkingHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return  # Keep CLI stdout quiet during server runs
+
+        def _send_bytes(self, code: int, body: bytes, content_type: str, extra_headers: Optional[Dict[str, str]] = None) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_json(self, code: int, data: Any) -> None:
+            raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self._send_bytes(code, raw, "application/json; charset=utf-8")
+
+        def do_GET(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            if path in ("/", "/index.html"):
+                self._send_bytes(200, (_UI_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+                return
+            if path == "/styles.css":
+                self._send_bytes(200, (_UI_DIR / "styles.css").read_bytes(), "text/css; charset=utf-8")
+                return
+            if path == "/app.js":
+                self._send_bytes(200, (_UI_DIR / "app.js").read_bytes(), "application/javascript; charset=utf-8")
+                return
+
+            if path == "/api/workspace":
+                self._send_json(200, build_workspace_payload(vault_dir))
+                return
+
+            if path == "/api/search":
+                q = (qs.get("q") or [""])[0]
+                probe = (qs.get("probe") or ["0"])[0] == "1"
+                user = (qs.get("user") or [self.headers.get("X-Claimthinking-User") or ""])[0]
+                vault = load_vault(vault_dir)
+                idx = SearchIndex(vault_dir / ".claimthinking" / "index.sqlite")
+                idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+                s_res = idx.search(q, maxims=vault.maxims)
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action="search_evidence",
+                    prompt_summary=q,
+                    agent_client="web-ui",
+                    model_id="deterministic-fts5",
+                    verified_outcome="found" if s_res.found else "no_hits",
+                )
+                out: Dict[str, Any] = {
+                    "search": {
+                        "query": s_res.query,
+                        "found": s_res.found,
+                        "message": s_res.message,
+                        "evidenced_hits": [asdict(h) for h in s_res.evidenced_hits],
+                        "unverified_hits": [asdict(h) for h in s_res.unverified_hits],
+                        "synthesis": s_res.synthesis,
+                        "maxims_applied": s_res.maxims_applied,
+                    }
+                }
+                if probe:
+                    out["counter_probe"] = run_maxim_counter_probe(q, vault.maxims, idx.search)
+                out["collab_audit"] = load_agent_audit(vault_dir, limit=40)
+                self._send_json(200, out)
+                return
+
+            if path == "/api/collab/audit":
+                self._send_json(200, load_agent_audit(vault_dir, limit=80))
+                return
+
+            if path == "/api/collab/notes":
+                self._send_json(200, {"notes": load_whiteboard_notes(vault_dir)})
+                return
+
+            if path == "/api/export/html":
+                html = render_standalone_html(build_workspace_payload(vault_dir))
+                self._send_bytes(
+                    200,
+                    html.encode("utf-8"),
+                    "text/html; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="claimthinking-snapshot.html"'},
+                )
+                return
+
+            self._send_json(404, {"error": f"Not found: {path}"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            length = int(self.headers.get("Content-Length") or 0)
+            raw_body = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                body = json.loads(raw_body.decode("utf-8"))
+            except json.JSONDecodeError:
+                self._send_json(400, {"error": "Invalid JSON body"})
+                return
+
+            if parsed.path == "/api/benchmarks/run":
+                model = str(body.get("model") or "qwen4:35b-a3b")
+                user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                try:
+                    report = run_live_ollama_benchmark(
+                        model=model,
+                        save_dir=vault_dir / ".claimthinking" / "benchmarks",
+                    )
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=user,
+                        action="benchmark_run",
+                        prompt_summary=f"Epistemic benchmark suite on {model}",
+                        agent_client="web-ui",
+                        model_id=f"ollama:{model}",
+                        verified_outcome=f"{report['passed_cases']}/{report['total_cases']}",
+                    )
+                    self._send_json(200, report)
+                except Exception as exc:
+                    self._send_json(502, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/collab/event":
+                tlp_lvl = parse_tlp(body.get("tlp"), TLPLevel.CLEAR)
+                access_mode = str(body.get("access_mode") or "local_ollama_cluster")
+                policy = check_access_mode_policy(access_mode, tlp_lvl)
+                ev = record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=str(body.get("researcher") or ""),
+                    action=str(body.get("action") or "prompt"),
+                    prompt_summary=str(body.get("prompt_summary") or ""),
+                    agent_client=str(body.get("agent_client") or "web-ui"),
+                    model_id=str(body.get("model_id") or "ollama:qwen4:35b-a3b"),
+                    access_mode=access_mode,
+                    tlp=tlp_lvl.value,
+                    estimated_tokens=int(body.get("estimated_tokens") or 0),
+                    estimated_cost_eur=float(body.get("estimated_cost_eur") or 0.0),
+                    verified_outcome="allowed" if policy["allowed"] else "policy_blocked",
+                )
+                self._send_json(200, {"event": asdict(ev), "policy": policy, "audit": load_agent_audit(vault_dir, limit=40)})
+                return
+
+            if parsed.path == "/api/collab/notes":
+                text = str(body.get("text") or "").strip()
+                if not text:
+                    self._send_json(400, {"error": "Note text must not be empty"})
+                    return
+                note = add_whiteboard_note(
+                    vault_dir=vault_dir,
+                    researcher=str(body.get("researcher") or ""),
+                    target_id=str(body.get("target_id") or "general"),
+                    note_type=str(body.get("note_type") or "observation"),
+                    text=text,
+                )
+                self._send_json(200, {"note": note, "notes": load_whiteboard_notes(vault_dir)})
+                return
+
+            self._send_json(404, {"error": f"Not found: {parsed.path}"})
+
+    return ClaimthinkingHandler
+
+
+def serve_vault(vault_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
+    """Start the local HTTP Visualization Studio server."""
+    server = ThreadingHTTPServer((host, port), make_handler(Path(vault_dir)))
+    print(f"Claimthinking Visualization Studio serving vault '{vault_dir}' at http://{host}:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down Claimthinking server.")
+    finally:
+        server.server_close()

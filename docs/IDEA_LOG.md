@@ -1,0 +1,85 @@
+# Claimthinking — Idea & Prompt Log
+
+> Chronological ledger of core hypotheses, strategic insights, architectural decisions, open questions, and prompt evolutions captured in English per [`AGENTS.md`](../AGENTS.md).
+
+---
+
+## 2026-12-05 — Core Vision, Anti-Scooping Hypothesis, Local vs. Frontier Benchmarking, and Ecosystem Naming
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `vision`, `anti-scooping`, `visualization`, `local-models`, `qwen4:35b-a3b`, `dms-standards`, `economics`, `mcp`, `ecosystem`, `naming`
+- **User Prompt / Core Ideas:**
+  1. Build an open-source research workbench inspired by `paper-bibliothek.pdf` ("Dein Forschungs-System"), prioritizing **exceptional visualization** so researchers can (a) visually **navigate through their hypotheses** and (b) **verify them** deterministically against facts and open-source verification tools.
+  2. Keep everything **maximally modular, open, and standards-compatible**—with full **MCP** and multi-agent capabilities, including **local open-weight models**.
+  3. **Benchmark local vs. edge/frontier models** (visualize, display, reference, and implement runnable harnesses)—specifically highlighting models like `qwen4:35b-a3b`, which are strong locally, while helping researchers empirically understand their exact failure modes and limitations relative to frontier models.
+  4. Adhere to **Document Management System (DMS) standards** (ISO 15489, OAIS, Dublin Core, W3C PROV-O, CSL-JSON/BibTeX, SHACL, TLP confidentiality).
+  5. **Market Differentiation & Core Hypothesis:** Researchers will become increasingly cautious about publishing complete papers openly because frontier AI systems absorb and synthesize breakthroughs ("eating away" researcher advantage, e.g., Claude). Consequently, scientists will publish more selectively/restrictively and operate much more locally on private scientific documents. Simultaneously, researchers operate under tight financial constraints and want economical workflows—including pooling/sharing a single expensive €100/month Claude subscription alongside zero-marginal-cost local models.
+  6. **Assess Matthias's / Source PDF Alignment:** Check to what extent the PDF proposal (`paper-bibliothek.pdf`) understood and reflected the user's core hypothesis.
+  7. **Agent Governance & Translation:** Enforce English-only documentation, continuous capture of important prompt ideas, and continuous feature-progress tracking in agent rules; translate `paper-bibliothek.pdf` completely into English.
+  8. **Naming & Ecosystem Bridge:** User provided repo `https://github.com/sommeralex/claimthinking.git` plus naming brainstorms (`VeriCite`, `ProofLint`, `Falsify`, `Grounded`, `CiteGraph`, `ClaimBase`, `Rigor`, etc.) and noted: *"the project is called [Claimthinking / slip: quotethinking] and should (later) allow useful APIs from peacethinking. and quotethinking can also be integrated optionally."*
+- **Synthesis & Architectural Implications:**
+  - **Project Naming Resolution:** Resolved the repo & `*thinking` family naming (`Peacethinking` → `Quotethinking` → **`Claimthinking`**), while flagging the user's slip of the tongue ("the project is called quotethinking... and we can optionally integrate quotethinking too") clearly for explicit confirmation.
+  - **Proposal Gap Analysis:** `paper-bibliothek.pdf` captured Peacethinking's core epistemic patterns well (Git text-as-truth, verbatim quote verification, active counter-evidence / Steelmanning, ACH matrix, deterministic Knowledge Linter, Agent Traffic Light) **but missed three pillars of the user's core hypothesis**: (1) it locked reasoning to a single-user €100/mo Claude Max IDE seat instead of true local LLM autonomy (`qwen4:35b-a3b`) + shared economical hybrid pooling; (2) it promoted early public sharing (OSF, ExoFOP, Zenodo, Vercel web app) without a **TLP Privacy Firewall** or selective disclosure against AI scooping; (3) it reduced visualization to Obsidian's generic graph + one minimal HTML slice rather than an interactive Hypothesis Constellation, Toulmin Inspector, interactive ACH Matrix, and Model Benchmark Observatory.
+  - **Architecture Built:** Designed a zero-lock-in, Python-first modular engine + interactive Web Visualization Studio + pure JSON-RPC 2.0 MCP Server + runnable Ollama benchmark harness + optional Peacethinking & Quotethinking API connectors.
+- **Status / Linked Files:**
+  - Rules: [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`GEMINI.md`](../GEMINI.md), [`.cursorrules`](../.cursorrules)
+  - Translation: [`docs/source-guide/research-system-guide.en.md`](source-guide/research-system-guide.en.md)
+  - Strategy & Matthias Assessment: [`docs/PROPOSAL_REVIEW_AND_STRATEGY.md`](PROPOSAL_REVIEW_AND_STRATEGY.md)
+  - Feature Tracker: [`docs/FEATURES.md`](FEATURES.md)
+
+---
+
+## 2026-12-05 — Empirical Discovery: Live `qwen4:35b-a3b` Benchmark Trade-Offs
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen (testing local Ollama `qwen4:35b-a3b`)
+- **Topic / Tags:** `benchmark`, `qwen4:35b-a3b`, `local-models`, `failure-modes`, `deterministic-linter`
+- **Core Finding:**
+  - Executed the 6-task Claimthinking Epistemic Benchmark Suite live against `qwen4:35b-a3b` on local Apple Silicon (`http://localhost:11434`, `think=false`, `temperature=0.0`, `num_predict=320`).
+  - **Measured Performance:** `4/6` passed (`overall_score: 0.667`, `36.6 tok/s` average, `57.3 tok/s` peak on quote extraction, `174.5 ms` on zero-hit refusal).
+  - **Strengths Observed:** Preserved exact verbatim quotes + page numbers (`BM-01`), abstained cleanly without inventing numbers when evidence was absent (`BM-02`), surfaced the strongest contradicting mechanism rather than agreeing sycophantically (`BM-03`), and accurately parsed single numeric measurements + uncertainty + unit (`BM-05`).
+  - **Concrete Limitations Observed:**
+    1. *Output Budget Truncation (`BM-04`):* Multi-field Toulmin JSON extraction expanded into verbose prose inside fields and truncated before emitting the closing `}`.
+    2. *Instruction-Following Drift on Multi-Step Unit Math (`BM-06`):* Even when explicitly instructed `"Return ONLY a JSON object"`, `qwen4:35b-a3b` reverted to a step-by-step Markdown essay converting `%` to `ppm` and exhausted its output budget before emitting JSON.
+- **Architectural Implication:** Confirms Claimthinking's core thesis visually and empirically—local 3B-active MoE models (`qwen4:35b-a3b`) are fast, free, and `TLP:RED`-safe for retrieval/triage/single-claim extraction, **but must be paired with schema-enforced JSON decoding (`format: "json"`) and deterministic Python solvers (`units.py`, `linter.py`)** rather than trusting raw LLM prose for multi-step numeric consistency.
+
+---
+
+## 2026-12-05 — Matthias's Multiplayer Fixation, Shared-VM ToS Limits & Cross-OS / Docker Architecture
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `multiplayer`, `whiteboard`, `tos-compliance`, `prompt-audit`, `windows`, `linux`, `macos`, `docker`
+- **User Prompt / Core Ideas:**
+  - User shared 3 screenshots from Matthias's research & WhatsApp discussion highlighting what Matthias is fixated on:
+    1. **Multiplayer collaboration / Whiteboard UX** (comparing Slack `@Claude` co-prompting, Cursor Multiplayer Projects, Poe group chats, and TypingMind/LibreChat/Stoa/Claude Together).
+    2. **Sharing one Claude subscription across multiple researchers via a remote VM**, motivated by tight research budgets (€100/mo seat cost).
+    3. **Full Windows, Linux, and macOS compatibility**, ideally packaged via **Docker**, plus **standardized agent prompt attribution** logging *who* prompted *what* across platforms.
+- **Synthesis & Architectural Implications:**
+  - **Legal / ToS Reality:** Personal consumer subscriptions (Claude Max/Pro, Gemini consumer plans) are single-user licenses; multiplexing multiple individuals onto one personal IDE subscription via a remote VM violates standard Terms of Service, risks account termination, and destroys individual auditability.
+  - **Legal & Superior Claimthinking Solution:** Built [`src/claimthinking/collab.py`](../src/claimthinking/collab.py) + Docker support ([`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml)) providing:
+    1. **Standardized Cross-OS Prompt Audit Ledger (`collab_audit.jsonl`):** Records every query/action with `researcher`, `os_platform` (Windows/Linux/macOS/Docker), `agent_client`, `model_id`, `access_mode`, `tlp`, and token/cost attribution.
+    2. **Explicit ToS Policy Guard (`check_access_mode_policy`):** Flags `shared_personal_vm_seat` as discouraged/blocked while cleanly supporting (a) `local_ollama_cluster` (100% legal multi-user shared workstation running `qwen4:35b-a3b` at €0/mo with `TLP:RED` safety) and (b) `official_api_key_pool` (pay-per-token API pool / LibreChat / Team tier with per-researcher ledger tracking for `TLP:CLEAR` tasks).
+    3. **Multiplayer Epistemic Whiteboard:** Embedded directly into the Visualization Studio (`Radar, Agents & Collab` view) so researchers across Windows, macOS, and Linux drop attributed challenges/observations onto hypotheses without breaking plain-text Git truth.
+    4. **Docker + Native Cross-Platform Parity:** Containerized Studio + `OLLAMA_BASE_URL` host-gateway bridging works identically on Windows Docker Desktop, macOS, and Linux.
+
+---
+
+## 2026-12-05 — Vercel Static Demo Deployment Strategy (Path C Preview vs. Local Vault)
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `vercel`, `deployment`, `static-demo`, `tlp-red`, `economics`
+- **User Prompt / Core Idea:** Asked whether the interactive Claimthinking demo can be hosted cleanly on Vercel for Matthias given the Python/UI stack.
+- **Synthesis & Architectural Implications:**
+  - **Best Fit on Vercel:** A **zero-backend static deployment** (`vercel.json` + `scripts/build_vercel_demo.py` generating `dist-vercel/index.html` from the standalone snapshot exporter). Deploys in seconds on Vercel's €0 Hobby tier, has zero cold starts, preserves full interactive graph/ACH/linter/benchmark visualizations, and runs client-side search, Maxim Counter-Probe, and `localStorage` Whiteboard sandboxing.
+  - **Important Boundaries:** Vercel serverless cannot reach a researcher's local Ollama (`qwen4:35b-a3b`) or persist local JSONL/SQLite files without adding Neon Postgres (Path C). Added `--exclude-tlp-red` / `CLAIMTHINKING_EXCLUDE_TLP_RED=1` so real researcher vaults never publish `TLP:RED` drafts to Vercel.
+
+---
+
+## Open Questions for Next Review
+
+1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
+2. **Matthias Follow-Up Text:** Check if Matthias sent an additional written message/email outside `paper-bibliothek.pdf`; if so, add it to the assessment so we can evaluate his direct response beyond the PDF guide.
+3. **Target Lab Quota & Shared Seat Policy:** Confirm how shared frontier access should operate economically in practice (e.g., anonymized/redacted API relay vs. lab-member daily credit quota on `TLP:CLEAR` tasks only, keeping `TLP:RED` strictly local).

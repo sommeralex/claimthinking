@@ -1,0 +1,226 @@
+"""Agent Traffic Light, TLP-Aware Model Router, and Shared Lab Economics Ledger.
+
+Enforces deterministic governance over multi-agent token burn, protects TLP:RED
+confidential research on local models (e.g., qwen4:35b-a3b), and quantifies how
+labs sharing a single EUR 100/mo frontier seat save cost via hybrid offloading.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Dict, List
+
+from .models import TLPLevel
+
+
+@dataclass
+class TrafficLightDecision:
+    """Deterministic Agent Traffic Light evaluation."""
+
+    level: str                    # GREEN | AMBER | RED
+    mode: str                     # single_agent | orchestrated_subagents | agent_fleet
+    allowed_without_approval: bool
+    requires_explicit_approval: bool
+    blocked_reason: str
+    selected_model: str
+    privacy_status: str
+    estimated_tokens: int
+    estimated_cost_eur: float
+    rationale: str
+
+
+def evaluate_agent_traffic_light(
+    num_items: int,
+    has_machine_verifier: bool,
+    tlp: TLPLevel = TLPLevel.CLEAR,
+    requires_frontier_reasoning: bool = False,
+    independent_subtasks: bool = True,
+    max_spend_eur: float = 0.0,
+    local_model: str = "ollama:qwen4:35b-a3b",
+    frontier_model: str = "shared-seat:claude-frontier",
+) -> TrafficLightDecision:
+    """Evaluate task scope against deterministic Agent Traffic Light rules."""
+    # Privacy Firewall takes absolute precedence over model preference
+    if not tlp.allows_cloud_llm:
+        selected_model = local_model
+        privacy_status = f"LOCAL_ONLY_ENFORCED ({tlp.value} never leaves localhost)"
+        cost_per_1k = 0.0
+    elif requires_frontier_reasoning:
+        selected_model = frontier_model
+        privacy_status = f"CLOUD_ELIGIBLE ({tlp.value})"
+        cost_per_1k = 0.008  # conservative blended EUR/1k tokens reference estimate
+    else:
+        selected_model = local_model
+        privacy_status = f"LOCAL_FIRST_DEFAULT ({tlp.value})"
+        cost_per_1k = 0.0
+
+    # Anthropic multi-agent multiplier rule: multi-agent runs consume ~15x tokens
+    if num_items <= 3 or not independent_subtasks:
+        est_tokens = max(1500, num_items * 2200)
+        est_cost = round((est_tokens / 1000.0) * cost_per_1k, 4)
+        return TrafficLightDecision(
+            level="GREEN",
+            mode="single_agent",
+            allowed_without_approval=True,
+            requires_explicit_approval=False,
+            blocked_reason="",
+            selected_model=selected_model,
+            privacy_status=privacy_status,
+            estimated_tokens=est_tokens,
+            estimated_cost_eur=est_cost,
+            rationale=(
+                "Sequential or small scope; single agent avoids 15x multi-agent token overhead."
+            ),
+        )
+
+    if num_items <= 15 and independent_subtasks:
+        est_tokens = num_items * 3800
+        est_cost = round((est_tokens / 1000.0) * cost_per_1k, 4)
+        return TrafficLightDecision(
+            level="AMBER",
+            mode="orchestrated_subagents",
+            allowed_without_approval=False,
+            requires_explicit_approval=True,
+            blocked_reason="",
+            selected_model=selected_model,
+            privacy_status=privacy_status,
+            estimated_tokens=est_tokens,
+            estimated_cost_eur=est_cost,
+            rationale=(
+                f"{num_items} independent items split cleanly across bounded sub-agents "
+                "using the shared deterministic MCP verifier. Requires upfront user approval."
+            ),
+        )
+
+    # Broad sweep (> 15 items): Agent Fleet -> HARD RULE: requires machine verifier!
+    est_tokens = num_items * 12000
+    est_cost = round((est_tokens / 1000.0) * cost_per_1k, 4)
+    if not has_machine_verifier:
+        return TrafficLightDecision(
+            level="RED",
+            mode="agent_fleet",
+            allowed_without_approval=False,
+            requires_explicit_approval=True,
+            blocked_reason=(
+                "HARD BLOCK: Agent Fleets without a deterministic machine verifier are "
+                "prohibited because mutually agreeing agents manufacture certainty, not knowledge."
+            ),
+            selected_model=selected_model,
+            privacy_status=privacy_status,
+            estimated_tokens=est_tokens,
+            estimated_cost_eur=est_cost,
+            rationale="Rejected by Agent Traffic Light Rule 10 (no machine verifier).",
+        )
+
+    if est_cost > max_spend_eur and cost_per_1k > 0:
+        return TrafficLightDecision(
+            level="RED",
+            mode="agent_fleet",
+            allowed_without_approval=False,
+            requires_explicit_approval=True,
+            blocked_reason=(
+                f"Estimated cost EUR {est_cost:.2f} exceeds hard spend cap EUR {max_spend_eur:.2f}. "
+                "Route to local model or raise cap explicitly."
+            ),
+            selected_model=selected_model,
+            privacy_status=privacy_status,
+            estimated_tokens=est_tokens,
+            estimated_cost_eur=est_cost,
+            rationale="Exceeds hard spend cap.",
+        )
+
+    return TrafficLightDecision(
+        level="RED",
+        mode="agent_fleet",
+        allowed_without_approval=False,
+        requires_explicit_approval=True,
+        blocked_reason="",
+        selected_model=selected_model,
+        privacy_status=privacy_status,
+        estimated_tokens=est_tokens,
+        estimated_cost_eur=est_cost,
+        rationale=(
+            f"Broad sweep ({num_items} items) with deterministic machine verifier ready. "
+            "Requires explicit user authorization and stopping condition."
+        ),
+    )
+
+
+def simulate_shared_lab_economics(
+    researchers: int = 4,
+    papers_per_month_per_researcher: int = 25,
+    confidential_ratio: float = 0.45,
+    frontier_seat_eur_month: float = 100.0,
+) -> Dict[str, Any]:
+    """Calculate lab-wide economics comparing Pure Frontier Cloud vs. Hybrid Claimthinking Mesh.
+
+    Models a realistic research group sharing one EUR 100/mo frontier seat while offloading
+    confidential TLP:RED documents and routine extraction/triage to local models (qwen4:35b-a3b).
+    """
+    total_papers = max(1, researchers * papers_per_month_per_researcher)
+    confidential_papers = round(total_papers * confidential_ratio)
+    public_papers = total_papers - confidential_papers
+
+    # Naive cloud model: each researcher pays EUR 100/mo seat and leaks TLP:RED docs to cloud
+    naive_monthly_eur = round(researchers * frontier_seat_eur_month, 2)
+
+    # Hybrid Claimthinking model:
+    # - 100% of TLP:RED papers stay local (0 cloud cost)
+    # - ~85% of public-paper routine extraction/embedding/reranking runs locally (0 cloud cost)
+    # - ~15% of public-paper hard synthesis/formalization uses the 1 shared EUR 100/mo seat
+    local_handled_papers = confidential_papers + round(public_papers * 0.85)
+    frontier_escalated_papers = total_papers - local_handled_papers
+    hybrid_monthly_eur = round(frontier_seat_eur_month, 2)
+    per_researcher_eur = round(hybrid_monthly_eur / max(1, researchers), 2)
+    savings_eur = round(max(0.0, naive_monthly_eur - hybrid_monthly_eur), 2)
+    savings_pct = round((savings_eur / naive_monthly_eur) * 100.0, 1) if naive_monthly_eur else 0.0
+
+    # Estimated shared quota utilization (assuming 1 shared seat handles ~80 hard escalations/mo comfortably)
+    shared_seat_load_pct = round(min(200.0, (frontier_escalated_papers / 80.0) * 100.0), 1)
+
+    return {
+        "inputs": {
+            "researchers": researchers,
+            "papers_per_month_per_researcher": papers_per_month_per_researcher,
+            "confidential_ratio": confidential_ratio,
+            "frontier_seat_eur_month": frontier_seat_eur_month,
+        },
+        "total_papers_per_month": total_papers,
+        "confidential_papers_airgapped": confidential_papers,
+        "local_handled_papers": local_handled_papers,
+        "frontier_escalated_papers": frontier_escalated_papers,
+        "naive_all_cloud_eur_month": naive_monthly_eur,
+        "hybrid_shared_eur_month": hybrid_monthly_eur,
+        "hybrid_per_researcher_eur": per_researcher_eur,
+        "monthly_savings_eur": savings_eur,
+        "monthly_savings_pct": savings_pct,
+        "shared_seat_load_pct": shared_seat_load_pct,
+        "privacy_guarantee": (
+            f"{confidential_papers} confidential TLP:RED paper(s)/month never leave local hardware."
+        ),
+    }
+
+
+def run_maxim_counter_probe(query: str, maxims: List[str], search_fn) -> Dict[str, Any]:
+    """Run the identical search query with vs. without maxims to expose methodological bias."""
+    with_maxims = search_fn(query, maxims=maxims)
+    without_maxims = search_fn(query, maxims=[])
+
+    with_ids = [h.doc_id for h in with_maxims.evidenced_hits]
+    without_ids = [h.doc_id for h in without_maxims.evidenced_hits]
+
+    return {
+        "query": query,
+        "maxims": maxims,
+        "with_maxims_order": with_ids,
+        "without_maxims_order": without_ids,
+        "order_changed": with_ids != without_ids,
+        "with_maxims_top": [
+            {"id": h.doc_id, "score": h.score, "citation": f"{h.citation_key} p.{h.page}"}
+            for h in with_maxims.evidenced_hits[:5]
+        ],
+        "without_maxims_top": [
+            {"id": h.doc_id, "score": h.score, "citation": f"{h.citation_key} p.{h.page}"}
+            for h in without_maxims.evidenced_hits[:5]
+        ],
+    }

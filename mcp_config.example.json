@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "claimthinking": {
+      "command": "python3",
+      "args": ["-m", "claimthinking", "--vault", "./examples/exoplanet_vault", "mcp"],
+      "env": {
+        "PYTHONPATH": "./src"
+      }
+    }
+  }
+}

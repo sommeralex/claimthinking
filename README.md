@@ -1,0 +1,94 @@
+# Claimthinking
+
+> **Local-first open-source epistemic workbench for scientific hypothesis navigation, deterministic citation verification, knowledge linting, and local vs. frontier model benchmarking.**
+
+Claimthinking empowers researchers who want strict scientific verification, interactive hypothesis navigation, and airtight protection against premature idea leakage ("anti-scooping" via Traffic Light Protocol confidentiality boundaries + local open-weight models like `qwen4:35b-a3b`).
+
+---
+
+## Core Capabilities
+
+1. **Interactive Visualization Studio (`claimthinking serve` & Standalone HTML Export):**
+   - **Hypothesis Constellation & Chronological Lineage:** Force-directed epistemic graph with Toulmin structural breakdowns, Popper falsification criteria, untested echo-chamber alerts, and clickable verbatim **Source Proof Spotlights**.
+   - **Interactive Heuer ACH Matrix:** Evaluates competing hypotheses primarily by **fewest hard contradictions**, with row diagnosticity badges and live what-if masking.
+   - **Deterministic Knowledge Linter & Measurement Interval Clash Plots:** Detects tampered/paraphrased quotes, missing falsification criteria, SHACL rule errors, SI unit mismatches, disjoint measurement intervals, and `TLP:RED` confidentiality leaks without AI.
+   - **Local vs. Frontier/Edge Benchmark Observatory & Shared Lab Simulator:** Live Ollama benchmark harness (`qwen4:35b-a3b`, etc.) vs. curated reference baselines, plus an economical lab calculator showing how a group pools one €100/mo frontier seat safely.
+   - **Evidence-Backed Search & Maxim Counter-Probe:** Dual-track SQLite FTS5 + semantic embeddings separating **Verified Evidence** from **Synthesis**, with zero-guess threshold refusal and side-by-side "With vs. Without Maxims" ranking comparison.
+   - **Potential Radar, Agent Traffic Light & Optional Ecosystem Bridges:** Ranks open problems across 5 cited criteria and provides TLP-guarded REST adapters for **Peacethinking** and **Quotethinking**.
+
+2. **DMS Standards Compliance:**
+   - **ISO 15489** audit logs & record integrity · **OAIS** SIP/AIP/DIP lifecycle · **Dublin Core** metadata · **BibTeX / CSL-JSON / RIS / Zotero** read-only snapshots · **W3C PROV-O** provenance · **W3C SHACL** graph constraints · **TLP:RED / AMBER / GREEN / CLEAR** privacy firewall.
+
+3. **Full Modular MCP Server (`claimthinking mcp`):**
+   - Pure JSON-RPC 2.0 over `stdio` exposing tools, resources, and prompts for Antigravity, Claude Code, Cursor, and local agents.
+
+---
+
+## Quick Start (Windows, Linux, macOS & Docker)
+
+### Option A: Native Python (Windows / macOS / Linux, Python ≥ 3.9)
+
+```bash
+# Run deterministic test suite (macOS / Linux)
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+# Windows PowerShell
+$env:PYTHONPATH="src"; python -m unittest discover -s tests -v
+
+# Launch the interactive Visualization Studio on the demo exoplanet vault
+PYTHONPATH=src python3 -m claimthinking serve --port 8765
+
+# Run the deterministic Knowledge Linter
+PYTHONPATH=src python3 -m claimthinking lint
+
+# Evaluate the ACH Matrix
+PYTHONPATH=src python3 -m claimthinking ach
+
+# Export a zero-server standalone HTML snapshot
+PYTHONPATH=src python3 -m claimthinking export-html --out snapshot.html
+
+# Run a live epistemic benchmark against local Ollama (e.g. qwen4:35b-a3b)
+PYTHONPATH=src python3 -m claimthinking bench --model qwen4:35b-a3b
+```
+
+### Option B: Docker Compose (Identical Across Windows, macOS & Linux)
+
+```bash
+# Run Claimthinking Studio mounted to your vault, bridging to host Ollama
+docker compose up --build
+
+# Or start Claimthinking + an isolated Ollama container together
+docker compose --profile with-ollama up --build
+```
+
+### Option C: Zero-Backend Public Demo on Vercel (`dist-vercel/`)
+
+```bash
+# Build static single-file demo locally (zero third-party Python deps required)
+PYTHONPATH=src python3 scripts/build_vercel_demo.py
+
+# Or connect the repo directly to Vercel — vercel.json runs the build automatically.
+# For real vaults containing confidential notes, strip TLP:RED artifacts:
+CLAIMTHINKING_EXCLUDE_TLP_RED=1 PYTHONPATH=src python3 scripts/build_vercel_demo.py
+```
+
+### Multi-Researcher Collaboration (ToS-Safe & Attributable)
+
+Claimthinking does **not** proxy or bypass single-user subscription licenses (such as sharing a personal Claude Max seat via a shared VM). Instead, researchers across Windows, macOS, and Linux collaborate legally through:
+1. **Shared Local Model Cluster (`local_ollama_cluster`)** — e.g. `qwen4:35b-a3b` on lab hardware/Docker (€0/month, `TLP:RED` safe).
+2. **Official API-Key Pool (`official_api_key_pool`)** — pay-per-token team API usage for `TLP:CLEAR` escalations, with per-researcher attribution and prompt logging in `.claimthinking/collab_audit.jsonl`.
+3. **Multiplayer Epistemic Whiteboard** — attributed hypothesis notes and challenges inside the Visualization Studio.
+
+---
+
+## Documentation & Governance
+
+- Agent Rules: [`AGENTS.md`](AGENTS.md) (synced with [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md), [`.cursorrules`](.cursorrules))
+- Idea & Prompt Log: [`docs/IDEA_LOG.md`](docs/IDEA_LOG.md)
+- Feature Progress Tracker: [`docs/FEATURES.md`](docs/FEATURES.md)
+- English Guide Translation (`paper-bibliothek.pdf`): [`docs/source-guide/research-system-guide.en.md`](docs/source-guide/research-system-guide.en.md)
+- Proposal Gap Review, DMS Spec & Market Strategy: [`docs/PROPOSAL_REVIEW_AND_STRATEGY.md`](docs/PROPOSAL_REVIEW_AND_STRATEGY.md)
+
+## License
+
+MIT License — see [`LICENSE`](LICENSE).

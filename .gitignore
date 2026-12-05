@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Private research documents & local indices (never commit private PDFs or rebuildable indices)
+vault/pdfs/
+**/*.pdf
+!docs/assets/*.pdf
+*.db
+*.sqlite
+*.sqlite3
+lancedb/
+.claimthinking/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Node / Web artifacts if generated
+node_modules/
+dist-vercel/
+.vercel/
+.DS_Store
+screenshots/
+tmp/

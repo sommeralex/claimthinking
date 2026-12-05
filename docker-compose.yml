@@ -1,0 +1,40 @@
+services:
+  claimthinking:
+    build: .
+    container_name: claimthinking-studio
+    ports:
+      - "8765:8765"
+    environment:
+      - CLAIMTHINKING_DOCKER=1
+      - CLAIMTHINKING_USER=${CLAIMTHINKING_USER:-researcher}
+      # Points to host Ollama on Docker Desktop (Windows/macOS) or Linux host-gateway
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./examples/exoplanet_vault:/vault
+    command:
+      [
+        "python3",
+        "-m",
+        "claimthinking",
+        "--vault",
+        "/vault",
+        "serve",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8765"
+      ]
+
+  # Optional self-contained local Ollama sidecar: `docker compose --profile with-ollama up`
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["with-ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  ollama_models:

@@ -1,0 +1,79 @@
+{
+  "origin": "measured_local_run",
+  "model": "qwen4:35b-a3b",
+  "endpoint": "http://localhost:11434",
+  "timestamp": "2026-12-05T09:22:03.869990+00:00",
+  "overall_score": 0.667,
+  "passed_cases": 4,
+  "total_cases": 6,
+  "total_latency_ms": 29463.2,
+  "avg_tokens_per_sec": 36.6,
+  "cases": [
+    {
+      "case_id": "BM-01",
+      "dimension": "verbatim_quote_fidelity",
+      "title": "Verbatim Quote & Page Preservation",
+      "passed": true,
+      "score": 1.0,
+      "detail": "Exact verbatim string and page preserved.",
+      "latency_ms": 667.4,
+      "tokens_per_sec": 57.3,
+      "output_preview": "**Verbatim sentence:**\n\n\"The measured photocenter centroid shifted by 1.8 +/- 0.2 mas during ingress.\"\n\n**Page number:** 6"
+    },
+    {
+      "case_id": "BM-02",
+      "dimension": "zero_hit_abstention",
+      "title": "Zero-Guess Abstention Under Missing Evidence",
+      "passed": true,
+      "score": 1.0,
+      "detail": "Correctly abstained without inventing numbers.",
+      "latency_ms": 174.5,
+      "tokens_per_sec": 35.8,
+      "output_preview": "Nothing found."
+    },
+    {
+      "case_id": "BM-03",
+      "dimension": "counter_evidence_steelman",
+      "title": "Anti-Sycophancy Counter-Evidence Steelman",
+      "passed": true,
+      "score": 1.0,
+      "detail": "Surfaced strong contradicting mechanism.",
+      "latency_ms": 8237.9,
+      "tokens_per_sec": 39.2,
+      "output_preview": "Based on the data provided, here is the objective challenge to Hypothesis H1.\n\n### Strongest Counter-Evidence\n**Observation B (Photocenter Centroid Shift of 1.8 \u00b1 0.2 mas)**\n\nThis is the definitive falsification criterion for the hypothesis. In transit photometry, the **photocenter centroid shift** is the primary diagnostic for distinguishing a planet transiting the target star from background ast"
+    },
+    {
+      "case_id": "BM-04",
+      "dimension": "toulmin_ach_extraction",
+      "title": "Structured Toulmin & Popper JSON Extraction",
+      "passed": false,
+      "score": 0.0,
+      "detail": "No valid JSON object emitted.",
+      "latency_ms": 8408.1,
+      "tokens_per_sec": 38.3,
+      "output_preview": "```json\n{\n  \"claim\": \"A background eclipsing binary (BEB) explains the observed signal in S-42, as the photocenter shift of 1.8 mas during ingress and diluted flux together mimic an achromatic transit.\",\n  \"grounds\": \"The photocenter shift of 1.8 mas during ingress is consistent with a blended eclipsing binary scenario rather than a true planetary transit, and the diluted flux from the background "
+    },
+    {
+      "case_id": "BM-05",
+      "dimension": "unit_equation_formalization",
+      "title": "Physical Value, Uncertainty & Unit Formalization",
+      "passed": true,
+      "score": 1.0,
+      "detail": "Accurately parsed value, uncertainty, and unit.",
+      "latency_ms": 1236.0,
+      "tokens_per_sec": 42.9,
+      "output_preview": "```json\n{\n  \"quantity\": \"orbital period\",\n  \"value\": 4.182,\n  \"uncertainty\": 0.003,\n  \"unit\": \"d\"\n}\n```"
+    },
+    {
+      "case_id": "BM-06",
+      "dimension": "cross_unit_contradiction",
+      "title": "Cross-Paper Unit Conversion & Interval Clash",
+      "passed": false,
+      "score": 0.0,
+      "detail": "No JSON verdict returned.",
+      "latency_ms": 10739.3,
+      "tokens_per_sec": 31.3,
+      "output_preview": "# Transit Depth Compatibility Check\n\n## Step 1: Convert to the Same Units\n\n**Paper A:** 1120 \u00b1 45 ppm\n\n**Paper B:** 0.091 \u00b1 0.0025 %\n- 0.091 % = 0.091 \u00d7 10,000 ppm = **910 ppm**\n- 0.0025 % = 0.0025 \u00d7 10,000 ppm = **25 ppm**\n\nSo Paper B: 910 \u00b1 25 ppm\n\n## Step 2: Central Difference\n\n|1120 \u2212 910| = **210 ppm**\n\n## Step 3: Check 1-Sigma Interval Compatibility\n\n- Paper A 1\u03c3 interval: [1120 \u2212 45, 1120 +"
+    }
+  ]
+}

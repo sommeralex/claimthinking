@@ -1,0 +1,389 @@
+"""Document Management System (DMS) ingestion, normalization, and archival metadata.
+
+Implements ISO 15489 records management principles, OAIS (ISO 14721) SIP -> AIP -> DIP
+packaging, Dublin Core metadata export, BibTeX/CSL-JSON/RIS adapters, PDF/LaTeX text
+extraction, mojibake repair, SHA-256 fixity verification, and Traffic Light Protocol (TLP)
+confidentiality classification.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .models import DMSMetadata, PageText, PaperDocument, ProvenanceRecord, TLPLevel
+from .utils import dump_frontmatter, parse_frontmatter, repair_mojibake, sha256_bytes, sha256_text
+
+try:
+    from pypdf import PdfReader  # type: ignore
+except ImportError:  # pragma: no cover
+    PdfReader = None
+
+
+def parse_tlp(raw: Any, default: TLPLevel = TLPLevel.CLEAR) -> TLPLevel:
+    """Normalize arbitrary TLP inputs ('RED', 'TLP:RED', etc.) to TLPLevel."""
+    if isinstance(raw, TLPLevel):
+        return raw
+    if not raw:
+        return default
+    norm = str(raw).strip().upper()
+    if not norm.startswith("TLP:"):
+        norm = f"TLP:{norm}"
+    for level in TLPLevel:
+        if level.value == norm:
+            return level
+    return default
+
+
+def extract_pdf_pages(pdf_path: Path) -> List[PageText]:
+    """Extract canonical page-indexed text from a PDF file with mojibake repair."""
+    if PdfReader is None:
+        raise RuntimeError(
+            "pypdf is required to extract text from binary PDFs (pip install pypdf)."
+        )
+    reader = PdfReader(str(pdf_path))
+    pages: List[PageText] = []
+    for idx, page in enumerate(reader.pages, start=1):
+        raw_text = page.extract_text() or ""
+        pages.append(PageText(page=idx, text=repair_mojibake(raw_text)))
+    return pages
+
+
+def extract_latex_sections(tex_path: Path) -> List[PageText]:
+    """Extract formula-preserving pseudo-pages from an arXiv LaTeX source file."""
+    raw = repair_mojibake(tex_path.read_text(encoding="utf-8", errors="replace"))
+    # Strip comments while preserving escaped percent signs
+    no_comments = re.sub(r"(?<!\\)%.*$", "", raw, flags=re.MULTILINE)
+    chunks = re.split(r"(?=\\section\{)", no_comments)
+    pages: List[PageText] = []
+    for idx, chunk in enumerate([c.strip() for c in chunks if c.strip()], start=1):
+        pages.append(PageText(page=idx, text=chunk))
+    return pages or [PageText(page=1, text=no_comments)]
+
+
+def parse_bibtex_entries(bibtex_text: str) -> List[Dict[str, Any]]:
+    """Lightweight deterministic BibTeX entry parser (stdlib-only)."""
+    entries: List[Dict[str, Any]] = []
+    pattern = re.compile(r"@(\w+)\s*\{\s*([^,]+)\s*,(.*?)\n\}", re.DOTALL)
+    for match in pattern.finditer(repair_mojibake(bibtex_text)):
+        entry_type = match.group(1).lower()
+        citekey = match.group(2).strip()
+        body = match.group(3)
+        fields: Dict[str, Any] = {"type": entry_type, "id": citekey}
+        for fmatch in re.finditer(
+            r"(\w+)\s*=\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|\"([^\"]*)\"|(\d+))",
+            body,
+            re.DOTALL,
+        ):
+            fname = fmatch.group(1).lower()
+            fval = fmatch.group(2) or fmatch.group(3) or fmatch.group(4) or ""
+            fields[fname] = re.sub(r"\s+", " ", fval).strip()
+        if "author" in fields and isinstance(fields["author"], str):
+            fields["authors"] = [a.strip() for a in fields["author"].split(" and ") if a.strip()]
+        if "year" in fields:
+            try:
+                fields["year"] = int(fields["year"])
+            except ValueError:
+                pass
+        entries.append(fields)
+    return entries
+
+
+def export_csl_json(papers: List[PaperDocument]) -> List[Dict[str, Any]]:
+    """Export vault papers as standard CSL-JSON (Citation Style Language)."""
+    csl_items: List[Dict[str, Any]] = []
+    for p in papers:
+        authors = []
+        for a in p.authors:
+            parts = a.split(",") if "," in a else a.rsplit(" ", 1)
+            if "," in a and len(parts) == 2:
+                authors.append({"family": parts[0].strip(), "given": parts[1].strip()})
+            elif len(parts) == 2:
+                authors.append({"given": parts[0].strip(), "family": parts[1].strip()})
+            else:
+                authors.append({"literal": a.strip()})
+        csl_items.append(
+            {
+                "id": p.id,
+                "type": "article-journal" if p.source_type == "journal" else "manuscript",
+                "title": p.title,
+                "author": authors,
+                "issued": {"date-parts": [[p.year]]},
+                "container-title": p.venue,
+                "DOI": p.doi or None,
+                "note": f"TLP:{p.tlp.value}; sha256:{p.sha256}",
+            }
+        )
+    return csl_items
+
+
+def export_bibtex(papers: List[PaperDocument]) -> str:
+    """Export vault papers as BibTeX."""
+    blocks: List[str] = []
+    for p in papers:
+        author_str = " and ".join(p.authors) if p.authors else "Unknown"
+        lines = [
+            f"@article{{{p.id},",
+            f"  title = {{{p.title}}},",
+            f"  author = {{{author_str}}},",
+            f"  year = {{{p.year}}},",
+        ]
+        if p.venue:
+            lines.append(f"  journal = {{{p.venue}}},")
+        if p.doi:
+            lines.append(f"  doi = {{{p.doi}}},")
+        if p.arxiv_id:
+            lines.append(f"  eprint = {{{p.arxiv_id}}},")
+        lines.append(f"  note = {{{p.tlp.value}}}")
+        lines.append("}")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def export_ris(papers: List[PaperDocument]) -> str:
+    """Export vault papers in standard RIS format for Zotero/EndNote/Mendeley."""
+    records: List[str] = []
+    for p in papers:
+        lines = ["TY  - JOUR", f"ID  - {p.id}", f"TI  - {p.title}"]
+        for author in p.authors:
+            lines.append(f"AU  - {author}")
+        lines.append(f"PY  - {p.year}")
+        if p.venue:
+            lines.append(f"JO  - {p.venue}")
+        if p.doi:
+            lines.append(f"DO  - {p.doi}")
+        if p.abstract:
+            lines.append(f"AB  - {p.abstract}")
+        lines.append(f"N1  - {p.tlp.value}; sha256:{p.sha256}")
+        lines.append("ER  - ")
+        records.append("\n".join(lines))
+    return "\n\n".join(records)
+
+
+def read_zotero_readonly(zotero_sqlite_path: Path, limit: int = 100) -> List[Dict[str, Any]]:
+    """Read items from Zotero via a temporary read-only file copy to avoid locking Zotero."""
+    if not zotero_sqlite_path.exists():
+        raise FileNotFoundError(f"Zotero database not found: {zotero_sqlite_path}")
+
+    with tempfile.TemporaryDirectory(prefix="ct_zotero_") as tmpdir:
+        copy_path = Path(tmpdir) / "zotero_copy.sqlite"
+        shutil.copy2(zotero_sqlite_path, copy_path)
+        conn = sqlite3.connect(f"file:{copy_path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            query = """
+                SELECT i.itemID, i.key, it.typeName,
+                       MAX(CASE WHEN f.fieldName = 'title' THEN iv.value END) AS title,
+                       MAX(CASE WHEN f.fieldName = 'date' THEN iv.value END) AS date,
+                       MAX(CASE WHEN f.fieldName = 'DOI' THEN iv.value END) AS doi,
+                       MAX(CASE WHEN f.fieldName = 'publicationTitle' THEN iv.value END) AS venue
+                FROM items i
+                JOIN itemTypes it ON i.itemTypeID = it.itemTypeID
+                LEFT JOIN itemData id ON i.itemID = id.itemID
+                LEFT JOIN fields f ON id.fieldID = f.fieldID
+                LEFT JOIN itemDataValues iv ON id.valueID = iv.valueID
+                WHERE it.typeName NOT IN ('attachment', 'note', 'annotation')
+                GROUP BY i.itemID, i.key, it.typeName
+                LIMIT ?
+            """
+            rows = [dict(r) for r in conn.execute(query, (limit,)).fetchall()]
+            return rows
+        finally:
+            conn.close()
+
+
+def ingest_document_to_vault(
+    vault_dir: Path,
+    citation_key: str,
+    title: str,
+    authors: List[str],
+    year: int,
+    source_path: Optional[Path] = None,
+    pages: Optional[List[PageText]] = None,
+    venue: str = "",
+    doi: str = "",
+    arxiv_id: str = "",
+    tlp: TLPLevel = TLPLevel.CLEAR,
+    abstract: str = "",
+    tags: Optional[List[str]] = None,
+) -> PaperDocument:
+    """Ingest a SIP (PDF, LaTeX, or text pages) into an OAIS-style AIP Markdown file."""
+    extracted_pages: List[PageText] = list(pages or [])
+    raw_sha = ""
+    source_format = "markdown"
+
+    if source_path is not None:
+        source_path = Path(source_path)
+        raw_sha = sha256_bytes(source_path.read_bytes())
+        suffix = source_path.suffix.lower()
+        if suffix == ".pdf":
+            extracted_pages = extract_pdf_pages(source_path)
+            source_format = "application/pdf"
+        elif suffix == ".tex":
+            extracted_pages = extract_latex_sections(source_path)
+            source_format = "application/x-latex"
+        else:
+            txt = repair_mojibake(source_path.read_text(encoding="utf-8", errors="replace"))
+            extracted_pages = [PageText(page=1, text=txt)]
+            source_format = "text/plain"
+
+    combined_text = "\n\n".join(p.text for p in extracted_pages)
+    if not raw_sha:
+        raw_sha = sha256_text(combined_text or title)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    meta: Dict[str, Any] = {
+        "id": citation_key,
+        "type": "paper",
+        "title": repair_mojibake(title),
+        "authors": [repair_mojibake(a) for a in authors],
+        "year": year,
+        "venue": repair_mojibake(venue),
+        "doi": doi,
+        "arxiv_id": arxiv_id,
+        "tlp": tlp.value,
+        "source_format": source_format,
+        "sha256": raw_sha,
+        "ingested_at": now_iso,
+        "oais_stage": "AIP",
+        "tags": tags or [],
+        "abstract": repair_mojibake(abstract),
+    }
+
+    body_parts = [f"# {meta['title']}\n"]
+    if abstract:
+        body_parts.append(f"## Abstract\n\n{meta['abstract']}\n")
+    for p in extracted_pages:
+        body_parts.append(f"## Page {p.page}\n\n{p.text.strip()}\n")
+
+    md_content = dump_frontmatter(meta, "\n".join(body_parts))
+    papers_dir = vault_dir / "papers"
+    papers_dir.mkdir(parents=True, exist_ok=True)
+    out_file = papers_dir / f"{citation_key}.md"
+    out_file.write_text(md_content, encoding="utf-8")
+
+    # Append ISO 15489 provenance audit log entry
+    _append_dms_audit(
+        vault_dir=vault_dir,
+        action="INGEST_AIP",
+        record_id=citation_key,
+        tlp=tlp.value,
+        sha256=raw_sha,
+        details={"source_format": source_format, "pages": len(extracted_pages)},
+    )
+
+    return load_paper_markdown(out_file)
+
+
+def load_paper_markdown(path: Path) -> PaperDocument:
+    """Parse a vault `papers/*.md` file including page-indexed canonical sections."""
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    meta, body = parse_frontmatter(raw)
+    cid = str(meta.get("id") or path.stem)
+    pages = _parse_pages_from_body(body)
+    sha = str(meta.get("sha256") or sha256_text(body))
+    return PaperDocument(
+        id=cid,
+        title=str(meta.get("title") or cid),
+        authors=[str(a) for a in (meta.get("authors") or [])],
+        year=int(meta.get("year") or 0),
+        venue=str(meta.get("venue") or ""),
+        doi=str(meta.get("doi") or ""),
+        arxiv_id=str(meta.get("arxiv_id") or ""),
+        tlp=parse_tlp(meta.get("tlp"), TLPLevel.CLEAR),
+        abstract=str(meta.get("abstract") or ""),
+        sha256=sha,
+        source_type=str(meta.get("source_type") or "journal"),
+        tags=[str(t) for t in (meta.get("tags") or [])],
+        pages=pages,
+        raw_markdown=raw,
+        file_path=str(path),
+        provenance=ProvenanceRecord(
+            was_derived_from=str(meta.get("doi") or meta.get("arxiv_id") or path.name),
+            source_sha256=sha,
+            ingested_at=meta.get("ingested_at"),
+        ),
+    )
+
+
+def _parse_pages_from_body(body: str) -> List[PageText]:
+    """Split `## Page N` sections back into canonical PageText objects."""
+    pattern = re.compile(r"^##\s+Page\s+(\d+)\s*$", re.MULTILINE)
+    matches = list(pattern.finditer(body))
+    if not matches:
+        clean = body.strip()
+        return [PageText(page=1, text=clean)] if clean else []
+
+    pages: List[PageText] = []
+    for idx, m in enumerate(matches):
+        page_num = int(m.group(1))
+        start = m.end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(body)
+        chunk = body[start:end].strip()
+        pages.append(PageText(page=page_num, text=chunk))
+    return pages
+
+
+def _append_dms_audit(
+    vault_dir: Path,
+    action: str,
+    record_id: str,
+    tlp: str,
+    sha256: str,
+    details: Dict[str, Any],
+) -> None:
+    audit_dir = vault_dir / ".claimthinking"
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    log_path = audit_dir / "dms_audit.jsonl"
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "action": action,
+        "record_id": record_id,
+        "tlp": tlp,
+        "sha256": sha256,
+        "details": details,
+    }
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def build_dms_manifest(papers: List[PaperDocument]) -> List[Dict[str, Any]]:
+    """Build an ISO 15489 / Dublin Core DMS inventory manifest across all papers."""
+    manifest: List[Dict[str, Any]] = []
+    for p in papers:
+        dms = DMSMetadata(
+            record_id=p.id,
+            title=p.title,
+            creators=p.authors,
+            year=p.year,
+            date=str(p.year),
+            identifier=p.doi or p.arxiv_id or p.id,
+            source_format="text/markdown",
+            rights=p.tlp.value,
+            tlp=p.tlp,
+            oais_stage="AIP",
+            sha256=p.sha256,
+            file_path=p.file_path,
+        )
+        manifest.append(
+            {
+                "record_id": dms.record_id,
+                "title": dms.title,
+                "creators": dms.creators,
+                "year": dms.year,
+                "identifier": dms.identifier,
+                "tlp": dms.tlp.value,
+                "oais_stage": dms.oais_stage,
+                "sha256": dms.sha256,
+                "pages": len(p.pages),
+                "dublin_core": p.to_dublin_core(),
+            }
+        )
+    return manifest

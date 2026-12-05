@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claimthinking"
+version = "0.1.0"
+description = "Open-source local-first epistemic workbench for scientific hypothesis navigation, deterministic citation verification, knowledge linting, and local vs. frontier model benchmarking."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["pypdf>=4.0", "PyYAML>=6.0", "requests>=2.31"]
+science = ["astropy", "pint", "sympy", "z3-solver", "pyshacl"]
+mcp-sdk = ["mcp>=1.0"]
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+claimthinking = "claimthinking.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"claimthinking.viz" = ["ui/*"]
