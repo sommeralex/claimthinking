@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Claimthinking Epistemic Delta Logo">
+  <defs>
+    <linearGradient id="ctBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#091124" />
+      <stop offset="100%" stop-color="#172554" />
+    </linearGradient>
+    <linearGradient id="ctLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+    <linearGradient id="ctRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+    <linearGradient id="ctOrbit" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#f8fafc" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#ctBg)" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1.2" />
+  <!-- Left light-catching facet of the Epistemic Delta (echoing Starfleet crest) -->
+  <path
+    d="M23.5 8.0 C18.2 17.2 14.0 26.8 11.4 37.2 C16.0 32.8 20.0 30.2 23.6 29.8 L23.5 8.0 Z"
+    fill="url(#ctLeft)"
+  />
+  <!-- Right shadowed facet (two sides / competing hypotheses) -->
+  <path
+    d="M23.5 8.0 L23.6 29.8 C27.4 29.6 31.6 31.4 36.2 35.6 C33.4 25.4 28.8 16.0 23.5 8.0 Z"
+    fill="url(#ctRight)"
+  />
+  <!-- Negative-space orbital swoosh + bright ascending proof vector -->
+  <path
+    d="M8.8 30.2 C15.8 23.8 26.8 19.6 37.2 18.2"
+    fill="none"
+    stroke="#091124"
+    stroke-width="3.6"
+    stroke-linecap="round"
+  />
+  <path
+    d="M8.8 30.2 C15.8 23.8 26.8 19.6 36.4 18.4"
+    fill="none"
+    stroke="url(#ctOrbit)"
+    stroke-width="1.8"
+    stroke-linecap="round"
+  />
+  <!-- Precision Verified Node / Exoplanet Spark on the orbital path -->
+  <circle cx="37.2" cy="18.3" r="2.7" fill="#fbbf24" />
+</svg>

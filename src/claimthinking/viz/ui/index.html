@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Claimthinking — Epistemic Research Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,7 +12,20 @@
     <!-- Top Header & Navigation -->
     <header class="topbar">
       <a href="#home" class="brand brand-link" id="brandHomeBtn" aria-label="Claimthinking Home Overview" title="Back to Home Overview">
-        <div class="brand-mark" aria-hidden="true">CT</div>
+        <svg class="brand-emblem" viewBox="0 0 48 48" width="38" height="38" aria-hidden="true">
+          <defs>
+            <linearGradient id="ctNavBg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#091124" /><stop offset="100%" stop-color="#172554" /></linearGradient>
+            <linearGradient id="ctNavL" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#e0f2fe" /><stop offset="100%" stop-color="#38bdf8" /></linearGradient>
+            <linearGradient id="ctNavR" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#60a5fa" /><stop offset="100%" stop-color="#6366f1" /></linearGradient>
+            <linearGradient id="ctNavArc" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#38bdf8" /><stop offset="100%" stop-color="#f8fafc" /></linearGradient>
+          </defs>
+          <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#ctNavBg)" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1.2" />
+          <path d="M23.5 8.0 C18.2 17.2 14.0 26.8 11.4 37.2 C16.0 32.8 20.0 30.2 23.6 29.8 L23.5 8.0 Z" fill="url(#ctNavL)" />
+          <path d="M23.5 8.0 L23.6 29.8 C27.4 29.6 31.6 31.4 36.2 35.6 C33.4 25.4 28.8 16.0 23.5 8.0 Z" fill="url(#ctNavR)" />
+          <path d="M8.8 30.2 C15.8 23.8 26.8 19.6 37.2 18.2" fill="none" stroke="#091124" stroke-width="3.6" stroke-linecap="round" />
+          <path d="M8.8 30.2 C15.8 23.8 26.8 19.6 36.4 18.4" fill="none" stroke="url(#ctNavArc)" stroke-width="1.8" stroke-linecap="round" />
+          <circle cx="37.2" cy="18.3" r="2.7" fill="#fbbf24" />
+        </svg>
         <div>
           <div class="brand-title">Claimthinking <span class="badge badge-muted">v0.2</span></div>
           <div class="brand-sub" id="vaultSummaryLine">Loading vault…</div>
@@ -38,7 +52,7 @@
         </div>
         <label class="field-inline" title="Attributed researcher identity for prompts, whiteboard, and audit logs">
           <span class="badge badge-info" id="osBadge">OS</span>
-          <input type="text" id="activeUserInput" value="Alexander" style="width:98px;" aria-label="Active researcher name" />
+          <input type="text" id="activeUserInput" value="Alexander" style="width:84px;" aria-label="Active researcher name" />
         </label>
         <button type="button" class="privacy-chip" id="privacyShieldChip" title="Inspect Traffic Light Protocol privacy rules">
           <span class="dot dot-red"></span>
@@ -61,6 +75,22 @@
       <!-- VIEW 0: SCROLLYTELLING HOME OVERVIEW (LIVE FROM FEATURES.md) -->
       <section class="view active" id="view-home">
         <div class="scrolly-hero">
+          <div class="hero-emblem-wrap" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="58" height="58">
+              <defs>
+                <linearGradient id="ctHeroBg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#091124" /><stop offset="100%" stop-color="#172554" /></linearGradient>
+                <linearGradient id="ctHeroL" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#e0f2fe" /><stop offset="100%" stop-color="#38bdf8" /></linearGradient>
+                <linearGradient id="ctHeroR" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#60a5fa" /><stop offset="100%" stop-color="#6366f1" /></linearGradient>
+                <linearGradient id="ctHeroArc" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#38bdf8" /><stop offset="100%" stop-color="#f8fafc" /></linearGradient>
+              </defs>
+              <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#ctHeroBg)" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="1.2" />
+              <path d="M23.5 8.0 C18.2 17.2 14.0 26.8 11.4 37.2 C16.0 32.8 20.0 30.2 23.6 29.8 L23.5 8.0 Z" fill="url(#ctHeroL)" />
+              <path d="M23.5 8.0 L23.6 29.8 C27.4 29.6 31.6 31.4 36.2 35.6 C33.4 25.4 28.8 16.0 23.5 8.0 Z" fill="url(#ctHeroR)" />
+              <path d="M8.8 30.2 C15.8 23.8 26.8 19.6 37.2 18.2" fill="none" stroke="#091124" stroke-width="3.6" stroke-linecap="round" />
+              <path d="M8.8 30.2 C15.8 23.8 26.8 19.6 36.4 18.4" fill="none" stroke="url(#ctHeroArc)" stroke-width="1.8" stroke-linecap="round" />
+              <circle cx="37.2" cy="18.3" r="2.7" fill="#fbbf24" />
+            </svg>
+          </div>
           <div class="scrolly-kicker" id="homeKickerPill">Loading live system status…</div>
           <h1 class="scrolly-headline">
             Verification <span class="scrolly-headline-accent">before fluency.</span>

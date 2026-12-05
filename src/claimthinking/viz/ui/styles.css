@@ -64,14 +64,20 @@ html, body {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--bg-surface);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border-top: 2.5px solid transparent;
+  border-image: linear-gradient(90deg, var(--accent) 0%, var(--accent) 62%, #06b6d4 62%, #06b6d4 85%, #f59e0b 85%, #f59e0b 100%) 1;
   border-bottom: 1px solid var(--border);
-  padding: 10px 18px;
+  padding: 8px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
+}
+[data-theme="dark"] .topbar {
+  background: rgba(17, 24, 39, 0.9);
 }
 
 .brand {
@@ -80,17 +86,27 @@ html, body {
   gap: 10px;
 }
 
-.brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, var(--accent), var(--violet));
-  color: #fff;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  letter-spacing: 0.04em;
+.brand-emblem {
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  flex-shrink: 0;
+}
+.brand-link:hover .brand-emblem {
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24);
+}
+
+.hero-emblem-wrap {
+  display: inline-flex;
+  padding: 6px;
+  border-radius: 18px;
+  background: radial-gradient(circle, var(--accent-soft), transparent 72%);
+  margin-bottom: 12px;
+}
+.hero-emblem-wrap svg {
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
 }
 
 .brand-title {
@@ -113,8 +129,8 @@ html, body {
 }
 
 .nav-tab {
-  min-height: 38px;
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 6px 10px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink-2);
@@ -124,7 +140,7 @@ html, body {
   font-size: 13px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   transition: background 0.15s ease, color 0.15s ease;
 }
 

@@ -253,6 +253,9 @@ def make_handler(vault_dir: Path):
             if path == "/app.js":
                 self._send_bytes(200, (_UI_DIR / "app.js").read_bytes(), "application/javascript; charset=utf-8")
                 return
+            if path == "/logo.svg":
+                self._send_bytes(200, (_UI_DIR / "logo.svg").read_bytes(), "image/svg+xml; charset=utf-8")
+                return
 
             if path == "/api/workspace":
                 self._send_json(200, build_workspace_payload(vault_dir))

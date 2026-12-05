@@ -200,6 +200,18 @@
 
 ---
 
+## 2026-12-05 — Starfleet-Inspired Epistemic Delta Logo & Calm Brand Craft
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `brand-identity`, `svg-logo`, `star-trek-subtle`, `usability`, `simplicity`
+- **User Prompt / Core Idea:** Requested a recognizable, memorable custom logo for Claimthinking with subtle Star Trek echoes while keeping usability and simplicity as top priority.
+- **Synthesis & Architectural Implications:**
+  - Designed faceted Epistemic Delta SVG ([`logo.svg`](../src/claimthinking/viz/ui/logo.svg) / [`claimthinking-logo.svg`](../docs/assets/claimthinking-logo.svg)): dual-plane sapphire/sky Starfleet-inspired spire, ascending orbital proof arc, and single amber verified star node—visually inspected at 64 px Light/Dark and 24 px favicon scales via rendered PNG preview.
+  - Added translucent glass `.topbar` with a minimal 2.5 px telemetry hairline, SVG favicon (`/logo.svg` + inline data URI in standalone exports), Hero emblem above the Scrollytelling headline, README badge, and masthead emblem in the English PDF guide.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

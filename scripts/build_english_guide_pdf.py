@@ -145,11 +145,13 @@ def render_html_from_markdown(md_path: Path) -> str:
     body = body.replace("<code>implemented</code>", '<span class="pill pill-good">implemented</span>')
     body = body.replace("<code>partial</code>", '<span class="pill pill-warn">partial</span>')
     body = body.replace("<code>missing</code>", '<span class="pill pill-bad">missing</span>')
+    logo_path = ROOT / "docs" / "assets" / "claimthinking-logo.svg"
+    logo_svg = logo_path.read_text(encoding="utf-8").replace('width="48" height="48"', 'width="32" height="32"') if logo_path.exists() else ""
     return (
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'/>"
         "<title>Claimthinking — Updated Research System Guide &amp; Alignment</title>"
         f"<style>{PRINT_CSS}</style></head><body>"
-        "<div class='hero'><div class='hero-kicker'>Claimthinking · Updated Architecture &amp; Alignment Brief</div></div>"
+        f"<div class='hero' style='display:flex;align-items:center;gap:10px;'>{logo_svg}<div class='hero-kicker'>Claimthinking · Updated Architecture &amp; Alignment Brief</div></div>"
         f"{body}</body></html>"
     )
 

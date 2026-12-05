@@ -96,6 +96,10 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
                 self.assertIn("pdf_coverage", data)
                 self.assertIn("git", data)
                 self.assertGreaterEqual(len(data["git"]["commits"]), 2)
+            with urlopen(f"http://127.0.0.1:{port}/logo.svg", timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn("image/svg+xml", r.headers.get("Content-Type", ""))
+                self.assertIn("Claimthinking Epistemic Delta Logo", r.read().decode("utf-8"))
             with urlopen(f"http://127.0.0.1:{port}/api/docs/updated-guide.pdf", timeout=5) as r:
                 self.assertEqual(r.status, 200)
                 self.assertEqual(r.headers.get_content_type(), "application/pdf")

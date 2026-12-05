@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="docs/assets/claimthinking-logo.svg" alt="Claimthinking Epistemic Delta Logo" width="56" height="56" />
+</p>
+
 # Claimthinking
 
 > **Local-first open-source epistemic workbench for scientific hypothesis navigation, deterministic citation verification, knowledge linting, and local vs. frontier model benchmarking.**
