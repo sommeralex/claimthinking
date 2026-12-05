@@ -22,6 +22,7 @@ from .benchmark import (
     generate_frontier_benchmark_prompt,
     get_benchmark_suite,
     get_reference_model_profiles,
+    get_researcher_decision_guide,
     list_ollama_models,
     load_saved_benchmarks,
     merge_saved_benchmarks,
@@ -67,6 +68,24 @@ except ImportError:  # pragma: no cover
 _UI_DIR = Path(__file__).parent / "viz" / "ui"
 _BENCH_CANCEL_LOCK = threading.Lock()
 _BENCH_CANCEL_EVENTS: Dict[str, threading.Event] = {}
+
+
+def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
+    saved_runs = merge_saved_benchmarks(
+        vault_dir / "benchmarks",
+        vault_dir / ".claimthinking" / "benchmarks",
+    )
+    return {
+        "suite_cases": [
+            {"id": c.id, "title": c.title, "dimension": c.dimension}
+            for c in get_benchmark_suite()
+        ],
+        "reference_profiles": get_reference_model_profiles(),
+        "saved_local_runs": saved_runs,
+        "ollama_models": list_ollama_models(),
+        "frontier_prompt": generate_frontier_benchmark_prompt(),
+        "researcher_guide": get_researcher_decision_guide(saved_runs),
+    }
 
 
 def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> Dict[str, Any]:
@@ -181,19 +200,7 @@ def build_workspace_payload(vault_dir: Path, exclude_tlp_red: bool = False) -> D
             "ris": export_ris(papers_list),
         },
         "radar": radar,
-        "benchmarks": {
-            "suite_cases": [
-                {"id": c.id, "title": c.title, "dimension": c.dimension}
-                for c in get_benchmark_suite()
-            ],
-            "reference_profiles": get_reference_model_profiles(),
-            "saved_local_runs": merge_saved_benchmarks(
-                vault_dir / "benchmarks",
-                vault_dir / ".claimthinking" / "benchmarks",
-            ),
-            "ollama_models": list_ollama_models(),
-            "frontier_prompt": generate_frontier_benchmark_prompt(),
-        },
+        "benchmarks": _build_benchmarks_payload(vault_dir),
         "runtime_env": detect_runtime_environment(),
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),

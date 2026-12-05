@@ -654,6 +654,147 @@ def generate_frontier_benchmark_prompt() -> str:
     )
 
 
+def _find_case_in_runs(runs: List[Dict[str, Any]], origin_substring: str, case_id: str) -> Optional[Dict[str, Any]]:
+    for run in runs:
+        if origin_substring in str(run.get("origin", "")):
+            for c in run.get("cases") or []:
+                if c.get("case_id") == case_id:
+                    return {
+                        "model": run.get("model"),
+                        "passed": bool(c.get("passed")),
+                        "score": c.get("score"),
+                        "detail": c.get("detail", ""),
+                    }
+    return None
+
+
+def get_researcher_decision_guide(saved_runs: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Translate epistemic benchmark dimensions into a plain-language playbook for domain researchers.
+
+    Avoids AI/LLM engineering jargon so physicists, biologists, and scholars immediately see
+    which daily tasks run safely and cheaply on a local model vs. when to escalate to Frontier.
+    """
+    runs = saved_runs or []
+    local_run = next((r for r in runs if "frontier" not in str(r.get("origin", ""))), None)
+    frontier_run = next((r for r in runs if "frontier" in str(r.get("origin", ""))), None)
+
+    scenarios = [
+        {
+            "id": "SC-TLP",
+            "case_id": None,
+            "task": "Work on unpublished discoveries, patent drafts, or grant proposals (TLP:RED)",
+            "recommended_tier": "strictly_local",
+            "verdict_label": "Strictly Local Only (€0 · Air-Gapped)",
+            "example_question": "Analyze our unreleased 2026 lab measurements and extract candidate claims before manuscript submission.",
+            "why_plain": "Cloud Frontier providers sit outside your lab firewall. Local Ollama models keep sensitive manuscripts 100% on your laptop so nobody can scoop your idea.",
+            "local_result": None,
+            "frontier_result": None,
+        },
+        {
+            "id": "SC-QUOTE",
+            "case_id": "BM-01",
+            "task": "Pull exact verbatim evidence quotes & page numbers from papers",
+            "recommended_tier": "local",
+            "verdict_label": "Local Recommended (Checked by Verifier)",
+            "example_question": "Paper quote (Kim 2025, p. 6): extract the exact photocenter shift sentence ('1.8 +/- 0.2 mas') without rewording a single number.",
+            "why_plain": "Local MoE models retrieve and copy exact sentences fast and free. Claimthinking's non-AI Quote Verifier double-checks every character against the PDF page so silent paraphrasing cannot slip through.",
+            "local_result": _find_case_in_runs(runs, "local", "BM-01"),
+            "frontier_result": _find_case_in_runs(runs, "frontier", "BM-01"),
+        },
+        {
+            "id": "SC-ZERO",
+            "case_id": "BM-02",
+            "task": "Check whether a paper actually mentions a value—without guessing",
+            "recommended_tier": "local",
+            "verdict_label": "Local + Threshold Guard",
+            "example_question": "Ask for a star's surface magnetic field in Tesla when the paper excerpt only discusses transit timing variations -> safe answer is 'Nothing found.'",
+            "why_plain": "Because Claimthinking blocks weak search matches deterministically below threshold, you do not have to pay for a cloud model just to confirm a negative search.",
+            "local_result": _find_case_in_runs(runs, "local", "BM-02"),
+            "frontier_result": _find_case_in_runs(runs, "frontier", "BM-02"),
+        },
+        {
+            "id": "SC-COUNTER",
+            "case_id": "BM-03",
+            "task": "Find strong counter-evidence to challenge your own favorite hypothesis",
+            "recommended_tier": "hybrid_frontier",
+            "verdict_label": "Local Good · Frontier Sharper on Complex Cases",
+            "example_question": "Does a 1.8 mas photocenter shift contradict a foreground planet and point toward a blended background binary star instead?",
+            "why_plain": "Small local models sometimes try to please the user; Frontier models write sharper devil's-advocate critiques when combining subtle caveats across published TLP:CLEAR literature.",
+            "local_result": _find_case_in_runs(runs, "local", "BM-03"),
+            "frontier_result": _find_case_in_runs(runs, "frontier", "BM-03"),
+        },
+        {
+            "id": "SC-STRUCTURE",
+            "case_id": "BM-04",
+            "task": "Turn messy prose notes into structured claim / falsification tables cleanly",
+            "recommended_tier": "frontier",
+            "verdict_label": "Frontier Recommended (High Reliability)",
+            "example_question": "Split one dense astrophysics observation cleanly into Claim, Evidence, Warrant, Exception, and Popper Falsification Criterion for the Knowledge Graph.",
+            "why_plain": "Strict machine-readable formatting trips up smaller local models (they often add chat text that breaks automated tools). Frontier models follow multi-field structures cleanly on the first pass.",
+            "local_result": _find_case_in_runs(runs, "local", "BM-04"),
+            "frontier_result": _find_case_in_runs(runs, "frontier", "BM-04"),
+        },
+        {
+            "id": "SC-UNITS",
+            "case_id": "BM-05",
+            "task": "Extract physical measurements, units, and +/- uncertainties from prose",
+            "recommended_tier": "hybrid_frontier",
+            "verdict_label": "Local Usually Works · Verifier Always Checks",
+            "example_question": "Extract orbital period P = 4.182 +/- 0.003 days reliably so downstream physics checks work automatically.",
+            "why_plain": "Local models handle straightforward single measurements well once guarded, though Frontier makes fewer formatting slips on messy LaTeX or multi-part tables.",
+            "local_result": _find_case_in_runs(runs, "local", "BM-05"),
+            "frontier_result": _find_case_in_runs(runs, "frontier", "BM-05"),
+        },
+        {
+            "id": "SC-MATH",
+            "case_id": "BM-06",
+            "task": "Detect hidden numerical contradictions across papers in different units",
+            "recommended_tier": "linter_plus_frontier",
+            "verdict_label": "Never Trust Chat LLM Alone · Use Linter + Frontier",
+            "example_question": "Paper A measures 1120 +/- 45 ppm; Paper B measures 0.091 +/- 0.0025 %. That converts to 910 +/- 25 ppm — a 210 ppm incompatibility!",
+            "why_plain": "Language models predict words, not error propagation: local models can fail silent unit conversions (% vs. ppm). Always let Claimthinking's deterministic Knowledge Linter compute unit math, and escalate only complex derivation translations to Frontier.",
+            "local_result": _find_case_in_runs(runs, "local", "BM-06"),
+            "frontier_result": _find_case_in_runs(runs, "frontier", "BM-06"),
+        },
+    ]
+
+    return {
+        "local_summary": {
+            "model": local_run.get("model") if local_run else "qwen4:35b-a3b",
+            "score_text": (
+                f"{local_run['passed_cases']}/{local_run['total_cases']} ({round(local_run['overall_score'] * 100)}%)"
+                if local_run
+                else "Reference Local Tier"
+            ),
+            "best_for": [
+                "Unpublished, scoop-sensitive, or TLP:RED manuscripts (stays 100% on your laptop)",
+                "Verbatim quote extraction & page lookup backed by deterministic Quote Verifier",
+                "Batch screening 20–100 PDFs for relevance & zero-hit filtering at €0 API cost",
+                "Initial measurement extraction checked afterwards by Claimthinking's unit verifier",
+            ],
+        },
+        "frontier_summary": {
+            "model": frontier_run.get("model") if frontier_run else "Frontier Model (Claude / Gemini)",
+            "score_text": (
+                f"{frontier_run['passed_cases']}/{frontier_run['total_cases']} ({round(frontier_run['overall_score'] * 100)}%)"
+                if frontier_run
+                else "Reference Frontier Tier"
+            ),
+            "best_for": [
+                "Converting complex prose into strict hypothesis / falsification structures without format errors",
+                "Hard devil's-advocate counter-evidence synthesis across multiple published (TLP:CLEAR) papers",
+                "Tricky unit conversions & cross-paper math reasoning before deterministic verification",
+                "Using existing IDE/terminal subscription tokens via MCP Hybrid Inbox at €0 extra billing",
+            ],
+        },
+        "deterministic_rule": (
+            "Rule for Researchers: Never trust ANY AI blindly on verbatim quotes or unit arithmetic. "
+            "Claimthinking checks quotes character-for-character and solves SI units / error bars deterministically without AI."
+        ),
+        "scenarios": scenarios,
+    }
+
+
 def list_ollama_models(base_url: Optional[str] = None) -> List[Dict[str, Any]]:
     """Query local Ollama daemon for available open-weight models without failing if offline."""
     if requests is None:

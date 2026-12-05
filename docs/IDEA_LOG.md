@@ -160,6 +160,18 @@
 
 ---
 
+## 2026-12-05 — Plain-Language Researcher Use-Case Playbook for Local vs. Frontier Benchmarks
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `researcher-ux`, `layman-friendly`, `benchmark-decision-guide`, `concrete-examples`, `use-cases`
+- **User Prompt / Core Idea:** Emphasized that benchmark comparisons must clearly show concrete everyday research use cases with tangible examples—designed for domain scientists rather than LLM experts—explaining exactly when a local model works well vs. when to switch to a Frontier model.
+- **Synthesis & Architectural Implications:**
+  - Added [`get_researcher_decision_guide()`](../src/claimthinking/benchmark.py) surfaced under `benchmarks.researcher_guide` in [`server.py`](../src/claimthinking/server.py).
+  - Rendered **„When to Use Which Model (Guide)“** as the default sub-panel in **Model Benchmarks** (plus a concise takeaway inside Scrollytelling Home Chapter 04): two clean side-by-side summary cards (**Use Local `qwen4:35b-a3b`** vs. **Switch to Frontier**), the non-AI deterministic safety rule (`Safety Net`), and 7 plain-language researcher scenarios (`TLP:RED` unpublished drafts, verbatim quote extraction, missing-answer abstention, Steelman counter-evidence, strict hypothesis structuring, measurement unit extraction, and `% vs. ppm` interval math) enriched dynamically with measured PASS/FAIL badges and concrete examples.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

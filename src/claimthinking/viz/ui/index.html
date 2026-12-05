@@ -266,12 +266,19 @@
         <!-- Focused Sub-Panel Switcher (Progressive Disclosure) -->
         <div class="card mt-md">
           <div class="sub-tabs" id="benchSubTabs">
-            <button class="sub-tab active" data-subpanel="bench-live">Measured Local vs. Frontier</button>
+            <button class="sub-tab active" data-subpanel="bench-guide">When to Use Which Model (Guide)</button>
+            <button class="sub-tab" data-subpanel="bench-live">Measured Raw Runs &amp; Prompt</button>
             <button class="sub-tab" data-subpanel="bench-profiles">Model Strengths &amp; Limits</button>
             <button class="sub-tab" data-subpanel="bench-economist">Lab €100/mo Simulator</button>
           </div>
 
-          <div class="sub-panel active" id="bench-live">
+          <div class="sub-panel active" id="bench-guide">
+            <div id="benchSummaryPlaybook" class="two-col-grid" style="margin-bottom:10px;"></div>
+            <div id="benchDeterministicRule" class="profile-card" style="margin-bottom:10px;"></div>
+            <div id="benchUseCaseGuide"></div>
+          </div>
+
+          <div class="sub-panel" id="bench-live">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
               <span class="badge badge-success">measured_local &amp; measured_frontier</span>
               <span id="liveBenchStatus" class="muted">Ready</span>

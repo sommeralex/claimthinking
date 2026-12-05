@@ -47,6 +47,7 @@
 | **CT-011** | Optional Peacethinking & Quotethinking API Connectors | `src/claimthinking/connectors/peacethinking.py`, `src/claimthinking/connectors/quotethinking.py` | `verified` | TLP privacy gate (`TLP:RED`/`AMBER` blocked outbound) verified in `test_agents_mcp_and_server.py`. |
 | **CT-018** | Hybrid Subscription-Native MCP Task Inbox (`list_pending_tasks` / `submit_task_result`) | `src/claimthinking/inbox.py`, `src/claimthinking/mcp_server.py`, `src/claimthinking/viz/ui/` | `verified` | Allows users to dispatch GUI tasks to their own active Claude Code/Antigravity/Cursor subscription session via MCP (€0 extra API cost) or local Ollama. |
 | **CT-021** | Active Frontier Self-Benchmark MCP/CLI Loop & Database Storage Inspector | `src/claimthinking/benchmark.py`, `src/claimthinking/mcp_server.py`, `src/claimthinking/stores.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | `get_benchmark_suite`, `submit_frontier_benchmark`, `--frontier-prompt`, `POST /api/benchmarks/submit-external`, and live DB stats inspector verified via tests. |
+| **CT-024** | Plain-Language Researcher Use-Case Guide for Local vs. Frontier Selection | `src/claimthinking/benchmark.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/` | `verified` | Translates `BM-01..BM-06` and `TLP:RED` into concrete everyday science examples with clear Local vs. Frontier decision rules for non-LLM-expert researchers. |
 
 ---
 

@@ -752,9 +752,8 @@
           }).join("") : `<p class="muted">Run Ollama locally or invoke the MCP Frontier self-benchmark prompt to populate live scores.</p>`}
         </div>
         <div class="profile-card">
-          <strong>Anti-Scooping Guarantee:</strong>
-          <span class="badge badge-danger">${ws.papers.filter((p) => p.tlp === "TLP:RED").length + ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length} TLP:RED artifacts</span>
-          <div class="muted" style="font-size:12px;">Hard-isolated on localhost; only local open-weight models and deterministic code touch TLP:RED files.</div>
+          <strong>Local vs. Frontier Rule of Thumb (${ws.papers.filter((p) => p.tlp === "TLP:RED").length + ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length} TLP:RED local):</strong>
+          <div class="muted" style="font-size:12px;"><strong>Use Local (€0):</strong> unpublished drafts, exact quote pulls &amp; PDF triage. <strong>Use Frontier (TLP:CLEAR):</strong> multi-field argument structuring &amp; tricky cross-paper synthesis.</div>
         </div>`;
     }
 
@@ -1286,9 +1285,62 @@
 
     renderBenchmarkRadarChart(bm.reference_profiles);
     renderBenchmarkScatterChart(bm.reference_profiles);
+    renderResearcherDecisionGuide();
     renderSelectedModelProfile();
     renderLabEconomistSimulator();
     renderLiveBenchmarkRuns();
+  }
+
+  function renderResearcherDecisionGuide() {
+    const guide = (state.workspace.benchmarks && state.workspace.benchmarks.researcher_guide) || {};
+    const loc = guide.local_summary || { model: "qwen4:35b-a3b", score_text: "Measured Local", best_for: [] };
+    const fr = guide.frontier_summary || { model: "Frontier Cloud", score_text: "Measured Frontier", best_for: [] };
+
+    $("benchSummaryPlaybook").innerHTML = `
+      <div class="profile-card" style="border-left:4px solid var(--good);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <strong>Use Local Model (${esc(loc.model)})</strong>
+          <span class="badge badge-success">Measured ${esc(loc.score_text)} · €0</span>
+        </div>
+        <ul style="margin:0;padding-left:18px;font-size:13px;">${(loc.best_for || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      </div>
+      <div class="profile-card" style="border-left:4px solid var(--violet);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <strong>Switch to Frontier (${esc(fr.model)})</strong>
+          <span class="badge badge-info">Measured ${esc(fr.score_text)} · TLP:CLEAR Only</span>
+        </div>
+        <ul style="margin:0;padding-left:18px;font-size:13px;">${(fr.best_for || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      </div>`;
+
+    $("benchDeterministicRule").innerHTML = `<strong>Safety Net:</strong> <span class="muted">${esc(guide.deterministic_rule || "")}</span>`;
+
+    const tierBadge = (tier) => {
+      if (tier === "strictly_local") return "badge-danger";
+      if (tier === "local") return "badge-success";
+      if (tier === "hybrid_frontier") return "badge-warn";
+      if (tier === "frontier") return "badge-info";
+      return "badge-info";
+    };
+    const fmtRunPill = (label, obj, caseId) => {
+      if (!obj) return `<span class="badge badge-muted">${esc(label)}: ${caseId ? "Not run yet" : "Privacy Firewall"}</span>`;
+      const cls = obj.passed ? "badge-success" : "badge-danger";
+      return `<span class="badge ${cls}">${esc(label)}: ${obj.passed ? "PASS" : "FAIL"} (${Math.round(Number(obj.score || 0) * 100)}%)</span>`;
+    };
+
+    const scenarios = guide.scenarios || [];
+    $("benchUseCaseGuide").innerHTML = scenarios.map((sc, idx) => `
+      <details class="disclosure" style="margin-bottom:8px;"${idx < 2 ? " open" : ""}>
+        <summary>
+          <span><strong>${esc(sc.task)}</strong></span>
+          <span class="badge ${tierBadge(sc.recommended_tier)}">${esc(sc.verdict_label)}</span>
+        </summary>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;">
+          ${fmtRunPill("Local", sc.local_result, sc.case_id)}
+          ${fmtRunPill("Frontier", sc.frontier_result, sc.case_id)}
+        </div>
+        <div class="quote-box" style="margin:6px 0;font-size:12.5px;"><strong>Concrete Example:</strong> ${esc(sc.example_question)}</div>
+        <p class="muted" style="margin:4px 0 0;font-size:12.5px;"><strong>Why this matters in practice:</strong> ${esc(sc.why_plain)}</p>
+      </details>`).join("");
   }
 
   function renderSelectedModelProfile() {

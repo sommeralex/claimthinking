@@ -15,6 +15,7 @@ from claimthinking.benchmark import (
     BenchmarkCancelledError,
     get_benchmark_suite,
     get_reference_model_profiles,
+    get_researcher_decision_guide,
     merge_saved_benchmarks,
     run_single_benchmark_case,
 )
@@ -268,6 +269,16 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+            ws_payload = build_workspace_payload(vdir)
+            guide = ws_payload["benchmarks"]["researcher_guide"]
+            self.assertEqual(len(guide["scenarios"]), 7)
+            self.assertTrue(all(s.get("example_question") and s.get("why_plain") for s in guide["scenarios"]))
+            self.assertIn("verbatim", guide["deterministic_rule"].lower())
+            direct_guide = get_researcher_decision_guide(merged)
+            bm04 = next(s for s in direct_guide["scenarios"] if s["case_id"] == "BM-04")
+            self.assertEqual(bm04["recommended_tier"], "frontier")
+            self.assertTrue(bm04["frontier_result"]["passed"])
 
 
 if __name__ == "__main__":
