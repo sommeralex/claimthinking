@@ -224,6 +224,17 @@
 
 ---
 
+## 2026-12-05 — Pivot Logo from Delta Chevron to Black Hole Event Horizon & Discovery Star
+
+- **Date:** 2026-12-05
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `logo-design`, `black-hole`, `event-horizon`, `astrophysics-identity`, `minimal-svg`
+- **User Prompt / Core Idea:** Requested refining the logo so it does not overly resemble Star Trek's combadge, preferring a star or black hole motif with clean usability and originality.
+- **Synthesis & Architectural Implications:**
+  - Redesigned [`logo.svg`](../src/claimthinking/viz/ui/logo.svg) / [`claimthinking-logo.svg`](../docs/assets/claimthinking-logo.svg) around a dark photon-ringed **Black Hole Event Horizon**, tilted two-part relativistic accretion arc, and single four-point amber **Discovery Star**. Visually verified on Light (64 px), Dark (64 px), and 24 px favicon sizes before rolling out across UI, static exports, README, and the English PDF guide.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
