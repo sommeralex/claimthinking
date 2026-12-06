@@ -1180,8 +1180,10 @@ def make_handler(vault_dir: Path):
                 if not devmode.restart_allowed():
                     self._send_json(403, {"error": "Restarting from the page is only available when the app runs from its source folder. Stop it in the terminal (Ctrl+C) and start it again."})
                     return
-                self._send_json(202, {"restarting": True, "started_at": _CODE_WATCH.started_at})
+                # Plan the restart before answering: it waits 0.4 s, long enough to send this
+                # answer, and a caller that has the answer knows the restart is already planned.
                 devmode.schedule_restart(vault=vault_dir)
+                self._send_json(202, {"restarting": True, "started_at": _CODE_WATCH.started_at})
                 return
 
             if parsed.path == "/api/jobs":

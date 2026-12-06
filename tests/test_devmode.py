@@ -121,6 +121,8 @@ class RestartEndpointTests(unittest.TestCase):
             sched.assert_not_called()
             with mock.patch.object(devmode, "restart_allowed", return_value=True):
                 self.assertEqual(self._post({"Origin": f"http://127.0.0.1:{self.port}"}), 202)
+            # The mock must still be in place when the server plans the restart; a real one would
+            # replace the test process (seen once under load, 2026-12-06).
             sched.assert_called_once()
 
 
