@@ -55,6 +55,10 @@ Studio, open **Settings → Where your data is stored → Technical details** to
    [the local Studio](http://127.0.0.1:8765/#settings) in your browser.
 3. Check Local AI in Settings, then choose an installed model in Ask AI.
 
+**Check connection** updates the model list and the status shown by **Ask AI** and **Local AI**.
+If the selected model is asleep, use **Load** in the Local AI button or open **Ask AI** with
+automatic wake-up enabled. The connection check itself only reads Ollama's status.
+
 The browser talks to Claimthinking on this computer. Claimthinking sends the prompt and the
 selected project context to Ollama on this computer and saves chat history in the local vault.
 This setup needs no API key for local Ollama. Keep the two services listening on loopback and
@@ -77,8 +81,10 @@ what a browser may request. It does not authenticate a researcher.
 
 Select **Ask AI** on the demo to open the setup guide in **Settings**. Select standard Ollama or
 local Ollama with an access key. The website remembers that choice for 90 days in its own cookie.
-The link opens the Studio at `127.0.0.1:8765`. It includes the selected setup option and runs a
-local connection check that lists available models without generating a reply.
+If only Ollama is running, install Claimthinking and run `claimthinking serve` before using the
+link. The link opens the already running Studio at `127.0.0.1:8765` in a new tab. It includes the
+selected setup option and runs a local connection check that lists available models without
+generating a reply. The demo remains available in the original tab while you start the Studio.
 
 If you already run an Ollama-compatible service requiring a bearer key, set `OLLAMA_BASE_URL` to
 its loopback address when starting the local Studio. Open **Settings → Connect with a local

@@ -914,6 +914,19 @@
 
 ---
 
+## 2026-12-07 — Refresh model readiness after checking Ollama
+
+- **Date:** 2026-12-07
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `ollama`, `settings`, `ask-ai`, `onboarding`
+- **User Prompt / Core Idea:** Check connection reported that Ollama was reachable while Ask AI and Local AI kept showing their previous state. The owner also asked what visitors should do if they have only Ollama running.
+- **Synthesis & Architectural Implications:**
+  - The Settings check refreshed the installed models without rechecking the loaded state of the selected model. It now refreshes both and uses the same status renderer as Ask AI and Local AI. An empty chat-model list produces a no-model state with no load action. The check itself never loads a model.
+  - The demo explains the two local processes before the handoff. Visitors with Ollama alone install and start Claimthinking Studio first. A desktop launcher is a possible packaging step for simplifying startup.
+- **Status / Linked Files:** CT-058 and CT-067 follow-up. See [Studio code](../src/claimthinking/viz/ui/app.js) and [deployment guide](DEPLOYMENT.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

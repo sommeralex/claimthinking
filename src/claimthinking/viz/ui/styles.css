@@ -1940,6 +1940,7 @@ details.scrolly-nerdy-toggle > summary {
 .ask-ai-fab:active { transform: translateY(0) scale(0.97); }
 .ask-ai-fab:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .ask-ai-fab.is-busy::before { margin-right: 0; }
+body:has(#view-settings.active #snapshotSettings:not(.hidden)) .ask-ai-fab { display: none; }
 /* The button mirrors the Local AI pill (data-ai, set in app.js): ready = the lively look above;
    asleep = muted colours, the spark breathes slowly, no sweep; off = grey and still;
    waking = the border orbits fast and the spark spins until the model is loaded.
@@ -1961,13 +1962,13 @@ details.scrolly-nerdy-toggle > summary {
 }
 .ask-ai-fab[data-ai="asleep"] .fab-spark { animation: fab-doze 4s ease-in-out infinite; }
 .ask-ai-fab[data-ai="asleep"]::after,
-.ask-ai-fab:is([data-ai="off"], [data-ai="demo"], [data-ai="preview"])::after { display: none; }
-.ask-ai-fab:is([data-ai="off"], [data-ai="demo"], [data-ai="preview"]) {
+.ask-ai-fab:is([data-ai="off"], [data-ai="no-model"], [data-ai="demo"], [data-ai="preview"])::after { display: none; }
+.ask-ai-fab:is([data-ai="off"], [data-ai="no-model"], [data-ai="demo"], [data-ai="preview"]) {
   background: linear-gradient(135deg, #4b5563, #374151) padding-box, linear-gradient(#6b7280, #6b7280) border-box;
   box-shadow: 0 6px 18px rgba(17, 24, 39, 0.3);
   animation: none;
 }
-.ask-ai-fab:is([data-ai="off"], [data-ai="demo"], [data-ai="preview"]) .fab-spark { animation: none; opacity: 0.55; }
+.ask-ai-fab:is([data-ai="off"], [data-ai="no-model"], [data-ai="demo"], [data-ai="preview"]) .fab-spark { animation: none; opacity: 0.55; }
 .ask-ai-fab[data-ai="waking"] { animation-duration: 1.2s; }
 .ask-ai-fab[data-ai="waking"] .fab-spark { animation: fab-spin 0.9s linear infinite; }
 .ask-ai-fab[data-ai="waking"]::after { animation: fab-sweep 1.4s ease-in-out infinite; }

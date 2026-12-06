@@ -334,7 +334,8 @@ for (const theme of ["light", "dark"]) {
     const routed = await evaluate(`(() => {
       const byId = (id) => document.getElementById(id);
       return location.hash === "#settings" && byId("snapshotSettings").checkVisibility() &&
-        !byId("localAiKeyInput").checkVisibility() && !byId("copilotDrawer").checkVisibility();
+        !byId("localAiKeyInput").checkVisibility() && !byId("copilotDrawer").checkVisibility() &&
+        !byId("copilotToggleBtn").checkVisibility();
     })()`);
     if (!routed) findings.push({ rule: "snapshot-ai", el: "Ask AI", where: `${theme}/settings`, detail: "Ask AI must open Settings with the local setup guide" });
     if (theme === "light") await shot("audit-snapshot-ai-setup");
@@ -433,6 +434,7 @@ if (snapshot) {
     const card = document.getElementById("snapshotSettings");
     const requestedApi = performance.getEntriesByType("resource").some((r) => new URL(r.name).pathname.startsWith("/api/"));
     return card.checkVisibility() && !document.getElementById("liveSettings").checkVisibility() &&
+      document.getElementById("snapshotStudioRequired").checkVisibility() &&
       document.getElementById("snapshotAiLaunch").href === "http://127.0.0.1:8765/?ai-setup=ollama#settings" && !requestedApi;
   })()`);
   if (!setup) findings.push({ rule: "snapshot-ai", el: "Settings", where: "settings/deep-link", detail: "an exported page must present local setup without a backend request" });
