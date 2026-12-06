@@ -89,7 +89,7 @@ Use the shared pattern. Do not build your own:
   heading, an `aria-label`.
 - **[audit] label-above-field** The label sits above its field, so labels and fields line up in
   one column. The only exception is a compact toolbar selector (`label.toolbar-field`, e.g.,
-  "Project:" in the top bar).
+  "Project:" in the top bar, or "Go to page" in the reader's page pager).
 - **[audit] label-style** Every field label is 13 px, weight 600.
 - **[audit] plain-placeholder** Placeholders are realistic examples ("e.g., …") in plain words, with
   no internal terms (corpus, space, TLP, ACH, MCP, num_ctx …).

@@ -765,6 +765,22 @@
 
 ---
 
+## 2026-12-06 — A demo PDF that is honest about being made up, and a static demo that says what it cannot show
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `demo-vault`, `pdf`, `reproducibility`, `copyright`, `static-demo`
+- **User Prompt / Core Idea:** CT-B35 item 4: the demo had no PDF, so the PDF reader, the page pager and placing hypotheses in the split view could not be tried. One generated, copyright-free PDF with a text layer and at least 13 pages.
+- **Synthesis & Architectural Implications:**
+  - The PDF is written byte by byte with the standard library (built-in Helvetica, uncompressed streams, an ID derived from the content, no dates). Uncompressed on purpose: zlib output may differ between library versions, and "the same bytes every run" is what lets a test compare the committed file with the script.
+  - The archived text and the PDF come from the same list of paragraphs, and a test checks every paragraph against the PDF's own text layer page by page. So the demo shows the real path (PDF → text → quote check), not a PDF that merely looks right.
+  - Failure mode avoided: the first version of C-009 also contradicted H-002 and silently changed the demo's ranking, which two tests and the demo story rely on. New demo evidence must not rewrite the existing story as a side effect; it supports H-001 only.
+  - The `.gitignore` exception names exactly one file, and a test allows exactly that one PDF in Git, so the private upload lying next to it can never ride along.
+  - The static demo stays one HTML file and shows the page text only. Its reader used to say "no PDF is attached" for such a document, which would have been false; it now says the PDF opens in the app on your own computer.
+- **Status / Linked Files:** CT-B35 item 4 done (CT-B35 stays `in_progress`); [`make_demo_pdf.py`](../scripts/make_demo_pdf.py), [`test_demo_vault_hygiene.py`](../tests/test_demo_vault_hygiene.py), [`test_deployment_safety.py`](../tests/test_deployment_safety.py), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

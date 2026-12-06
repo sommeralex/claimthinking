@@ -48,6 +48,14 @@ class DemoVaultHygieneTests(unittest.TestCase):
         unexpected = sorted(f for f in files if Path(f).stem not in stems)
         self.assertEqual(unexpected, [], f"Uploaded originals are staged or committed: {unexpected}.")
 
+    def test_only_known_pdfs_are_in_git(self):
+        """Exactly one PDF may be committed: the fictional demo PDF (scripts/make_demo_pdf.py)."""
+        files = tracked_files(DEMO_PAPERS + "/_pdfs")
+        if files is None:
+            self.skipTest("git is not available")
+        unexpected = sorted(f for f in files if Path(f).name != "s42_campaign2026.pdf")
+        self.assertEqual(unexpected, [], f"PDFs uploaded into the demo vault are staged or committed: {unexpected}.")
+
     def test_no_uploaded_documents_are_in_git(self):
         files = tracked_files(DEMO_PAPERS)
         if files is None:
@@ -57,6 +65,46 @@ class DemoVaultHygieneTests(unittest.TestCase):
                 continue
             head = (REPO_ROOT / rel).read_text(encoding="utf-8", errors="replace")[:4000]
             self.assertNotIn("\ningested_at:", head, f"{rel} was added through the app upload, not written for the demo.")
+
+
+class DemoPdfTests(unittest.TestCase):
+    """The demo PDF is generated, reproducible, hashed in its paper file and has a real text layer."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("make_demo_pdf", REPO_ROOT / "scripts" / "make_demo_pdf.py")
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+        cls.pdf_path = REPO_ROOT / DEMO_PAPERS / "_pdfs" / "s42_campaign2026.pdf"
+        cls.md_path = REPO_ROOT / DEMO_PAPERS / "s42_campaign2026.md"
+
+    def test_committed_pdf_is_exactly_what_the_script_writes(self):
+        self.assertEqual(self.pdf_path.read_bytes(), self.mod.build_pdf(), "Run python3 scripts/make_demo_pdf.py again.")
+
+    def test_paper_file_matches_the_script_and_names_the_pdf_hash(self):
+        import hashlib
+        sha = hashlib.sha256(self.pdf_path.read_bytes()).hexdigest()
+        md = self.md_path.read_text(encoding="utf-8")
+        self.assertEqual(md, self.mod.build_markdown(sha))
+        self.assertIn(f'sha256: "{sha}"', md)
+        self.assertIn("Fictional", md)
+
+    def test_long_enough_for_the_reader_pager(self):
+        self.assertGreaterEqual(len(self.mod.PAGES), 13)
+
+    def test_every_paragraph_is_in_the_pdf_text_layer_on_its_page(self):
+        try:
+            from claimthinking.dms import extract_pdf_pages
+            from claimthinking.verifier import normalize_for_quote_match as norm
+            pages = extract_pdf_pages(self.pdf_path)
+        except RuntimeError as exc:  # pypdf not installed
+            self.skipTest(str(exc))
+        self.assertEqual(len(pages), len(self.mod.PAGES))
+        for page, paras in zip(pages, self.mod.PAGES):
+            text = norm(page.text)
+            for para in paras:
+                self.assertIn(norm(para), text, f"page {page.page}: {para[:50]}")
 
 
 if __name__ == "__main__":

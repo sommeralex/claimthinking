@@ -28,7 +28,7 @@ Run this before calling any UI change done, and before marking a UI feature `ver
    (cd "$OUT/demo" && python3 -m http.server 8799 --bind 127.0.0.1) &   # run in background
    node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8799/ "$OUT/audit-demo"
    ```
-   Exit code 0 = every measurable guideline rule holds in every view, both themes, all sub-tabs with accordions open, the Tools menu, the assistant drawer, the hypothesis editor and thirteen dialogs. Exit 1 lists each violation with rule, element and view (full list in `design-audit.txt`); exit 2 means it found no app. Fix the page, not the rule. Change a rule only together with docs/UI_GUIDELINES.md.
+   Exit code 0 = every measurable guideline rule holds in every view, both themes, all sub-tabs with accordions open, the Tools menu, the assistant drawer, the hypothesis editor, two link cards on the Evidence Map and fourteen dialogs (including the 14-page demo PDF reader). Exit 1 lists each violation with rule, element and view (full list in `design-audit.txt`); exit 2 means it found no app. Fix the page, not the rule. Change a rule only together with docs/UI_GUIDELINES.md.
 4. **Look at the screenshots** of the views you changed (`light-<view>.png`, `dark-<view>.png`, `*-copilot.png`, and the audit's `audit-*.png` for dialogs and the editor). The scripts cannot judge contrast, truncation, or unclear wording; you must. Use the three questions in docs/UI_GUIDELINES.md section 8.
 5. Stop both servers.
 

@@ -5299,7 +5299,7 @@
         <button type="button" class="btn btn-secondary btn-sm"${prev === null ? " disabled" : ` data-doc-pg="${prev}"`}>Previous</button>
         <div class="doc-page-pills" style="margin:0;">${items}</div>
         <button type="button" class="btn btn-secondary btn-sm"${next === null ? " disabled" : ` data-doc-pg="${next}"`}>Next</button>
-        <label class="doc-page-jump"><span>Go to ${PART.toLowerCase()}</span>
+        <label class="toolbar-field doc-page-jump"><span>Go to ${PART.toLowerCase()}</span>
           <input type="number" class="doc-page-input" min="${nums[0]}" max="${nums[nums.length - 1]}" value="${cur}" aria-label="Go to ${PART.toLowerCase()} (${nums[0]} to ${nums[nums.length - 1]})" />
         </label>
         <span class="muted doc-page-count">of ${nums[nums.length - 1]}</span>
@@ -5751,7 +5751,7 @@
             <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="out">−</button>
             <span class="mono" style="font-size:12px;">${Math.round(pdfScale * 100)}%</span>
             <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="in">+</button>
-            <a class="btn btn-ghost btn-sm" href="${esc(paper.pdf_url)}" target="_blank" rel="noopener noreferrer" style="min-height:26px;padding:2px 8px;">Raw PDF ↗</a>
+            <a class="btn btn-ghost btn-sm" href="${esc(paper.pdf_url)}" target="_blank" rel="noopener noreferrer">Raw PDF ↗</a>
           </div>
         </div>
         <div class="pdf-viewer-shell" data-pdf-stage></div>
@@ -5802,6 +5802,8 @@
         ? `<div class="reader-help"><strong>This ${esc(fmt.label)} has no fixed pages,</strong> so it is split into sections at its headings and places are given as section numbers (§). <em>Use this paragraph</em> starts a hypothesis, quotes it as evidence, marks it as a basis or adds a note.</div>`
         : hasPdf
       ? `<div class="reader-help"><strong>Link this document to a hypothesis:</strong> select text in the PDF to quote it as evidence, or switch to the text view and use <em>Use this paragraph</em> to start a new hypothesis, quote it, or mark it as a basis.</div>`
+      : paper.has_pdf && state.isSnapshot
+        ? `<div class="reader-help"><strong>You are reading the text taken from the PDF.</strong> The PDF itself opens only in the app on your own computer; this online demo shows its text, page by page, with the same quotes.</div>`
       : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. <em>Use this paragraph</em> next to each paragraph starts a new hypothesis there, saves a word-for-word quote as evidence, or marks the paragraph, page or document as a basis. ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
 
     openModal(

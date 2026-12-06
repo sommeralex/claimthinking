@@ -328,6 +328,8 @@ for (const theme of ["light", "dark"]) {
     ["quick-jump", `document.getElementById("quickJumpBtn").click()`],
     ["hypothesis-card", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypTable [data-hyp-card]").click(), 600)`],
     ["reader", `location.hash = "#dms"; setTimeout(() => document.querySelector("#dmsTable [data-open-doc]").click(), 600)`],
+    // The 14-page demo PDF (CT-B35 item 4): Split view with the page pager in the app, page text in the static demo.
+    ["pdf-reader", `location.hash = "#dms"; setTimeout(() => document.querySelector("#dmsTable [data-open-doc='s42_campaign2026']").click(), 600)`],
     ["image-reader", `location.hash = "#dms"; setTimeout(() => { document.querySelector("#dmsTable [data-open-doc='s42_lightcurve']").click(); setTimeout(() => document.querySelector("#modalBody .note-box[data-note-open]").click(), 400); }, 600)`],
     ["note-form", `location.hash = "#dms"; setTimeout(() => { document.querySelector("#dmsTable [data-open-doc='vega2023']").click(); setTimeout(() => { const b = document.querySelector("#modalBody [data-note-para]"); if (b) b.click(); }, 400); }, 600)`],
     ["combine", `location.hash = "#ach"; setTimeout(() => document.getElementById("combineHypothesesBtn").click(), 600)`],

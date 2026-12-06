@@ -97,6 +97,9 @@ class GitignoreOriginalsTest(unittest.TestCase):
             "examples/exoplanet_vault/papers/_files/upload.png": True,
             "notes/draft.docx": True,
             "examples/exoplanet_vault/papers/_files/s42_lightcurve.png": False,
+            "examples/exoplanet_vault/papers/_pdfs/upload.pdf": True,
+            "examples/exoplanet_vault/papers/_pdfs/s42_campaign2026.pdf": False,
+            "examples/exoplanet_vault/papers/_pdfs/s42_campaign2026_copy.pdf": True,
             "examples/exoplanet_vault/annotations/A-001.md": False,
         }
         with tempfile.TemporaryDirectory() as tmp:

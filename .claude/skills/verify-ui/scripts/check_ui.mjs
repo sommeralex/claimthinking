@@ -532,6 +532,31 @@ await sleep(1500);
 await overflowCheck();
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+// The demo PDF (CT-B35 item 4): a generated, fictional 14-page PDF with a text layer, so the reader
+// shows the page pager and placing a hypothesis can be tried in "Split: PDF + Passages".
+where = "interaction/demo-pdf";
+await evaluate(`document.querySelector("#dmsTable [data-open-doc='s42_campaign2026']").click()`);
+await sleep(3000);
+await expect("the demo PDF opens in Split: PDF + Passages", `!!document.querySelector("#modalBody [data-rmode='split'].active") && !!document.querySelector("#modalBody [data-pdf-stage]") && !!document.querySelector("#modalBody .reader-passages-pane")`);
+await expect("the PDF page is drawn with a selectable text layer", `!!document.querySelector("#modalBody [data-pdf-stage] canvas") && /Fictional Demo Report|Fictional demo document/.test(document.querySelector("#modalBody [data-pdf-stage] .textLayer")?.textContent || "")`);
+await expect("14 pages get the pager: Previous, Next, a gap and Go to page", `(() => { const nav = document.querySelector("#modalBody nav.doc-pager"); if (!nav) return false; const inp = nav.querySelector(".doc-page-input"); return /Previous/.test(nav.textContent) && /Next/.test(nav.textContent) && !!nav.querySelector(".doc-page-gap") && inp && inp.max === "14"; })()`);
+await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody nav.doc-pager button")].find((x) => /Next/.test(x.textContent)); b.click(); })()`);
+await sleep(2000);
+await expect("Next goes to page 2", `/page 2/.test(document.getElementById("modalTitle").textContent) && /1\\. Why this campaign/.test(document.querySelector("#modalBody .reader-passages-pane").textContent)`);
+await evaluate(`(() => { const i = document.querySelector("#modalBody .doc-page-input"); i.value = "11"; i.dispatchEvent(new Event("change")); })()`);
+await sleep(2500);
+await expect("Go to page 11 shows page 11 with its quoted claim", `/page 11/.test(document.getElementById("modalTitle").textContent) && /No rotational modulation larger than 0\\.05 percent/.test(document.querySelector("#modalBody .reader-passages-pane").textContent) && /C-010/.test(document.getElementById("modalBody").textContent)`);
+await shot("interaction-demo-pdf-page11");
+await evaluate(`(() => { const c = document.querySelector("#modalBody [data-place-hyp='H-003']"); c.focus(); c.click(); })()`);
+await sleep(200);
+await evaluate(`(() => { const t = document.querySelector("#modalBody [data-place-target='paragraph']"); t.click(); })()`);
+await sleep(1800);
+await expect("in Split mode, a hypothesis can be placed on a PDF page's paragraph", `[...document.querySelectorAll("#toastRegion .toast")].some((x) => /H-003 now points to s42_campaign2026, page 11, paragraph 1/.test(x.textContent))`);
+await evaluate(`(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points to s42_campaign2026/.test(x.textContent)); if (t) t.querySelector("button").click(); })()`);
+await sleep(1500);
+await overflowCheck();
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
 // 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
 where = "interaction/hypothesis-list";
 await evaluate(`location.hash = "#ach"`);

@@ -14,6 +14,7 @@ KNOWN_DEMO_PAPERS = {
     "kim2025.md",
     "lab_speckle2026.md",
     "park2026.md",
+    "s42_campaign2026.md",  # fictional 14-page PDF, written by scripts/make_demo_pdf.py
     "s42_lightcurve.md",  # synthetic figure, drawn by scripts/make_demo_figure.py
     "vega2023.md",
 }
