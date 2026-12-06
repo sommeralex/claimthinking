@@ -263,6 +263,13 @@
   async function init() {
     initTheme();
     bindNavigation();
+    $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
+    $("appUpdateCloseBtn").addEventListener("click", () => {
+      sessionStorage.setItem("ct-update-dismissed", $("appUpdateBanner").dataset.key || "");
+      $("appUpdateBanner").classList.add("hidden");
+    });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkAppVersion(); });
+    window.addEventListener("focus", () => checkAppVersion());
     bindSubTabs();
     bindControls();
 
@@ -298,6 +305,7 @@
     } else {
       const qsSpace = new URLSearchParams(window.location.search).get("space") || localStorage.getItem("ct_space") || "default";
       state.activeSpaceId = qsSpace;
+      checkAppVersion(true); // first, so an outdated app is named even if loading fails below
       state.workspace = await apiGet(`/api/workspace?space=${encodeURIComponent(qsSpace)}`);
       if (state.workspace && state.workspace.active_space) {
         state.activeSpaceId = state.workspace.active_space.id;
@@ -3863,12 +3871,72 @@
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
       const res = await fetch("/api/health", { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      // 404: an app from before /api/health answered. It is running, only older (CT-B27).
+      if (res.status === 404) { renderAppUpdateBanner(true, null); return true; }
       return res.ok;
     } catch (_) {
       return false;
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  // ---- Newer code on disk than in the running app (CT-B27) ----
+  let lastCodeCheck = 0;
+  async function checkAppVersion(force = false) {
+    if (state.isSnapshot) return;
+    if (!force && Date.now() - lastCodeCheck < 15000) return;
+    lastCodeCheck = Date.now();
+    let res;
+    try { res = await fetch("/api/health", { cache: "no-store" }); } catch (_) { return; } // "not reachable" is shown elsewhere
+    if (res.status === 404) { renderAppUpdateBanner(true, null); return; }
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    state.appCode = data.code || null;
+    renderAppUpdateBanner(!state.appCode || Boolean(state.appCode.code_outdated), state.appCode);
+  }
+  window.ctCheckAppVersion = checkAppVersion; // used by the browser check
+
+  function renderAppUpdateBanner(outdated, info) {
+    const box = $("appUpdateBanner");
+    if (!box) return;
+    const key = info ? `${info.started_at}|${info.commit_on_disk}` : "no-version";
+    if (!outdated || sessionStorage.getItem("ct-update-dismissed") === key) { box.classList.add("hidden"); return; }
+    box.dataset.key = key;
+    const started = info && info.started_at ? new Date(info.started_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const commits = info && info.commit_on_disk && info.commit_loaded && info.commit_on_disk !== info.commit_loaded
+      ? ` (app: ${info.commit_loaded.slice(0, 7)}, on disk: ${info.commit_on_disk.slice(0, 7)})` : "";
+    $("appUpdateText").textContent = info
+      ? `The app on your computer still runs older code${started ? `, started ${started}` : ""}. Newer code is on disk${commits}. Restart the app to use it.`
+      : "The app on your computer runs an older version than this page, so some buttons may fail. Restart it to use the new code.";
+    const canRestart = Boolean(info && info.can_restart);
+    $("appRestartBtn").classList.toggle("hidden", !canRestart);
+    $("appRestartHelp").open = !canRestart;
+    box.classList.remove("hidden");
+  }
+
+  async function restartAppFromPage(btn) {
+    await runBusy(btn, "Restarting…", async () => {
+      const before = state.appCode && state.appCode.started_at;
+      try {
+        await apiPost("/api/dev/restart", {});
+      } catch (err) {
+        showToast(`Could not restart the app: ${err.message}`, "error");
+        return;
+      }
+      const t0 = Date.now();
+      while (Date.now() - t0 < 30000) {
+        await new Promise((r) => setTimeout(r, 700));
+        try {
+          const r = await fetch("/api/health", { cache: "no-store" });
+          if (r.ok) {
+            const j = await r.json();
+            if (j.code && j.code.started_at !== before) { location.reload(); return; }
+          }
+        } catch (_) { /* still starting */ }
+      }
+      showToast("The app did not come back within 30 seconds. Start it in the terminal: python3 scripts/restart_app.py", "error");
+    });
   }
 
   function renderAppPill(ok) {

@@ -102,6 +102,7 @@ from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
 from .digests import EXTRACTIVE_METHOD, digest_status, load_digests, page_fingerprint
+from . import devmode
 from .jobs import get_job_manager
 from .utils import dump_frontmatter, parse_frontmatter, sha256_bytes
 from .viz.exporter import render_standalone_html
@@ -731,6 +732,23 @@ def _is_local_endpoint(url: str) -> bool:
     return host in _LOCAL_OLLAMA_HOSTS or host.startswith("127.")
 
 
+# Which code this server loaded, to notice when newer code is on disk (CT-B27).
+_CODE_WATCH = devmode.CodeWatch()
+_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+def _is_loopback_name(host: str) -> bool:
+    host = (host or "").strip().lower()
+    return host in _LOOPBACK_NAMES or host.startswith("127.")
+
+
+def _host_without_port(value: str) -> str:
+    value = (value or "").strip()
+    if value.startswith("["):
+        return value.split("]", 1)[0] + "]"
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
 def make_handler(vault_dir: Path):
     """Build a request handler bound to `vault_dir`."""
 
@@ -811,7 +829,7 @@ def make_handler(vault_dir: Path):
                 return
             if path == "/api/health":
                 # Cheap liveness check for the browser (upload retry, "is the app running?").
-                self._send_json(200, {"ok": True, "time": datetime.now(timezone.utc).isoformat()})
+                self._send_json(200, {"ok": True, "time": datetime.now(timezone.utc).isoformat(), "code": _CODE_WATCH.status()})
                 return
             if path == "/logo.svg":
                 self._send_bytes(200, (_UI_DIR / "logo.svg").read_bytes(), "image/svg+xml; charset=utf-8")
@@ -1147,6 +1165,22 @@ def make_handler(vault_dir: Path):
                 body = json.loads(raw_body.decode("utf-8"))
             except json.JSONDecodeError:
                 self._send_json(400, {"error": "Invalid JSON body"})
+                return
+
+            if parsed.path == "/api/dev/restart":
+                # Restart only from this computer, only from this app's own page, only in a
+                # source checkout. A web page elsewhere must not be able to restart the app.
+                host = _host_without_port(self.headers.get("Host") or "")
+                origin = self.headers.get("Origin") or ""
+                origin_host = _host_without_port(urllib.parse.urlparse(origin).netloc) if origin else host
+                if not (_is_loopback_name(self.client_address[0]) and _is_loopback_name(host) and _is_loopback_name(origin_host)):
+                    self._send_json(403, {"error": "The app can only be restarted from a page on this computer."})
+                    return
+                if not devmode.restart_allowed():
+                    self._send_json(403, {"error": "Restarting from the page is only available when the app runs from its source folder. Stop it in the terminal (Ctrl+C) and start it again."})
+                    return
+                self._send_json(202, {"restarting": True, "started_at": _CODE_WATCH.started_at})
+                devmode.schedule_restart()
                 return
 
             if parsed.path == "/api/jobs":
@@ -2261,10 +2295,15 @@ def make_handler(vault_dir: Path):
 def serve_vault(vault_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
     """Start the local HTTP Visualization Studio server."""
     server = ThreadingHTTPServer((host, port), make_handler(Path(vault_dir)))
+    devmode.write_run_file(host, port)
     print(f"Claimthinking Visualization Studio serving vault '{vault_dir}' at http://{host}:{port}")
+    commit = _CODE_WATCH.loaded_commit
+    if devmode.repo_root() is not None:
+        print(f"Code loaded{f' at commit {commit}' if commit else ''}. To restart with newer code: python3 scripts/restart_app.py --port {port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down Claimthinking server.")
     finally:
+        devmode.remove_run_file(port)
         server.server_close()

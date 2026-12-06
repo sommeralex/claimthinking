@@ -2455,3 +2455,14 @@ h4 { font-size: var(--fs-3); }
 .gn-doc-tag { font-size: 10px; font-weight: 700; fill: #1f2937; }
 [data-theme="dark"] .gn-doc { fill: #e2e8f0; stroke: #94a3b8; }
 [data-theme="dark"] .gn-doc-fold { stroke: #64748b; }
+
+/* Banner: the running app is older than the code on disk (CT-B27). */
+.app-update-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 8px 16px; background: var(--warn-soft); border-bottom: 1px solid var(--warn);
+  font-size: var(--fs-2); color: var(--ink);
+}
+.app-update-banner.hidden { display: none; }
+.app-update-text { flex: 1 1 320px; }
+.app-update-banner details.learn-more { margin-top: 0; }
+.app-update-banner details.learn-more p { margin: 4px 0 0; max-width: 60ch; }

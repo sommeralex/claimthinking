@@ -550,6 +550,22 @@
 
 ---
 
+## 2026-12-06 — The app says when it runs old code, and restarts only itself
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `dev-experience`, `reliability`, `restart`, `security`
+- **User Prompt / Core Idea:** "We had new code several times while the page was not updated, and a reload did not help. Show on the page whether there is a new commit and, in dev mode only, let me restart from the page. Or give me a command that stops and restarts only this project's instance, not all processes."
+- **Synthesis & Architectural Implications:**
+  - Root cause: the page is served fresh from disk, the Python server keeps its start-time code. Old server plus new page gave misleading errors ("No answer from the app" for a server that answered with 404). The owner's app ran as `PYTHONPATH=src python3 -m claimthinking serve` with the system Python 3.9; the `claimthinking serve` command suggested earlier was wrong for this setup (no such command on the PATH).
+  - Compare file contents, not commits: a commit that only changes docs or the UI needs no restart, and an uncommitted edit does. The commit ids are shown as context only.
+  - The restart endpoint is a new way to affect the machine from a browser, so it is limited to loopback client, loopback Host (against DNS rebinding) and loopback Origin (against other web pages), and to source checkouts. Restarting in place keeps the process id, environment and folder.
+  - The terminal script stops a process only when it listens on the named port and its command line is Claimthinking `serve`; it never matches by name alone, so other instances (test servers on other ports) survive.
+  - Rejected: automatic restart when code changes (a running upload or AI job would be cut off without warning).
+- **Status / Linked Files:** `verified` (CT-054, closes CT-B27); [`devmode.py`](../src/claimthinking/devmode.py), [`restart_app.py`](../scripts/restart_app.py), [`test_devmode.py`](../tests/test_devmode.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

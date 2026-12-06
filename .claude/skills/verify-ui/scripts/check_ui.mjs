@@ -321,6 +321,17 @@ await evaluate(`(() => { const g = [...document.querySelectorAll("#constellation
 await sleep(400);
 await expect("Enter on a focused node selects it and lists its notes", `/IMG/.test(document.getElementById("inspectorContent").textContent) && document.querySelectorAll("#inspectorContent .note-list li").length >= 2`);
 await shot("interaction-graph-file-types");
+// Newer code on disk than in the running app (CT-B27): the page says so and offers a restart.
+where = "interaction/app-update";
+await evaluate(`(() => { window.__realFetch = window.__realFetch || window.fetch; window.fetch = (u, o) => String(u).includes("/api/health") ? Promise.resolve(new Response(JSON.stringify({ ok: true, code: { started_at: "2026-12-05T11:35:00Z", code_outdated: true, commit_loaded: "6a083d3aaaaa", commit_on_disk: "253c763bbbbb", dev_mode: true, can_restart: true } }), { status: 200, headers: { "Content-Type": "application/json" } })) : window.__realFetch(u, o); sessionStorage.removeItem("ct-update-dismissed"); return window.ctCheckAppVersion(true); })()`);
+await sleep(300);
+await expect("an outdated app is named in a banner with a Restart button", `!document.getElementById("appUpdateBanner").classList.contains("hidden") && !document.getElementById("appRestartBtn").classList.contains("hidden") && /older code/.test(document.getElementById("appUpdateText").textContent)`);
+await shot("interaction-app-update");
+await evaluate(`(() => { window.fetch = (u, o) => String(u).includes("/api/health") ? Promise.resolve(new Response("{}", { status: 404 })) : window.__realFetch(u, o); return window.ctCheckAppVersion(true); })()`);
+await sleep(300);
+await expect("an app without a version check is named as older, with the terminal command instead of a button", `!document.getElementById("appUpdateBanner").classList.contains("hidden") && document.getElementById("appRestartBtn").classList.contains("hidden") && document.getElementById("appRestartHelp").open`);
+await evaluate(`(() => { window.fetch = window.__realFetch; document.getElementById("appUpdateCloseBtn").click(); })()`);
+await expect("the banner can be hidden", `document.getElementById("appUpdateBanner").classList.contains("hidden")`);
 where = "interaction/image-notes";
 await evaluate(`document.querySelector("#inspectorContent [data-open-doc]").click()`);
 await sleep(1500);

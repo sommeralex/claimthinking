@@ -76,6 +76,16 @@
       </div>
     </header>
 
+    <div class="app-update-banner hidden" id="appUpdateBanner" role="status">
+      <span class="app-update-text" id="appUpdateText"></span>
+      <button type="button" class="btn btn-primary btn-sm hidden" id="appRestartBtn" title="Stop the app on your computer and start it again with the newest code, then reload this page">Restart the app</button>
+      <details class="learn-more" id="appRestartHelp">
+        <summary>Restart it in the terminal</summary>
+        <p>In the Claimthinking folder run <code>python3 scripts/restart_app.py</code>. It stops only the app on port 8765 and starts it again with the same settings. Another port: add <code>--port 8798</code>.</p>
+      </details>
+      <button type="button" class="icon-btn" id="appUpdateCloseBtn" aria-label="Hide this message" title="Hide">✕</button>
+    </div>
+
     <div class="scrolly-progress-track" id="scrollyProgressTrack">
       <div class="scrolly-progress-fill" id="scrollyProgressFill"></div>
     </div>
