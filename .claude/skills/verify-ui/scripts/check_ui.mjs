@@ -418,6 +418,75 @@ await expect("Add a note opens the note form for that paragraph", `(() => { cons
 await shot("interaction-text-note-form");
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+// CT-B42: place a hypothesis in a document by dragging it (pointer events) or with the keyboard,
+// with busy feedback while saving, Undo in the toast, and Esc cancelling without closing the reader.
+where = "interaction/place-hypothesis";
+const PLACE_HOLD = 1200;
+const openVegaPage3 = async () => {
+  await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.querySelector("#dmsTable [data-open-doc='vega2023']").click()`);
+  await sleep(1200);
+  await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody [data-doc-pg]")].find((x) => x.dataset.docPg === "3"); if (b) b.click(); })()`);
+  await sleep(1200);
+};
+await openVegaPage3();
+await expect("the reader offers a tray of hypotheses to place", `document.querySelectorAll("#modalBody [data-place-tray] [data-place-hyp]").length >= 2`);
+await expect("paragraphs, the page heading and the title are places", `!!document.querySelector("#modalBody [data-place-target='paragraph']") && !!document.querySelector("#modalBody [data-place-target='page']") && !!document.querySelector("#modalBody [data-place-target='document']")`);
+await expect("before placing, H-003 does not point at paragraph 1", `!document.querySelector("#modalBody [data-para-idx='0'] .ref-badge[data-hyp-card='H-003']")`);
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/hypotheses\/add_ref/.test(m.params.request.url)) return;
+  setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), PLACE_HOLD);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/hypotheses/add_ref*" }] });
+await evaluate(`document.querySelector("#modalBody [data-para-idx='0']").scrollIntoView({ block: "center" })`);
+await sleep(300);
+await evaluate(`(() => {
+  const chip = document.querySelector("#modalBody [data-place-hyp='H-003']");
+  const c = chip.getBoundingClientRect();
+  const ev = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 9, clientX: x, clientY: y }));
+  ev(chip, "pointerdown", c.left + 10, c.top + 10);
+  ev(chip, "pointermove", c.left + 40, c.top + 30);
+  const t = document.querySelector("#modalBody [data-para-idx='0']").getBoundingClientRect();
+  ev(document.body, "pointermove", t.left + t.width / 2, t.top + t.height / 2);
+  window.__ctDragState = { placing: document.getElementById("modalBody").classList.contains("is-dragging"), over: document.querySelector("#modalBody [data-para-idx='0']").classList.contains("is-drop-over"), ghost: !!document.querySelector(".place-ghost") };
+})()`);
+await expect("while dragging, the places are marked and the paragraph under the pointer is highlighted", `window.__ctDragState.placing && window.__ctDragState.over && window.__ctDragState.ghost`);
+await shot("interaction-place-dragging");
+await evaluate(`(() => { const t = document.querySelector("#modalBody [data-para-idx='0']").getBoundingClientRect(); document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 9, clientX: t.left + t.width / 2, clientY: t.top + t.height / 2 })); })()`);
+await sleep(250);
+await expect("while saving, the dragged hypothesis shows it is busy", `(() => { const c = document.querySelector("#modalBody [data-place-hyp='H-003']"); return !!c && c.getAttribute("aria-busy") === "true" && /Saving/.test(c.textContent) && !document.querySelector(".place-ghost"); })()`);
+await sleep(PLACE_HOLD + 1500);
+await send("Fetch.disable");
+await expect("after the drop, paragraph 1 lists H-003", `!!document.querySelector("#modalBody [data-para-idx='0'] .ref-badge[data-hyp-card='H-003']")`);
+await expect("the toast confirms the place and offers Undo", `(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points to vega2023, page 3, paragraph 1/.test(x.textContent)); return !!t && /Undo/.test(t.querySelector("button")?.textContent || ""); })()`);
+await expect("the map draws a based-on line from H-003 to the document", `[...document.querySelectorAll("#constellationSvg line title")].some((t) => t.textContent === "H-003 based on vega2023")`);
+await shot("interaction-place-dropped");
+await evaluate(`[...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points/.test(x.textContent)).querySelector("button").click()`);
+await sleep(1800);
+await expect("Undo removes the reference again", `!document.querySelector("#modalBody [data-para-idx='0'] .ref-badge[data-hyp-card='H-003']") && [...document.querySelectorAll("#toastRegion .toast")].some((x) => /Undone: H-003/.test(x.textContent))`);
+// Keyboard path: Enter on a chip picks it up and moves focus to the first place; Esc cancels and
+// keeps the reader open; Enter on the page heading places it there.
+await evaluate(`document.querySelector("#modalBody [data-place-hyp='H-002']").focus(); document.querySelector("#modalBody [data-place-hyp='H-002']").click()`);
+await sleep(200);
+await expect("Enter on a hypothesis picks it up and moves focus to a place", `document.getElementById("modalBody").classList.contains("is-placing") && !!document.activeElement.closest("[data-place-target]") && /picked up/.test(document.querySelector("#modalBody [data-place-status]").textContent)`);
+await shot("interaction-place-picked");
+await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(200);
+await expect("Esc cancels placing and keeps the reader open", `!document.getElementById("modalBody").classList.contains("is-placing") && !document.getElementById("modalBackdrop").classList.contains("hidden") && document.activeElement === document.querySelector("#modalBody [data-place-hyp='H-002']")`);
+await evaluate(`document.querySelector("#modalBody [data-place-hyp='H-002']").click()`);
+await sleep(150);
+await evaluate(`(() => { const t = document.querySelector("#modalBody [data-place-target='page']"); t.focus(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(1800);
+await expect("Enter on the page heading bases H-002 on the whole page", `/Hypotheses based on this page/.test(document.getElementById("modalBody").textContent) && !!document.querySelector("#modalBody .reader-help .ref-badge[data-hyp-card='H-002']")`);
+await evaluate(`document.querySelector("#modalBody [data-place-hyp='H-002']").click()`);
+await sleep(150);
+await evaluate(`document.querySelector("#modalBody [data-place-target='page']").click()`);
+await sleep(1500);
+await expect("placing the same hypothesis on the same place again changes nothing and says so", `[...document.querySelectorAll("#toastRegion .toast")].some((x) => /H-002 already points to vega2023, page 3. Nothing changed/.test(x.textContent))`);
+await evaluate(`(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-002 now points/.test(x.textContent)); if (t) t.querySelector("button").click(); })()`);
+await sleep(1500);
+await overflowCheck();
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
 // 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
 where = "interaction/hypothesis-list";
 await evaluate(`location.hash = "#ach"`);

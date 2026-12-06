@@ -683,6 +683,22 @@
 
 ---
 
+## 2026-12-06 — Placing a hypothesis by dragging it: one save path, a checked place, and Undo as a new version
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `reader`, `hypotheses`, `drag-and-drop`, `accessibility`, `provenance`, `undo`
+- **User Prompt / Core Idea:** (from the owner, recorded as CT-B42) "In a document such as a PDF we cannot simply place hypotheses yet, by drag and drop onto the paragraph, the page or the whole document."
+- **Synthesis & Architectural Implications:**
+  - Built as CT-056. Pointer events instead of HTML5 drag and drop: they work with touch and pen, can be simulated in the browser check, and keep one code path for every input device. Every drag has a keyboard equivalent (pick up, Tab, Enter, Esc), because a drag-only feature excludes researchers who cannot use a mouse.
+  - Undo is a second new version that removes exactly the dropped reference, never a rewrite of history. This keeps the hypothesis history honest (it shows that something was placed and taken back) and matches CT-B13 (restoring is a new version).
+  - The server, not the browser, checks the place against the archived document and refuses places that do not exist; a second drop on the same place answers "already" without writing a version. A drop is a frequent, low-effort action, so duplicates must cost nothing.
+  - The menu path and the drag path now share one save function: before, the menu had no busy state and no Undo, which is how two paths to the same action drift apart.
+  - Failure mode found while testing: the browser check first assumed H-001 had no reference on vega2023 p.3 ¶1, but the demo vault already has it; the app answered correctly with "already points". Checks must name their assumptions about demo data, and claim badges and reference badges now have distinct classes.
+- **Status / Linked Files:** `verified` (CT-056); [`app.js`](../src/claimthinking/viz/ui/app.js), [`hypotheses_mgr.py`](../src/claimthinking/hypotheses_mgr.py), [`server.py`](../src/claimthinking/server.py), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from .graph import ResearchVault
-from .hypothesis_provenance import normalize_source_refs, snapshot_previous_version
+from .hypothesis_provenance import (
+    format_source_ref,
+    normalize_source_refs,
+    parse_source_ref,
+    snapshot_previous_version,
+    split_paragraphs,
+)
 from .models import ApprovalStatus, Hypothesis, HypothesisStatus, TLPLevel, VerificationStatus
 from .units import analyze_quantity_consistency, to_canonical_interval
 from .utils import dump_frontmatter
@@ -197,18 +203,80 @@ def add_source_ref(
     researcher: str = "",
     space_id: str = "default",
 ) -> Dict[str, Any]:
-    """Attach a document / page / paragraph reference to a hypothesis (saved as a new version)."""
+    """Attach a document / page / paragraph reference to a hypothesis (saved as a new version).
+
+    The locator is checked against the archived document: the page must exist and the paragraph
+    must be one of that page's paragraphs (same split as the reader). A reference to a place the
+    hypothesis already points at is not saved again; the result then says `already: True` and no
+    new version is written (dropping the same hypothesis twice is not an error, and not a change).
+    """
     h = vault.hypotheses.get(hypothesis_id)
     if h is None:
         raise KeyError(f"Hypothesis '{hypothesis_id}' not found in this project.")
-    if ref.get("paper_id") not in vault.papers:
+    paper = vault.papers.get(ref.get("paper_id"))
+    if paper is None:
         raise KeyError(f"Document '{ref.get('paper_id')}' not found in this project.")
+    canonical = format_source_ref(ref.get("paper_id"), ref.get("page"), ref.get("paragraph"), ref.get("note") or "")
+    parsed = parse_source_ref(canonical) or {}
+    page_no, para_no = parsed.get("page"), parsed.get("paragraph")
+    if page_no:
+        page = next((pg for pg in paper.pages if pg.page == page_no), None)
+        if page is None:
+            raise ValueError(f"{paper.id} has no page {page_no}.")
+        if para_no and para_no > len(split_paragraphs(page.text or "")):
+            raise ValueError(f"Page {page_no} of {paper.id} has no paragraph {para_no}.")
+    where = _locator_key(parsed)
+    for existing in h.source_refs:
+        if _locator_key(parse_source_ref(existing) or {}) == where:
+            return {"id": h.id, "already": True, "ref": existing}
     payload = hypothesis_to_payload(h)
-    payload["source_refs"] = list(h.source_refs) + [ref]
+    payload["source_refs"] = list(h.source_refs) + [canonical]
     payload["researcher"] = researcher
-    loc = f"p.{ref.get('page')}" if ref.get("page") else "whole document"
-    payload["change_note"] = f"Added reference to {ref.get('paper_id')} {loc}"
+    payload["change_note"] = f"Added reference to {_describe_locator(parsed)}"
+    saved = save_hypothesis_markdown(space_dir, payload, vault=vault, space_id=space_id)
+    saved["ref"] = canonical
+    return saved
+
+
+def remove_source_ref(
+    space_dir: Path,
+    vault: ResearchVault,
+    hypothesis_id: str,
+    raw_ref: str,
+    researcher: str = "",
+    space_id: str = "default",
+) -> Dict[str, Any]:
+    """Remove one document reference (e.g. Undo after a drop). Saved as a new version, never a rewrite."""
+    h = vault.hypotheses.get(hypothesis_id)
+    if h is None:
+        raise KeyError(f"Hypothesis '{hypothesis_id}' not found in this project.")
+    target = parse_source_ref(str(raw_ref or ""))
+    if not target:
+        raise ValueError("Not a document reference.")
+    key = _locator_key(target)
+    kept = [r for r in h.source_refs if _locator_key(parse_source_ref(r) or {}) != key]
+    if len(kept) == len(h.source_refs):
+        raise KeyError(f"{h.id} does not point to {_describe_locator(target)}.")
+    payload = hypothesis_to_payload(h)
+    payload["source_refs"] = kept
+    payload["researcher"] = researcher
+    payload["change_note"] = f"Removed reference to {_describe_locator(target)}"
     return save_hypothesis_markdown(space_dir, payload, vault=vault, space_id=space_id)
+
+
+def _locator_key(parsed: Dict[str, Any]) -> tuple:
+    return (parsed.get("paper_id"), parsed.get("page"), parsed.get("paragraph"))
+
+
+def _describe_locator(parsed: Dict[str, Any]) -> str:
+    out = str(parsed.get("paper_id") or "")
+    if parsed.get("page"):
+        out += f" p.{parsed['page']}"
+        if parsed.get("paragraph"):
+            out += f" ¶{parsed['paragraph']}"
+    else:
+        out += " (whole document)"
+    return out
 
 
 def _simulate_ach_for_vault(vault: ResearchVault, group: Optional[str] = None) -> List[Dict[str, Any]]:

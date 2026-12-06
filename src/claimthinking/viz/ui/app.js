@@ -327,16 +327,37 @@
     renderAll();
   }
 
-  function showToast(message, kind = "info") {
+  // action = { label, busy, onClick }: one button in the toast, e.g. Undo. Such a toast stays
+  // 10 s instead of 3.6 s, so there is time to read it and change one's mind.
+  function showToast(message, kind = "info", action = null) {
     const region = $("toastRegion");
     if (!region) return;
     const toast = document.createElement("div");
-    toast.className = `toast toast-${kind}`;
-    toast.textContent = message;
+    toast.className = `toast toast-${kind}${action ? " toast-has-action" : ""}`;
+    const text = document.createElement("span");
+    text.textContent = message;
+    toast.appendChild(text);
+    if (action) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-secondary btn-sm";
+      btn.textContent = action.label;
+      btn.addEventListener("click", async () => {
+        try {
+          await runBusy(btn, action.busy || "Working…", action.onClick);
+          toast.remove();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+      toast.appendChild(btn);
+    }
     region.appendChild(toast);
-    setTimeout(() => {
+    const remove = () => {
+      if (toast.querySelector("[aria-busy='true']")) { setTimeout(remove, 1000); return; } // never while its action runs
       toast.remove();
-    }, 3600);
+    };
+    setTimeout(remove, action ? 10000 : 3600);
   }
 
   // Colours: Automatic (follows the computer or browser, also when it changes), Light or Dark.
@@ -1903,6 +1924,8 @@
     rebuts: { key: "con", color: "#dc2626", width: 1.6, dash: "6 4", word: "contradicts" },
     note_on: { key: "non", color: GRAPH_NOTE, width: 1.4, dash: "", word: "note on" },
     concerns: { key: "nco", color: GRAPH_NOTE, width: 1.4, dash: "3 3", word: "note concerns" },
+    // A hypothesis points at a document, page or paragraph (source_refs, CT-038 / CT-B42).
+    based_on: { key: "bas", color: GRAPH_INK, width: 2.2, dash: "0.1 4.6", cap: "round", word: "based on" },
   };
   const UNREVIEWED_EDGE = { key: "unr", color: "#94a3b8", width: 1.4, dash: "2 4", word: "not reviewed yet" };
   const HYP_STATUS_COLOR = { supported: "#059669", contested: "#d97706", refuted: "#dc2626", untested: "#64748b", open: "#2563eb" };
@@ -1992,6 +2015,15 @@
       });
       visibleIds = new Set(visibleNodes.map((n) => n.id));
     }
+
+    // Document references (a hypothesis based on a document, page or paragraph) as one line per
+    // hypothesis and document, so a hypothesis placed in a document shows up on the map at once.
+    (ws.hypotheses || []).forEach((h) => {
+      if (!visibleIds.has(h.id)) return;
+      new Set((h.source_refs || []).map((r) => r.paper_id)).forEach((pid) => {
+        if (visibleIds.has(pid)) visibleEdges.push({ source: h.id, target: pid, type: "based_on", status: "approved" });
+      });
+    });
 
     if (state.focusHyp !== "ALL") {
       const keep = new Set([state.focusHyp]);
@@ -2143,7 +2175,7 @@
       if (st === "untested") inner = `<circle r="6" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-untested" r="9" />`;
       return svgBox(26, 26, `<g transform="translate(-2,2) scale(0.8)">${inner}${statusMarkSvg({ status: st }, { r: 7 })}</g>`);
     };
-    const line = (st) => `<svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" style="stroke:${st.color}" stroke-width="${Math.max(2, st.width)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} /></svg>`;
+    const line = (st) => `<svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" style="stroke:${st.color}" stroke-width="${Math.max(2, st.width)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} ${st.cap ? `stroke-linecap="${st.cap}"` : ""} /></svg>`;
     const shapes = [
       has("paper") ? `<span class="leg-item" title="The small tag on each document in the map names its file type: PDF, DOCX, MD, TXT, IMG …">${svgBox(22, 26, `<g transform="scale(0.55)">${docIconSvg("")}</g>`)}<span><span class="term" data-term="document">Document</span> <span class="muted">(tag = file type)</span></span></span>` : "",
       has("hypothesis") ? `<span class="leg-item">${svgBox(18, 18, `<circle r="7" fill="none" style="stroke:var(--graph-ink)" stroke-width="1.6" />`)}<span class="term" data-term="hypothesis">Hypothesis</span></span>` : "",
@@ -2214,7 +2246,7 @@
       const ra = geomRadius(geoms.get(e.source) || { shape: "circle", r: 12 }), rb = geomRadius(geoms.get(e.target) || { shape: "circle", r: 12 }) + 5;
       const sx = a.x + (dx / dist) * ra, sy = a.y + (dy / dist) * ra, tx = b.x - (dx / dist) * rb, ty = b.y - (dy / dist) * rb;
       const isNear = sel && near.has(e.source) && near.has(e.target) && (e.source === sel || e.target === sel);
-      markup += `<line class="ge${isNear ? " is-near" : ""}" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" style="stroke:${st.color}" stroke-width="${st.width}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} marker-end="url(#ge-arrow-${st.key})"><title>${esc(`${e.source} ${st.word} ${e.target}`)}</title></line>`;
+      markup += `<line class="ge${isNear ? " is-near" : ""}" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" style="stroke:${st.color}" stroke-width="${st.width}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} ${st.cap ? `stroke-linecap="${st.cap}"` : ""} marker-end="url(#ge-arrow-${st.key})"><title>${esc(`${e.source} ${st.word} ${e.target}`)}</title></line>`;
     });
 
     nodes.forEach((n) => {
@@ -4991,6 +5023,249 @@
       </nav>`;
   }
 
+  /* ---------------- CT-B42: place a hypothesis in a document ----------------
+     A hypothesis chip in the reader's tray is dragged (pointer events: mouse, pen and touch) onto a
+     paragraph, the page heading or the document title, or picked up with a click / Enter and then
+     put down with a click / Enter on the place. Esc cancels. Saving shows the chip busy; the toast
+     offers Undo, which removes exactly that reference as a new version. */
+  let placeState = null; // { mb, hid, chip, mode: "pick" | "drag", over, ghost, x, y, raf }
+  let placeCtx = null; // { paperId, page, part, reopen } of the reader that is open
+  let placeHandlersInstalled = false;
+
+  function placeStatus(text) {
+    const el = $("modalBody").querySelector("[data-place-status]");
+    if (el) el.textContent = text;
+  }
+  function endPlacing() {
+    if (!placeState) return;
+    const s = placeState;
+    placeState = null;
+    if (s.raf) cancelAnimationFrame(s.raf);
+    if (s.ghost) s.ghost.remove();
+    if (s.over) s.over.classList.remove("is-drop-over");
+    s.mb.classList.remove("is-placing", "is-dragging");
+    s.chip.classList.remove("is-picked");
+    s.chip.setAttribute("aria-pressed", "false");
+    s.mb.querySelectorAll("[data-place-target]").forEach((t) => {
+      t.removeAttribute("tabindex");
+      t.removeAttribute("role");
+      t.removeAttribute("aria-label");
+    });
+  }
+  function startPlacing(chip, mode) {
+    endPlacing();
+    const mb = $("modalBody");
+    placeState = { mb, hid: chip.dataset.placeHyp, chip, mode, over: null, ghost: null, x: 0, y: 0, raf: 0 };
+    mb.classList.add("is-placing");
+    chip.classList.add("is-picked");
+    chip.setAttribute("aria-pressed", "true");
+    mb.querySelectorAll("[data-place-target]").forEach((t) => {
+      t.setAttribute("tabindex", "0");
+      t.setAttribute("role", "button");
+      t.setAttribute("aria-label", `Place ${placeState.hid} here: ${t.dataset.dropHint}`);
+    });
+    placeStatus(mode === "drag"
+      ? `Drop ${placeState.hid} on a highlighted place.`
+      : `${placeState.hid} is picked up. Click a highlighted place, or press Tab to reach it and Enter. Esc cancels.`);
+  }
+  function placeRefFor(target) {
+    const level = target.dataset.placeTarget;
+    return {
+      paper_id: placeCtx.paperId,
+      page: level === "document" ? null : placeCtx.page,
+      paragraph: level === "paragraph" ? Number(target.dataset.paraIdx) + 1 : null,
+      note: "",
+    };
+  }
+  function describeRefPlace(ref, part = "page") {
+    if (!ref.page) return `the whole document ${ref.paper_id}`;
+    return `${ref.paper_id}, ${part} ${ref.page}${ref.paragraph ? `, paragraph ${ref.paragraph}` : ""}`;
+  }
+  // The shared save path for dropping and for the paragraph menu: busy feedback on the control,
+  // the map and the card update, the reader stays on its page, and the toast offers Undo.
+  async function saveHypothesisRef(hid, ref, busyEl, ctx) {
+    const where = describeRefPlace(ref, ctx.part);
+    const researcher = $("activeUserInput").value.trim() || "researcher";
+    const spaceId = state.activeSpaceId || "default";
+    let res;
+    try {
+      res = await runBusy(busyEl, "Saving…", () => apiPost("/api/hypotheses/add_ref", { space_id: spaceId, id: hid, ref, researcher }));
+    } catch (err) {
+      showToast(err.message, "error");
+      return false;
+    }
+    if (!res) return false; // already saving
+    if (res.already) {
+      showToast(`${hid} already points to ${where}. Nothing changed.`, "info");
+      return false;
+    }
+    state.workspace = res.workspace;
+    renderAll();
+    await ctx.reopen();
+    const mb = $("modalBody");
+    const placed = ref.paragraph
+      ? mb.querySelector(`[data-place-target="paragraph"][data-para-idx="${ref.paragraph - 1}"]`)
+      : mb.querySelector(`[data-place-target="${ref.page ? "page" : "document"}"]`);
+    if (placed) {
+      placed.classList.add("is-just-placed");
+      placed.scrollIntoView({ block: "nearest" });
+      setTimeout(() => placed.classList.remove("is-just-placed"), 2400);
+    }
+    showToast(`${hid} now points to ${where}. Saved as a new version.`, "success", {
+      label: "Undo",
+      busy: "Undoing…",
+      onClick: async () => {
+        const back = await apiPost("/api/hypotheses/remove_ref", { space_id: spaceId, id: hid, ref: res.ref, researcher });
+        state.workspace = back.workspace;
+        renderAll();
+        const tray = $("modalBody").querySelector("[data-place-tray]");
+        if (!$("modalBackdrop").classList.contains("hidden") && tray && tray.dataset.paperId === ref.paper_id) await ctx.reopen();
+        showToast(`Undone: ${hid} no longer points to ${where}.`, "info");
+      },
+    });
+    return true;
+  }
+  function placeOn(target) {
+    const s = placeState;
+    if (!s || !placeCtx || !target.isConnected) return;
+    const ref = placeRefFor(target);
+    const chip = s.chip, hid = s.hid;
+    endPlacing();
+    target.classList.add("is-saving");
+    saveHypothesisRef(hid, ref, chip, placeCtx).finally(() => target.classList.remove("is-saving"));
+  }
+  // While dragging near the top or bottom edge of a scrolling box, scroll it.
+  function placeAutoScroll() {
+    const s = placeState;
+    if (!s || s.mode !== "drag") return;
+    let el = document.elementFromPoint(s.x, s.y);
+    while (el && el !== document.body) {
+      const cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) {
+        const r = el.getBoundingClientRect();
+        if (s.y < r.top + 48) el.scrollTop -= 14;
+        else if (s.y > r.bottom - 48) el.scrollTop += 14;
+        break;
+      }
+      el = el.parentElement;
+    }
+    s.raf = requestAnimationFrame(placeAutoScroll);
+  }
+  function installPlaceHandlers() {
+    if (placeHandlersInstalled) return;
+    placeHandlersInstalled = true;
+    // Pick-up mode: a click on a place puts the hypothesis down there (before the place's own buttons react).
+    document.addEventListener("click", (e) => {
+      const s = placeState;
+      if (!s || s.mode !== "pick") return;
+      if (!s.chip.isConnected) { endPlacing(); return; }
+      if (e.target.closest("[data-place-hyp]")) return;
+      const t = e.target.closest("[data-place-target]");
+      if (!t || !s.mb.contains(t)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      placeOn(t);
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      const s = placeState;
+      if (!s) return;
+      if (!s.chip.isConnected) { endPlacing(); return; }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation(); // Esc cancels placing; it does not close the reader
+        const chip = s.chip;
+        endPlacing();
+        placeStatus("Cancelled. Nothing was saved.");
+        chip.focus();
+        return;
+      }
+      const t = e.target.closest && e.target.closest("[data-place-target]");
+      if ((e.key === "Enter" || e.key === " ") && t && e.target === t) {
+        e.preventDefault();
+        placeOn(t);
+      }
+    }, true);
+  }
+  function bindPlaceTray(mb, ctx) {
+    installPlaceHandlers();
+    placeCtx = ctx;
+    const tray = mb.querySelector("[data-place-tray]");
+    if (!tray) return;
+    const filter = tray.querySelector("[data-place-filter]");
+    if (filter) {
+      filter.addEventListener("input", () => {
+        const q = filter.value.trim().toLowerCase();
+        tray.querySelectorAll("[data-place-hyp]").forEach((c) => c.classList.toggle("hidden", Boolean(q) && !c.title.toLowerCase().includes(q)));
+      });
+    }
+    tray.querySelectorAll("[data-place-hyp]").forEach((chip) => {
+      let suppressClick = false;
+      chip.addEventListener("click", (e) => {
+        if (suppressClick) { suppressClick = false; return; }
+        if (placeState && placeState.chip === chip) {
+          endPlacing();
+          placeStatus("Cancelled. Nothing was saved.");
+          return;
+        }
+        startPlacing(chip, "pick");
+        if (e.detail === 0) { // keyboard: go straight to the first place
+          const first = mb.querySelector("[data-place-target]");
+          if (first) first.focus();
+        }
+      });
+      chip.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || chip.getAttribute("aria-busy") === "true") return;
+        const sx = ev.clientX, sy = ev.clientY;
+        let dragging = false;
+        const move = (e) => {
+          if (!dragging) {
+            if (Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
+            dragging = true;
+            startPlacing(chip, "drag");
+            const ghost = document.createElement("div");
+            ghost.className = "place-ghost";
+            ghost.textContent = chip.dataset.placeHyp;
+            document.body.appendChild(ghost);
+            placeState.ghost = ghost;
+            mb.classList.add("is-dragging");
+            placeState.raf = requestAnimationFrame(placeAutoScroll);
+          }
+          const st = placeState;
+          if (!st) return;
+          e.preventDefault();
+          st.x = e.clientX;
+          st.y = e.clientY;
+          st.ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 10}px)`;
+          const under = document.elementFromPoint(e.clientX, e.clientY);
+          const t = under && under.closest("[data-place-target]");
+          const over = t && mb.contains(t) ? t : null;
+          if (over !== st.over) {
+            if (st.over) st.over.classList.remove("is-drop-over");
+            if (over) over.classList.add("is-drop-over");
+            st.over = over;
+          }
+        };
+        const up = (e) => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
+          if (!dragging) return; // a plain click: the click handler picks the hypothesis up
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 0);
+          const target = placeState && placeState.over;
+          if (target && e.type === "pointerup") placeOn(target);
+          else {
+            endPlacing();
+            placeStatus("Not placed: drop it on a highlighted place.");
+          }
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+      });
+    });
+  }
+
   async function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
     const ws = state.workspace || { papers: [], claims: [], hypotheses: [] };
     const paper = (ws.papers || []).find((p) => p.id === paperId);
@@ -5069,7 +5344,7 @@
 
     // Hypotheses that point at this document, page or paragraph (W3C-style locators, see hypothesis_provenance.py)
     const refsHere = (ws.hypotheses || []).flatMap((h) => (h.source_refs || []).filter((r) => r.paper_id === paper.id).map((r) => ({ h, r })));
-    const refBadge = ({ h, r }) => `<span class="badge badge-muted" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
+    const refBadge = ({ h, r }) => `<span class="badge badge-muted ref-badge" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
     const docLevelRefs = refsHere.filter(({ r }) => !r.page || (r.page === curPgObj.page && !r.paragraph));
     const noteChip = (a) => `<button type="button" class="note-chip" data-note-open="${esc(a.id)}" title="${esc(a.note.slice(0, 160))}">Note ${esc(a.id)}</button>`;
     // Notes on the whole document, or on this page/section without a paragraph.
@@ -5094,7 +5369,7 @@
         .join(" ");
 
       return `
-        <div class="${cardCls}" data-para-idx="${pIdx}" ${isFocused ? 'data-para-focused="1"' : ""}>
+        <div class="${cardCls}" data-para-idx="${pIdx}" ${canWrite ? `data-place-target="paragraph" data-drop-hint="Paragraph ${pIdx + 1}"` : ""} ${isFocused ? 'data-para-focused="1"' : ""}>
           <span class="para-num" title="Paragraph ${pIdx + 1} in ${part} ${curPgObj.page}. Hypotheses and notes can point exactly here.">¶${pIdx + 1}</span>
           <div style="white-space:pre-wrap;">${html}</div>
           <div class="reader-passage-footer">
@@ -5201,15 +5476,35 @@
         <div class="muted" style="font-size:12px;margin-top:4px;">Tip: mark a passage in the PDF to quote it as evidence or to add a note.</div>
       </div>`;
 
+    // CT-B42: a heading for the page shown, which is also where a hypothesis is dropped to point at
+    // the whole page, and a tray of hypotheses to drag onto a paragraph, the page or the title.
+    const pageHeadHtml = `<div class="reader-page-head" ${canWrite ? `data-place-target="page" data-drop-hint="Whole ${part}"` : ""}>${PART} ${curPgObj.page}</div>`;
+    const placeable = canWrite ? (ws.hypotheses || []).filter((h) => !h.readonly_ref) : [];
+    const placeWhere = isImage ? "the document title (the whole image)" : "a paragraph, the page heading or the document title";
+    const placeTrayHtml = !canWrite ? "" : `
+      <div class="place-tray" data-place-tray data-paper-id="${esc(paper.id)}">
+        <div class="place-tray-head">
+          <strong>Place a <span class="term" data-term="hypothesis">hypothesis</span> in this document</strong>
+          ${placeable.length > 8 ? `<input type="search" class="place-filter" data-place-filter aria-label="Find a hypothesis to place" placeholder="e.g., H-002 or centroid" />` : ""}
+          <details class="learn-more"><summary>How does this work?</summary>
+            <p>Drag a hypothesis onto ${placeWhere}. It then points at exactly that place: the hypothesis card lists it, the reader shows it next to the place, and the map draws a dotted “based on” line to this document. It is saved as a new version, and Undo takes it back.</p>
+            <p>Without a mouse: click a hypothesis (or press Enter on it), then click the place (or press Tab to reach it and Enter). Esc cancels. The menu <em>Use this paragraph</em> → <em>Mark as basis of a hypothesis…</em> does the same with a short note.</p>
+          </details>
+        </div>
+        ${placeable.length
+          ? `<div class="place-chips">${placeable.map((h) => `<button type="button" class="place-chip" data-place-hyp="${esc(h.id)}" data-no-busy aria-pressed="false" title="${esc(`${h.id} · ${h.title}`)}" aria-label="${esc(`${h.id}: ${h.title}. Drag it onto ${placeWhere}, or press Enter and then choose the place.`)}"><span class="place-dot" style="background:${HYP_STATUS_COLOR[h.status] || HYP_STATUS_COLOR.untested}" aria-hidden="true"></span><span class="place-chip-id">${esc(h.id)}</span><span class="place-chip-title">${esc(h.title)}</span></button>`).join("")}</div>`
+          : `<p class="muted place-empty">There is no hypothesis yet. ${isImage ? "Write one in 2 Hypotheses first." : "Choose <em>Use this paragraph</em> → <em>Start a new hypothesis here</em> next to a paragraph."}</p>`}
+        <div class="muted place-status" data-place-status aria-live="polite"></div>
+      </div>`;
     const notesStripHtml = looseNotes.length ? `<div class="reader-help"><strong>Notes on this ${looseNotes.some((a) => a.page === null) ? "document" : part}:</strong> ${looseNotes.map(noteChip).join(" ")}</div>` : "";
     const sideForms = isImage ? "" : `${notePanelHtml}${noteFormHtml}`;
     const bodyLayoutHtml = isImage
       ? imagePaneHtml
       : readerMode === "split" && hasPdf
-        ? `<div class="reader-split">${pdfPaneHtml}<div><div class="section-label" style="margin-top:0;">Paragraphs &amp; Hypothesis Links (${PART} ${curPgObj.page})</div><div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}</div></div>`
+        ? `<div class="reader-split">${pdfPaneHtml}<div>${pageHeadHtml}<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}</div></div>`
         : readerMode === "pdf" && hasPdf
-          ? `${pdfPaneHtml}${pinFormHtml}${sideForms}`
-          : `<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}`;
+          ? `${pageHeadHtml}${pdfPaneHtml}${pinFormHtml}${sideForms}`
+          : `${pageHeadHtml}<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}`;
 
     const modeButtons = hasPdf
       ? `<div class="segmented" data-reader-modes>
@@ -5244,8 +5539,9 @@
             ${modeButtons}
           </div>
         </div>
-        <h3 style="margin:0 0 8px;">${esc(paper.title)}</h3>
+        <h3 class="reader-doc-title" ${canWrite ? `data-place-target="document" data-drop-hint="Whole document"` : ""}>${esc(paper.title)}</h3>
         ${isImage ? "" : originRibbonHtml}
+        ${placeTrayHtml}
         ${isImage ? "" : `<div class="reader-toolbar">
           ${readerPagerHtml(pages, curPgObj.page, PART)}
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -5273,6 +5569,8 @@
 
     // ---- Notes (CT-052): one form for paragraph, passage, image box and whole document.
     const reopenReader = () => openDocumentReaderModal(paper.id, curPgObj.page, "", { ...opts, mode: readerMode === "image" ? undefined : readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+    const placeContext = { paperId: paper.id, page: curPgObj.page, part, reopen: reopenReader };
+    bindPlaceTray(mb, placeContext);
     let pendingNote = null;
     const describeNoteTarget = (t) => {
       if (t.region) return "A note on the box you drew.";
@@ -5609,20 +5907,7 @@
             paragraph: level === "paragraph" ? idx + 1 : null,
             note: form.querySelector("input[type=text]").value.trim(),
           };
-          try {
-            const res = await apiPost("/api/hypotheses/add_ref", {
-              space_id: state.activeSpaceId || "default",
-              id: hypSel.value,
-              ref,
-              researcher: $("activeUserInput").value.trim() || "researcher",
-            });
-            state.workspace = res.workspace;
-            renderAll();
-            showToast(`${hypSel.value} now points to ${paper.id}${ref.page ? ` p.${ref.page}` : ""}${ref.paragraph ? ` ¶${ref.paragraph}` : ""}. Saved as a new version.`, "success");
-            openDocumentReaderModal(paper.id, curPgObj.page, "");
-          } catch (err) {
-            showToast(err.message, "error");
-          }
+          await saveHypothesisRef(hypSel.value, ref, form.querySelector("button[type=submit]"), placeContext);
         });
       });
     });
@@ -6370,6 +6655,7 @@
 
   // size: "form" for dialogs that ask for input (560 px), default for reading (780 px); wide for the reader.
   function openModal(title, html, wide = false, size = "") {
+    endPlacing();
     $("modalTitle").textContent = title;
     $("modalBody").innerHTML = html;
     const dlg = $("modalBackdrop").querySelector(".modal-dialog");
@@ -6380,6 +6666,7 @@
     $("modalBackdrop").classList.remove("hidden");
   }
   function closeModal() {
+    endPlacing();
     $("modalBackdrop").classList.add("hidden");
     const dlg = $("modalBackdrop").querySelector(".modal-dialog");
     if (dlg) dlg.classList.remove("is-reader-wide", "is-form");

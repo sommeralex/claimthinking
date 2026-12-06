@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from claimthinking.hypotheses_mgr import add_source_ref, hypothesis_to_payload, save_hypothesis_markdown
+from claimthinking.hypotheses_mgr import add_source_ref, hypothesis_to_payload, remove_source_ref, save_hypothesis_markdown
 from claimthinking.hypothesis_provenance import (
     format_source_ref,
     list_versions,
@@ -138,6 +138,55 @@ class HypothesisProvenanceTests(unittest.TestCase):
             self.assertFalse(bad[0]["locator_valid"])
             self.assertFalse(bad[1]["found"])
 
+    def test_placing_checks_the_locator_and_never_saves_the_same_place_twice(self):
+        # CT-B42: a hypothesis dropped on a paragraph, a page or a document title.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _copy_vault(tmp)
+            vault, _, space_dir = load_space_vault(root, "default")
+            before = vault.hypotheses["H-050"].version
+            saved = add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 2, "paragraph": 2}, researcher="alice")
+            self.assertEqual(saved["ref"], "[[para2025]] p.2 ¶2")
+            vault, _, _ = load_space_vault(root, "default")
+            self.assertEqual(vault.hypotheses["H-050"].version, before + 1)
+            self.assertEqual(vault.hypotheses["H-050"].change_note, "Added reference to para2025 p.2 ¶2")
+            # The same place again (even with a different note) is reported, not saved again.
+            again = add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 2, "paragraph": 2, "note": "x"})
+            self.assertTrue(again["already"])
+            vault, _, _ = load_space_vault(root, "default")
+            self.assertEqual(vault.hypotheses["H-050"].version, before + 1)
+            # Page and whole document are different places from the paragraph.
+            add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 2})
+            vault, _, _ = load_space_vault(root, "default")
+            add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025"})
+            vault, _, _ = load_space_vault(root, "default")
+            self.assertEqual(vault.hypotheses["H-050"].source_refs, ["[[para2025]] p.2 ¶2", "[[para2025]] p.2", "[[para2025]]"])
+            # Places that do not exist in the archived document are refused.
+            with self.assertRaises(ValueError):
+                add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 9})
+            with self.assertRaises(ValueError):
+                add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 2, "paragraph": 3})
+            with self.assertRaises(KeyError):
+                add_source_ref(space_dir, vault, "H-999", {"paper_id": "para2025"})
+
+    def test_undo_removes_one_reference_as_a_new_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _copy_vault(tmp)
+            vault, _, space_dir = load_space_vault(root, "default")
+            add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 2})
+            vault, _, _ = load_space_vault(root, "default")
+            saved = add_source_ref(space_dir, vault, "H-050", {"paper_id": "para2025", "page": 2, "paragraph": 1})
+            vault, _, _ = load_space_vault(root, "default")
+            v = vault.hypotheses["H-050"].version
+            remove_source_ref(space_dir, vault, "H-050", saved["ref"], researcher="alice")
+            vault, _, _ = load_space_vault(root, "default")
+            h = vault.hypotheses["H-050"]
+            self.assertEqual(h.source_refs, ["[[para2025]] p.2"])  # only the dropped place is gone
+            self.assertEqual(h.version, v + 1)  # undo is a new version; history keeps the old one
+            self.assertEqual(h.change_note, "Removed reference to para2025 p.2 ¶1")
+            self.assertEqual(len(list_versions(h.history_dir, {"title": h.title, "version": h.version})), h.version)
+            with self.assertRaises(KeyError):
+                remove_source_ref(space_dir, vault, "H-050", saved["ref"])
+
     def test_shareable_export_drops_references_to_private_documents(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = _copy_vault(tmp)
@@ -199,6 +248,22 @@ class HypothesisProvenanceHttpTests(unittest.TestCase):
                 self.assertIn("source_refs", hist["versions"][-1]["changed"])
                 with self.assertRaises(HTTPError) as ctx:
                     post("/api/hypotheses/add_ref", {"space_id": "default", "id": "H-050", "ref": {"paper_id": "missing"}})
+                self.assertEqual(ctx.exception.code, 404)
+                # Dropping the same place twice: answered without a new version (CT-B42).
+                again = post("/api/hypotheses/add_ref", {"space_id": "default", "id": "H-050",
+                                                         "ref": {"paper_id": "para2025", "page": 2, "paragraph": 1}})
+                self.assertTrue(again["already"])
+                self.assertIsNone(again["saved"])
+                with self.assertRaises(HTTPError) as ctx:
+                    post("/api/hypotheses/add_ref", {"space_id": "default", "id": "H-050", "ref": {"paper_id": "para2025", "page": 7}})
+                self.assertEqual(ctx.exception.code, 400)
+                # Undo after a drop.
+                res = post("/api/hypotheses/remove_ref", {"space_id": "default", "id": "H-050", "ref": "[[para2025]] p.2 ¶1"})
+                h = next(x for x in res["workspace"]["hypotheses"] if x["id"] == "H-050")
+                self.assertEqual(h["source_refs"], [])
+                self.assertEqual(h["version"], 3)
+                with self.assertRaises(HTTPError) as ctx:
+                    post("/api/hypotheses/remove_ref", {"space_id": "default", "id": "H-050", "ref": "[[para2025]] p.2 ¶1"})
                 self.assertEqual(ctx.exception.code, 404)
             finally:
                 server.shutdown()

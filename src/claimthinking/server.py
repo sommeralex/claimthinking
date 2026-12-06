@@ -62,6 +62,7 @@ from .graph import ResearchVault, load_vault
 from .hypothesis_provenance import list_versions, resolve_source_refs
 from .hypotheses_mgr import (
     add_source_ref,
+    remove_source_ref,
     analyze_hypothesis_consequences,
     save_claim_from_passage,
     save_hypothesis_markdown,
@@ -1608,6 +1609,29 @@ def make_handler(vault_dir: Path):
                         )
                     ref = body.get("ref") if isinstance(body.get("ref"), dict) else {}
                     saved = add_source_ref(space_dir, vault, str(body.get("id") or ""), ref, researcher=user, space_id=space_id)
+                    if saved.get("already"):  # nothing changed: no new version, no workspace rebuild
+                        self._send_json(200, {"saved": None, "already": True, "ref": saved["ref"]})
+                        return
+                    self._send_json(200, {"saved": saved, "ref": saved["ref"], "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/hypotheses/remove_ref":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    h = vault.hypotheses.get(str(body.get("id") or ""))
+                    if h is not None and h.readonly_ref:
+                        raise PermissionError(
+                            f"'{h.id}' belongs to project '{h.origin_project}'. Clone it into this merged project first."
+                        )
+                    saved = remove_source_ref(space_dir, vault, str(body.get("id") or ""), str(body.get("ref") or ""), researcher=user, space_id=space_id)
                     self._send_json(200, {"saved": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
                 except PermissionError as exc:
                     self._send_json(403, {"error": str(exc)})
