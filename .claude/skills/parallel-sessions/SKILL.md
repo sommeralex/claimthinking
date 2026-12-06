@@ -61,8 +61,9 @@ python3 scripts/sessions.py finish --note "CT-B48 verified and committed"
 
 ## What the script cannot know
 
-- A session that never registered is invisible to it. Open branches still appear in the merge
-  plan, because it reads Git, not only the registry.
+- A session that never registered is invisible to it. Its branches still appear in the merge
+  plan, because it reads Git, not only the registry, and its uncommitted files show as
+  UNCLAIMED WORK: they are on no branch, so tell the owner and ask whose they are before merging.
 - Trial merges are pairwise. Three branches touching the same file can still conflict, so test
   after every merge.
 - Sessions on other machines see the registry only if they share this `.git` directory.

@@ -77,6 +77,18 @@ def worktrees(cwd: Optional[Path] = None) -> Dict[str, Path]:
     return out
 
 
+def all_worktree_paths(cwd: Optional[Path] = None) -> List[Tuple[Path, str]]:
+    """Every worktree with what it has checked out (a branch name, or "detached")."""
+    out: List[Tuple[Path, str]] = []
+    for block in git_out("worktree", "list", "--porcelain", cwd=cwd).split("\n\n"):
+        lines = block.splitlines()
+        if not lines or not lines[0].startswith("worktree "):
+            continue
+        head = next((l[len("branch refs/heads/"):] for l in lines if l.startswith("branch refs/heads/")), "detached")
+        out.append((Path(lines[0][len("worktree "):]).resolve(), head))
+    return out
+
+
 def uncommitted(path: Path) -> List[str]:
     """Tracked files with changes that are not committed (untracked files are not counted)."""
     proc = git("status", "--porcelain", "--untracked-files=no", cwd=path, check=False)
@@ -221,11 +233,15 @@ def merge_plan(base: str = "main", cwd: Optional[Path] = None) -> dict:
             "session_state": state(sess, cwd=cwd) if sess else None,
         })
     names = [o["branch"] for o in open_branches]
+    tips = {n: git_out("rev-parse", n, cwd=cwd) for n in names}
     contained = {}
     for a in names:
         for b in names:
-            if a != b and git("merge-base", "--is-ancestor", a, b, cwd=cwd, check=False).returncode == 0:
-                contained[a] = b  # everything on a is already on b
+            if a == b or git("merge-base", "--is-ancestor", a, b, cwd=cwd, check=False).returncode != 0:
+                continue
+            if tips[a] == tips[b] and a < b:
+                continue  # same commit: keep exactly one of the two in the merge order
+            contained[a] = b  # everything on a is already on b
     for o in open_branches:
         o["contained_in"] = contained.get(o["branch"])
         o["conflicts_with_base"] = trial_merge(base, o["branch"], cwd)
@@ -238,11 +254,27 @@ def merge_plan(base: str = "main", cwd: Optional[Path] = None) -> dict:
                 pairs.append({"a": a, "b": b, "files": files})
     # Oldest work first; a branch that is contained in another one needs no merge of its own.
     order = sorted(todo, key=lambda n: next(o["last_commit"] for o in open_branches if o["branch"] == n))
-    return {"base": base, "branches": open_branches, "pair_conflicts": pairs, "order": order}
+    # Uncommitted work in a worktree where no active session is registered: an unregistered (or
+    # finished) session left it there. It is on no branch, so no merge would bring it along.
+    claimed = {s.get("worktree") for s in load_all(cwd) if state(s, cwd=cwd) != "done"}
+    unclaimed = []
+    for path, head in all_worktree_paths(cwd):
+        files = uncommitted(path) if path.is_dir() else []
+        if files and str(path) not in claimed:
+            unclaimed.append({"worktree": str(path), "checked_out": head, "files": files})
+    return {"base": base, "branches": open_branches, "pair_conflicts": pairs, "order": order,
+            "unclaimed": unclaimed}
 
 
 def print_merge_plan(plan: dict) -> None:
     base = plan["base"]
+    for u in plan.get("unclaimed", []):
+        print(f"UNCLAIMED WORK: {len(u['files'])} uncommitted file(s) in {u['worktree']} ({u['checked_out']}),"
+              " and no active session is registered there. It is on no branch, so no merge brings it along."
+              " Tell the owner and ask whose it is before merging: " + ", ".join(u["files"][:8])
+              + (" …" if len(u["files"]) > 8 else ""))
+    if plan.get("unclaimed"):
+        print()
     if not plan["branches"]:
         print(f"No open branches: everything is merged into {base}.")
         return

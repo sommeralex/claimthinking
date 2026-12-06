@@ -141,6 +141,17 @@ class SessionsTest(unittest.TestCase):
         code, out = self.run_cmd(two, "finish")
         self.assertIn("staged but not committed", out)
 
+    def test_uncommitted_work_without_a_registered_session_is_named(self):
+        one = self.new_worktree("feat/one")
+        (self.root / "a.txt").write_text("edited by a session that never registered\n", encoding="utf-8")
+        (one / "a.txt").write_text("edited by the registered session\n", encoding="utf-8")
+        plan = sessions.merge_plan("main", cwd=self.root)
+        self.assertEqual([(u["worktree"], u["checked_out"], u["files"]) for u in plan["unclaimed"]],
+                         [(str(self.root), "main", ["a.txt"])])
+        code, out = self.run_cmd(one, "finish")
+        self.assertIn("UNCLAIMED WORK", out)
+        self.assertIn(str(self.root), out)
+
     def test_branch_contained_in_another_needs_no_merge_of_its_own(self):
         one = self.new_worktree("feat/one")
         commit_file(one, "b.txt", "b\n", "one")
@@ -171,6 +182,13 @@ class SessionsTest(unittest.TestCase):
         finally:
             sessions.load_all = real_load
         self.assertIn("YOU ARE THE LAST ACTIVE SESSION", out)
+
+    def test_two_branches_on_the_same_commit_keep_one_in_the_order(self):
+        one = self.new_worktree("feat/one")
+        commit_file(one, "b.txt", "b\n", "one")
+        sh(self.root, "branch", "feat/alias", "feat/one")
+        plan = sessions.merge_plan("main", cwd=self.root)
+        self.assertEqual(len(plan["order"]), 1, plan["order"])
 
     def test_hook_status_tells_a_new_session_how_to_register(self):
         self.new_worktree("feat/one")
