@@ -61,7 +61,7 @@
 - `tests/` — Deterministic unit & integration tests (must run offline and pass before commits).
 - `docs/` — English-only architecture, source guide translation, `IDEA_LOG.md`, `FEATURES.md`, and strategy documents.
 - `examples/` — Safe, reproducible sample research vaults (`TLP:CLEAR` / synthetic demo corpus) for onboarding and testing.
-- `.claude/skills/` — Project procedures every agent MUST follow when they apply: `verify-ui` (browser check, §5.3), `tlp-guard` (privacy review of outbound data), `log-feature-idea` (§1.2–1.3 formats), `home-narrative-refresh` (§5.6), `plain-language-pass` (§4 wording). Agents without skill support read the `SKILL.md` files directly.
+- `.claude/skills/` — Project procedures every agent MUST follow when they apply: `verify-ui` (browser check, §5.3), `tlp-guard` (privacy review of outbound data), `log-feature-idea` (§1.2–1.3 formats), `home-narrative-refresh` (§5.6), `plain-language-pass` (§4 wording), `parallel-sessions` (§5.8). Agents without skill support read the `SKILL.md` files directly.
 - `.gitignore` MUST exclude private PDFs (`*.pdf` inside user vaults), local vector/SQLite indices (`*.db`, `*.sqlite`, `lancedb/`), `.venv/`, and secret files (`.env*`).
 
 ---
@@ -106,6 +106,11 @@
    - Never allow autonomous chatbot edits or external contributions to rewrite `main` directly.
    - Use scoped branches (`feat/<id>-<slug>`, `fix/<slug>`, `docs/<slug>`, and `ai-draft/<slug>` for assistant-proposed code drafts).
    - Every Pull Request MUST pass automated tests (`unittest`, JS check, TLP hygiene) and human maintainer review before merging into `main` (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+8. **Parallel Sessions Know About Each Other and Merge at the End (owner, 2026-12-06):**
+   - Several agent sessions may work on different topics at the same time. Each one registers before it changes a file: `python3 scripts/sessions.py start --topic "<topic>" --worktree-branch feat/<id>-<slug>` gives it its own worktree under `.claude/worktrees/`, its own branch and its own pair of ports (never 8765, the owner's app). Never share a worktree or a branch with a live session unless the owner agreed (`--share`): one index means one session's staged files block or leak into the other's commit.
+   - `python3 scripts/sessions.py status` shows who works on what, where, on which ports, and what is staged. Check it before touching files another session may be changing, and agree with that session (or ask the owner) first.
+   - When done, commit your own work and run `python3 scripts/sessions.py finish --note "<what was done>"`. The session that finishes last is told so and MUST explicitly propose to the owner to merge all open branches, with the plan the script prints (order, conflicts, uncommitted or staged work, sessions with no sign of life). Nothing is merged, pushed or deployed without the owner's go (§5.5, §5.7).
+   - Procedure: [`.claude/skills/parallel-sessions/SKILL.md`](.claude/skills/parallel-sessions/SKILL.md).
 
 ---
 

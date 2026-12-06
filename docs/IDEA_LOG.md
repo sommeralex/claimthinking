@@ -797,6 +797,22 @@
 
 ---
 
+## 2026-12-06 — Parallel sessions know about each other, and the last one to finish proposes the merge
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `agents`, `parallel-sessions`, `git`, `worktrees`, `merge`, `governance`
+- **User Prompt / Core Idea:** Sessions should work in parallel and bring their work back together at the end, and that must be ensured. Preferred logic: parallel agents working on several topics know about each other, and the agent that finishes last explicitly proposes merging all open branches.
+- **Synthesis & Architectural Implications:**
+  - Today's incidents show what "knowing about each other" has to cover: two sessions in one worktree shared one index (staged files of one blocked or leaked into the other's commit), both picked port 8798 so one session checked the other's server, and a private upload was copied into two scratchpads. A registry therefore records worktree, branch, ports, scratchpad and staged files, not only a topic.
+  - The registry lives in the shared Git directory: every worktree sees it, nothing in it can be committed by accident, and no server or network is needed. One file per session avoids write races between sessions.
+  - "The last one to finish" is only reliable if a crashed session cannot block it forever, and if two sessions finishing at once cannot both miss it. Last sign of life is therefore the latest of heartbeat, commit and file edit (stale after 90 minutes), and `finish` reads the registry again after its own write.
+  - Proposing, not merging: the plan is computed in memory (trial merges, contained branches, uncommitted or staged work), and the owner decides, in line with §5.5 and §5.7. Rejected: an automatic merge by the last session (would merge unreviewed and possibly broken work into `main`), and a lock file or server (more moving parts, fails when a session crashes).
+  - Enforcement is layered: a SessionStart hook shows every new Claude Code session who else is working; the rule (§5.8) and the skill oblige every agent, including Gemini, Cursor and Codex, to register and sign off; the merge plan reads Git itself, so even an unregistered session's branch is not forgotten.
+- **Status / Linked Files:** `verified` — CT-059 in [`FEATURES.md`](FEATURES.md); [`sessions.py`](../scripts/sessions.py), [`parallel-sessions/SKILL.md`](../.claude/skills/parallel-sessions/SKILL.md), [`test_sessions.py`](../tests/test_sessions.py), [`CONTRIBUTING.md`](../CONTRIBUTING.md); CT-B49 updated.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
