@@ -4,7 +4,7 @@
 
 # Claimthinking
 
-> **Every hypothesis, tested on every page.** — *Yours, your collaborators' and the AI's, laid over one paper or a whole library. Local-first AI, frontier models only when you choose.*
+> **Every hypothesis, tested on every page.** Test ideas against your papers, check quotes word for word, and use local AI in the Studio on your computer.
 
 **Local-first open-source epistemic research workbench** combining integrated Mozilla `PDF.js` source reading, competing-hypothesis testing (`ACH` + Popper falsification + Consequence Graphs), deterministic citation/unit verification, and strict anti-scooping privacy (`TLP:RED`).
 

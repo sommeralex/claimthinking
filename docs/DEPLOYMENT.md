@@ -7,7 +7,7 @@ and who else can reach the app.
 |---|---|---|---|
 | Status today | works | works for one person through an SSH tunnel | read-only demo with example data |
 | Where documents live | a folder on your computer | a folder on the server | today: inside the demo page; full version: needs online storage |
-| AI | local AI (Ollama) and, if you choose, cloud AI | lab's local AI and, if approved, cloud AI | cloud AI only (Vercel has no local AI) |
+| AI | local AI (Ollama) | lab's local AI and, if approved, cloud AI | the public demo has no AI connection |
 | Private items (`TLP:RED`) | yes | **no**: they must not leave the researcher's computer (CLAUDE.md section 2.4) | **no** |
 | Lab items (`TLP:AMBER`) | yes | yes | only with explicit approval |
 | Sign-in, guests | not needed | needed before more than one person uses it (CT-B14) | needed (CT-B14, CT-B01) |
@@ -16,7 +16,7 @@ and who else can reach the app.
 
 ```bash
 pip install "claimthinking[pdf] @ git+https://github.com/sommeralex/claimthinking"
-claimthinking serve            # opens http://127.0.0.1:8765
+claimthinking serve            # serves http://127.0.0.1:8765
 ```
 
 Use a current pip (`python3 -m pip install --upgrade pip`): old pip versions (such as 21.2 bundled
@@ -28,6 +28,31 @@ with Xcode's Python 3.9) install an empty package named `UNKNOWN`.
 - To look at the example project: `claimthinking --vault <program folder>/examples/exoplanet_vault serve`.
   The app then warns that uploads there sit in the program's Git working tree.
 - The app only listens on `127.0.0.1`, so nobody else on your network can open it.
+
+### Use Ollama from the local Studio
+
+1. Start Ollama on your computer and make sure it has a model installed. Run `ollama list` to check.
+2. Leave Ollama running, start Claimthinking with `claimthinking serve`, and open
+   [the local Studio](http://127.0.0.1:8765/#settings) in your browser.
+3. Check Local AI in Settings, then choose an installed model in Ask AI.
+
+The browser talks to Claimthinking on this computer. Claimthinking sends the prompt and the
+selected project context to Ollama on this computer and saves chat history in the local vault.
+This setup needs no API key for local Ollama. Keep the two services listening on loopback and
+leave Ollama's cross-origin settings at their defaults.
+
+A small desktop launcher is the next packaging step if the Python install and terminal command
+get in the way. It would start this same Studio, open it in the browser, and show whether Ollama is
+running. A link from the public demo can hand off to the local Studio after the researcher clicks
+it. The destination is a local page, with no prompt, credentials, or project identifiers in the
+link. The installed Studio can operate independently of Vercel and own the entire private workflow.
+
+Direct model calls from the hosted page would need a separate design. A local companion would have
+to authorize the specific browser session after local approval, enforce a narrow set of operations
+and limits, and let the researcher revoke access. A public webpage can change on each deployment
+and gains access to the data returned to it. Keep private project data and generated answers that
+use it in the local Studio. Adding the hosted domain to Ollama's allowed web origins only changes
+what a browser may request. It does not authenticate a researcher.
 
 ## 2. Your own server
 
@@ -48,8 +73,9 @@ CLAIMTHINKING_VAULT=/srv/claimthinking docker compose up -d --build
 
 ## 3. Vercel
 
-Today Vercel serves the **read-only demo**: one page, built on your computer from committed files
-only, then uploaded as is.
+Today Vercel serves the **read-only demo**. The build reads the example vault from the current
+Git commit (`HEAD`) and embeds it into the page. Local edits and staged files in the vault are
+excluded. The build refuses symbolic links and submodules in the example vault.
 
 ```bash
 python3 scripts/build_vercel_demo.py   # from a Git checkout; writes dist-vercel/index.html
@@ -60,8 +86,8 @@ vercel --prod                          # explicit deploy only; never on git push
   folder, no uncommitted upload reaches Vercel. `tests/test_deployment_safety.py` checks this with
   Git's own ignore rules (same syntax).
 - Vercel does not build anything; its build step only fails if you forgot to build the page first.
-- Not yet tried: an actual deploy with this setup. Check the first one in the Vercel dashboard
-  (Source tab: only two files).
+- The public demo is hosted at [claimthinking.vercel.app](https://claimthinking.vercel.app/).
+  To inspect what a deployment uploaded, check its Source tab in the Vercel dashboard.
 
 ### The full app on Vercel (planned, CT-B19)
 
@@ -72,7 +98,8 @@ A hosted version with accounts, guests and saving needs more than a new deploy t
    plain text and every change stays traceable.
 2. **Sign-in and guests** (CT-B14, CT-B01): accounts, guest links with read scope per project,
    guest questions land in a quarantine inbox.
-3. **AI.** No local model on Vercel: cloud models only, with a key and a spending limit per lab.
+3. **AI.** Hosted inference could use cloud models with server-side credentials and a spending limit
+   per lab. For models running on the researcher's computer, offer a handoff to the local Studio.
 4. **Privacy.** Hosted projects hold `TLP:CLEAR` and `TLP:GREEN` items; `TLP:AMBER` only after
    approval; `TLP:RED` never. The upload page must say this before the first upload.
 5. **Server code.** The local server is one long-running process; on Vercel each request runs

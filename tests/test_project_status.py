@@ -174,7 +174,8 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertIn('id="homeTechDetails"', html)
         self.assertIn("Every hypothesis,", html)
         # Third Home pillar (local-first AI, cloud only by choice), carried by a number tile and chapter 03.
-        self.assertIn("never leave this computer", js)
+        self.assertIn("restricted to local AI", js)
+        self.assertIn("shown in this copy", js)
         self.assertIn("Cloud AI joins only when you choose", js)
         self.assertIn('id="spaceContextBar"', html)
         self.assertIn('id="consequenceSvg"', html)

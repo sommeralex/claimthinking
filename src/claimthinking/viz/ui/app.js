@@ -23,7 +23,7 @@
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
     project: [
       "What is built, what is still missing, and what changed recently.",
-      "Still to build lists every planned feature by topic or as one list, most important first. Built shows what exists. Original guide vs. today compares Matthias Frenzl's first guide with the platform, and Additional ideas from Matthias lists what he asked for since, as requirements. Git changes and the idea log show recent progress. Everything is read live from docs/FEATURES.md and the repository, so collaborators can check exactly what is built, tested and committed.",
+      "Roadmap shows progress by topic and lets you filter the list. Select a total to see the entries behind it. Built shows which features have been verified. Original guide vs. today compares Matthias Frenzl's guide with the platform. Additional ideas from Matthias and Git changes show how the project has evolved.",
     ],
   };
 
@@ -48,7 +48,7 @@
     pdfStatusFilter: "ALL",
     roadmapLayout: "theme",
     roadmapPriority: "ALL",
-    roadmapState: "open",
+    roadmapState: "ALL",
     nodePositions: new Map(),
     pinnedNodes: null,
     graphArrange: localStorage.getItem("ct-graph-arrange") === "documents" ? "documents" : "hypotheses",
@@ -337,6 +337,11 @@
   }
 
   async function init() {
+    const snapshotText = $("claimthinking-snapshot")?.textContent.trim();
+    if (snapshotText && snapshotText.startsWith("{")) {
+      state.isSnapshot = true;
+      state.workspace = JSON.parse(snapshotText);
+    }
     initTheme();
     bindNavigation();
     $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
@@ -359,12 +364,24 @@
       history.replaceState(null, "", `#${state.activeView}`);
     }
 
-    const snapNode = $("claimthinking-snapshot");
-    if (snapNode && snapNode.textContent.trim().startsWith("{")) {
-      state.isSnapshot = true;
-      state.workspace = JSON.parse(snapNode.textContent);
+    if (state.isSnapshot) {
+      const demo = state.workspace.is_public_demo;
+      $("settingsHeading").textContent = "Settings";
+      $("settingsIntro").classList.add("hidden");
+      $("liveSettings").classList.add("hidden");
+      $("snapshotSettings").classList.remove("hidden");
+      $("copilotLiveBody").classList.add("hidden");
+      $("copilotSnapshotBody").classList.remove("hidden");
+      $("copilotContextBadge").textContent = demo ? "Public demo" : "Read-only copy";
+      $("ollamaRuntimePill").textContent = demo ? "Local AI: demo" : "Local AI: preview";
+      $("ollamaRuntimePill").title = "Click to see how to use local AI in the Studio.";
+      $("uploadAiPill").textContent = "Local AI: available in the Studio";
+      $("uploadServerPill").textContent = demo ? "Public demo" : "Read-only copy";
+      $("uploadAiPill").removeAttribute("title");
+      $("uploadServerPill").removeAttribute("title");
+      syncAskAiFab(demo ? "demo" : "preview");
       $("runLiveBenchBtn").disabled = true;
-      $("runLiveBenchBtn").textContent = "Live Ollama Only";
+      $("runLiveBenchBtn").textContent = "Available in the local Studio";
       $("rerunLinterBtn").disabled = true;
       $("exportHtmlBtn").textContent = "Static Demo";
       $("liveBenchStatus").textContent = "Static snapshot — showing measured local run";
@@ -822,6 +839,24 @@
       renderProjectView();
     });
 
+    $("projectKpiGrid").addEventListener("click", (e) => {
+      const roadmap = e.target.closest("[data-roadmap-state]");
+      if (!roadmap) return;
+      state.roadmapPriority = "ALL";
+      state.roadmapState = roadmap.dataset.roadmapState;
+      document.querySelector('[data-subpanel="proj-roadmap"]').click();
+      renderRoadmap();
+      $("roadmapState").focus();
+    });
+    $("view-project").addEventListener("click", (e) => {
+      const guide = e.target.closest("[data-guide-status]");
+      if (!guide) return;
+      state.pdfStatusFilter = guide.dataset.guideStatus;
+      document.querySelector('[data-subpanel="proj-pdf"]').click();
+      renderProjectView();
+      $("pdfStatusFilter").focus();
+    });
+
     [["roadmapLayout", "roadmapLayout"], ["roadmapPriority", "roadmapPriority"], ["roadmapState", "roadmapState"]].forEach(([id, key]) => {
       $(id).addEventListener("change", (e) => {
         state[key] = e.target.value;
@@ -1142,7 +1177,7 @@
 
     $("copilotToggleBtn").addEventListener("click", () => {
       $("copilotDrawer").classList.toggle("hidden");
-      if (!$("copilotDrawer").classList.contains("hidden")) {
+      if (!state.isSnapshot && !$("copilotDrawer").classList.contains("hidden")) {
         renderCopilotAwareness();
         onAssistantOpened();
         refreshCopilotSessions();
@@ -1177,6 +1212,7 @@
     });
     // One smart control: asleep → load the model; ready or off → check again.
     $("ollamaRuntimePill").addEventListener("click", (e) => {
+      if (state.isSnapshot) return switchView("settings");
       const st = state.ollamaStatus;
       if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Loading the model…", () => triggerOllamaWarmup(true));
       return runBusy(e.currentTarget, "Local AI: checking…", () => refreshOllamaRuntimeStatus(true));
@@ -1257,7 +1293,7 @@
       badge.title = "A separate project: nothing leaks to or from other projects.";
     }
 
-    renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
+    if (!state.isSnapshot) renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
   }
 
   function renderUploadAiPill(st) {
@@ -1348,7 +1384,7 @@
     if (aiState !== "waking") fabWake.lastState = aiState;
     if (fabWake.timer && aiState !== "waking") return; // a running wake-up writes the result when it ends
     fab.dataset.ai = aiState;
-    const words = { ready: "", asleep: "asleep", off: "off", waking: "waking up…" };
+    const words = { ready: "", asleep: "asleep", off: "off", waking: "waking up…", demo: "demo", preview: "preview" };
     tag.textContent = words[aiState] || "";
     tag.classList.toggle("hidden", !tag.textContent);
     const titles = {
@@ -1356,9 +1392,11 @@
       asleep: `Ask the AI Assistant. Local AI (${model}) is asleep: open the assistant to wake it up, choose another model or open AI settings.`,
       off: "Ask the AI Assistant. Local AI is off (Ollama is not running), so answers come from fixed rules. Open the assistant to check again or go to AI settings.",
       waking: `Local AI (${model}) is waking up. Ask AI still opens the assistant.`,
+      demo: "See how to ask AI in the Studio on your computer.",
+      preview: "See how to ask AI in the Studio on your computer.",
     };
     fab.title = titles[aiState] || fab.title;
-    fab.setAttribute("aria-label", aiState === "ready" ? "Ask AI" : `Ask AI (local AI ${tag.textContent.replace("…", "")})`);
+    fab.setAttribute("aria-label", tag.textContent ? `Ask AI (${tag.textContent.replace("…", "")})` : "Ask AI");
   }
   // Opening Ask AI wakes a sleeping local model by itself (Settings → 1, on by default): one who
   // opens the assistant is about to ask. Only Ollama on this computer is woken; nothing is ever
@@ -1567,7 +1605,7 @@
   function renderAll() {
     const ws = state.workspace;
     const env = ws.runtime_env || {};
-    const osName = env.os === "Darwin" ? "macOS" : (env.os || "Local");
+    const osName = state.isSnapshot ? (ws.is_public_demo ? "Demo" : "Read-only") : env.os === "Darwin" ? "macOS" : (env.os || "Local");
     $("osBadge").textContent = env.in_docker ? `${osName} (Docker)` : osName;
     const savedUser = localStorage.getItem("ct_user");
     if (savedUser) $("activeUserInput").value = savedUser;
@@ -1594,9 +1632,11 @@
     renderDMSView();
     renderRadarAndTrafficView();
     renderProjectView();
-    populateCopilotModels();
-    restoreCopilotSessionsFromWorkspace();
-    renderCopilotAwareness();
+    if (!state.isSnapshot) {
+      populateCopilotModels();
+      restoreCopilotSessionsFromWorkspace();
+      renderCopilotAwareness();
+    }
     updateScrollyProgress();
   }
 
@@ -1889,8 +1929,8 @@
     $("homeLiveMetrics").innerHTML = `
       <div class="scrolly-metric-chip" title="Quotes found word-for-word on the cited page of the archived document"><strong>${verifiedClaims} of ${totalClaims} quotes</strong><span>found word-for-word</span></div>
       <div class="scrolly-metric-chip" title="Competing hypotheses in this project, ranked by contradicting quotes"><strong>${(ws.hypotheses || []).length} hypotheses</strong><span>ranked by contradictions</span></div>
-      <div class="scrolly-metric-chip" title="${redCount ? `${esc(countPrivateItems(ws).breakdown)}: read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}"><strong>${redCount} private ${redCount === 1 ? "item" : "items"}</strong><span>never leave this computer</span></div>
-      <div class="scrolly-metric-chip" title="${bestRun ? "Measured on this computer with our own test tasks" : "Run the AI Model Guide to see which model fits which task"}"><strong>${bestRun ? `${bestPct}% score` : "Local AI"}</strong><span>${bestRun ? "best local AI, our test tasks" : "not measured yet"}</span></div>
+      <div class="scrolly-metric-chip" title="${state.isSnapshot ? "The page shows how private items are marked." : redCount ? `${esc(countPrivateItems(ws).breakdown)}: read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}"><strong>${redCount} private ${redCount === 1 ? "item" : "items"}</strong><span>${state.isSnapshot ? "shown in this copy" : "restricted to local AI"}</span></div>
+      <div class="scrolly-metric-chip" title="${bestRun ? "Saved result from our research test tasks" : "The AI Model Guide describes the test tasks"}"><strong>${bestRun ? `${bestPct}% score` : "Local AI"}</strong><span>${bestRun ? "saved model test result" : state.isSnapshot ? "available in the local Studio" : "not measured yet"}</span></div>
     `;
 
     const chapters = buildHomeChapters(ps, ws);
@@ -5012,18 +5052,18 @@
         </div>`;
       return;
     }
-    const filtered = state.roadmapState !== "open" || state.roadmapPriority !== "ALL";
-    $("roadmapList").innerHTML = (rm.themes || []).map((theme, idx) => {
+    const filtered = state.roadmapState !== "ALL" || state.roadmapPriority !== "ALL";
+    $("roadmapList").innerHTML = (rm.themes || []).map((theme) => {
       const rows = items.filter((i) => i.theme === theme);
       if (!rows.length) return "";
-      const all = (rm.items || []).filter((i) => i.theme === theme);
-      const n = (s) => all.filter((i) => i.state === s).length;
-      const done = n("done"), prog = n("in_progress"), plan = n("backlog"), total = all.length || 1;
+      const all = rm.per_theme?.[theme] || { done: 0, in_progress: 0, backlog: 0 };
+      const { done, in_progress: prog, backlog: plan } = all;
+      const total = done + prog + plan || 1;
       const bar = `<span class="progress-strip" role="img" aria-label="${esc(`${done} done, ${prog} in progress, ${plan} planned`)}">
           <span class="ps-done" style="width:${(done / total) * 100}%"></span><span class="ps-prog" style="width:${(prog / total) * 100}%"></span>
         </span>`;
       return `
-        <details class="disclosure"${idx === 0 || filtered ? " open" : ""}>
+        <details class="disclosure"${filtered ? " open" : ""}>
           <summary>
             <span><strong>${esc(theme)}</strong></span>
             <span class="roadmap-summary">${bar}<span class="muted">${done} done · ${prog} in progress · ${plan} planned</span></span>
@@ -5061,14 +5101,24 @@
     const g = cmp.guide_counts || {}, nw = cmp.new_counts || {};
     const max = Math.max(g.total || 0, nw.total || 0, 1);
     const seg = (n, cls, word) => n ? `<span class="cc-seg ${cls}" style="width:${(n / max) * 100}%" title="${esc(`${n} ${word}`)}"></span>` : "";
-    const key = (n, cls, word) => `<span class="cc-key"><span class="cc-dot ${cls}"></span>${n} ${esc(word)}</span>`;
+    const key = (n, cls, word, status) => {
+      const label = `<span class="cc-dot ${cls}" aria-hidden="true"></span>${n} ${esc(word)}`;
+      return status
+        ? `<button type="button" class="link-btn cc-key" data-guide-status="${status}" aria-controls="pdfCoverageTable">${label}</button>`
+        : `<span class="cc-key">${label}</span>`;
+    };
     const row = (title, total, segs, keys) => `
       <div class="cc-row">
         <div class="cc-head"><strong>${esc(title)}</strong><span class="muted">${total} entries</span></div>
         <div class="cc-bar" role="img" aria-label="${esc(`${title}: ${keys.map((k) => `${k[0]} ${k[2]}`).join(", ")}`)}">${segs.map((s) => seg(...s)).join("")}</div>
         <div class="cc-keys">${keys.map((k) => key(...k)).join("")}</div>
       </div>`;
-    const guideKeys = [[g.implemented || 0, "cc-done", "done"], [g.partial || 0, "cc-partial", "partly done"], [g.missing || 0, "cc-open", "not built yet"], [g.not_planned || 0, "cc-skip", "left out on purpose"]];
+    const guideKeys = [
+      [g.implemented || 0, "cc-done", "done", "implemented"],
+      [g.partial || 0, "cc-partial", "partly done", "partial"],
+      [g.missing || 0, "cc-open", "not built yet", "missing"],
+      [g.not_planned || 0, "cc-skip", "left out on purpose", "not_planned"],
+    ];
     const newKeys = [[nw.done || 0, "cc-done", "done"], [nw.in_progress || 0, "cc-prog", "in progress"], [nw.backlog || 0, "cc-open", "planned"]];
     $("guideCompareChart").innerHTML =
       row("From the original guide", g.total || 0, guideKeys, guideKeys) +
@@ -5088,7 +5138,7 @@
 
   function renderProjectView() {
     const ps = state.workspace.project_status || { features: [], categories: [], counts: {}, pdf_coverage: { items: [], counts: {} }, ideas: [], git: { available: false, commits: [] } };
-    const counts = ps.counts || {}, git = ps.git || {};
+    const git = ps.git || {};
     const pdfCov = ps.pdf_coverage || { items: [], counts: {} };
     const pdfCounts = pdfCov.counts || {};
     const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
@@ -5112,12 +5162,21 @@
       `;
     }
     const rm = ps.roadmap || { items: [] };
-    const rmCount = (s) => (rm.items || []).filter((i) => i.state === s).length;
+    const kpi = (k, label, subtitle) => `
+      <button type="button" class="kpi-card project-kpi" data-roadmap-state="${k}" aria-controls="proj-roadmap">
+        <span class="kpi-lbl">${label}</span>
+        <span class="kpi-val">${(rm.items || []).filter((item) => item.state === k).length}</span>
+        <span class="muted">${subtitle}</span>
+      </button>`;
     $("projectKpiGrid").innerHTML = `
-      <div class="kpi-card"><div class="kpi-lbl">Done</div><div class="kpi-val" style="color:var(--good)">${rmCount("done")}</div><div class="muted">features built</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">In progress</div><div class="kpi-val" style="color:var(--accent)">${rmCount("in_progress")}</div><div class="muted">being built now</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Planned</div><div class="kpi-val">${rmCount("backlog")}</div><div class="muted">${(rm.items || []).filter((i) => i.state === "backlog" && i.priority === "P1").length} of them next</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Original guide</div><div class="kpi-val" style="color:var(--good)">${pdfCounts.implemented || 0} of ${pdfCounts.total || 0}</div><div class="muted">done, ${pdfCounts.partial || 0} partly</div></div>
+      ${kpi("done", "Done", "features built")}
+      ${kpi("in_progress", "In progress", "features being built")}
+      ${kpi("backlog", "Planned", `${(rm.items || []).filter((item) => item.state === "backlog" && item.priority === "P1").length} of them next`)}
+      <button type="button" class="kpi-card project-kpi" data-guide-status="implemented" aria-controls="proj-pdf">
+        <span class="kpi-lbl">Original guide</span>
+        <span class="kpi-val">${pdfCounts.implemented || 0} of ${pdfCounts.total || 0}</span>
+        <span class="muted">done, ${pdfCounts.partial || 0} partly done</span>
+      </button>
     `;
     renderRoadmap();
     renderGuideComparison(ps.guide_comparison || {});
@@ -5174,6 +5233,7 @@
         }).join("")
       : `<p class="muted">No features match the active filter.</p>`;
 
+    $("pdfStatusFilter").value = state.pdfStatusFilter;
     const pdfItems = (pdfCov.items || []).filter((it) => state.pdfStatusFilter === "ALL" || it.status === state.pdfStatusFilter);
     $("pdfCoverageBadge").textContent = `${pdfItems.length} / ${pdfCounts.total || (pdfCov.items || []).length}`;
     state.pdfIndex = new Map((pdfCov.items || []).map((it) => [String(it.ref), it]));
@@ -6478,9 +6538,10 @@
   }
 
   function openCopilotForTarget(targetType, targetId, page = 1) {
+    $("copilotDrawer").classList.remove("hidden");
+    if (state.isSnapshot) return;
     state.copilotTarget = { type: targetType, id: targetId, page };
     $("copilotContextBadge").textContent = `${targetType}: ${targetId}${targetType === "paper" ? ` (p.${page})` : ""}`;
-    $("copilotDrawer").classList.remove("hidden");
     $("copilotModeSelect").value = "reflect";
     $("copilotFeatureDraftBox").classList.add("hidden");
     if (!$("copilotInput").value.trim()) {
@@ -6678,6 +6739,7 @@
   }
 
   function renderSettingsView() {
+    if (state.isSnapshot) return;
     const drawMcp = (rt) => {
       const vault = (rt && rt.vault_root) || (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
       const server = { command: (rt && rt.python) || "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] };
@@ -6809,20 +6871,9 @@
     return `ct_copilot_sess_${state.activeSpaceId || "default"}`;
   }
 
-  function snapshotSessionsStorageKey() {
-    return `ct_demo_sessions_${state.activeSpaceId || "default"}`;
-  }
-
   function restoreCopilotSessionsFromWorkspace() {
     const ws = state.workspace || {};
-    let sessions = ws.copilot_sessions || [];
-    if (state.isSnapshot) {
-      try {
-        sessions = JSON.parse(localStorage.getItem(snapshotSessionsStorageKey()) || "[]");
-      } catch (_) {
-        sessions = [];
-      }
-    }
+    const sessions = ws.copilot_sessions || [];
     state.copilotSessions = sessions;
     const savedId = localStorage.getItem(copilotStorageKey());
     const chosen = sessions.find((s) => s.id === savedId) || sessions[0] || null;
@@ -6904,24 +6955,8 @@
   }
 
   async function createNewCopilotSession() {
+    if (state.isSnapshot) return;
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
-    if (state.isSnapshot) {
-      const sess = {
-        id: `demo-sess-${Date.now()}`,
-        space_id: state.activeSpaceId || "default",
-        title: "New Research Chat",
-        model,
-        updated_at: new Date().toISOString(),
-        messages: [],
-        last_context_metrics: null,
-      };
-      const next = [sess, ...(state.copilotSessions || [])];
-      localStorage.setItem(snapshotSessionsStorageKey(), JSON.stringify(next));
-      localStorage.setItem(copilotStorageKey(), sess.id);
-      restoreCopilotSessionsFromWorkspace();
-      showToast("Started fresh sandbox chat session.", "success");
-      return;
-    }
     try {
       const res = await apiPost("/api/copilot/sessions", {
         space_id: state.activeSpaceId || "default",
@@ -6939,14 +6974,7 @@
 
   async function deleteCurrentCopilotSession() {
     const sid = state.activeSessionId;
-    if (!sid) return;
-    if (state.isSnapshot) {
-      const filtered = (state.copilotSessions || []).filter((s) => s.id !== sid);
-      localStorage.setItem(snapshotSessionsStorageKey(), JSON.stringify(filtered));
-      localStorage.removeItem(copilotStorageKey());
-      restoreCopilotSessionsFromWorkspace();
-      return;
-    }
+    if (!sid || state.isSnapshot) return;
     try {
       const res = await apiPost("/api/copilot/sessions", {
         space_id: state.activeSpaceId || "default",
@@ -7042,6 +7070,7 @@
 
   async function submitCopilotChat(e) {
     e.preventDefault();
+    if (state.isSnapshot) return;
     const message = $("copilotInput").value.trim();
     if (!message) return;
     const mode = $("copilotModeSelect").value;
@@ -7049,24 +7078,6 @@
     const tgt = state.copilotTarget || {};
     appendCopilotMessage("user", message);
     $("copilotInput").value = "";
-
-    if (state.isSnapshot) {
-      const reply = `Static demo snapshot mode: run locally via 'claimthinking serve' for live Ollama generation on ${model}. Branch proposals require local repo write access.`;
-      appendCopilotMessage("assistant", reply);
-      let sess = (state.copilotSessions || []).find((s) => s.id === state.activeSessionId);
-      if (!sess) {
-        sess = { id: `demo-sess-${Date.now()}`, space_id: state.activeSpaceId || "default", title: message.slice(0, 48), model, messages: [] };
-        state.copilotSessions = [sess, ...(state.copilotSessions || [])];
-        state.activeSessionId = sess.id;
-      }
-      sess.messages = [...(sess.messages || []), { role: "user", content: message }, { role: "assistant", content: reply }];
-      if (sess.title === "New Research Chat") sess.title = message.slice(0, 48);
-      localStorage.setItem(snapshotSessionsStorageKey(), JSON.stringify(state.copilotSessions));
-      localStorage.setItem(copilotStorageKey(), sess.id);
-      renderCopilotSessionBar();
-      renderCopilotContextMeter(null);
-      return;
-    }
 
     const bar = $("copilotLoadingBar");
     const label = $("copilotLoadLabel");

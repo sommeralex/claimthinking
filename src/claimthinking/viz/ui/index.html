@@ -142,7 +142,7 @@
                 Every hypothesis, <span class="scrolly-headline-accent">tested on every page.</span>
               </h1>
               <p class="scrolly-lead">
-                Lay your hypotheses, your colleagues' and the AI's over one paper or a whole library. Every quote is checked word-for-word against its page; contradictions count more than agreement.
+                Test hypotheses from you, your colleagues and your local AI against your papers. Check quotes word for word, and give contradictions more weight. Work with private documents in the Studio on your computer.
               </p>
               <div class="scrolly-cta-row">
                 <button type="button" class="btn btn-primary scrolly-cta-lg btn-upload-intake" id="homeStartBtn">
@@ -992,7 +992,7 @@
 
         <div class="card mt-md">
           <div class="sub-tabs" id="projectSubTabs">
-            <button class="sub-tab active" data-subpanel="proj-roadmap">1. Still to build</button>
+            <button class="sub-tab active" data-subpanel="proj-roadmap">1. Roadmap</button>
             <button class="sub-tab" data-subpanel="proj-features">2. Built</button>
             <button class="sub-tab" data-subpanel="proj-pdf">3. Original guide vs. today</button>
             <button class="sub-tab" data-subpanel="proj-ideas">4. Additional ideas from Matthias</button>
@@ -1111,11 +1111,19 @@
       <section class="view" id="view-settings">
         <div class="view-toolbar">
           <div>
-            <h2>Settings &amp; System Check</h2>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Things you set up or check: local AI, models, background jobs, your code editor, where your data is stored. Explanations of words are in <button type="button" class="link-btn" data-goto-view="help">Help</button>.</p>
+            <h2 id="settingsHeading">Settings &amp; System Check</h2>
+            <p class="view-subtitle" id="settingsIntro" style="margin-top:4px;margin-bottom:0;">Things you set up or check: local AI, models, background jobs, your code editor, where your data is stored. Explanations of words are in <button type="button" class="link-btn" data-goto-view="help">Help</button>.</p>
           </div>
         </div>
-        <div class="settings-grid">
+        <div class="card hidden" id="snapshotSettings">
+          <div class="card-header"><h3>Use local AI</h3></div>
+          <p>AI runs in Claimthinking on your computer. Start <span class="term" data-term="ollama">Ollama</span>, then run <code>claimthinking serve</code>.</p>
+          <div class="form-actions">
+            <a class="btn btn-primary" href="http://127.0.0.1:8765/#settings" target="_blank" rel="noopener noreferrer">Open local Studio</a>
+            <a class="btn btn-secondary" href="https://github.com/sommeralex/claimthinking/blob/main/docs/DEPLOYMENT.md#1-your-computer" target="_blank" rel="noopener noreferrer">Installation guide</a>
+          </div>
+        </div>
+        <div class="settings-grid" id="liveSettings">
           <div class="card">
             <div class="card-header"><h3 style="margin:0;">1. Is local AI working?</h3><span class="badge badge-muted" id="sysCheckBadge">Not checked</span></div>
             <p class="muted" style="font-size:13px;margin:4px 0 10px;">Checks whether <span class="term" data-term="ollama">Ollama</span> runs on this computer, which models are installed, and whether a model answers a tiny test question.</p>
@@ -1228,7 +1236,13 @@
       </div>
       <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
     </div>
-    <div class="copilot-body">
+    <div class="copilot-body hidden" id="copilotSnapshotBody">
+      <p>Use Ask AI in the Studio on your computer. This page has no model connection.</p>
+      <div class="form-actions">
+        <button type="button" class="btn btn-primary" data-goto-view="settings">Open local AI setup</button>
+      </div>
+    </div>
+    <div class="copilot-body" id="copilotLiveBody">
       <div class="copilot-session-bar">
         <select id="copilotSessionSelect" aria-label="Active Copilot chat session" style="flex:1;min-width:140px;"></select>
         <button type="button" class="btn btn-secondary btn-sm" id="copilotNewSessionBtn" title="Start a fresh multi-turn session saved per Project Space">+ New Chat</button>
@@ -1300,7 +1314,7 @@
   </div>
 
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-  <!-- data-ai mirrors the Local AI pill in the top bar: ready · asleep · off · waking (set in app.js). -->
+  <!-- data-ai mirrors the state of Local AI in the top bar (set in app.js). -->
   <button type="button" id="copilotToggleBtn" class="ask-ai-fab" data-no-busy title="Ask the AI Assistant about your project, a document or a hypothesis. Your chat is kept.">
     <span class="fab-spark" aria-hidden="true">✦</span><span class="fab-label">Ask AI</span><span class="fab-state hidden" id="copilotFabState"></span>
   </button>

@@ -872,6 +872,21 @@
 
 ---
 
+## 2026-12-06 — Keep local AI in the Studio and publish the committed demo vault
+
+- **Date:** 2026-12-06
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `ollama`, `vercel`, `local-first`, `public-demo`, `project-dashboard`
+- **User Prompt / Core Idea:** The public AI settings show data from the builder's computer. The owner asks how a web visitor could use Ollama on their own computer without exposing credentials, and whether a small client would help. The owner also wants category progress and clickable dashboard totals, including the items from the original guide.
+- **Synthesis & Architectural Implications:**
+  - Use the existing local Studio for Ollama. A future desktop launcher could start the Studio, check Ollama, and open the local page. The public page can link to the local Studio after a click. A cross-origin call from a hosted page would need locally approved, scoped, revocable access. The hosted page must never receive private data or a local credential.
+  - The demo previously selected paths from the Git index but read the file contents from the working tree. A private edit to a tracked file or a staged new file could enter a release. The build now reads the committed blobs at HEAD and rejects symbolic links and submodules.
+  - The demo vault input and the model inventory are separate. A test with a mock Ollama model confirmed that the earlier build also embedded model inventory supplied by its server. The owner authorized completing CT-066 in a separate worktree. The exporter now skips host AI checks, the demo links to local setup, and the dashboard numbers open the lists behind them.
+  - The Home narrative refresh clarifies which workflow runs in the local Studio and labels historical benchmark measurements as saved results.
+- **Status / Linked Files:** CT-048 and CT-066 `verified` locally. Local launch and a possible desktop launcher are described in [Deployment](DEPLOYMENT.md). Related implementation and tests are in [the Vercel build script](../scripts/build_vercel_demo.py) and [deployment safety tests](../tests/test_deployment_safety.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

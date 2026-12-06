@@ -119,7 +119,7 @@ _BENCH_CANCEL_LOCK = threading.Lock()
 _BENCH_CANCEL_EVENTS: Dict[str, threading.Event] = {}
 
 
-def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
+def _build_benchmarks_payload(vault_dir: Path, *, include_installed_models: bool) -> Dict[str, Any]:
     saved_runs = merge_saved_benchmarks(
         vault_dir / "benchmarks",
         vault_dir / ".claimthinking" / "benchmarks",
@@ -132,7 +132,7 @@ def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
         ],
         "reference_profiles": ref_profiles,
         "saved_local_runs": saved_runs,
-        "ollama_models": list_ollama_models(),
+        "ollama_models": list_ollama_models() if include_installed_models else [],
         "frontier_prompt": generate_frontier_benchmark_prompt(),
         "researcher_guide": get_researcher_decision_guide(saved_runs),
         "self_awareness": build_model_self_awareness("qwen4:35b-a3b", saved_runs, ref_profiles, TLPLevel.CLEAR),
@@ -160,13 +160,15 @@ def build_workspace_payload(
     """Assemble the full deterministic workspace state JSON for the active Project Space.
 
     `include_copilot_sessions=False` marks an export that leaves this machine (HTML snapshot,
-    static demo): local filesystem paths are then removed everywhere in the payload.
+    static demo): this skips machine-specific AI and runtime checks and removes local paths.
     """
     payload = _assemble_workspace_payload(
         vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
     )
     if not include_copilot_sessions:
-        _strip_local_paths(payload, [str(Path(vault_dir).resolve()), str(Path(__file__).resolve().parents[2])])
+        vault_path = Path(vault_dir)
+        roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]
+        _strip_local_paths(payload, roots)
     return payload
 
 
@@ -427,7 +429,7 @@ def _assemble_workspace_payload(
         "vault_root": "" if is_export else str(vault_dir),
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
-        "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
+        "ollama_status": {} if is_export else get_ollama_runtime_status(model="qwen4:35b-a3b"),
         # Chat transcripts are private working notes: never embed them in exported HTML snapshots.
         "copilot_sessions": (
             list_sessions(space_dir, space_id=active_space["id"])
@@ -452,8 +454,8 @@ def _assemble_workspace_payload(
             "ris": export_ris(papers_list),
         },
         "radar": radar,
-        "benchmarks": _build_benchmarks_payload(vault_dir),
-        "runtime_env": detect_runtime_environment(),
+        "benchmarks": _build_benchmarks_payload(vault_dir, include_installed_models=not is_export),
+        "runtime_env": {} if is_export else detect_runtime_environment(),
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),
         "store_capabilities": get_store_capabilities(space_dir),

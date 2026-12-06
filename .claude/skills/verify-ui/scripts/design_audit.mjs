@@ -102,6 +102,15 @@ const AUDIT = String.raw`((scopeSel, where) => {
     return el.tagName.toLowerCase() + id + cls + (txt ? ' "' + txt + '"' : "");
   };
   const add = (rule, el, detail) => out.push({ rule, where, el: name(el), detail });
+  for (const root of roots) {
+    root.querySelectorAll(".project-kpi").forEach((el) => {
+      if (!visible(el)) return;
+      if (el.tagName !== "BUTTON" || !document.getElementById(el.getAttribute("aria-controls"))) {
+        add("metric-drill-down", el, "needs a button and a matching panel");
+      }
+      if (el.getBoundingClientRect().height < MIN_CONTROL) add("control-height", el, "metric is below 38px");
+    });
+  }
   const all = roots.flatMap((r) => [r, ...r.querySelectorAll("*")]).filter((el) => !el.closest("svg, .vendor, .pdf-page, .textLayer, canvas"));
 
   for (const el of all) {
@@ -322,6 +331,15 @@ for (const theme of ["light", "dark"]) {
   await evaluate(`document.getElementById("copilotToggleBtn").click()`);
   await sleep(1000);
   await run("#copilotDrawer", `${theme}/assistant`);
+  if (await evaluate(`document.getElementById("claimthinking-snapshot").textContent.trim().startsWith("{")`)) {
+    const readOnly = await evaluate(`(() => {
+      const byId = (id) => document.getElementById(id);
+      return byId("copilotSnapshotBody").checkVisibility() && !byId("copilotModelSelect").checkVisibility() &&
+        !byId("copilotForm").checkVisibility() && !byId("copilotModelSelect").options.length;
+    })()`);
+    if (!readOnly) findings.push({ rule: "snapshot-ai", el: "AI Assistant", where: `${theme}/assistant`, detail: "an exported page must offer local setup in place of live controls" });
+    if (theme === "light") await shot("audit-snapshot-assistant");
+  }
   await evaluate(`document.getElementById("copilotCloseBtn").click()`);
   const dialogs = [
     ["new-project", `location.hash = "#dms"; document.getElementById("newSpaceBtn").click()`],
@@ -359,6 +377,64 @@ for (const theme of ["light", "dark"]) {
     if (theme === "light") await shot(`audit-dialog-${label}`);
   }
   await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+}
+await evaluate(`location.hash = "#project"`);
+await sleep(700);
+const projectFailures = await evaluate(`(() => {
+  const failures = [];
+  const byId = (id) => document.getElementById(id);
+  const click = (sel) => document.querySelector(sel)?.click();
+  for (const status of ["done", "in_progress", "backlog"]) {
+    const metric = document.querySelector('[data-roadmap-state="' + status + '"]');
+    const count = Number(metric?.querySelector(".kpi-val").textContent);
+    metric?.click();
+    if (byId("roadmapState").value !== status || !byId("proj-roadmap").classList.contains("active") ||
+        count !== byId("roadmapList").querySelectorAll("[data-feature-id]").length) failures.push(status);
+  }
+  const guideMetric = document.querySelector("#projectKpiGrid [data-guide-status]");
+  const done = parseInt(guideMetric?.querySelector(".kpi-val").textContent, 10);
+  guideMetric?.click();
+  if (byId("pdfStatusFilter").value !== "implemented" || !byId("proj-pdf").classList.contains("active") ||
+      done !== byId("pdfCoverageTable").querySelectorAll("[data-pdf-ref]").length) failures.push("original guide");
+  const partial = document.querySelector('#guideCompareChart [data-guide-status="partial"]');
+  const partlyDone = parseInt(partial?.textContent, 10);
+  partial?.click();
+  if (byId("pdfStatusFilter").value !== "partial" ||
+      partlyDone !== byId("pdfCoverageTable").querySelectorAll("[data-pdf-ref]").length) failures.push("partly done guide items");
+  click('[data-subpanel="proj-roadmap"]');
+  const filter = byId("roadmapState");
+  filter.value = "ALL";
+  filter.dispatchEvent(new Event("change"));
+  const themes = [...byId("roadmapList").querySelectorAll(":scope > details")];
+  if (themes.length < 2 || themes.some((t) => t.open || !t.querySelector(".progress-strip[aria-label]"))) failures.push("topic progress");
+  themes[0]?.querySelector("summary").click();
+  if (!themes[0]?.open || !themes[0]?.querySelector("[data-feature-id]")) failures.push("topic list");
+  return failures;
+})()`);
+for (const el of projectFailures || ["project overview"]) {
+  findings.push({ rule: "metric-drill-down", el, where: "project", detail: "the displayed total and its list must match" });
+}
+await shot("audit-project-progress");
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+await sleep(300);
+if (await evaluate(`document.documentElement.scrollWidth > document.documentElement.clientWidth + 1`)) {
+  findings.push({ rule: "overflow", el: "Project overview", where: "project/mobile", detail: "the roadmap must fit a 390px viewport" });
+}
+await shot("audit-project-mobile");
+const snapshot = await evaluate(`document.getElementById("claimthinking-snapshot").textContent.trim().startsWith("{")`);
+if (snapshot) {
+  const settingsUrl = new URL(BASE);
+  settingsUrl.searchParams.set("verify-ui", "settings");
+  settingsUrl.hash = "#settings";
+  await send("Page.navigate", { url: settingsUrl.href });
+  await sleep(800);
+  const setup = await evaluate(`(() => {
+    const card = document.getElementById("snapshotSettings");
+    const requestedApi = performance.getEntriesByType("resource").some((r) => new URL(r.name).pathname.startsWith("/api/"));
+    return card.checkVisibility() && !document.getElementById("liveSettings").checkVisibility() &&
+      card.querySelector("a.btn-primary").href === "http://127.0.0.1:8765/#settings" && !requestedApi;
+  })()`);
+  if (!setup) findings.push({ rule: "snapshot-ai", el: "Settings", where: "settings/deep-link", detail: "an exported page must present local setup without a backend request" });
 }
 ws.close();
 proc.kill();
