@@ -222,6 +222,19 @@ const expect = async (label, expr) => {
   const ok = await evaluate(expr);
   if (!ok) problems.push(`[interaction] ${label}`);
 };
+// Comparison table (owner, 2026-12-06): capability and Claimthinking stay in place while the
+// other tools scroll sideways, so our column is always visible next to each row.
+where = "interaction/comparison";
+await evaluate(`location.hash = "#home"`);
+await sleep(800);
+await evaluate(`document.getElementById("homeComparisonTable").scrollIntoView({ block: "center" })`);
+await sleep(300);
+await expect("Claimthinking is the second column of the comparison", `(() => { const th = document.querySelectorAll("#homeComparisonTable thead th"); return th.length > 3 && /Claimthinking/.test(th[1].textContent); })()`);
+await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = "640px"; sc.scrollLeft = 10000; sc.dispatchEvent(new Event("scroll")); })()`);
+await sleep(300);
+await expect("capability and Claimthinking stay in place while the other tools scroll", `(() => { const sc = document.getElementById("homeComparisonTable").parentElement; const box = sc.getBoundingClientRect(); const a = document.querySelector("#homeComparisonTable thead .usp-stick-1").getBoundingClientRect(); const b = document.querySelector("#homeComparisonTable thead .usp-stick-2").getBoundingClientRect(); return sc.scrollLeft > 0 && Math.abs(a.left - box.left) < 2 && Math.abs(b.left - a.right) < 2; })()`);
+await shot("interaction-comparison-scrolled");
+await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = ""; sc.scrollLeft = 0; sc.dispatchEvent(new Event("scroll")); })()`);
 where = "interaction/consequence";
 await evaluate(`location.hash = "#ach"`);
 await sleep(800);

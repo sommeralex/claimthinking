@@ -1819,26 +1819,40 @@
       const others = usp.columns.slice(0, -1);
       const cell = (v) => (v === "-" ? `<td class="usp-cell usp-none" aria-label="not offered">–</td>` : `<td class="usp-cell">${esc(v)}</td>`);
       $("homeComparisonTable").innerHTML = `
-        <thead><tr><th class="usp-dim">What you can do <span class="muted" style="font-weight:400;">(click a row for details)</span></th>${others.map((c) => `<th class="usp-cell">${esc(c)}</th>`).join("")}<th class="usp-cell usp-ours">Claimthinking</th></tr></thead>
+        <thead><tr><th class="usp-dim usp-stick-1">What you can do <span class="muted" style="font-weight:400;">(click a row for details)</span></th><th class="usp-cell usp-ours usp-stick-2">Claimthinking</th>${others.map((c) => `<th class="usp-cell">${esc(c)}</th>`).join("")}</tr></thead>
         <tbody>${(usp.rows || []).map((row) => {
           const vals = row.values || [];
           const ours = vals[vals.length - 1] || "";
           const next = row.release === "next_release";
           return `
           <tr class="${next ? "usp-next" : ""}">
-            <td class="usp-dim">
+            <td class="usp-dim usp-stick-1">
               <details class="usp-details">
                 <summary>${esc(row.dimension)}</summary>
                 ${row.feature_detail ? `<p>${esc(row.feature_detail)}</p>` : ""}
                 <p class="mono" style="font-size:12px;">Features: ${(row.feature_ids || []).map(esc).join(", ")}</p>
               </details>
             </td>
-            ${vals.slice(0, -1).map(cell).join("")}
-            <td class="usp-cell usp-ours">${next
+            <td class="usp-cell usp-ours usp-stick-2">${next
               ? `<span class="badge badge-warn" title="Next release: planned and tracked in docs/FEATURES.md, not built yet">Next: ${esc(ours)}</span>`
               : `<span class="badge badge-success">${esc(ours)}</span>`}</td>
+            ${vals.slice(0, -1).map(cell).join("")}
           </tr>`;
         }).join("")}</tbody>`;
+      // Our column stays in place next to the capability; the other tools scroll sideways.
+      const scroller = $("homeComparisonTable").parentElement;
+      const markScroll = () => {
+        const more = scroller.scrollWidth > scroller.clientWidth + 2;
+        scroller.classList.toggle("can-scroll", more);
+        scroller.classList.toggle("is-scrolled", scroller.scrollLeft > 2);
+        scroller.classList.toggle("at-end", scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2);
+      };
+      if (!scroller.dataset.scrollBound) {
+        scroller.dataset.scrollBound = "1";
+        scroller.addEventListener("scroll", markScroll, { passive: true });
+        window.addEventListener("resize", markScroll);
+      }
+      requestAnimationFrame(markScroll);
       if ($("homeComparisonNote")) {
         $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row marked "Next:" switches to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
       }
@@ -2249,7 +2263,7 @@
     box.classList.toggle("hidden", !parts.length);
     if (!parts.length) { box.innerHTML = ""; return; }
     box.innerHTML = `${parts.join(" ")}<button type="button" class="btn btn-secondary btn-sm" id="graphShowAllBtn">Show whole map</button>`;
-    $("graphShowAllBtn").addEventListener("click", showWholeGraph);
+    box.querySelector("#graphShowAllBtn").addEventListener("click", showWholeGraph); // created here, so not via $() (that is for ids in index.html)
   }
 
   function clearGraphSelection() {

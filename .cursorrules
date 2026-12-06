@@ -106,3 +106,11 @@
    - Never allow autonomous chatbot edits or external contributions to rewrite `main` directly.
    - Use scoped branches (`feat/<id>-<slug>`, `fix/<slug>`, `docs/<slug>`, and `ai-draft/<slug>` for assistant-proposed code drafts).
    - Every Pull Request MUST pass automated tests (`unittest`, JS check, TLP hygiene) and human maintainer review before merging into `main` (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
+---
+
+## 6. Working With the Owner
+
+1. **Prioritize by impact (owner, 2026-12-06):** Order open work by its impact for researchers, not by the order it was listed or by how easy it is. Impact first means: what researchers most need and cannot get elsewhere (today: working with knowledge offline with AI, and seeing and editing it so that new hypotheses can be derived), then what unblocks testing of that, then the rest. State the order you chose and why in one line.
+2. **Every question comes with proposals (owner, 2026-12-06):** Never ask an open question alone. Give two or three concrete options, mark the recommended one and say why, so the owner can answer with one word.
+3. **No boilerplate promises:** Do not add slogans or standing phrases to the product. A principle goes into public text only when it is a real, checked strength (a USP), and then with the check that proves it.

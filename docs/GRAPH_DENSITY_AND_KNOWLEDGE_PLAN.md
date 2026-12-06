@@ -82,13 +82,19 @@ A relation card, like the hypothesis card: type in plain words; from and to; **b
 
 New, because the owner wants to describe how documents relate: *extends*, *confirms*, *disagrees with*, *uses data from*, *replicates*, *responds to*, *same dataset as*. These come from the Citation Typing Ontology (CiTO, part of the SPAR ontologies), so they mean the same thing outside our app. A document-to-document relation should name the passage that shows it (page or paragraph); one without it is drawn as "not justified yet".
 
+### 2.3a Direction, strength and conjectures (owner answers, 2026-12-06)
+
+- **Direction.** Every relation is either directed ("C-004 contradicts H-001", "kim2025 extends vega2023") or undirected ("same dataset as", "related to"). Directed links keep a direction mark; undirected links have none. The type fixes the default; the researcher can only choose where the type allows both.
+- **Strength.** The owner wants to record how strong a relation is ("strong or weak evidence"). Proposal: three words plus "not rated": *strong*, *moderate*, *weak*, each with a required one-line reason ("independent replication with n = 400", "single observation, no error bars"). The levels follow the idea of the GRADE scale for certainty of evidence, simplified. Code never computes a strength; a person sets it and gives the reason, and the history keeps who changed it. In the picture, strength is the line width (three widths), the type is the line style, and for or against is the colour, so each visual channel has one job.
+- **Conjectures.** A relation without a quoted basis is allowed and is called a **conjecture**: drawn thin and dashed, labelled "conjecture" in the card, and listed by the Check step so it can be backed or dropped. It never counts as evidence in the hypothesis matrix.
+
 ### 2.4 Storage, still plain text
 
 Today a link is an attribute inside the claim or hypothesis file. Proposal:
 
 - Every relation gets a stable ID (`R-001`).
 - Simple links stay where they are.
-- A relation with a description, a basis or a document-to-document type gets its own file, `relations/R-001.md`, with YAML frontmatter (`from`, `to`, `type`, `basis` with quote, page and document hash, `qualifier`, `tlp`, `created_by`, `created_at`, history) and a Markdown body for the description. Obsidian-compatible, rebuildable, versioned in Git like everything else.
+- A relation with a description, a basis or a document-to-document type gets its own file, `relations/R-001.md`, with YAML frontmatter (`from`, `to`, `type`, `directed`, `strength` with `strength_reason`, `basis` with quote, page and document hash (empty for a conjecture), `qualifier`, `tlp`, `created_by`, `created_at`, history) and a Markdown body for the description. Obsidian-compatible, rebuildable, versioned in Git like everything else.
 - The linter gets rules: a relation needs a known type and existing ends; a "disagrees with" between documents without a basis is a warning.
 
 ## 3. One knowledge graph behind the picture, for machines (CT-B39)
@@ -132,12 +138,12 @@ In RDF these are named graphs; in the property-graph model they are labelled sub
 4. CT-B38 rest: relation files, document-to-document types, the linter rules.
 5. Lenses (1.7), then the optional AI roles (1.6) after measuring that the deterministic version is not already enough.
 
-## 5. Questions for the owner
+## 5. Owner answers and remaining question (2026-12-06)
 
-1. Is "contradictions are never hidden, hidden things are always counted" the rule you want as a public promise?
-2. Which document-to-document relation types do you need first (2.3)?
-3. Should a relation between documents be allowed without a quoted basis, shown as "not justified yet", or not at all?
-4. Is an optional embedded RDF store acceptable as an extra dependency for users who want SPARQL, or should linked data stay export-only?
+1. *Public promise?* Owner: avoid standing phrases; take it up only if it is a real strength. Decision: "contradictions are never hidden, hidden things are always counted" is an internal rule enforced by verify-ui. It appears in public text only once the checks exist and pass, and then as a statement with its check, not as a slogan (CLAUDE.md §6.3).
+2. *Relation types?* Owner: direction (directed or undirected) and strength (strong or weak evidence). Built into 2.3a.
+3. *Relations without basis?* Owner: yes, as conjectures. Built into 2.3a.
+4. *Embedded RDF store?* Recommendation: no extra dependency now. Linked data stays an export (JSON-LD file) that RDF tools can load themselves; an embedded store comes only when a user or partner needs SPARQL queries inside the app.
 
 ## Sources
 

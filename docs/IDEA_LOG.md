@@ -654,6 +654,22 @@
 
 ---
 
+## 2026-12-06 — Prioritize by impact; drag hypotheses into documents; Denario and our place in the field
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `strategy`, `positioning`, `denario`, `integrations`, `relations`, `reader`, `working-rules`
+- **User Prompt / Core Idea:** "Continue by priority, and when you ask questions always make proposals." "In a document such as a PDF we cannot simply place hypotheses yet, for example by drag and drop onto the paragraph, the page or the whole document." "I want to avoid standing phrases, but if something makes our USP we can take it up." Relation types: "direction, directed or undirected, then the strength of the relation (strong or weak evidence)"; relations without basis: "yes, those are conjectures". "Prioritize by impact, keep that as a rule. What do researchers need most that does not exist yet? My hypothesis: besides offline work with AI, working with and visualizing knowledge to derive new hypotheses. Check how arXiv 2510.26887 differentiates from us, and with which scientific applications we fit perfectly." Later: "add Denario to our comparison matrix".
+- **Synthesis & Architectural Implications:**
+  - Working rules written into CLAUDE.md §6 (all four copies): impact first, every question with proposals, no slogans.
+  - Denario (Flatiron and others) automates idea → analysis → paper with cloud agents and no knowledge graph; its own paper says a human expert should check its claims. That is our step. We differ on checked quotes, falsification, privacy and the researcher's own evidence as the basis; we fit as the layer before it (checked hypotheses as its input) and after it (checking its drafts). Added as a column to the Home comparison table.
+  - The owner's hypothesis gets a concrete, deterministic mechanism: open triangles (Swanson's ABC model), contradictions and fragile support as candidate sources, before any AI (CT-B40).
+  - Strength of a relation is set by a person with a reason, never computed; line width carries strength, style carries type, colour carries for or against.
+  - Mistake to avoid: after the graph commit the Python tests were not re-run and a DOM-id test failed; it was fixed. Run the full suite after every UI change, not only verify-ui.
+- **Status / Linked Files:** `planned` (CT-B40, CT-B41, CT-B42); [`POSITIONING_AND_INTEGRATIONS.md`](POSITIONING_AND_INTEGRATIONS.md), [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md), [`CLAUDE.md`](../CLAUDE.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

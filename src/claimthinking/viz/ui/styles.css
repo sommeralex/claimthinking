@@ -1434,12 +1434,19 @@ button.privacy-chip:hover {
   max-width: 1240px;
   margin: 0 auto 24px;
 }
-.usp-table th:last-child,
-.usp-table td:last-child {
-  background: var(--accent-soft);
-  font-weight: 600;
-  color: var(--ink);
+/* Capability and Claimthinking stay in place; the other tools scroll sideways beneath them. */
+.usp-section { --usp-dim-w: 260px; }
+.usp-table .usp-stick-1, .usp-table .usp-stick-2 { position: sticky; z-index: 2; background: var(--bg-surface); }
+.usp-table .usp-stick-1 { left: 0; width: var(--usp-dim-w); min-width: var(--usp-dim-w); max-width: var(--usp-dim-w); }
+.usp-table .usp-stick-2 {
+  left: var(--usp-dim-w);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-surface);
+  font-weight: 600; color: var(--ink);
 }
+.usp-scroll.is-scrolled .usp-stick-2 { box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.35); }
+.usp-scroll-hint { display: none; margin: 0 0 6px; font-size: var(--fs-1); color: var(--muted); text-align: right; }
+.usp-section:has(.usp-scroll.can-scroll:not(.at-end)) .usp-scroll-hint { display: block; }
+@media (max-width: 720px) { .usp-section { --usp-dim-w: 150px; } }
 details.scrolly-nerdy-toggle {
   margin-top: 2px;
   padding: 6px 10px;
@@ -2018,7 +2025,7 @@ details.scrolly-nerdy-toggle > summary {
 
 /* Comparison table on Home: one alignment rule for every comparison column */
 .usp-table th, .usp-table td { vertical-align: middle; }
-.usp-table .usp-dim { text-align: left; min-width: 260px; }
+.usp-table .usp-dim { text-align: left; }
 .usp-table .usp-cell { text-align: center; white-space: nowrap; }
 .usp-table .usp-none { color: var(--muted); }
 .usp-table .usp-ours { min-width: 170px; }
