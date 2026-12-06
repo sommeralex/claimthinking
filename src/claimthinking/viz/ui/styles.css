@@ -444,13 +444,15 @@ input::placeholder, textarea::placeholder {
 
 /* Full screen: the map fills the screen, a small bar stays on top. */
 .graph-fs-bar { display: none; }
-.graph-container:fullscreen { background: var(--bg-page, var(--bg-surface)); height: 100vh; }
-.graph-container:fullscreen .graph-fs-bar {
+.graph-container.is-expanded { position: fixed; inset: 0; z-index: 58; } /* above Ask AI (55), below dialogs and messages (60) */
+body.graph-expanded { overflow: hidden; }
+.graph-container:fullscreen, .graph-container.is-expanded { background: var(--bg-page, var(--bg-surface)); height: 100vh; }
+.graph-container:fullscreen .graph-fs-bar, .graph-container.is-expanded .graph-fs-bar {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   border-bottom: 1px solid var(--border); background: var(--bg-surface);
 }
 .graph-fs-title { font-weight: 700; margin-right: auto; }
-.graph-container:fullscreen #constellationSvg { flex: 1; height: auto; min-height: 0; }
+.graph-container:fullscreen #constellationSvg, .graph-container.is-expanded #constellationSvg { flex: 1; height: auto; min-height: 0; }
 .badge-format { background: var(--bg-sunken); color: var(--ink-2); font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: 0.02em; }
 .sw-edge-contra { width: 14px; height: 3px; border-radius: 2px; background: var(--bad); }
 

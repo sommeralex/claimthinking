@@ -264,6 +264,7 @@
     initTheme();
     bindNavigation();
     $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
+    $("appRestartMenuBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
     $("appUpdateCloseBtn").addEventListener("click", () => {
       sessionStorage.setItem("ct-update-dismissed", $("appUpdateBanner").dataset.key || "");
       $("appUpdateBanner").classList.add("hidden");
@@ -653,13 +654,26 @@
       renderConstellationGraph();
     });
 
-    $("graphFullscreenBtn").addEventListener("click", () => {
-      const box = $("graphContainer");
-      if (box.requestFullscreen) box.requestFullscreen().catch(() => showToast("Your browser did not allow full screen.", "info"));
-    });
-    $("graphFullscreenExitBtn").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); });
-    document.addEventListener("fullscreenchange", () => {
-      if (state.activeView === "constellation" || document.fullscreenElement === $("graphContainer")) renderConstellationGraph();
+    // Full screen: the map fills the browser window. Not the browser's own full screen API: it
+    // shows only the graph element, so the reader or a hypothesis card opened from a node would
+    // stay invisible behind it (and some browsers refuse it).
+    const enterGraphFull = () => {
+      $("graphContainer").classList.add("is-expanded");
+      document.body.classList.add("graph-expanded");
+      renderConstellationGraph();
+      $("graphFullscreenExitBtn").focus();
+    };
+    const exitGraphFull = () => {
+      $("graphContainer").classList.remove("is-expanded");
+      document.body.classList.remove("graph-expanded");
+      renderConstellationGraph();
+      $("graphFullscreenBtn").focus();
+    };
+    $("graphFullscreenBtn").addEventListener("click", enterGraphFull);
+    $("graphFullscreenExitBtn").addEventListener("click", exitGraphFull);
+    document.addEventListener("keydown", (e) => {
+      // Esc closes an open dialog first; only then it leaves full screen.
+      if (e.key === "Escape" && $("graphContainer").classList.contains("is-expanded") && $("modalBackdrop").classList.contains("hidden")) exitGraphFull();
     });
     bindGraphInteractions();
 
@@ -2080,7 +2094,7 @@
   function renderConstellationGraph() {
     const svg = $("constellationSvg");
     const container = $("graphContainer");
-    const full = document.fullscreenElement === container;
+    const full = container.classList.contains("is-expanded") || document.fullscreenElement === container;
     const rect = svg.getBoundingClientRect();
     const width = Math.max(680, rect.width || 880), height = full ? Math.max(520, rect.height || 700) : 600;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -2089,6 +2103,17 @@
     const { nodes, edges } = getFilteredGraph();
     computeDeterministicLayout(nodes, edges, width, height);
     const geoms = new Map(nodes.map((n) => [n.id, nodeGeom(n)]));
+    if (full && nodes.length) {
+      // Full screen: zoom so that all nodes and labels fill the window.
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      nodes.forEach((n) => {
+        const p = state.nodePositions.get(n.id), b = nodeBox(n);
+        x0 = Math.min(x0, p.x - b.hw); x1 = Math.max(x1, p.x + b.hw);
+        y0 = Math.min(y0, p.y + b.cy - b.hh); y1 = Math.max(y1, p.y + b.cy + b.hh);
+      });
+      const pad = 30;
+      svg.setAttribute("viewBox", `${(x0 - pad).toFixed(0)} ${(y0 - pad).toFixed(0)} ${(x1 - x0 + 2 * pad).toFixed(0)} ${(y1 - y0 + 2 * pad).toFixed(0)}`);
+    }
 
     // Selection: the chosen node and its direct neighbours stay bright, the rest steps back.
     const sel = nodes.some((n) => n.id === state.selectedNodeId) ? state.selectedNodeId : null;
@@ -3909,6 +3934,8 @@
     if (!res.ok) return;
     const data = await res.json().catch(() => ({}));
     state.appCode = data.code || null;
+    // A restart from the Tools menu is always offered in dev mode, not only when code changed.
+    if ($("appRestartMenu")) $("appRestartMenu").classList.toggle("hidden", !(state.appCode && state.appCode.can_restart));
     renderAppUpdateBanner(!state.appCode || Boolean(state.appCode.code_outdated), state.appCode);
   }
   window.ctCheckAppVersion = checkAppVersion; // used by the browser check
@@ -3932,6 +3959,8 @@
   }
 
   async function restartAppFromPage(btn) {
+    const jobs = $("jobsPill");
+    if (jobs && !jobs.classList.contains("hidden") && !window.confirm("A background job is running. Restarting the app stops it. Restart anyway?")) return;
     await runBusy(btn, "Restarting…", async () => {
       const before = state.appCode && state.appCode.started_at;
       try {

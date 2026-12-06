@@ -70,6 +70,10 @@
             <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="copyViewLinkBtn">Copy Link to Current Tab</button>
             <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="quickJumpBtn">Quick View Switcher (⌘K / /)</button>
             <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="exportHtmlBtn">Download Offline HTML Snapshot</button>
+            <div class="hidden" id="appRestartMenu">
+              <div class="menu-section-label">App on this computer</div>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="appRestartMenuBtn" title="Stop the app on your computer and start it again with the code on disk, then reload this page. Only offered when the app runs from its source folder.">Restart the app</button>
+            </div>
             <div class="menu-section-label">Colours</div>
             <div class="segmented theme-choice" id="themeChoice" role="group" aria-label="Colour theme">
               <button type="button" class="seg-btn" data-theme-choice="auto" title="Follow the light or dark setting of your computer or browser">Automatic</button>
@@ -258,7 +262,7 @@
               </div>
             </details>
             <button class="btn btn-secondary btn-sm" id="resetLayoutBtn" title="Forget where you dragged nodes and arrange them again">Re-arrange</button>
-            <button class="icon-btn" id="graphFullscreenBtn" aria-label="Show the map on the full screen" title="Full screen">⛶</button>
+            <button class="btn btn-secondary btn-sm" id="graphFullscreenBtn" title="Show the map on the whole screen (Esc to leave)">Full screen</button>
             <button class="info-btn" data-info-key="constellation" aria-label="About Evidence Graph">i</button>
           </div>
         </div>

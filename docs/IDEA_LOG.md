@@ -581,6 +581,21 @@
 
 ---
 
+## 2026-12-06 — Owner review of the new graph: one meaning per colour, a neutral legend icon, highlighting that can be cleared, a real PDF in the demo
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `colour`, `legend`, `selection`, `demo-vault`, `pdf`, `review`
+- **User Prompt / Core Idea:** "I am not sure you have covered all my requirements for the graph. (1) You use orange for notes and for contested; that can be confusing. (2) The document symbol shows PDF, but PDF is only one form: the legend should show the document symbol without PDF, and the graph shows each document with its file type. (3) It is unclear why certain things or subgraphs are highlighted, and there is no way to show the graph fully normal, without highlighting. (4) There is still no PDF example; I want a dedicated PDF in the graph to test the PDF integration." Record all open points as a prompt for the next session.
+- **Synthesis & Architectural Implications:**
+  - All four are valid, and the automated checks passed anyway: the checks tested what was built, not what was asked. Lesson: before marking a UI feature verified, review the screenshots against the owner's request item by item.
+  - (3) has a concrete cause: the view selects the first hypothesis whenever nothing is selected, so the graph never shows its neutral state and the fading looks arbitrary. Highlighting must always be explained and reversible.
+  - (1) is wider than one pair: teal concepts sit next to green "supports", and claims share blue with "open" hypotheses. Each colour gets one meaning everywhere; shape or line style carries it as well.
+  - (4) needs a generated, copyright-free PDF with a text layer, so quote verification against PDF text can be tested; tracking it needs a narrow exception to the rule that PDFs in vaults are never committed.
+- **Status / Linked Files:** `planned` (CT-B35), follow-up prompt prepared; [`docs/FEATURES.md`](FEATURES.md), [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

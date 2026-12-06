@@ -11,6 +11,13 @@ radius, button height and label position, and the result looks thrown together e
 piece works. A small, fixed set of values and patterns prevents that drift, and a check that
 measures the rendered page keeps it from coming back.
 
+A living standard, not a fixed law (owner, 2026-12-06): the point is that the platform is
+consistent. When a screen needs a pattern these rules do not allow, change the rule here and in
+the audit in the same change, then use the new pattern everywhere it fits. Example under
+discussion: "words only" in buttons (§ no-emoji-in-controls) exists because emoji render
+differently on every system; icons from one shared SVG set next to a word would be a valid
+change of this rule, applied to the whole platform at once.
+
 ## 1. Tokens: the only allowed values
 
 Defined once in `:root` of `styles.css`. Use the variable, never a raw number.

@@ -274,6 +274,13 @@ await expect("the graph legend explains documents and notes", `!!document.queryS
 where = "interaction/graph";
 await expect("no node id is cut off inside its node", `[...document.querySelectorAll("#constellationSvg .graph-node")].every((g) => { const t = g.querySelector(".gn-id"); if (!t) return true; const shape = g.querySelector(".gn-shape"); const w = shape.tagName === "circle" ? 2 * Number(shape.getAttribute("r")) : Number(shape.getAttribute("width")); return t.getBBox().width <= w - 4; })`);
 await expect("the legend sits below the map, not on top of nodes", `(() => { const l = document.getElementById("graphLegend").getBoundingClientRect(), s = document.getElementById("constellationSvg").getBoundingClientRect(); return l.height > 0 && l.top >= s.bottom - 1; })()`);
+await evaluate(`document.getElementById("graphFullscreenBtn").click()`);
+await sleep(500);
+await expect("Full screen fills the window with the map, its bar and the legend", `(() => { const r = document.getElementById("graphContainer").getBoundingClientRect(); const bar = document.querySelector(".graph-fs-bar").getBoundingClientRect(); return r.width >= innerWidth - 2 && r.height >= innerHeight - 2 && bar.height > 0 && document.getElementById("constellationSvg").getBoundingClientRect().height > innerHeight * 0.5; })()`);
+await shot("interaction-graph-fullscreen");
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(400);
+await expect("Esc leaves full screen", `!document.getElementById("graphContainer").classList.contains("is-expanded")`);
 await expect("notes are drawn as nodes", `document.querySelectorAll("#constellationSvg .gn-note").length >= 3`);
 await evaluate(`(() => { const t = document.getElementById("showNotesToggle"); t.checked = false; t.dispatchEvent(new Event("change")); })()`);
 await sleep(300);
@@ -327,6 +334,7 @@ await expect("the footer About link opens About with who we are and this project
 await shot("interaction-about");
 await evaluate(`location.hash = "#constellation"`);
 await sleep(900);
+await expect("the Tools menu always offers Restart the app when the app runs from its source folder", `!document.getElementById("appRestartMenu").classList.contains("hidden") && /Restart the app/.test(document.getElementById("appRestartMenuBtn").textContent)`);
 // Newer code on disk than in the running app (CT-B27): the page says so and offers a restart.
 where = "interaction/app-update";
 await evaluate(`(() => { window.__realFetch = window.__realFetch || window.fetch; window.fetch = (u, o) => String(u).includes("/api/health") ? Promise.resolve(new Response(JSON.stringify({ ok: true, code: { started_at: "2026-12-05T11:35:00Z", code_outdated: true, commit_loaded: "6a083d3aaaaa", commit_on_disk: "253c763bbbbb", dev_mode: true, can_restart: true } }), { status: 200, headers: { "Content-Type": "application/json" } })) : window.__realFetch(u, o); sessionStorage.removeItem("ct-update-dismissed"); return window.ctCheckAppVersion(true); })()`);
