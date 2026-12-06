@@ -900,6 +900,20 @@
 
 ---
 
+## 2026-12-06 — Ask AI opens a local setup guide and remembers the guest's choice
+
+- **Date:** 2026-12-06
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `ask-ai`, `ollama`, `guest`, `cookies`, `credentials`
+- **User Prompt / Core Idea:** Online Ask AI should open Settings with installation instructions, a way to connect to a local model, and a connection test for people using a key. The setup choice should persist for unsigned-in visitors.
+- **Synthesis & Architectural Implications:**
+  - The public guide remembers only the connection option for 90 days. An explicit link opens the installed Studio on this computer and requests a model-list check. The public page has no credential field and does not probe the local service.
+  - The local Studio supports a key for a configured Ollama-compatible loopback service. It verifies the model list before keeping the key in process memory, scopes key use to the configured address, and rejects redirects and cross-origin updates. The researcher can remove the key and its lifetime ends when the Studio stops.
+  - Cloud provider keys remain under CT-B22. Neither the public cookie nor the handoff link carries a key or project data.
+- **Status / Linked Files:** CT-067 `verified` locally. See [Deployment](DEPLOYMENT.md) and [local setup tests](../tests/test_local_ai_setup.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

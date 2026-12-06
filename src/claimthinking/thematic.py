@@ -12,6 +12,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .ollama_http import ollama_request
 from .graph import ResearchVault
 from .models import TLPLevel
 from .search import LocalHashEmbedder, OllamaEmbedder, cosine_similarity
@@ -232,8 +233,8 @@ def propose_claims_with_local_ollama(
         f"{pages_txt[:5000]}"
     )
 
-    resp = requests.post(
-        f"{base_url.rstrip('/')}/api/chat",
+    resp = ollama_request(
+        requests, "POST", base_url.rstrip('/'), "/api/chat",
         json={
             "model": model,
             "stream": False,

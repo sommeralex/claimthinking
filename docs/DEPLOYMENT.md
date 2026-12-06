@@ -73,6 +73,26 @@ and gains access to the data returned to it. Keep private project data and gener
 use it in the local Studio. Adding the hosted domain to Ollama's allowed web origins only changes
 what a browser may request. It does not authenticate a researcher.
 
+### Set up AI from the public demo
+
+Select **Ask AI** on the demo to open the setup guide in **Settings**. Select standard Ollama or
+local Ollama with an access key. The website remembers that choice for 90 days in its own cookie.
+The link opens the Studio at `127.0.0.1:8765`. It includes the selected setup option and runs a
+local connection check that lists available models without generating a reply.
+
+If you already run an Ollama-compatible service requiring a bearer key, set `OLLAMA_BASE_URL` to
+its loopback address when starting the local Studio. Open **Settings → Connect with a local
+access key**, enter the key, then select **Test and use key**. The Studio checks the service's model
+list before using the key for inference. **Remove key** clears the key. Stopping the Studio also
+clears it. The local process keeps the key in memory and sends it only to the configured loopback
+address. It bypasses proxies and refuses redirects for requests with the key. The key setup
+requires the Studio itself to be listening on loopback.
+
+The public page has no field for a credential and no direct call to a local service. Its setup
+cookie stores only the selected option. The access-key check sends the key and asks for model
+names. It sends no project content. Local inference still uses the project's existing privacy
+checks. Hosted provider keys remain a separate planned feature (CT-B22).
+
 ## 2. Your own server
 
 ```bash

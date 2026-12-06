@@ -21,6 +21,8 @@ def _load_build_module():
 
 
 class VercelDemoBuildTest(unittest.TestCase):
+    build_host_key = "build-host-only-test-key"
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -28,7 +30,8 @@ class VercelDemoBuildTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CLAIMTHINKING_DEMO_OUT": cls.tmp.name}), \
                 mock.patch("claimthinking.server.list_ollama_models", side_effect=forbidden), \
                 mock.patch("claimthinking.server.get_ollama_runtime_status", side_effect=forbidden), \
-                mock.patch("claimthinking.server.detect_runtime_environment", side_effect=forbidden):
+                mock.patch("claimthinking.server.detect_runtime_environment", side_effect=forbidden), \
+                mock.patch("claimthinking.ollama_http._credential", ("http://127.0.0.1:11434", cls.build_host_key)):
             _load_build_module().main()
         cls.html = (Path(cls.tmp.name) / "index.html").read_text(encoding="utf-8")
         match = re.search(r'<script id="claimthinking-snapshot" type="application/json">(.*?)</script>', cls.html, re.S)
@@ -54,6 +57,7 @@ class VercelDemoBuildTest(unittest.TestCase):
         self.assertNotIn(str(Path.home()), self.html)
 
     def test_no_local_ai_or_host_metadata(self):
+        self.assertNotIn(self.build_host_key, self.html)
         self.assertTrue(self.payload["is_public_demo"])
         self.assertEqual(self.payload["ollama_status"], {})
         self.assertEqual(self.payload["benchmarks"]["ollama_models"], [])

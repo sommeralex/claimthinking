@@ -1111,16 +1111,40 @@
       <section class="view" id="view-settings">
         <div class="view-toolbar">
           <div>
-            <h2 id="settingsHeading">Settings &amp; System Check</h2>
+            <h2 id="settingsHeading" tabindex="-1">Settings &amp; System Check</h2>
             <p class="view-subtitle" id="settingsIntro" style="margin-top:4px;margin-bottom:0;">Things you set up or check: local AI, models, background jobs, your code editor, where your data is stored. Explanations of words are in <button type="button" class="link-btn" data-goto-view="help">Help</button>.</p>
           </div>
         </div>
         <div class="card hidden" id="snapshotSettings">
-          <div class="card-header"><h3>Use local AI</h3></div>
-          <p>AI runs in Claimthinking on your computer. Start <span class="term" data-term="ollama">Ollama</span>, then run <code>claimthinking serve</code>.</p>
-          <div class="form-actions">
-            <a class="btn btn-primary" href="http://127.0.0.1:8765/#settings" target="_blank" rel="noopener noreferrer">Open local Studio</a>
-            <a class="btn btn-secondary" href="https://github.com/sommeralex/claimthinking/blob/main/docs/DEPLOYMENT.md#1-your-computer" target="_blank" rel="noopener noreferrer">Installation guide</a>
+          <div class="card-header"><h3>Set up AI on this computer</h3></div>
+          <div class="form-stack">
+            <div>
+              <label class="field"><span>How will you connect?</span>
+                <select id="snapshotAiMode">
+                  <option value="ollama">Ollama on this computer</option>
+                  <option value="key">Local Ollama with an access key</option>
+                </select>
+              </label>
+              <details class="learn-more">
+                <summary>What is the difference?</summary>
+                <p>Standard <span class="term" data-term="ollama">Ollama</span> uses the first option. Use the second if your local Ollama service asks for an <span class="term" data-term="accesskey">access key</span>.</p>
+              </details>
+            </div>
+            <details class="disclosure">
+              <summary><span>Install and start Claimthinking</span></summary>
+              <ol>
+                <li>Install and start Ollama. Download a model in Ollama.</li>
+                <li>Install Claimthinking in a terminal.
+                  <pre class="mono code-block"><code>pip install "claimthinking[pdf] @ git+https://github.com/sommeralex/claimthinking"</code></pre>
+                  <a class="ext-link" href="https://github.com/sommeralex/claimthinking/blob/main/docs/DEPLOYMENT.md#1-your-computer" rel="noopener noreferrer" target="_blank">Detailed installation guide</a>
+                </li>
+                <li>Run <code>claimthinking serve</code> in a terminal.</li>
+              </ol>
+            </details>
+            <p class="muted" id="snapshotAiHint" aria-live="polite"></p>
+            <div class="form-actions">
+              <a class="btn btn-primary" id="snapshotAiLaunch" href="http://127.0.0.1:8765/?ai-setup=ollama#settings" target="_blank" rel="noopener noreferrer">Open Studio and check connection</a>
+            </div>
           </div>
         </div>
         <div class="settings-grid" id="liveSettings">
@@ -1132,7 +1156,21 @@
               <select id="sysHelloModel" aria-label="Model for the Hello World test" style="min-width:180px;"><option value="">Run check first…</option></select>
               <button type="button" class="btn btn-secondary btn-sm" id="sysHelloBtn" disabled>Send “Hello World”</button>
             </div>
-            <div id="sysCheckResult" class="sys-check-result"></div>
+            <div id="sysCheckResult" class="sys-check-result" role="status"></div>
+            <details class="learn-more" id="localAiKeyDetails">
+              <summary>Connect with a local access key</summary>
+              <p>Enter the <span class="term" data-term="accesskey">key</span> for the local Ollama service. If it runs at a different address, set <code>OLLAMA_BASE_URL</code> before starting the Studio.</p>
+              <form id="localAiKeyForm" class="form-stack" method="post" autocomplete="off">
+                <label class="field"><span>Local access key</span>
+                  <input id="localAiKeyInput" type="password" maxlength="4096" required />
+                </label>
+                <p class="muted" id="localAiKeyStatus" role="status"></p>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-secondary" id="removeLocalAiKeyBtn" disabled>Remove key</button>
+                  <button type="submit" class="btn btn-secondary" id="testLocalAiKeyBtn">Test and use key</button>
+                </div>
+              </form>
+            </details>
             <label class="checkbox-inline ai-autowake-row" title="Loading takes about 10–25 s and keeps the model in memory (RAM or graphics memory) until Ollama unloads it after a few idle minutes.">
               <input type="checkbox" id="aiAutoWakeToggle" checked />
               <span>Wake up the <span class="term" data-term="localai">local AI</span> by itself when I open Ask AI</span>
@@ -1236,13 +1274,7 @@
       </div>
       <button type="button" class="btn btn-ghost btn-sm" id="copilotCloseBtn">Close</button>
     </div>
-    <div class="copilot-body hidden" id="copilotSnapshotBody">
-      <p>Use Ask AI in the Studio on your computer. This page has no model connection.</p>
-      <div class="form-actions">
-        <button type="button" class="btn btn-primary" data-goto-view="settings">Open local AI setup</button>
-      </div>
-    </div>
-    <div class="copilot-body" id="copilotLiveBody">
+    <div class="copilot-body">
       <div class="copilot-session-bar">
         <select id="copilotSessionSelect" aria-label="Active Copilot chat session" style="flex:1;min-width:140px;"></select>
         <button type="button" class="btn btn-secondary btn-sm" id="copilotNewSessionBtn" title="Start a fresh multi-turn session saved per Project Space">+ New Chat</button>

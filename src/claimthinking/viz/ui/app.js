@@ -188,6 +188,7 @@
     context: ["Context window", "How much text the AI model can consider at once.", "Measured in tokens (about 4 characters each). Every question re-sends the project overview and the chat so far. When the chat gets too long, older messages are summarized automatically so nothing important is lost."],
     localai: ["Local AI", "An AI model that runs on your own computer; nothing leaves it.", "Used for Ask AI, document summaries and suggestions. 'Asleep' (not loaded) means it is installed but not in memory: the first answer then takes about 10–25 s while it loads. Adding and reading documents never needs it."],
     ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
+    accesskey: ["Local access key", "A secret that lets your Studio use an Ollama service on this computer.", "Standard Ollama works without a key. If your local service asks for one, enter it in the local Studio. The Studio keeps the key until you remove it or close the app."],
     frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
@@ -370,9 +371,7 @@
       $("settingsIntro").classList.add("hidden");
       $("liveSettings").classList.add("hidden");
       $("snapshotSettings").classList.remove("hidden");
-      $("copilotLiveBody").classList.add("hidden");
-      $("copilotSnapshotBody").classList.remove("hidden");
-      $("copilotContextBadge").textContent = demo ? "Public demo" : "Read-only copy";
+      bindSnapshotAiSetup();
       $("ollamaRuntimePill").textContent = demo ? "Local AI: demo" : "Local AI: preview";
       $("ollamaRuntimePill").title = "Click to see how to use local AI in the Studio.";
       $("uploadAiPill").textContent = "Local AI: available in the Studio";
@@ -408,6 +407,7 @@
 
     renderAll();
     if (!state.isSnapshot) {
+      startLocalAiSetup();
       const poll = () => { if (document.visibilityState === "visible" && !fabWake.timer) refreshOllamaRuntimeStatus(); };
       setInterval(poll, 60000);
       window.addEventListener("focus", poll);
@@ -1176,8 +1176,13 @@
     });
 
     $("copilotToggleBtn").addEventListener("click", () => {
+      if (state.isSnapshot) {
+        switchView("settings");
+        $("settingsHeading").focus();
+        return;
+      }
       $("copilotDrawer").classList.toggle("hidden");
-      if (!state.isSnapshot && !$("copilotDrawer").classList.contains("hidden")) {
+      if (!$("copilotDrawer").classList.contains("hidden")) {
         renderCopilotAwareness();
         onAssistantOpened();
         refreshCopilotSessions();
@@ -1392,8 +1397,8 @@
       asleep: `Ask the AI Assistant. Local AI (${model}) is asleep: open the assistant to wake it up, choose another model or open AI settings.`,
       off: "Ask the AI Assistant. Local AI is off (Ollama is not running), so answers come from fixed rules. Open the assistant to check again or go to AI settings.",
       waking: `Local AI (${model}) is waking up. Ask AI still opens the assistant.`,
-      demo: "See how to ask AI in the Studio on your computer.",
-      preview: "See how to ask AI in the Studio on your computer.",
+      demo: "Open Settings to set up AI on this computer.",
+      preview: "Open Settings to set up AI on this computer.",
     };
     fab.title = titles[aiState] || fab.title;
     fab.setAttribute("aria-label", tag.textContent ? `Ask AI (${tag.textContent.replace("…", "")})` : "Ask AI");
@@ -1407,6 +1412,7 @@
     await refreshOllamaRuntimeStatus();
     const st = state.ollamaStatus;
     if (state.isSnapshot || !aiAutoWakeOn() || fabWake.timer) return;
+    if (!$("copilotModelSelect").value) return;
     if (!st || !st.reachable || st.target_loaded) return;
     if ($("copilotDrawer").classList.contains("hidden")) return; // closed again while checking
     runBusy($("copilotWarmupBtn"), "Waking up…", () => triggerOllamaWarmup());
@@ -6528,18 +6534,18 @@
   function populateCopilotModels() {
     const bm = (state.workspace && state.workspace.benchmarks) || {};
     const installed = (bm.ollama_models || []).filter((m) => !(m.capabilities || []).includes("embedding") || (m.capabilities || []).includes("completion"));
-    const options = installed.map((m) => m.name);
-    if (!options.includes("qwen4:35b-a3b")) options.unshift("qwen4:35b-a3b");
-    if (!options.includes("edge-small-7b")) options.push("edge-small-7b (reference)");
     const sel = $("copilotModelSelect");
     const prev = sel.value;
-    sel.innerHTML = options.map((name) => `<option value="${esc(name.replace(" (reference)", ""))}">${esc(name)}</option>`).join("");
-    if (prev) sel.value = prev;
+    sel.innerHTML = installed.length
+      ? installed.map(({name}) => `<option value="${esc(name)}">${esc(name)}</option>`).join("")
+      : '<option value="">No local model found</option>';
+    if (installed.some((m) => m.name === prev)) sel.value = prev;
+    else if (installed.some((m) => m.name === "qwen4:35b-a3b")) sel.value = "qwen4:35b-a3b";
   }
 
   function openCopilotForTarget(targetType, targetId, page = 1) {
+    if (state.isSnapshot) return switchView("settings");
     $("copilotDrawer").classList.remove("hidden");
-    if (state.isSnapshot) return;
     state.copilotTarget = { type: targetType, id: targetId, page };
     $("copilotContextBadge").textContent = `${targetType}: ${targetId}${targetType === "paper" ? ` (p.${page})` : ""}`;
     $("copilotModeSelect").value = "reflect";
@@ -6617,6 +6623,11 @@
     $("jobsPill").addEventListener("click", () => switchView("settings"));
     $("sysCheckBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Checking…", () => runSystemCheck(false)));
     $("sysHelloBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Asking the model…", () => runSystemCheck(true)));
+    $("localAiKeyForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      updateLocalAiKey($("testLocalAiKeyBtn"), false);
+    });
+    $("removeLocalAiKeyBtn").addEventListener("click", (e) => updateLocalAiKey(e.currentTarget, true));
     $("copyMcpConfigBtn").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText($("mcpConfigSnippet").textContent);
@@ -6754,6 +6765,71 @@
     refreshJobs();
   }
 
+  function bindSnapshotAiSetup() {
+    const cookieName = "ct_ai_setup";
+    const mode = $("snapshotAiMode");
+    const launch = $("snapshotAiLaunch");
+    const draw = () => {
+      const needsKey = mode.value === "key";
+      launch.href = `http://127.0.0.1:8765/?ai-setup=${needsKey ? "key" : "ollama"}#settings`;
+      launch.textContent = needsKey ? "Open Studio to enter key" : "Open Studio and check connection";
+      $("snapshotAiHint").textContent = needsKey
+        ? "Enter the key in the Studio on your computer. This website remembers only your setup choice."
+        : "The Studio opens a new tab and checks which models Ollama can use. This website remembers your setup choice.";
+    };
+    const hasCookieOrigin = location.protocol === "https:" || location.protocol === "http:";
+    const stored = hasCookieOrigin && document.cookie.split("; ").find((cookie) => cookie.startsWith(`${cookieName}=`));
+    mode.value = stored === `${cookieName}=key` ? "key" : "ollama";
+    mode.addEventListener("change", () => {
+      const secure = location.protocol === "https:" ? "; Secure" : "";
+      if (hasCookieOrigin) {
+        document.cookie = `${cookieName}=${mode.value === "key" ? "key" : "ollama"}; Max-Age=7776000; Path=/; SameSite=Strict${secure}`;
+      }
+      draw();
+    });
+    draw();
+  }
+
+  function startLocalAiSetup() {
+    const url = new URL(location.href);
+    const mode = url.searchParams.get("ai-setup");
+    if (state.activeView !== "settings" || (mode !== "ollama" && mode !== "key")) return;
+    url.searchParams.delete("ai-setup");
+    history.replaceState(null, "", url);
+    if (mode === "key") {
+      $("localAiKeyDetails").open = true;
+      $("localAiKeyInput").focus();
+    }
+    const check = $("sysCheckBtn");
+    runBusy(check, "Checking…", () => runSystemCheck(false));
+  }
+
+  async function updateLocalAiKey(button, remove) {
+    const form = $("localAiKeyForm");
+    if (state.isSnapshot || form.getAttribute("aria-busy") === "true") return;
+    const field = $("localAiKeyInput");
+    const key = field.value.trim();
+    field.value = "";
+    const status = $("localAiKeyStatus");
+    let configured;
+    form.setAttribute("aria-busy", "true");
+    try {
+      await runBusy(button, remove ? "Removing key…" : "Testing key…", async () => {
+        status.textContent = remove ? "Removing the key…" : "Checking the key with local Ollama…";
+        const result = await apiPost("/api/system/ollama-key", remove ? { remove: true } : { key });
+        configured = result.configured;
+        status.textContent = configured ? "Key accepted by local Ollama." : "Key removed.";
+        await runBusy($("sysCheckBtn"), "Checking…", () => runSystemCheck(false));
+        await refreshOllamaRuntimeStatus();
+      });
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      if (configured !== undefined) $("removeLocalAiKeyBtn").disabled = !configured;
+      form.removeAttribute("aria-busy");
+    }
+  }
+
   async function runSystemCheck(hello) {
     if (state.isSnapshot) {
       $("sysCheckResult").innerHTML = `<p class="muted">The system check needs the local app (<code>claimthinking serve</code>).</p>`;
@@ -6768,11 +6844,22 @@
       $("sysCheckBadge").textContent = ok ? "Local AI reachable" : "Not reachable";
       $("sysCheckBadge").className = `badge ${ok ? "badge-success" : "badge-danger"}`;
       const models = r.models || [];
-      if (models.length) {
-        const prev = model;
-        $("sysHelloModel").innerHTML = models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("");
-        if (prev && models.some((m) => m.name === prev)) $("sysHelloModel").value = prev;
-        $("sysHelloBtn").disabled = false;
+      $("sysHelloModel").innerHTML = models.length
+        ? models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("")
+        : '<option value="">No model available</option>';
+      if (models.some((m) => m.name === model)) $("sysHelloModel").value = model;
+      $("sysHelloBtn").disabled = !models.length;
+      $("testLocalAiKeyBtn").disabled = r.local_key_allowed === false;
+      $("removeLocalAiKeyBtn").disabled = !r.local_key_configured;
+      if (r.local_key_allowed === false) {
+        $("localAiKeyStatus").textContent = "Access keys are available when the Studio and Ollama both run on this computer.";
+      } else if (r.local_key_configured && !$("localAiKeyStatus").textContent) {
+        $("localAiKeyStatus").textContent = "A key is active in this running Studio.";
+      }
+      if (state.workspace?.benchmarks) {
+        state.workspace.benchmarks.ollama_models = models;
+        populateCopilotModels();
+        renderBenchmarksView();
       }
       const hw = r.hello_world;
       $("sysCheckResult").innerHTML = `

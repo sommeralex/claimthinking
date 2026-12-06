@@ -449,7 +449,7 @@ html, body {
 /* Dialog and form actions: right-aligned, secondary first, the one primary action last. */
 .form-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-2); }
 
-select, input[type="text"], input[type="number"], input[type="search"], textarea {
+select, input[type="text"], input[type="number"], input[type="search"], input[type="password"], textarea {
   min-height: var(--control-h);
   padding: 6px 10px;
   border-radius: var(--r-control);
@@ -464,7 +464,7 @@ textarea {
   padding: 8px 11px;
   resize: vertical;
 }
-select:focus, input[type="text"]:focus, textarea:focus {
+select:focus, input[type="text"]:focus, input[type="password"]:focus, textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

@@ -330,17 +330,18 @@ for (const theme of ["light", "dark"]) {
   await evaluate(`document.getElementById("topbarMenu").open = false`);
   await evaluate(`document.getElementById("copilotToggleBtn").click()`);
   await sleep(1000);
-  await run("#copilotDrawer", `${theme}/assistant`);
   if (await evaluate(`document.getElementById("claimthinking-snapshot").textContent.trim().startsWith("{")`)) {
-    const readOnly = await evaluate(`(() => {
+    const routed = await evaluate(`(() => {
       const byId = (id) => document.getElementById(id);
-      return byId("copilotSnapshotBody").checkVisibility() && !byId("copilotModelSelect").checkVisibility() &&
-        !byId("copilotForm").checkVisibility() && !byId("copilotModelSelect").options.length;
+      return location.hash === "#settings" && byId("snapshotSettings").checkVisibility() &&
+        !byId("localAiKeyInput").checkVisibility() && !byId("copilotDrawer").checkVisibility();
     })()`);
-    if (!readOnly) findings.push({ rule: "snapshot-ai", el: "AI Assistant", where: `${theme}/assistant`, detail: "an exported page must offer local setup in place of live controls" });
-    if (theme === "light") await shot("audit-snapshot-assistant");
+    if (!routed) findings.push({ rule: "snapshot-ai", el: "Ask AI", where: `${theme}/settings`, detail: "Ask AI must open Settings with the local setup guide" });
+    if (theme === "light") await shot("audit-snapshot-ai-setup");
+  } else {
+    await run("#copilotDrawer", `${theme}/assistant`);
+    await evaluate(`document.getElementById("copilotCloseBtn").click()`);
   }
-  await evaluate(`document.getElementById("copilotCloseBtn").click()`);
   const dialogs = [
     ["new-project", `location.hash = "#dms"; document.getElementById("newSpaceBtn").click()`],
     ["new-merged-project", `document.getElementById("newSpaceBtn").click(); setTimeout(() => { const k = document.getElementById("newSpaceKind"); k.value = "bridge"; k.dispatchEvent(new Event("change")); }, 200)`],
@@ -422,19 +423,45 @@ if (await evaluate(`document.documentElement.scrollWidth > document.documentElem
 }
 await shot("audit-project-mobile");
 const snapshot = await evaluate(`document.getElementById("claimthinking-snapshot").textContent.trim().startsWith("{")`);
+const settingsUrl = new URL(BASE);
+settingsUrl.searchParams.set("verify-ui", "settings");
+settingsUrl.hash = "#settings";
 if (snapshot) {
-  const settingsUrl = new URL(BASE);
-  settingsUrl.searchParams.set("verify-ui", "settings");
-  settingsUrl.hash = "#settings";
   await send("Page.navigate", { url: settingsUrl.href });
   await sleep(800);
   const setup = await evaluate(`(() => {
     const card = document.getElementById("snapshotSettings");
     const requestedApi = performance.getEntriesByType("resource").some((r) => new URL(r.name).pathname.startsWith("/api/"));
     return card.checkVisibility() && !document.getElementById("liveSettings").checkVisibility() &&
-      card.querySelector("a.btn-primary").href === "http://127.0.0.1:8765/#settings" && !requestedApi;
+      document.getElementById("snapshotAiLaunch").href === "http://127.0.0.1:8765/?ai-setup=ollama#settings" && !requestedApi;
   })()`);
   if (!setup) findings.push({ rule: "snapshot-ai", el: "Settings", where: "settings/deep-link", detail: "an exported page must present local setup without a backend request" });
+  await evaluate(`(() => {
+    const mode = document.getElementById("snapshotAiMode");
+    mode.value = "key";
+    mode.dispatchEvent(new Event("change"));
+  })()`);
+  settingsUrl.searchParams.set("verify-ui", "reload");
+  await send("Page.navigate", { url: settingsUrl.href });
+  await sleep(800);
+  const remembered = await evaluate(`(() => {
+    const mode = document.getElementById("snapshotAiMode");
+    return mode.value === "key" && document.cookie.includes("ct_ai_setup=key") &&
+      document.getElementById("snapshotAiLaunch").href === "http://127.0.0.1:8765/?ai-setup=key#settings" &&
+      !document.getElementById("localAiKeyInput").checkVisibility();
+  })()`);
+  if (!remembered) findings.push({ rule: "snapshot-ai", el: "Setup choice", where: "settings/reload", detail: "remember the guest's choice in the cookie and keep key entry local" });
+} else {
+  settingsUrl.searchParams.set("ai-setup", "key");
+  await send("Page.navigate", { url: settingsUrl.href });
+  await sleep(2000);
+  const handedOff = await evaluate(`(() => {
+    const requests = performance.getEntriesByType("resource").map((r) => new URL(r.name));
+    const firstCheck = requests.find((url) => url.pathname === "/api/system/check");
+    return document.getElementById("localAiKeyDetails").open && document.getElementById("localAiKeyInput").type === "password" &&
+      firstCheck?.searchParams.get("hello") === "0" && !new URL(location.href).searchParams.has("ai-setup");
+  })()`);
+  if (!handedOff) findings.push({ rule: "snapshot-ai", el: "Local key setup", where: "settings/handoff", detail: "the local handoff must open key entry and check models without generating text" });
 }
 ws.close();
 proc.kill();
