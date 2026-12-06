@@ -17,6 +17,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from .graph import ResearchVault
+from .hypothesis_provenance import (
+    format_source_ref,
+    normalize_source_refs,
+    parse_source_ref,
+    snapshot_previous_version,
+    split_paragraphs,
+)
 from .models import ApprovalStatus, Hypothesis, HypothesisStatus, TLPLevel, VerificationStatus
 from .units import analyze_quantity_consistency, to_canonical_interval
 from .utils import dump_frontmatter
@@ -102,9 +109,18 @@ def save_hypothesis_markdown(
     }
 
     counter_checked = bool(payload.get("counter_evidence_checked", False))
+    now_iso = datetime.now(timezone.utc).isoformat()
+    editor = str(payload.get("researcher") or payload.get("author") or "").strip()
+
+    def _keep(key: str, existing_val: Any) -> Any:
+        return payload.get(key) if key in payload else existing_val
+
+    # Keep the first date the counter-evidence search was confirmed instead of re-stamping it on every save.
+    prev_checked_at = existing_hyp.counter_evidence_checked_at if existing_hyp is not None else None
     depends_on = [x for x in _clean_id_list(payload.get("depends_on")) if x != safe_id]
     conflicts_with = [x for x in _clean_id_list(payload.get("conflicts_with")) if x != safe_id]
-    tags = _clean_id_list(payload.get("tags"))
+    # The editor form does not send tags; keep existing ones instead of silently wiping them.
+    tags = _clean_id_list(_keep("tags", list(existing_hyp.tags) if existing_hyp is not None else []))
 
     meta = {
         "id": safe_id,
@@ -117,13 +133,32 @@ def save_hypothesis_markdown(
         "falsification_criterion": str(payload.get("falsification_criterion") or "").strip(),
         "counter_evidence_checked": counter_checked,
         "counter_evidence_checked_at": (
-            datetime.now(timezone.utc).date().isoformat() if counter_checked else None
+            (prev_checked_at or datetime.now(timezone.utc).date().isoformat()) if counter_checked else None
         ),
         "depends_on": depends_on,
         "conflicts_with": conflicts_with,
         "toulmin": toulmin,
         "tags": tags,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        # Provenance: the creator never changes; every save records who edited, when and why.
+        # Hypotheses written before provenance tracking keep an empty author ("unknown") rather than
+        # crediting whoever happens to edit them first.
+        # `created_by` lets a proposal accepted by the researcher credit the AI that wrote it; the
+        # researcher who accepted it is recorded as the editor.
+        "author": (
+            existing_hyp.author if existing_hyp is not None
+            else (str(payload.get("created_by") or "").strip() or editor)
+        ) or ("unknown" if existing_hyp is None else ""),
+        "last_edited_by": editor or (existing_hyp.last_edited_by if existing_hyp is not None else "") or "unknown",
+        "created_at": (existing_hyp.created_at if existing_hyp is not None else "") or (now_iso if existing_hyp is None else ""),
+        "updated_at": now_iso,
+        "version": (existing_hyp.version + 1) if existing_hyp is not None else 1,
+        "change_note": str(payload.get("change_note") or "").strip(),
+        "author_context": str(_keep("author_context", existing_hyp.author_context if existing_hyp is not None else "") or "").strip(),
+        "source_refs": normalize_source_refs(_keep("source_refs", list(existing_hyp.source_refs) if existing_hyp is not None else [])),
+        "derived_from": [
+            x for x in _clean_id_list(_keep("derived_from", list(existing_hyp.derived_from) if existing_hyp is not None else []))
+            if x != safe_id
+        ],
     }
 
     body_text = str(payload.get("notes") or (existing_hyp.raw_body if existing_hyp else "")).strip()
@@ -134,9 +169,114 @@ def save_hypothesis_markdown(
         if existing_hyp is not None and existing_hyp.file_path and not existing_hyp.readonly_ref
         else hyps_dir / f"{safe_id}.md"
     )
+    if existing_hyp is not None and target_path.exists():
+        snapshot_previous_version(target_path, safe_id, existing_hyp.version)
     target_path.write_text(dump_frontmatter(meta, body_text or f"Hypothesis {safe_id}: {statement}\n"), encoding="utf-8")
 
     return {"id": safe_id, "file_path": str(target_path), "meta": meta}
+
+
+def hypothesis_to_payload(h: Hypothesis) -> Dict[str, Any]:
+    """Editable fields of an existing hypothesis, for saves that change only one aspect."""
+    return {
+        "id": h.id,
+        "title": h.title,
+        "statement": h.statement,
+        "status": h.status.value,
+        "tlp": h.tlp.value,
+        "falsification_criterion": h.falsification_criterion,
+        "competing_group": h.competing_group,
+        "counter_evidence_checked": h.counter_evidence_checked,
+        "depends_on": list(h.depends_on),
+        "conflicts_with": list(h.conflicts_with),
+        "tags": list(h.tags),
+        "toulmin": asdict(h.toulmin),
+        "notes": h.raw_body,
+    }
+
+
+def add_source_ref(
+    space_dir: Path,
+    vault: ResearchVault,
+    hypothesis_id: str,
+    ref: Dict[str, Any],
+    researcher: str = "",
+    space_id: str = "default",
+) -> Dict[str, Any]:
+    """Attach a document / page / paragraph reference to a hypothesis (saved as a new version).
+
+    The locator is checked against the archived document: the page must exist and the paragraph
+    must be one of that page's paragraphs (same split as the reader). A reference to a place the
+    hypothesis already points at is not saved again; the result then says `already: True` and no
+    new version is written (dropping the same hypothesis twice is not an error, and not a change).
+    """
+    h = vault.hypotheses.get(hypothesis_id)
+    if h is None:
+        raise KeyError(f"Hypothesis '{hypothesis_id}' not found in this project.")
+    paper = vault.papers.get(ref.get("paper_id"))
+    if paper is None:
+        raise KeyError(f"Document '{ref.get('paper_id')}' not found in this project.")
+    canonical = format_source_ref(ref.get("paper_id"), ref.get("page"), ref.get("paragraph"), ref.get("note") or "")
+    parsed = parse_source_ref(canonical) or {}
+    page_no, para_no = parsed.get("page"), parsed.get("paragraph")
+    if page_no:
+        page = next((pg for pg in paper.pages if pg.page == page_no), None)
+        if page is None:
+            raise ValueError(f"{paper.id} has no page {page_no}.")
+        if para_no and para_no > len(split_paragraphs(page.text or "")):
+            raise ValueError(f"Page {page_no} of {paper.id} has no paragraph {para_no}.")
+    where = _locator_key(parsed)
+    for existing in h.source_refs:
+        if _locator_key(parse_source_ref(existing) or {}) == where:
+            return {"id": h.id, "already": True, "ref": existing}
+    payload = hypothesis_to_payload(h)
+    payload["source_refs"] = list(h.source_refs) + [canonical]
+    payload["researcher"] = researcher
+    payload["change_note"] = f"Added reference to {_describe_locator(parsed)}"
+    saved = save_hypothesis_markdown(space_dir, payload, vault=vault, space_id=space_id)
+    saved["ref"] = canonical
+    return saved
+
+
+def remove_source_ref(
+    space_dir: Path,
+    vault: ResearchVault,
+    hypothesis_id: str,
+    raw_ref: str,
+    researcher: str = "",
+    space_id: str = "default",
+) -> Dict[str, Any]:
+    """Remove one document reference (e.g. Undo after a drop). Saved as a new version, never a rewrite."""
+    h = vault.hypotheses.get(hypothesis_id)
+    if h is None:
+        raise KeyError(f"Hypothesis '{hypothesis_id}' not found in this project.")
+    target = parse_source_ref(str(raw_ref or ""))
+    if not target:
+        raise ValueError("Not a document reference.")
+    key = _locator_key(target)
+    kept = [r for r in h.source_refs if _locator_key(parse_source_ref(r) or {}) != key]
+    if len(kept) == len(h.source_refs):
+        raise KeyError(f"{h.id} does not point to {_describe_locator(target)}.")
+    payload = hypothesis_to_payload(h)
+    payload["source_refs"] = kept
+    payload["researcher"] = researcher
+    payload["change_note"] = f"Removed reference to {_describe_locator(target)}"
+    return save_hypothesis_markdown(space_dir, payload, vault=vault, space_id=space_id)
+
+
+def _locator_key(parsed: Dict[str, Any]) -> tuple:
+    return (parsed.get("paper_id"), parsed.get("page"), parsed.get("paragraph"))
+
+
+def _describe_locator(parsed: Dict[str, Any]) -> str:
+    out = str(parsed.get("paper_id") or "")
+    if parsed.get("page"):
+        out += f" p.{parsed['page']}"
+        if parsed.get("paragraph"):
+            out += f" ¶{parsed['paragraph']}"
+    else:
+        out += " (whole document)"
+    return out
 
 
 def _simulate_ach_for_vault(vault: ResearchVault, group: Optional[str] = None) -> List[Dict[str, Any]]:

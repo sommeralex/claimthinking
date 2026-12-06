@@ -13,6 +13,12 @@ venv/
 vault/pdfs/
 **/*.pdf
 !docs/assets/*.pdf
+# The one fictional demo PDF, written by scripts/make_demo_pdf.py (CT-B35 item 4). Exactly this file.
+!examples/exoplanet_vault/papers/_pdfs/s42_campaign2026.pdf
+# Stored originals of uploaded Word files and images (CT-051/052) may be private, like PDFs.
+**/*.docx
+**/papers/_files/*
+!examples/exoplanet_vault/papers/_files/s42_lightcurve.png
 *.db
 *.sqlite
 *.sqlite3

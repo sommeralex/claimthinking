@@ -234,12 +234,12 @@ class ClaimthinkingMCPServer:
         self.vault_dir = Path(vault_dir)
         self.vault: ResearchVault = load_vault(self.vault_dir)
         self.index = SearchIndex(self.vault_dir / ".claimthinking" / "index.sqlite")
-        self.index.rebuild(list(self.vault.papers.values()), list(self.vault.claims.values()))
+        self.index.sync(list(self.vault.papers.values()), list(self.vault.claims.values()))
 
     def refresh_vault(self) -> None:
         """Reload vault files from disk and rebuild index."""
         self.vault = load_vault(self.vault_dir)
-        self.index.rebuild(list(self.vault.papers.values()), list(self.vault.claims.values()))
+        self.index.sync(list(self.vault.papers.values()), list(self.vault.claims.values()))
 
     def handle_request(self, req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Process a single JSON-RPC 2.0 message and return a response dict (or None for notifications)."""

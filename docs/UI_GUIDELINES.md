@@ -1,0 +1,164 @@
+# UI Guidelines
+
+> Binding for every screen of the Studio **and** for the public website (the static demo built by
+> `scripts/build_vercel_demo.py` uses the same `index.html`, `styles.css` and `app.js`, so one design
+> covers both). CLAUDE.md §4 says *what* a screen must achieve; this file says *how it looks*.
+> Every rule marked **[audit]** is measured in a real browser by
+> `.claude/skills/verify-ui/scripts/design_audit.mjs`; a change that breaks one fails verification.
+
+Why this exists: screens built feature by feature drift apart. Each one picks its own font size,
+radius, button height and label position, and the result looks thrown together even when each
+piece works. A small, fixed set of values and patterns prevents that drift, and a check that
+measures the rendered page keeps it from coming back.
+
+A living standard, not a fixed law (owner, 2026-12-06): the point is that the platform is
+consistent. When a screen needs a pattern these rules do not allow, change the rule here and in
+the audit in the same change, then use the new pattern everywhere it fits. Example under
+discussion: "words only" in buttons (§ no-emoji-in-controls) exists because emoji render
+differently on every system; icons from one shared SVG set next to a word would be a valid
+change of this rule, applied to the whole platform at once.
+
+## 1. Tokens: the only allowed values
+
+Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
+
+| Token | Value | Use |
+|---|---|---|
+| `--fs-1` | 12 px | badges, meta lines, captions |
+| `--fs-2` | 13 px | secondary text, buttons, table cells, field labels |
+| `--fs-3` | 14 px | body text, form fields |
+| `--fs-4` | 16 px | card titles, lead text |
+| `--fs-5` | 20 px | view and section titles, big numbers |
+| `--r-control` | 8 px | buttons, fields, chips with corners, small boxes |
+| `--r-box` | 12 px | cards, dialogs, drawers, popovers |
+| `--control-h` | 38 px | minimum height of buttons and fields |
+| `--space-1 … --space-7` | 4 · 8 · 12 · 16 · 24 · 32 · 48 px | all gaps and padding |
+
+- **[audit] type-scale** Text renders in one of the five sizes. Only the Home headline is exempt
+  and marked `data-ds="hero"`.
+- **[audit] radius** Corners are 0, 8 or 12 px, or fully round for pills and dots. Thin inline
+  highlights under 16 px and decorative `aria-hidden` artwork are exempt.
+- **[audit] no-all-caps, no-wide-tracking** No `text-transform: uppercase` and no letter-spacing.
+  Hierarchy comes from size and weight, not from shouting.
+
+## 2. Layout
+
+- One primary visual or task per screen (CLAUDE.md §4.1). Cards stack in one column or sit in an
+  even grid.
+- **[audit] column-alignment** The wide top-level blocks of a view share their left and right
+  edges. Home is one centered 1240 px column; every other view spans the full stage width.
+- **[audit] card-gap** Stacked cards are 16 px apart.
+- The footer ends the page. Space for floating buttons belongs to `.main-stage`, not below the footer.
+- **Word budget [verify-ui]** At most 150 visible words above the fold at 1440×900, which is about
+  40 s of reading at 238 words per minute (Brysbaert 2019). Longer text goes into `ⓘ` or
+  `details.learn-more`.
+
+## 3. Buttons
+
+- **[audit] control-height** Every `.btn`, field and select is at least 38 px tall. Never shrink
+  one with inline `min-height`, `padding` or `font-size`.
+- **[audit] target-size** Every other clickable thing (summary, icon, pill, link button) is at least
+  24 px tall (WCAG 2.2, 2.5.8). Links and glossary words inside running text are exempt.
+- **[audit] one-primary** A card, dialog or drawer has at most one primary (blue) button: the
+  action the user most likely wants. Everything else is secondary or ghost.
+- **[audit] button-width** A primary button keeps its natural width. No full-width bars on desktop.
+- **[audit] no-emoji-in-controls** Headings, buttons, tabs and summaries carry words only.
+  Status marks (✓, ✗) inside result text are fine.
+- Labels are verbs that say what happens: "Create and open", "Check again", "Queue task". Avoid
+  "Submit", "OK" and "Go".
+- **Waiting [verify-ui]** Every control that starts asynchronous work shows a spinner and a working
+  label within 100 ms, counts seconds after 2 s and cannot start twice (CLAUDE.md §4.9, `runBusy()`).
+
+## 4. Forms
+
+Use the shared pattern. Do not build your own:
+
+```html
+<form class="form-stack">
+  <label class="field"><span>Name</span><input type="text" placeholder="e.g., Stellar flares 2026" /></label>
+  <label class="field"><span>Goal <span class="muted">(optional)</span></span><input type="text" /></label>
+  <fieldset class="field"><legend>Which projects?</legend> … </fieldset>
+  <div class="form-actions">
+    <button type="button" class="btn btn-ghost">Cancel</button>
+    <button type="submit" class="btn btn-primary">Create and open</button>
+  </div>
+</form>
+```
+
+- **[audit] field-label** Every field has a visible label or, if a label would only repeat a visible
+  heading, an `aria-label`.
+- **[audit] label-above-field** The label sits above its field, so labels and fields line up in
+  one column. The only exception is a compact toolbar selector (`label.toolbar-field`, e.g.,
+  "Project:" in the top bar, or "Go to page" in the reader's page pager).
+- **[audit] label-style** Every field label is 13 px, weight 600.
+- **[audit] plain-placeholder** Placeholders are realistic examples ("e.g., …") in plain words, with
+  no internal terms (corpus, space, TLP, ACH, MCP, num_ctx …).
+- Optional fields say "(optional)" in the label; required ones say nothing.
+- Options in a select are plain sentences ("Private · this computer only", not "TLP:RED").
+- `.form-actions` aligns right: secondary actions first, the one primary action last.
+
+## 5. Dialogs
+
+- `openModal(title, html, wide, "form")` gives input dialogs 560 px. Reading dialogs use the default
+  780 px; the document reader uses `wide`.
+- **[audit] dialog-close** The close control is an icon button (`.icon-btn`, "×") with
+  `aria-label="Close"`. Esc closes the dialog too.
+- A dialog that asks for input ends with `.form-actions` (Cancel + one primary).
+
+## 6. Explanations
+
+- Every technical term is a `<span class="term" data-term>` with a glossary entry (CLAUDE.md §4.5).
+- **[audit] learn-more-style** "What is the difference?" and "Learn more" explanations use
+  `details.learn-more`, which looks like a quiet link and not like a content box.
+- A view title may carry one `ⓘ` button. Its text lives in `INFO_COPY` in `app.js`.
+
+## 7. Tables and lists
+
+- One row per item: title (clickable, opens the item), one status badge, at most one number. Row
+  actions go into one `details.row-menu`. Details open in a dialog, never as a disclosure inside a
+  cell.
+- **[audit] row-alignment** Cells of one row share their middle line (`vertical-align: middle` for
+  every table).
+- **[audit] table-columns-align** Tables repeated per group (one per topic, one per run) use
+  `.grid-table` with a `<colgroup>` of fixed widths, so their columns line up down the page.
+- **[audit] disclosure-marker** No browser-default triangle: every `summary` uses the shared
+  disclosure style.
+- Facts about one item (from, to, who recorded it, where, privacy) are a `dl.fact-list`: label in
+  muted text on the left, value on the right, `--fs-2`, no table and no badge per fact. Used by the
+  link card on the Evidence Map (CT-B38); the design audit opens a quote link card and a based-on
+  link card in both themes.
+- Show a badge only when it differs from the default. For example, the privacy badge appears only
+  when an item is not at the project's most common level.
+
+## 8. What the audit cannot judge
+
+The audit measures values. It cannot tell whether a screen is *clear*. Before every UI change,
+look at the screenshots (`audit-*.png` from the audit, the view shots from `check_ui.mjs`) in both
+themes and ask:
+
+1. Do I see within 3 seconds what this screen is for and what I should do first?
+2. Is there anything I would have to ask a colleague about?
+3. Does any element look different from its siblings without a reason I can name?
+
+## 9. Running the checks
+
+```bash
+# App on a throwaway copy of the tracked demo vault (never the owner's server or vault):
+TMP="$(mktemp -d)" && git ls-files -z examples/exoplanet_vault | xargs -0 tar -cf - | tar -xf - -C "$TMP"
+PYTHONPATH=src python3 -m claimthinking --vault "$TMP/examples/exoplanet_vault" serve --port 8798 &
+node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8798/ "$OUT"
+
+# Public website (static demo), built from tracked files only:
+CLAIMTHINKING_DEMO_OUT="$OUT/demo" python3 scripts/build_vercel_demo.py
+(cd "$OUT/demo" && python3 -m http.server 8799 --bind 127.0.0.1 &)
+node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8799/ "$OUT/audit-demo"
+```
+
+The audit visits every view (also those only reachable from the Tools menu) in light and dark theme, every sub-tab with all accordions open, the
+Tools menu, the assistant drawer, the hypothesis editor and thirteen dialogs. It writes
+`design-audit.txt` and exits 1 on any violation, or 2 if it cannot find the app. A dialog that does
+not open is a violation (`dialog-opens`) unless the app shows a notice saying why; such dialogs are
+listed as "not checked", never counted as passed.
+
+New patterns: add the token or class here first, then a measurable rule to `design_audit.mjs`
+in the same change.

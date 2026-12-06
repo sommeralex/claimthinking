@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import shutil
 import tempfile
 import threading
@@ -16,6 +17,7 @@ from claimthinking.hypotheses_mgr import analyze_hypothesis_consequences, save_h
 from claimthinking.models import PageText, TLPLevel
 from claimthinking.server import _build_copilot_context, make_handler
 from claimthinking.spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
+from demo_vault import demo_ignore
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +28,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_project_isolation_and_non_destructive_bridge(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root)
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             # Create isolated Project Beta with both CLEAR and RED artifacts
             beta = create_space(
@@ -140,7 +142,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_consequence_graph_detects_ripple_and_contradictions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root)
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             # Add follow-on hypothesis H-005 depending on H-001
             save_hypothesis_markdown(
@@ -181,7 +183,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_copilot_context_includes_all_hypotheses_codebase_and_http_endpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root)
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             vault, meta, _ = load_space_vault(root, "default")
 
             # Empty target_type ("General Vault") must STILL inject ALL hypotheses + codebase summary
@@ -321,7 +323,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root)
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
 
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
             port = server.server_address[1]
@@ -396,7 +398,14 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
                 self.assertEqual(br_err.exception.code, 404)
 
                 # 5. Pin a passage verbatim quote from page 1 to a brand-new hypothesis via POST /api/claims/create
-                pg1_text = ct_paper["pages"][0]["text"]
+                # Workspace payload no longer carries page text; it is loaded per document.
+                self.assertEqual(ct_paper["pages"], [])
+                self.assertTrue(ct_paper["pages_lazy"])
+                self.assertGreater(ct_paper["page_count"], 0)
+                with urlopen(f"http://127.0.0.1:{port}/api/papers/pages?space=default&id={ct_paper['id']}", timeout=5) as resp:
+                    pages_res = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(pages_res["pages"]), ct_paper["page_count"])
+                pg1_text = pages_res["pages"][0]["text"]
                 snippet = next((ln.strip() for ln in pg1_text.splitlines() if len(ln.strip()) >= 18), "Claimthinking")
                 pin_res = _post_json(
                     "/api/claims/create",
@@ -429,7 +438,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
     def test_persistent_copilot_sessions_multiturn_and_context_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "vault"
-            shutil.copytree(EXO_VAULT, root)
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
             create_space(root, name="Beta Project", kind="project", space_id="beta")
 
             server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
@@ -510,14 +519,40 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
                     )
 
                 sent_msgs = captured_payload["json"]["messages"]
-                self.assertEqual(len(sent_msgs), 4)  # system+grounding, prior user, prior assistant, current user
-                self.assertEqual(sent_msgs[1]["content"], "Welche Hypothesen haben wir?")
+                # Turn 1 was an offline fallback (no model reached): it must NOT be replayed as history.
+                self.assertEqual(len(sent_msgs), 2)  # system+grounding, current user
+                self.assertIn("Erkläre Punkt 1 genauer.", sent_msgs[1]["content"])
                 self.assertIn("num_ctx", captured_payload["json"]["options"])
+                system_turn2 = sent_msgs[0]["content"]
                 self.assertTrue(r2["context_window"]["measured"])
                 self.assertEqual(r2["context_window"]["prompt_tokens"], 2410)
                 self.assertEqual(r2["context_window"]["completion_tokens"], 48)
                 self.assertEqual(r2["context_window"]["used_tokens"], 2458)
                 self.assertEqual(len(r2["session"]["messages"]), 4)
+                self.assertTrue(r2["context_window"]["sent_to_model"])
+                self.assertFalse(r1["context_window"]["sent_to_model"])
+
+                # Turn 3: the real model turn 2 is replayed, and the system prefix is byte-identical
+                # even though the question names a module (focus goes into the user turn).
+                with patch("claimthinking.server.requests") as mock_req, patch(
+                    "claimthinking.benchmark.requests", new=mock_req
+                ):
+                    mock_req.post.side_effect = _fake_post
+                    _post_json(
+                        "/api/assistant/chat",
+                        {
+                            "space_id": "default",
+                            "session_id": sid,
+                            "mode": "reflect",
+                            "model": "qwen4:35b-a3b",
+                            "message": "Wie arbeitet spaces.py?",
+                        },
+                    )
+                sent3 = captured_payload["json"]["messages"]
+                self.assertEqual(len(sent3), 4)
+                self.assertEqual(sent3[1]["content"], "Erkläre Punkt 1 genauer.")  # raw question, no focus block
+                self.assertEqual(sent3[0]["content"], system_turn2)
+                self.assertIn("Symbols in spaces.py", sent3[3]["content"])
 
                 # 4. Delete session endpoint removes it cleanly
                 del_res = _post_json(
@@ -529,6 +564,150 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+class CopilotSessionHistoryTests(unittest.TestCase):
+    def _msgs(self, n_pairs, size=400, source="ollama:qwen4:35b-a3b"):
+        out = []
+        for i in range(n_pairs):
+            out.append({"role": "user", "content": f"Q{i} " + "x" * size})
+            out.append({"role": "assistant", "content": f"A{i} " + "y" * size, "source": source})
+        return out
+
+    def test_offline_fallback_pairs_are_not_replayed(self):
+        from claimthinking.sessions import select_history_within_budget
+
+        msgs = self._msgs(1, source="deterministic_offline_advisor") + self._msgs(1, size=10)
+        turns, _, dropped, first = select_history_within_budget(msgs, 10_000)
+        self.assertEqual([t["role"] for t in turns], ["user", "assistant"])
+        self.assertTrue(turns[0]["content"].startswith("Q0 x"))
+        self.assertEqual(dropped, 0)
+        self.assertEqual(first, 2)
+
+    def test_budget_drops_oldest_and_never_starts_with_assistant(self):
+        from claimthinking.sessions import select_history_within_budget
+
+        msgs = self._msgs(6)  # ~105 tokens per message
+        turns, used, dropped, first = select_history_within_budget(msgs, 330)
+        self.assertLessEqual(used, 330)
+        self.assertEqual(turns[0]["role"], "user")
+        self.assertEqual(turns[-1]["content"][:2], "A5")
+        self.assertEqual(dropped, len(msgs) - len(turns))
+        self.assertEqual(msgs[first]["content"], turns[0]["content"])
+
+    def test_atomic_session_write_and_compaction_persisted(self):
+        from claimthinking.sessions import append_turn_to_session, create_session, load_session
+
+        with tempfile.TemporaryDirectory() as tmp:
+            space = Path(tmp)
+            sess = create_session(space)
+            append_turn_to_session(
+                space, "default", sess["id"], "hi", "hello", "ollama:m", "m", {}, {},
+                compaction={"summary": "- earlier: H-001 discussed", "upto": 0, "turns": 4},
+            )
+            loaded = load_session(space, sess["id"])
+            self.assertEqual(loaded["compacted_summary"], "- earlier: H-001 discussed")
+            self.assertEqual(loaded["compacted_turns"], 4)
+            leftovers = [f.name for f in (space / ".claimthinking" / "sessions").iterdir() if f.suffix == ".tmp"]
+            self.assertEqual(leftovers, [])
+
+    def test_auto_compaction_folds_old_turns_into_summary(self):
+        from claimthinking.sessions import create_session, _atomic_write_json, _session_path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault"
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
+            _, _, space_dir = load_space_vault(root, "default")
+            sess = create_session(space_dir)
+            sess["messages"] = self._msgs(60, size=2400)  # ~72k tokens, far above num_ctx
+            _atomic_write_json(_session_path(space_dir, sess["id"]), sess)
+
+            calls = []
+
+            class Resp:
+                def __init__(self, body):
+                    self.body = body
+
+                def raise_for_status(self):
+                    return None
+
+                def json(self):
+                    return self.body
+
+            def _fake_post(url, json=None, timeout=None):
+                calls.append(json)
+                if url.endswith("/api/show"):
+                    return Resp({"model_info": {"qwen3moe.context_length": 32768}})
+                if "compress an earlier part" in json["messages"][0]["content"]:
+                    return Resp({"message": {"content": "- Earlier: user compared H-001 and H-002."}})
+                return Resp({"message": {"content": "ok"}, "prompt_eval_count": 20000, "eval_count": 5})
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with patch("claimthinking.server.requests") as mock_req, patch(
+                    "claimthinking.benchmark.requests", new=mock_req
+                ):
+                    mock_req.post.side_effect = _fake_post
+                    req = Request(
+                        f"http://127.0.0.1:{port}/api/assistant/chat",
+                        data=json.dumps({"space_id": "default", "session_id": sess["id"], "message": "Weiter?"}).encode(),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(req, timeout=10) as resp:
+                        out = json.loads(resp.read().decode("utf-8"))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+            chat_payload = calls[-1]
+            self.assertIn("EARLIER CONVERSATION SUMMARY", chat_payload["messages"][0]["content"])
+            self.assertIn("H-001 and H-002", chat_payload["messages"][0]["content"])
+            self.assertGreater(out["session"]["compacted_turns"], 0)
+            self.assertGreater(out["session"]["compacted_upto"], 0)
+            self.assertEqual(out["context_window"]["trimmed_turns"], 0)
+            self.assertFalse(out["context_window"]["overflow"])
+
+    def test_tlp_red_space_refuses_non_local_ollama_endpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault"
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root))
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                with patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://lab-gpu.example.org:11434"}), patch(
+                    "claimthinking.server.requests"
+                ) as mock_req, patch("claimthinking.benchmark.requests", new=mock_req):
+                    req = Request(
+                        f"http://127.0.0.1:{port}/api/assistant/chat",
+                        data=json.dumps({"space_id": "default", "message": "Hi"}).encode(),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(req, timeout=10) as resp:
+                        out = json.loads(resp.read().decode("utf-8"))
+                    chat_calls = [c for c in mock_req.post.call_args_list if str(c.args[0]).endswith("/api/chat")]
+            finally:
+                server.shutdown()
+                server.server_close()
+            self.assertEqual(chat_calls, [])
+            self.assertEqual(out["source"], "deterministic_offline_advisor")
+            self.assertIn("non-local host", out["reply"])
+
+    def test_html_export_never_embeds_chat_transcripts(self):
+        from claimthinking.server import build_workspace_payload
+        from claimthinking.sessions import create_session
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "vault"
+            shutil.copytree(EXO_VAULT, root, ignore=demo_ignore)  # skip local caches, sessions and uploads
+            _, _, space_dir = load_space_vault(root, "default")
+            create_session(space_dir)
+            self.assertEqual(len(build_workspace_payload(root)["copilot_sessions"]), 1)
+            self.assertEqual(build_workspace_payload(root, include_copilot_sessions=False)["copilot_sessions"], [])
 
 
 if __name__ == "__main__":

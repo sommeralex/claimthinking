@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
+import os
 import shutil
+import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import List, Optional
@@ -22,11 +25,48 @@ from .server import build_workspace_payload, serve_vault
 from .viz.exporter import render_standalone_html
 
 
+REPO_EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+LOOPBACK_NAMES = {"localhost"}
+ALLOW_NETWORK_ENV = "CLAIMTHINKING_ALLOW_NETWORK"
+
+
 def _default_vault_path() -> Path:
-    cwd_vault = Path.cwd() / "examples" / "exoplanet_vault"
-    if cwd_vault.exists():
-        return cwd_vault
-    return Path.cwd()
+    """The researcher's own folder, outside the program folder.
+
+    Never the example project inside the repository: documents uploaded there would sit in a Git
+    working tree, one `git add -A` away from a public repository. Open the example explicitly with
+    `--vault examples/exoplanet_vault`.
+    """
+    env = os.environ.get("CLAIMTHINKING_VAULT", "").strip()
+    return Path(env).expanduser() if env else Path.home() / "Claimthinking"
+
+
+def _create_vault_skeleton(target: Path) -> None:
+    for folder in ("papers", "claims", "hypotheses", "concepts", "radar"):
+        (target / folder).mkdir(parents=True, exist_ok=True)
+    maxims = target / "maxims.md"
+    if not maxims.exists():
+        maxims.write_text(
+            "# Methodological Maxims\n\n- Experimental observations outweigh uncalibrated simulations.\n- Measurements without uncertainties count as weak.\n",
+            encoding="utf-8",
+        )
+
+
+def _is_loopback(host: str) -> bool:
+    if host.strip().lower() in LOOPBACK_NAMES:
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _is_inside(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -106,12 +146,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             demo = Path(__file__).resolve().parents[2] / "examples" / "exoplanet_vault"
             shutil.copytree(demo, target, dirs_exist_ok=True)
         else:
-            for folder in ("papers", "claims", "hypotheses", "concepts", "radar"):
-                (target / folder).mkdir(parents=True, exist_ok=True)
-            (target / "maxims.md").write_text(
-                "# Methodological Maxims\n\n- Experimental observations outweigh uncalibrated simulations.\n- Measurements without uncertainties count as weak.\n",
-                encoding="utf-8",
-            )
+            _create_vault_skeleton(target)
         print(json.dumps({"initialized": str(target)}))
         return 0
 
@@ -131,7 +166,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "search":
         vault = load_vault(args.vault)
         idx = SearchIndex(args.vault / ".claimthinking" / "index.sqlite")
-        idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+        idx.sync(list(vault.papers.values()), list(vault.claims.values()))
         res = idx.search(args.query, include_candidates=args.include_candidates, maxims=vault.maxims)
         print(json.dumps({
             "query": res.query,
@@ -179,7 +214,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "export-html":
         html = render_standalone_html(
-            build_workspace_payload(args.vault, exclude_tlp_red=bool(args.exclude_tlp_red))
+            build_workspace_payload(
+                args.vault, exclude_tlp_red=bool(args.exclude_tlp_red), include_copilot_sessions=False, include_page_text=True
+            )
         )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(html, encoding="utf-8")
@@ -187,7 +224,30 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.command == "serve":
-        serve_vault(args.vault, host=args.host, port=args.port)
+        # The studio has no sign-in yet (CT-B14): reachable from other machines, it would show
+        # private (TLP:RED) items to anyone on the network. Containers opt in explicitly and
+        # publish the port on the host's loopback only (docker-compose.yml).
+        if not _is_loopback(args.host) and os.environ.get(ALLOW_NETWORK_ENV) != "1":
+            print(
+                f"Refusing to listen on {args.host}: the studio has no sign-in yet, so everyone on the "
+                "network could read your private items. Use the default 127.0.0.1 and reach a server "
+                f"through an SSH tunnel (see docs/DEPLOYMENT.md), or set {ALLOW_NETWORK_ENV}=1 only "
+                "inside a container whose port is published on 127.0.0.1.",
+                file=sys.stderr,
+            )
+            return 2
+        vault: Path = args.vault
+        if not vault.exists() or not any(vault.iterdir()):
+            _create_vault_skeleton(vault)
+            print(f"Created a new, empty research folder: {vault}", file=sys.stderr)
+        if _is_inside(vault, REPO_EXAMPLES):
+            print(
+                f"Note: {vault} is an example project inside the program folder. Documents you upload "
+                "here end up in the Git working tree; never commit them. Start without --vault to "
+                "use your own folder.",
+                file=sys.stderr,
+            )
+        serve_vault(vault, host=args.host, port=args.port)
         return 0
 
     if args.command == "mcp":

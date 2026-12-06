@@ -9,6 +9,7 @@ dedicated external Vector/NoSQL engines (Qdrant, LanceDB, Mongo-style stores).
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -72,6 +73,15 @@ class SQLiteVectorStore(VectorStore):
     def reset(self) -> None:
         with sqlite3.connect(str(self.db_path)) as conn:
             conn.execute("DELETE FROM vector_items")
+            conn.commit()
+
+    def upsert_many(self, items: List[Tuple[str, List[float], str, Dict[str, Any]]]) -> None:
+        """Insert many `(item_id, vector, model_name, payload)` rows in one transaction."""
+        with sqlite3.connect(str(self.db_path)) as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO vector_items (item_id, model_name, vector_json, payload_json) VALUES (?, ?, ?, ?)",
+                [(i, m, json.dumps(v), json.dumps(p)) for i, v, m, p in items],
+            )
             conn.commit()
 
     def upsert(self, item_id: str, vector: List[float], model_name: str, payload: Dict[str, Any]) -> None:
@@ -226,6 +236,14 @@ class JsonFileNoSQLStore(NoSQLDocumentStore):
             json.dumps(docs, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+
+    def replace_collection(self, collection: str, documents: Dict[str, Dict[str, Any]]) -> None:
+        """Replace a whole collection in one atomic write (O(n), instead of n rewrites via put())."""
+        stored = {k: {**v, "_id": k} for k, v in documents.items()}
+        target = self._col_path(collection)
+        tmp = target.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, target)
 
     def put(self, collection: str, doc_id: str, document: Dict[str, Any]) -> None:
         docs = self._load(collection)

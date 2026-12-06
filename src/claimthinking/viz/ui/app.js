@@ -6,25 +6,33 @@
     home:
       "Self-updating scrollytelling overview generated directly from docs/FEATURES.md, live benchmarks, storage metrics, and Git history.",
     constellation:
-      "Interactive epistemic graph linking papers, verified verbatim claims, concepts, and hypotheses. Click any node to open its Toulmin argument structure and source proof.",
-    ach:
-      "Heuer's Analysis of Competing Hypotheses (ACH): ranks competing hypotheses by fewest hard contradictions rather than confirming hits. Toggle rows for live what-if evaluation or click cells to inspect the verbatim source.",
+      "The Evidence Map shows your documents, quotes, hypotheses and notes, and the links between them. Click a shape or a line to see where it comes from and who recorded it; click it again to open the page that justifies it.",
+    ach: [
+      "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
+      "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
+      "Combine into new: pick two or more hypotheses or verified findings and, if you like, add your own idea. The AI proposes new hypotheses that connect them; the app checks each proposal without AI (only your items, only verified quotes, a test that could prove it wrong) and you accept, edit or reject it. Accepted proposals start as untested.",
+      "Compare (ACH) follows Richards Heuer's Analysis of Competing Hypotheses: hypotheses are ranked by fewest contradictions, not by most support, because supporting evidence is easy to find for almost any idea. Untick a row there to see what happens without that piece of evidence.",
+    ],
     linter:
-      "Deterministic rule verification without AI: checks verbatim quote existence, Popper falsification fields, untested echo-chamber risks, SI dimensional compatibility, numeric interval clashes, and TLP leaks.",
+      "Checks done by code, not AI: does every quote appear word-for-word on its page? Does every hypothesis say what would prove it wrong, and has anyone looked for counter-evidence? Do numbers with units agree once converted to the same unit? Are private items kept private?",
     benchmarks:
       "Contrasts curated reference profiles against live measured runs executed on your local Ollama instance (e.g., qwen4:35b-a3b) to show where local MoE models shine and where deterministic verifiers remain essential.",
     dms:
-      "Dual-track SQLite FTS5 + vector search enforcing strict Evidence vs. Synthesis separation, zero-guess threshold refusal, Maxim Counter-Probe comparison, multi-document ingestion, and ISO 15489 / Dublin Core exports.",
+      "Step 1 of your research. Add documents, search them word for word, and open them in the reader to link paragraphs to hypotheses. Search shows only quotes that were found word-for-word; if nothing matches it says so instead of guessing. Every upload is logged and keeps a fingerprint (SHA-256) of the original file.",
     collab:
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
-    project:
-      "Live transparency view parsing docs/FEATURES.md, docs/IDEA_LOG.md, and Git repository history so collaborators can verify exactly what is implemented, tested, and committed.",
+    project: [
+      "What is built, what is still missing, and what changed recently.",
+      "Built features by topic come from the project's feature list; the PDF checklist compares the original project guide with what exists; Git changes and the idea log show recent progress. Everything is read live from the repository, so collaborators can check exactly what is implemented, tested and committed.",
+    ],
   };
 
   const state = {
     workspace: null,
     activeSpaceId: "default",
     selectedNodeId: null,
+    selectedEdgeKey: null, // a selected link (CT-B38); a node and a link are never selected together
+    graphEdges: [],
     activeView: "home",
     homeChapter: 0,
     homeObserver: null,
@@ -39,6 +47,10 @@
     featureCategoryFilter: "ALL",
     pdfStatusFilter: "ALL",
     nodePositions: new Map(),
+    pinnedNodes: null,
+    graphArrange: localStorage.getItem("ct-graph-arrange") === "documents" ? "documents" : "hypotheses",
+    showNotes: localStorage.getItem("ct-graph-notes") !== "off",
+    showLegend: localStorage.getItem("ct-graph-legend") !== "off",
     isSnapshot: false,
     benchJob: null,
     copilotTarget: null,
@@ -62,10 +74,181 @@
       .replace(/"/g, "&quot;");
   }
 
+  // File type of a document (doc_formats.py on the server). Documents from older payloads carry
+  // no format: they are Markdown records, or PDFs when the original PDF is stored.
+  function docFormat(p) {
+    if (p && p.format && p.format.tag) return p.format;
+    return p && p.has_pdf
+      ? { tag: "PDF", label: "PDF", unit: "page", kind: "text" }
+      : { tag: "MD", label: "Markdown", unit: "page", kind: "text" };
+  }
+  // What the numbered parts of a document are called: only PDFs (and one-page notes) have pages.
+  const partWord = (fmt, n = 1) => (fmt.unit === "section" ? (n === 1 ? "section" : "sections") : n === 1 ? "page" : "pages");
+  const partShort = (fmt) => (fmt.unit === "section" ? "§" : "p.");
+  const formatBadge = (p) => {
+    const f = docFormat(p);
+    return `<span class="badge badge-format" title="File type: ${esc(f.label)}">${esc(f.tag)}</span>`;
+  };
+  // A document is drawn as a page with a folded corner; the small tag names its file type.
+  // Centered on (0,0); width 34, height 42 unless a wider tag needs more room.
+  function docIconSvg(tag, extraCls = "") {
+    const w = Math.max(34, Math.round(String(tag || "").length * 7 + 14)), h = 42, f = 9;
+    const x = -w / 2, y = -h / 2;
+    return `<path class="gn-shape gn-doc ${extraCls}" d="M${x},${y} h${w - f} l${f},${f} v${h - f} h${-w} z" />`
+      + `<path class="gn-doc-fold" d="M${x + w - f},${y} v${f} h${f}" />`
+      + (tag ? `<text class="gn-doc-tag" y="4" text-anchor="middle">${esc(tag)}</text>` : "");
+  }
+  // A note is a sticky note with its lower right corner turned up (a document has the upper one).
+  function noteIconSvg(w, h, extraCls = "") {
+    const x = -w / 2, y = -h / 2, f = Math.min(7, h / 3);
+    return `<path class="gn-shape gn-note ${extraCls}" d="M${x},${y} h${w} v${h - f} l${-f},${f} h${-(w - f)} z" />`
+      + `<path class="gn-note-fold" d="M${x + w},${y + h - f} h${-f} v${f}" />`;
+  }
+  // A claim is a speech bubble: something a document says, quoted word for word.
+  function quoteIconSvg(w, h, extraCls = "") {
+    const x = -w / 2, y = -h / 2, r = 5;
+    return `<path class="gn-shape gn-quote ${extraCls}" d="M${x + r},${y} h${w - 2 * r} a${r},${r} 0 0 1 ${r},${r} v${h - 2 * r} a${r},${r} 0 0 1 ${-r},${r} h${-(w - 2 * r - 10)} l-6,5 v-5 h-4 a${r},${r} 0 0 1 ${-r},${-r} v${-(h - 2 * r)} a${r},${r} 0 0 1 ${r},${-r} z" />`;
+  }
+  const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
+
+  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help", "about"];
+
+  // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
+  const GLOSSARY = {
+    hypothesis: ["Hypothesis", "A testable idea that could explain your data.", "On this platform every hypothesis needs a condition that would prove it wrong (falsification condition). It stays 'untested' until someone has actively searched for counter-evidence."],
+    claim: ["Claim", "A statement from a paper, backed by a word-for-word quote and its page.", "A claim only counts as evidence when its quote is found word-for-word on the cited page. The check is done by code, not by AI."],
+    falsification: ["Falsification condition", "The observation that would prove a hypothesis wrong.", "Named after Karl Popper. If you cannot say what would refute an idea, it cannot really be tested. The Check step flags hypotheses without one."],
+    ach: ["Hypothesis Matrix (ACH)", "A table that compares competing hypotheses against the same evidence.", "ACH (Analysis of Competing Hypotheses, Richards Heuer) ranks ideas by how much evidence contradicts them, not by how much supports them, because supporting evidence is easy to find for almost any idea."],
+    tlp: ["Private / shared levels (TLP)", "How far an item may travel.", "Traffic Light Protocol: RED = private, only AI on this computer may read it. AMBER = your lab. GREEN = trusted collaborators. CLEAR = public, may be sent to cloud AI. Unpublished work should be RED."],
+    space: ["Project", "One isolated research project with its own documents and hypotheses.", "Nothing leaks between projects. Asking the AI inside one project never changes another project."],
+    bridge: ["Merged project (Bridge)", "A new project that combines two or more projects without changing them.", "Like a branch in version control: you can read the source projects' documents and hypotheses, add new hypotheses and ask questions, while the originals stay untouched. Private items can be filtered out so the merged project can be shared."],
+    digest: ["Document summary (digest)", "A short summary, key points and a map of which pages cover which topics.", "Created automatically for each document. It helps the AI and the deep search find the right pages in large libraries. It is a summary, not evidence: always check the source page."],
+    assistant: ["AI Assistant", "A chat that knows your project: documents, hypotheses and checks.", "By default it runs on a free local model (Ollama) on your computer. Your conversation is saved per project and survives page reloads. When a question is too hard for the local model, use 'Continue in a frontier model'."],
+    context: ["Context window", "How much text the AI model can consider at once.", "Measured in tokens (about 4 characters each). Every question re-sends the project overview and the chat so far. When the chat gets too long, older messages are summarized automatically so nothing important is lost."],
+    localai: ["Local AI", "An AI model that runs on your own computer; nothing leaves it.", "Used for Ask AI, document summaries and suggestions. 'Asleep' (not loaded) means it is installed but not in memory: the first answer then takes about 10–25 s while it loads. Adding and reading documents never needs it."],
+    ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
+    frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
+    mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
+    ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
+    annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
+    document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
+    docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
+    bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
+    maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
+    searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
+    shacl: ["Rules for the knowledge graph (SHACL)", "Machine-checkable rules every claim and hypothesis must follow.", "SHACL is a W3C standard for checking linked data, for example 'every hypothesis needs a falsification condition' or 'every claim needs a page'. The Check step runs these rules without AI."],
+    hypstatus: ["Status of a hypothesis", "Where a hypothesis stands right now.", "untested = nobody has searched for counter-evidence yet. open = being worked on. supported = evidence speaks for it and none against. contested = quotes speak for and against it. refuted = its falsification condition was met. The status never becomes 'strong' without a search for counter-evidence."],
+    contradiction: ["Quotes against", "How many quoted statements from papers speak against a hypothesis.", "Only quotes that were found word-for-word on their page count. In the comparison (ACH), contradictions weigh more than support: one solid contradiction can rule an idea out, while support is easy to find for almost anything."],
+    evidencemap: ["Evidence Map", "A picture of your documents, quotes, hypotheses and notes and how they are linked.", "Step 3. Each shape is something you can click: a document, a quote (claim), a hypothesis or a note. Each line is a link: a quote supports or contradicts a hypothesis, a hypothesis is based on a page, a note is about a document. Click a shape or a line to see where it comes from; click it again to open the page. The map is for people; the machine-readable form behind it is called the knowledge graph."],
+    relation: ["Link (relation)", "A line on the Evidence Map that joins two items, for example a quote that contradicts a hypothesis.", "Click a line to see its card: what kind of link it is, which two items it joins, the quote and page that justify it, whether a researcher has reviewed it and how private it is. Click it again to open that page. A link that no page shows says so."],
+    job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
+  };
+
+  function openGlossary(key) {
+    const g = GLOSSARY[key];
+    if (!g) return;
+    openModal(g[0], `<p style="font-size:14px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="help">All explanations (Help → Words used here)</button></p>`);
+  }
+
   async function apiGet(path) {
     const res = await fetch(path);
     if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
     return res.json();
+  }
+
+  async function ensurePaperPages(paper) {
+    // Page text is loaded per document; the workspace payload only carries page counts.
+    if (!paper || !paper.pages_lazy || (paper.pages && paper.pages.length) || state.isSnapshot) return paper;
+    const res = await apiGet(`/api/papers/pages?space=${encodeURIComponent(state.activeSpaceId || "default")}&id=${encodeURIComponent(paper.id)}`);
+    paper.pages = res.pages || [];
+    return paper;
+  }
+
+  /* ---------------- Busy feedback for every async action (CLAUDE.md §4.9) ----------------
+     1. runBusy(): explicit, with a working label and a seconds counter. Use it for anything that
+        can take more than a moment, above all calls to the local AI.
+     2. Safety net: a click (or form submit) that starts a request marks its button busy until the
+        answer arrives, so no button that waits on the server ever looks dead. */
+  const BUSY_MIN_MS = 450; // long enough to be seen, short enough not to slow anyone down
+  async function runBusy(el, workingText, fn) {
+    if (!el) return fn();
+    if (el.getAttribute("aria-busy") === "true") return undefined; // a second click while working does nothing
+    const started = performance.now();
+    const isButton = el.tagName === "BUTTON";
+    const wasDisabled = isButton && el.disabled;
+    const original = el.innerHTML;
+    const label = document.createElement("span");
+    label.className = "busy-label";
+    label.textContent = workingText;
+    el.style.minWidth = `${el.offsetWidth}px`; // no jumping layout while the label changes
+    el.replaceChildren(label);
+    el.setAttribute("aria-busy", "true");
+    el.classList.add("is-busy");
+    if (isButton) el.disabled = true;
+    const tick = setInterval(() => {
+      const sec = Math.round((performance.now() - started) / 1000);
+      if (sec >= 2) label.textContent = `${workingText} ${sec} s`;
+    }, 500);
+    try {
+      return await fn();
+    } finally {
+      const left = BUSY_MIN_MS - (performance.now() - started);
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      clearInterval(tick);
+      // If the action itself wrote a new label (e.g. a status pill), keep it; otherwise restore.
+      if (el.contains(label)) el.innerHTML = original;
+      el.style.minWidth = "";
+      el.removeAttribute("aria-busy");
+      el.classList.remove("is-busy");
+      if (isButton) el.disabled = wasDisabled;
+    }
+  }
+
+  // Status pills are re-rendered by background polls; keep the spinner while a check started by a click still runs.
+  function setStatusClass(el, cls) {
+    el.className = cls;
+    if (el.getAttribute("aria-busy") === "true") el.classList.add("is-busy");
+  }
+
+  let busyOrigin = null;
+  const autoBusyCount = new WeakMap();
+  function trackActionOrigin(el) {
+    busyOrigin = el;
+    setTimeout(() => { if (busyOrigin === el) busyOrigin = null; }, 0);
+  }
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest && e.target.closest("button, [role='button'], summary.btn, a.btn");
+    if (el && !el.hasAttribute("data-no-busy")) trackActionOrigin(el);
+  }, true);
+  document.addEventListener("submit", (e) => {
+    const el = e.submitter || (e.target.querySelector && e.target.querySelector("[type='submit'], button:not([type])"));
+    if (el && !el.hasAttribute("data-no-busy")) trackActionOrigin(el);
+  }, true);
+  if (window.fetch) {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (...args) => {
+      const origin = busyOrigin;
+      const p = nativeFetch(...args);
+      if (origin && origin.isConnected && origin.getAttribute("aria-busy") !== "true") {
+        autoBusyCount.set(origin, (autoBusyCount.get(origin) || 0) + 1);
+        origin.classList.add("is-busy", "is-auto-busy");
+        origin.setAttribute("aria-busy", "true");
+        const started = performance.now();
+        const done = () => {
+          const left = BUSY_MIN_MS - (performance.now() - started);
+          setTimeout(() => {
+            const n = (autoBusyCount.get(origin) || 1) - 1;
+            autoBusyCount.set(origin, n);
+            if (n <= 0) {
+              origin.classList.remove("is-busy", "is-auto-busy");
+              origin.removeAttribute("aria-busy");
+            }
+          }, Math.max(0, left));
+        };
+        p.then(done, done);
+      }
+      return p;
+    };
   }
 
   async function apiPost(path, body, signal = undefined) {
@@ -77,7 +260,17 @@
     });
     if (!res.ok) {
       const txt = await res.text();
-      throw new Error(txt || `HTTP ${res.status}`);
+      let msg = txt || `HTTP ${res.status}`;
+      let code = "";
+      try {
+        const data = JSON.parse(txt);
+        if (data && data.error) msg = String(data.error);
+        code = (data && data.code) || "";
+      } catch (_) { /* not JSON: keep the text */ }
+      const err = new Error(msg);
+      err.status = res.status;
+      err.code = code;
+      throw err;
     }
     return res.json();
   }
@@ -85,11 +278,19 @@
   async function init() {
     initTheme();
     bindNavigation();
+    $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
+    $("appRestartMenuBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
+    $("appUpdateCloseBtn").addEventListener("click", () => {
+      sessionStorage.setItem("ct-update-dismissed", $("appUpdateBanner").dataset.key || "");
+      $("appUpdateBanner").classList.add("hidden");
+    });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkAppVersion(); });
+    window.addEventListener("focus", () => checkAppVersion());
     bindSubTabs();
     bindControls();
 
     const rawHash = (window.location.hash || "").replace(/^#/, "").trim();
-    const validViews = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+    const validViews = new Set(VALID_VIEWS);
     if (validViews.has(rawHash)) {
       state.activeView = rawHash;
       applyActiveViewUI(rawHash, false);
@@ -120,6 +321,7 @@
     } else {
       const qsSpace = new URLSearchParams(window.location.search).get("space") || localStorage.getItem("ct_space") || "default";
       state.activeSpaceId = qsSpace;
+      checkAppVersion(true); // first, so an outdated app is named even if loading fails below
       state.workspace = await apiGet(`/api/workspace?space=${encodeURIComponent(qsSpace)}`);
       if (state.workspace && state.workspace.active_space) {
         state.activeSpaceId = state.workspace.active_space.id;
@@ -127,39 +329,82 @@
     }
 
     renderAll();
+    if (!state.isSnapshot) {
+      const poll = () => { if (document.visibilityState === "visible" && !fabWake.timer) refreshOllamaRuntimeStatus(); };
+      setInterval(poll, 60000);
+      window.addEventListener("focus", poll);
+    }
   }
 
-  function showToast(message, kind = "info") {
+  // action = { label, busy, onClick }: one button in the toast, e.g. Undo. Such a toast stays
+  // 10 s instead of 3.6 s, so there is time to read it and change one's mind.
+  function showToast(message, kind = "info", action = null) {
     const region = $("toastRegion");
     if (!region) return;
     const toast = document.createElement("div");
-    toast.className = `toast toast-${kind}`;
-    toast.textContent = message;
+    toast.className = `toast toast-${kind}${action ? " toast-has-action" : ""}`;
+    const text = document.createElement("span");
+    text.textContent = message;
+    toast.appendChild(text);
+    if (action) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-secondary btn-sm";
+      btn.textContent = action.label;
+      btn.addEventListener("click", async () => {
+        try {
+          await runBusy(btn, action.busy || "Working…", action.onClick);
+          toast.remove();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+      toast.appendChild(btn);
+    }
     region.appendChild(toast);
-    setTimeout(() => {
+    const remove = () => {
+      if (toast.querySelector("[aria-busy='true']")) { setTimeout(remove, 1000); return; } // never while its action runs
       toast.remove();
-    }, 3600);
+    };
+    setTimeout(remove, action ? 10000 : 3600);
   }
 
+  // Colours: Automatic (follows the computer or browser, also when it changes), Light or Dark.
   function initTheme() {
-    const saved = localStorage.getItem("ct_theme") || "light";
-    document.documentElement.setAttribute("data-theme", saved);
-    $("themeToggleBtn").textContent = saved === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
-    $("themeToggleBtn").addEventListener("click", () => {
-      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem("ct_theme", next);
-      $("themeToggleBtn").textContent = next === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
-      if ($("topbarMenu")) $("topbarMenu").open = false;
-      renderBenchmarksView();
-      renderConstellationGraph();
+    const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const apply = () => {
+      const stored = localStorage.getItem("ct_theme");
+      const choice = stored === "light" || stored === "dark" ? stored : "auto";
+      const effective = choice === "auto" ? (media && media.matches ? "dark" : "light") : choice;
+      const changed = document.documentElement.getAttribute("data-theme") !== effective;
+      document.documentElement.setAttribute("data-theme", effective);
+      document.querySelectorAll("#themeChoice [data-theme-choice]").forEach((b) => {
+        const on = b.dataset.themeChoice === choice;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+      if (changed && state.workspace) {
+        renderBenchmarksView();
+        renderConstellationGraph();
+      }
+    };
+    document.querySelectorAll("#themeChoice [data-theme-choice]").forEach((b) => {
+      b.addEventListener("click", () => {
+        localStorage.setItem("ct_theme", b.dataset.themeChoice);
+        apply();
+      });
     });
+    if (media) {
+      if (media.addEventListener) media.addEventListener("change", apply);
+      else if (media.addListener) media.addListener(apply);
+    }
+    apply();
   }
 
   function applyActiveViewUI(view, syncHash = true) {
     state.activeView = view;
     document.querySelectorAll(".nav-tab").forEach((b) => {
-      const match = b.dataset.view === view;
+      const match = b.dataset.view === view || (b.dataset.also || "").split(" ").includes(view);
       b.classList.toggle("active", match);
       b.setAttribute("aria-selected", match ? "true" : "false");
     });
@@ -172,6 +417,9 @@
     window.scrollTo({ top: 0 });
     updateScrollyProgress();
     if (view === "constellation" && state.workspace) renderConstellationGraph();
+    if (view === "dms") refreshUploadStatus();
+    if (view === "settings") renderSettingsView();
+    if (view === "help") renderHelpView();
   }
 
   function switchView(view) {
@@ -197,14 +445,17 @@
 
   function openQuickJumpModal() {
     const views = [
-      ["home", "Home · Overview & Tool Comparison"],
-      ["constellation", "Evidence Graph · Network Map & Chronology"],
-      ["ach", "Hypothesis Matrix · Competing Explanations (ACH)"],
-      ["linter", "Fact & Unit Check · Quotes, Falsification & SI Units"],
-      ["benchmarks", "AI Model Guide · Which Model When?"],
-      ["dms", "Papers & Search · Verbatim Search, Uploads & DBs"],
-      ["radar", "Team & Next Steps · Subscription Tasks & Research Gaps"],
-      ["project", "Roadmap & PDF · Built Features, PDF Checklist & Git"],
+      ["home", "Home · What this platform does"],
+      ["dms", "1 Collect & Read · Add PDFs, open documents, search"],
+      ["ach", "2 Hypotheses · Write, change and compare"],
+      ["constellation", "3 Evidence Map · See how documents, quotes and hypotheses link"],
+      ["linter", "4 Check · Quotes, falsification conditions, units"],
+      ["radar", "5 Challenge & Team · Colleagues, tasks, next steps"],
+      ["settings", "Settings · Local AI, models, jobs, editor, storage"],
+      ["help", "Help · Words used here, research steps, about"],
+      ["benchmarks", "AI Model Guide · Local vs. frontier models"],
+      ["project", "Roadmap & Features · What is built"],
+      ["about", "About · who we are and what this project is"],
     ];
     openModal(
       "Quick Navigation & Shortcuts",
@@ -231,7 +482,7 @@
 
     window.addEventListener("hashchange", () => {
       const target = (window.location.hash || "").replace(/^#/, "").trim();
-      const valid = new Set(["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project"]);
+      const valid = new Set(VALID_VIEWS);
       if (valid.has(target) && target !== state.activeView) {
         applyActiveViewUI(target, false);
       }
@@ -261,21 +512,32 @@
       if (menu && menu.open && !menu.contains(e.target)) {
         menu.open = false;
       }
+      document.querySelectorAll("details.row-menu[open]").forEach((d) => {
+        if (!d.contains(e.target)) d.open = false;
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      document.querySelectorAll("details.row-menu[open]").forEach((d) => {
+        d.open = false;
+        const s = d.querySelector("summary");
+        if (s) s.focus();
+      });
     });
 
     $("privacyShieldChip").addEventListener("click", () => {
       const ws = state.workspace || { papers: [], hypotheses: [] };
-      const redP = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length;
-      const redH = (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+      const priv = countPrivateItems(ws);
       openModal(
-        "Traffic Light Protocol (TLP) Privacy Boundary",
-        `<p><strong>${redP + redH} confidential artifacts</strong> are currently marked <span class="badge badge-danger">TLP:RED</span>.</p>
+        "What stays private on this computer?",
+        `<p><strong>${priv.total} item(s)</strong> in this project are marked private (<span class="badge badge-danger">TLP:RED</span>): ${esc(priv.breakdown)}.</p>
+         <p class="muted" style="font-size:13px;">Typical examples: unpublished results and drafts before submission. Only AI running on your own computer (Ollama) may read them. They are never sent to cloud AI, external search services, or shared snapshots.</p>
          <ul style="padding-left:18px;font-size:13px;">
            <li><strong>TLP:RED:</strong> Strictly air-gapped on <code>localhost</code>. Never sent to cloud LLMs, external APIs, or public snapshots.</li>
            <li><strong>TLP:CLEAR:</strong> Public literature eligible for Frontier escalation &amp; MCP benchmarking.</li>
          </ul>
          <div class="toolbar-group" style="margin-top:10px;">
-           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="filter-red">Filter Graph to TLP:RED</button>
+           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="filter-red">Show only TLP:RED on the map</button>
            <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="open-linter">Check Linter Privacy Rules</button>
          </div>`
       );
@@ -319,7 +581,8 @@
     document.querySelectorAll("[data-info-key]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const copy = INFO_COPY[btn.dataset.infoKey] || "";
-        openModal("About This View", `<p style="margin:0;">${esc(copy)}</p>`);
+        const paras = Array.isArray(copy) ? copy : [copy];
+        openModal("About This View", paras.map((t, i) => `<p style="margin:${i ? "10px" : "0"} 0 0;">${esc(t)}</p>`).join(""));
       });
     });
   }
@@ -340,6 +603,43 @@
   }
 
   function bindControls() {
+    document.addEventListener("click", (e) => {
+      const termEl = e.target.closest && e.target.closest("[data-term]");
+      if (termEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        openGlossary(termEl.dataset.term);
+        return;
+      }
+      const hc = e.target.closest && e.target.closest("[data-hyp-card]");
+      if (hc) {
+        e.preventDefault();
+        openHypothesisCard(hc.dataset.hypCard);
+        return;
+      }
+      const go = e.target.closest && e.target.closest("[data-goto-view]");
+      if (go) {
+        closeModal();
+        if (go.closest("#copilotDrawer")) $("copilotDrawer").classList.add("hidden");
+        switchView(go.dataset.gotoView);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.term) {
+        e.preventDefault();
+        openGlossary(e.target.dataset.term);
+      } else if (e.key === "Enter" && e.target.dataset && e.target.dataset.hypCard && e.target.tagName !== "BUTTON") {
+        e.preventDefault();
+        openHypothesisCard(e.target.dataset.hypCard);
+      }
+    });
+    document.querySelectorAll("[data-term]").forEach((el) => {
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("title", `What is "${el.textContent.trim()}"? Click for an explanation.`);
+    });
+    bindJobsAndSettings();
+    $("hypAddRefBtn").addEventListener("click", () => addRefRow({}));
     document.querySelectorAll("#graphSubmodeGroup .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.submode = btn.dataset.submode;
@@ -366,10 +666,75 @@
       renderConstellationGraph();
     });
 
-    $("resetLayoutBtn").addEventListener("click", () => {
-      state.nodePositions.clear();
+    $("showNotesToggle").checked = state.showNotes;
+    $("showNotesToggle").addEventListener("change", (e) => {
+      state.showNotes = e.target.checked;
+      localStorage.setItem("ct-graph-notes", state.showNotes ? "on" : "off");
       renderConstellationGraph();
     });
+    $("showLegendToggle").checked = state.showLegend;
+    $("showLegendToggle").addEventListener("change", (e) => {
+      state.showLegend = e.target.checked;
+      localStorage.setItem("ct-graph-legend", state.showLegend ? "on" : "off");
+      renderConstellationGraph();
+    });
+
+    const markArrange = () => {
+      document.querySelectorAll("#graphArrangeGroup .seg-btn, [data-fs-arrange]").forEach((b) => {
+        const on = (b.dataset.arrange || b.dataset.fsArrange) === state.graphArrange;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+    };
+    const setArrange = (mode) => {
+      state.graphArrange = mode === "documents" ? "documents" : "hypotheses";
+      localStorage.setItem("ct-graph-arrange", state.graphArrange);
+      loadPinnedPositions();
+      markArrange();
+      renderConstellationGraph();
+    };
+    markArrange();
+    document.querySelectorAll("#graphArrangeGroup .seg-btn, [data-fs-arrange]").forEach((btn) => {
+      btn.addEventListener("click", () => setArrange(btn.dataset.arrange || btn.dataset.fsArrange));
+    });
+
+    $("resetLayoutBtn").addEventListener("click", () => {
+      state.nodePositions.clear();
+      state.pinnedNodes = new Set();
+      try { localStorage.removeItem(graphPosKey()); } catch (_) { /* nothing saved */ }
+      renderConstellationGraph();
+    });
+
+    // Full screen: the map fills the browser window. Not the browser's own full screen API: it
+    // shows only the graph element, so the reader or a hypothesis card opened from a node would
+    // stay invisible behind it (and some browsers refuse it).
+    const showMenu = document.querySelector(".graph-show-menu");
+    const showMenuHome = showMenu ? showMenu.parentElement : null;
+    const enterGraphFull = () => {
+      if (showMenu) $("graphFsShowSlot").appendChild(showMenu);
+      $("graphContainer").classList.add("is-expanded");
+      document.body.classList.add("graph-expanded");
+      renderConstellationGraph();
+      $("graphFullscreenExitBtn").focus();
+    };
+    const exitGraphFull = () => {
+      if (showMenu && showMenuHome) { showMenu.open = false; showMenuHome.insertBefore(showMenu, showMenuHome.firstChild); }
+      $("graphContainer").classList.remove("is-expanded");
+      document.body.classList.remove("graph-expanded");
+      renderConstellationGraph();
+      $("graphFullscreenBtn").focus();
+    };
+    $("graphFullscreenBtn").addEventListener("click", enterGraphFull);
+    $("graphFullscreenExitBtn").addEventListener("click", exitGraphFull);
+    document.addEventListener("keydown", (e) => {
+      // Esc closes an open dialog first, then clears a highlight, and only then leaves full screen.
+      if (e.key !== "Escape" || !$("modalBackdrop").classList.contains("hidden")) return;
+      if (state.activeView !== "constellation" && !$("graphContainer").classList.contains("is-expanded")) return;
+      if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      if (clearGraphSelection()) return;
+      if ($("graphContainer").classList.contains("is-expanded")) exitGraphFull();
+    });
+    bindGraphInteractions();
 
     $("achIncludeCandidates").addEventListener("change", (e) => {
       state.achIncludeCandidates = e.target.checked;
@@ -430,7 +795,7 @@
     $("globalBenchCancelBtn").addEventListener("click", cancelRunningBenchmark);
     $("globalBenchText").addEventListener("click", () => switchView("benchmarks"));
     $("homeExploreStudioBtn").addEventListener("click", () => switchView("constellation"));
-    $("homeOpenProjectBtn").addEventListener("click", () => switchView("project"));
+    $("homeStartBtn").addEventListener("click", () => switchView("dms"));
     $("homeLaunchBenchBtn").addEventListener("click", () => switchView("benchmarks"));
     $("homeLaunchAchBtn").addEventListener("click", () => switchView("ach"));
     $("homeLaunchDmsBtn").addEventListener("click", () => switchView("dms"));
@@ -652,44 +1017,7 @@
       renderCollabPanels();
     });
 
-    $("multiUploadForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (state.isSnapshot) {
-        $("uploadStatusMsg").textContent = "Disk upload requires live local server (`claimthinking serve`).";
-        return;
-      }
-      const files = Array.from($("multiFileInput").files || []);
-      if (!files.length) {
-        $("uploadStatusMsg").textContent = "Select .pdf, .tex, .md, .txt, or .bib files first.";
-        return;
-      }
-      $("uploadStatusMsg").textContent = `Uploading & indexing ${files.length} file(s)…`;
-      const encoded = await Promise.all(
-        files.map(
-          (f) =>
-            new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve({ filename: f.name, content_base64: String(reader.result || "").split(",")[1] || "" });
-              reader.onerror = reject;
-              reader.readAsDataURL(f);
-            })
-        )
-      );
-      try {
-        const res = await apiPost("/api/ingest/upload", {
-          files: encoded,
-          space_id: state.activeSpaceId || "default",
-          tlp: $("uploadTlpSelect").value,
-          researcher: $("activeUserInput").value.trim() || "researcher",
-        });
-        state.workspace = res.workspace;
-        $("multiFileInput").value = "";
-        $("uploadStatusMsg").textContent = `Ingested ${res.ingested_ids.join(", ")} and updated thematic index.`;
-        renderAll();
-      } catch (err) {
-        $("uploadStatusMsg").textContent = `Upload error: ${err.message}`;
-      }
-    });
+    bindUploadControls();
 
     $("recomputeThematicBtn").addEventListener("click", async () => {
       if (state.isSnapshot) return;
@@ -698,8 +1026,8 @@
         use_ollama_embeddings: false,
       });
       state.workspace.thematic_links = res.thematic_links;
-      $("uploadStatusMsg").textContent = `Indexed ${res.thematic_links.vector_count} vectors.`;
       renderDMSView();
+      showToast(`Found ${(res.thematic_links.paper_links || []).length} links between documents.`);
     });
 
     $("inboxCreateForm").addEventListener("submit", async (e) => {
@@ -748,7 +1076,7 @@
       $("copilotDrawer").classList.toggle("hidden");
       if (!$("copilotDrawer").classList.contains("hidden")) {
         renderCopilotAwareness();
-        refreshOllamaRuntimeStatus();
+        onAssistantOpened();
         refreshCopilotSessions();
       }
     });
@@ -759,6 +1087,11 @@
       refreshCopilotSessions();
     });
     $("copilotSessionSelect").addEventListener("change", (e) => selectCopilotSession(e.target.value));
+    $("aiAutoWakeToggle").checked = aiAutoWakeOn();
+    $("aiAutoWakeToggle").addEventListener("change", (e) => {
+      localStorage.setItem(AI_AUTOWAKE_KEY, e.target.checked ? "1" : "0");
+      showToast(e.target.checked ? "Ask AI now wakes up the local AI when you open it." : "Ask AI no longer wakes up the local AI by itself. Use Wake up in the assistant.", "success");
+    });
     $("copilotNewSessionBtn").addEventListener("click", createNewCopilotSession);
     $("copilotDeleteSessionBtn").addEventListener("click", deleteCurrentCopilotSession);
     $("copilotInput").addEventListener("input", () => renderCopilotContextMeter(null));
@@ -769,8 +1102,17 @@
     $("copilotForm").addEventListener("submit", submitCopilotChat);
     $("copilotDraftPreviewBtn").addEventListener("click", () => submitCopilotFeatureProposal(false));
     $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
-    $("copilotWarmupBtn").addEventListener("click", triggerOllamaWarmup);
-    $("ollamaTopWarmupBtn").addEventListener("click", triggerOllamaWarmup);
+    $("copilotWarmupBtn").addEventListener("click", (e) => {
+      const st = state.ollamaStatus;
+      if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Waking up…", () => triggerOllamaWarmup());
+      return runBusy(e.currentTarget, "Checking…", () => refreshOllamaRuntimeStatus());
+    });
+    // One smart control: asleep → load the model; ready or off → check again.
+    $("ollamaRuntimePill").addEventListener("click", (e) => {
+      const st = state.ollamaStatus;
+      if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Loading the model…", () => triggerOllamaWarmup(true));
+      return runBusy(e.currentTarget, "Local AI: checking…", () => refreshOllamaRuntimeStatus(true));
+    });
 
     $("activeSpaceSelect").addEventListener("change", (e) => switchSpace(e.target.value));
     $("newSpaceBtn").addEventListener("click", openNewSpaceModal);
@@ -787,6 +1129,7 @@
       activateAchSubTab("ach-hypotheses");
       openHypEditor(null);
     });
+    $("combineHypothesesBtn").addEventListener("click", () => openCombineDialog([]));
     $("hypEditCancelBtn").addEventListener("click", () => {
       state.editingHypId = null;
       $("hypEditorCard").classList.add("hidden");
@@ -829,7 +1172,8 @@
     const sel = $("activeSpaceSelect");
     sel.innerHTML = spaces.map((s) => {
       const tag = s.kind === "bridge" ? "Bridge" : "Project";
-      return `<option value="${esc(s.id)}">${esc(s.name)} (${tag} · ${s.hypothesis_count ?? 0}H / ${s.paper_count ?? 0}P)</option>`;
+      // Keep the option short: a <select> is as wide as its longest option, and long names pushed the bar off-screen.
+      return `<option value="${esc(s.id)}" title="${esc(s.name)} · ${tag} · ${s.hypothesis_count ?? 0} hypotheses · ${s.paper_count ?? 0} documents">${esc(s.name)}${s.kind === "bridge" ? " (merged)" : ""}</option>`;
     }).join("");
     sel.value = active.id;
 
@@ -837,60 +1181,164 @@
     if (active.kind === "bridge") {
       const srcNames = (active.source_projects || []).join(" + ") || "linked projects";
       badge.className = "badge badge-violet";
-      badge.textContent = `Bridge (${srcNames}) · Originals Untouched`;
+      badge.textContent = "Merged project";
+      badge.title = `Combines ${srcNames}. The original projects are never changed.`;
     } else {
       badge.className = "badge badge-info";
-      badge.textContent = "Isolated Project Room";
+      badge.textContent = `${active.hypothesis_count ?? (ws.hypotheses || []).length} hypotheses · ${active.paper_count ?? (ws.papers || []).length} documents`;
+      badge.title = "A separate project: nothing leaks to or from other projects.";
     }
 
     renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
   }
 
-  function renderOllamaStatusPills(st) {
+  function renderUploadAiPill(st) {
+    const pill = $("uploadAiPill"), btn = $("uploadAiWarmBtn");
+    if (!pill || !st) return;
+    const model = st.target_model || "the local model";
+    const term = (word) => `<span class="term" data-term="localai">Local AI: ${word}</span>`;
+    if (!st.reachable) {
+      setStatusClass(pill, "badge badge-muted");
+      pill.innerHTML = term("off");
+      pill.title = "The local AI (Ollama) is not running. Uploads still work; Ask AI and summaries need it. Settings → 1 shows how to start it.";
+      btn.classList.add("hidden");
+    } else if (st.target_loaded) {
+      setStatusClass(pill, "badge badge-success");
+      pill.innerHTML = term("ready");
+      pill.title = `${model} is in memory and answers immediately.`;
+      btn.classList.add("hidden");
+    } else {
+      setStatusClass(pill, "badge badge-warn");
+      pill.innerHTML = term("asleep");
+      pill.title = `${model} is installed but not in memory. Uploads do not need it; its first answer takes about 10–25 s.`;
+      btn.classList.remove("hidden");
+    }
+    syncUploadCheckAgain();
+  }
+
+  // "Check again" is only offered when something is not fine, to keep the upload card calm.
+  function syncUploadCheckAgain() {
+    const app = $("uploadServerPill"), ai = $("uploadAiPill"), btn = $("uploadStatusRefreshBtn");
+    if (!app || !ai || !btn) return;
+    const fine = app.classList.contains("badge-success") && ai.classList.contains("badge-success");
+    btn.classList.toggle("hidden", fine);
+  }
+
+  function renderOllamaStatusPills(st, fromClickedCheck = false) {
     if (!st) return;
     state.ollamaStatus = st;
-    const topPill = $("ollamaRuntimePill");
-    const topBtn = $("ollamaTopWarmupBtn");
+    renderUploadAiPill(st);
+    // While the researcher's own check runs, a status from an unrelated request must not
+    // overwrite the pill's "checking…" label; the clicked check writes the result itself.
+    const realPill = $("ollamaRuntimePill");
+    const topPill = realPill.getAttribute("aria-busy") === "true" && !fromClickedCheck ? document.createElement("button") : realPill;
     const copPill = $("copilotOllamaStatus");
     const copBtn = $("copilotWarmupBtn");
+    const hint = $("copilotOllamaHint");
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || st.target_model || "qwen4:35b-a3b";
+    // The drawer's button keeps its own busy label while it works; the answer writes it afterwards.
+    const copBusy = copBtn.getAttribute("aria-busy") === "true";
+    const setCop = (text, hidden) => { if (!copBusy) copBtn.textContent = text; copBtn.classList.toggle("hidden", hidden); };
 
     if (!st.reachable) {
-      topPill.className = "badge badge-muted";
-      topPill.textContent = "Local AI: Offline";
-      topBtn.classList.add("hidden");
+      setStatusClass(topPill, "badge badge-btn badge-muted");
+      topPill.textContent = "Local AI: off";
+      topPill.title = "Ollama is not reachable on this computer. Click to check again. Settings → 1. Is local AI working? shows how to start it.";
       copPill.className = "badge badge-muted";
-      copPill.textContent = "Ollama Offline (Rule Advisory Active)";
-      copBtn.disabled = true;
+      copPill.textContent = "Local AI: off";
+      setCop("Check again", false);
+      hint.textContent = "Ollama is not running on this computer, so answers come from fixed rules only. Start Ollama, then press Check again. AI settings shows how.";
+      hint.classList.remove("hidden");
     } else if (st.target_loaded) {
-      topPill.className = "badge badge-success";
-      topPill.textContent = `Local AI (${model}): Warm in Memory`;
-      topBtn.classList.add("hidden");
+      setStatusClass(topPill, "badge badge-btn badge-success");
+      topPill.textContent = "Local AI: ready";
+      topPill.title = `${model} is loaded in memory and answers immediately. Click to check again.`;
       copPill.className = "badge badge-success";
-      copPill.textContent = `${model}: Warm in VRAM (Instant)`;
-      copBtn.disabled = false;
-      copBtn.textContent = "Keep Warm";
+      copPill.textContent = `Local AI: ready · ${model}`;
+      setCop("Wake up", true);
+      hint.textContent = "";
+      hint.classList.add("hidden");
     } else {
-      topPill.className = "badge badge-warn";
-      topPill.textContent = `Local AI (${model}): Cold (~10–25s load)`;
-      topBtn.classList.remove("hidden");
+      setStatusClass(topPill, "badge badge-btn badge-warn");
+      topPill.textContent = "Local AI: asleep · Load";
+      topPill.title = `${model} is installed but not in memory (asleep). Click to load it now (about 10–25 s), so the first answer is fast.`;
       copPill.className = "badge badge-warn";
-      copPill.textContent = `Cold · First reply loads weights (~10–25s)`;
-      copBtn.disabled = false;
-      copBtn.textContent = "Warm Up Now";
+      copPill.textContent = `Local AI: asleep · ${model}`;
+      setCop("Wake up", false);
+      hint.textContent = "The model is installed but not loaded. Wake it up now (about 10–25 s), or just ask: then the first answer takes that long. To use another model, pick it above. AI settings can wake it up by itself whenever you open Ask AI.";
+      hint.classList.remove("hidden");
+    }
+    syncAskAiFab(st.reachable ? (st.target_loaded ? "ready" : "asleep") : "off", model);
+  }
+
+  // The floating Ask AI button shows the same state as the Local AI pill in the top bar, so a
+  // sleeping model is visible wherever one asks. While a model loads it shows "waking up" with seconds.
+  const fabWake = { timer: null, started: 0, lastState: null, model: "" };
+  function syncAskAiFab(aiState, model) {
+    const fab = $("copilotToggleBtn"), tag = $("copilotFabState");
+    if (!fab || !tag) return;
+    if (aiState !== "waking") fabWake.lastState = aiState;
+    if (fabWake.timer && aiState !== "waking") return; // a running wake-up writes the result when it ends
+    fab.dataset.ai = aiState;
+    const words = { ready: "", asleep: "asleep", off: "off", waking: "waking up…" };
+    tag.textContent = words[aiState] || "";
+    tag.classList.toggle("hidden", !tag.textContent);
+    const titles = {
+      ready: `Ask the AI Assistant about your project, a document or a hypothesis. Local AI (${model}) is ready. Your chat is kept.`,
+      asleep: `Ask the AI Assistant. Local AI (${model}) is asleep: open the assistant to wake it up, choose another model or open AI settings.`,
+      off: "Ask the AI Assistant. Local AI is off (Ollama is not running), so answers come from fixed rules. Open the assistant to check again or go to AI settings.",
+      waking: `Local AI (${model}) is waking up. Ask AI still opens the assistant.`,
+    };
+    fab.title = titles[aiState] || fab.title;
+    fab.setAttribute("aria-label", aiState === "ready" ? "Ask AI" : `Ask AI (local AI ${tag.textContent.replace("…", "")})`);
+  }
+  // Opening Ask AI wakes a sleeping local model by itself (Settings → 1, on by default): one who
+  // opens the assistant is about to ask. Only Ollama on this computer is woken; nothing is ever
+  // switched to a cloud model, so private (TLP:RED) text cannot leave the computer this way.
+  const AI_AUTOWAKE_KEY = "ct-ai-autowake";
+  function aiAutoWakeOn() { return localStorage.getItem(AI_AUTOWAKE_KEY) !== "0"; }
+  async function onAssistantOpened() {
+    await refreshOllamaRuntimeStatus();
+    const st = state.ollamaStatus;
+    if (state.isSnapshot || !aiAutoWakeOn() || fabWake.timer) return;
+    if (!st || !st.reachable || st.target_loaded) return;
+    if ($("copilotDrawer").classList.contains("hidden")) return; // closed again while checking
+    runBusy($("copilotWarmupBtn"), "Waking up…", () => triggerOllamaWarmup());
+  }
+
+  function setFabWaking(on, model = "") {
+    const tag = $("copilotFabState");
+    const pill = $("ollamaRuntimePill");
+    if (on) {
+      if (fabWake.timer) return;
+      fabWake.started = performance.now();
+      fabWake.model = model;
+      syncAskAiFab("waking", model);
+      // Started from Ask AI: the top pill says so too (a click on the pill shows its own busy label).
+      if (pill && pill.getAttribute("aria-busy") !== "true") pill.textContent = "Local AI: waking up…";
+      fabWake.timer = setInterval(() => {
+        const sec = Math.round((performance.now() - fabWake.started) / 1000);
+        if (tag && sec >= 2) tag.textContent = `waking up… ${sec} s`;
+      }, 500);
+    } else if (fabWake.timer) {
+      clearInterval(fabWake.timer);
+      fabWake.timer = null;
+      // Write the newest known state into the pill, the drawer and Ask AI (also after a failed wake-up).
+      if (state.ollamaStatus) renderOllamaStatusPills(state.ollamaStatus);
+      else syncAskAiFab(fabWake.lastState || "asleep", fabWake.model);
     }
   }
 
-  async function refreshOllamaRuntimeStatus() {
+  async function refreshOllamaRuntimeStatus(fromClickedCheck = false) {
     if (state.isSnapshot) return;
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
     try {
       const st = await apiGet(`/api/ollama/ps?model=${encodeURIComponent(model)}`);
-      renderOllamaStatusPills(st);
+      renderOllamaStatusPills(st, fromClickedCheck === true);
     } catch (_) {}
   }
 
-  async function triggerOllamaWarmup() {
+  async function triggerOllamaWarmup(fromTopPill = false) {
     if (state.isSnapshot) {
       showToast("Warm-up runs against local Ollama server.", "info");
       return;
@@ -900,32 +1348,32 @@
     const label = $("copilotLoadLabel");
     const timerEl = $("copilotLoadTimer");
     const copBtn = $("copilotWarmupBtn");
-    const topBtn = $("ollamaTopWarmupBtn");
     copBtn.disabled = true;
-    topBtn.disabled = true;
     bar.classList.remove("hidden");
+    setFabWaking(true, model);
     const started = performance.now();
-    label.textContent = `Loading ${model} weights into GPU/RAM (first load can take 10–25s)…`;
+    label.textContent = `Waking up ${model}: loading it into memory (about 10–25 s)…`;
     const iv = setInterval(() => {
       timerEl.textContent = `${((performance.now() - started) / 1000).toFixed(1)}s`;
     }, 200);
     try {
       const res = await apiPost("/api/ollama/warmup", { model });
-      if (res.runtime_status) renderOllamaStatusPills(res.runtime_status);
-      showToast(`${model} warmed into VRAM in ${res.duration_sec}s.`, "success");
+      // From the top pill: write the new state into it (the pill is still showing "Loading…").
+      if (res.runtime_status) renderOllamaStatusPills(res.runtime_status, fromTopPill === true);
+      showToast(`Local AI is awake: ${model} loaded in ${res.duration_sec} s.`, "success");
     } catch (err) {
-      showToast(`Warm-up failed: ${err.message}`, "error");
+      showToast(`Could not wake up the local AI: ${err.message}`, "error");
     } finally {
       clearInterval(iv);
       bar.classList.add("hidden");
       copBtn.disabled = false;
-      topBtn.disabled = false;
+      setFabWaking(false);
     }
   }
 
   async function switchSpace(spaceId) {
     if (state.isSnapshot) {
-      showToast("Project Space switching requires local server (`claimthinking serve`).", "info");
+      showToast("Switching projects needs the app installed on your computer. This online demo shows one example project.", "info");
       return;
     }
     const target = spaceId || "default";
@@ -938,7 +1386,7 @@
       state.achMaskedRows.clear();
       state.editingHypId = null;
       state.consequenceResult = null;
-      state.nodePositions.clear();
+      state.pinnedNodes = null; // positions saved for the other project are loaded on the next draw
       localStorage.setItem("ct_space", target);
       if ($("hypEditorCard")) $("hypEditorCard").classList.add("hidden");
       renderAll();
@@ -950,42 +1398,64 @@
 
   function openNewSpaceModal() {
     if (state.isSnapshot) {
-      showToast("Creating Project Spaces or Bridges requires local server mode.", "info");
+      showToast("Creating projects needs the app installed on your computer. This online demo is read-only.", "info");
       return;
     }
     const spaces = (state.workspace && state.workspace.spaces) || [];
     const projChecks = spaces.map((s) => `
       <label class="chip-check">
         <input type="checkbox" name="bridgeSrc" value="${esc(s.id)}" ${s.id === state.activeSpaceId ? "checked" : ""} />
-        <span>${esc(s.name)} (${s.hypothesis_count ?? 0}H / ${s.paper_count ?? 0}P)</span>
+        <span>${esc(s.name)} (${s.hypothesis_count ?? 0} hypotheses · ${s.paper_count ?? 0} papers)</span>
       </label>`).join("");
 
     openModal(
-      "New Project Space or Cross-Project Bridge",
-      `<form id="createSpaceForm" style="display:flex;flex-direction:column;gap:10px;">
-        <div class="section-label" style="margin-top:0;">1. Choose Workspace Mode</div>
-        <select id="newSpaceKind">
-          <option value="project">Isolated Project Space (Own papers &amp; hypotheses — zero bleed)</option>
-          <option value="bridge">Cross-Project Bridge Instance (Connect multiple projects read-only to reflect &amp; share without altering originals)</option>
-        </select>
-        <label class="field-inline"><span>Name</span><input type="text" id="newSpaceName" placeholder="e.g., Stellar Flare Archive or S-42 × Flare Synthesis" required style="flex:1;" /></label>
-        <label style="font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
-          <span>Goal / Description</span>
-          <input type="text" id="newSpaceDesc" placeholder="What hypothesis corpus does this space explore?" />
+      "New project or merged project",
+      `<form id="createSpaceForm" class="form-stack">
+        <div>
+          <label class="field"><span>What do you want to create?</span>
+            <select id="newSpaceKind">
+              <option value="project">A new, empty project</option>
+              <option value="bridge">A merged project (combines projects without changing them)</option>
+            </select>
+          </label>
+          <details class="learn-more">
+          <summary>What is the difference?</summary>
+          <table class="data-table" style="margin-top:6px;font-size:12px;">
+            <thead><tr><th></th><th>New project</th><th>Merged project</th></tr></thead>
+            <tbody>
+              <tr><td>Starts with</td><td>Nothing</td><td>Read-only copies of the documents and hypotheses of the projects you pick</td></tr>
+              <tr><td>Changes the originals?</td><td>–</td><td>Never. New hypotheses and questions stay in the merged project, like a branch.</td></tr>
+              <tr><td>Use it for</td><td>A new research question</td><td>Asking questions across projects, or sharing a combined view with colleagues</td></tr>
+              <tr><td>Private items</td><td>Your choice per item</td><td>Choose: leave them out (shareable) or include them (this computer only)</td></tr>
+            </tbody>
+          </table>
+          <p class="muted" style="font-size:12px;margin:6px 0 0;">More: <span class="term" data-term="space">Project</span> · <span class="term" data-term="bridge">Merged project</span> · <span class="term" data-term="tlp">Private / shared levels</span></p>
+          </details>
+        </div>
+        <label class="field"><span>Name</span><input type="text" id="newSpaceName" placeholder="e.g., Stellar flares 2026" required /></label>
+        <label class="field"><span>Goal <span class="muted">(optional)</span></span>
+          <input type="text" id="newSpaceDesc" placeholder="e.g., Find out what causes the dips in S-42" />
         </label>
-        <div id="bridgeConfigBox" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="section-label" style="margin-top:0;">2. Select Source Projects to Connect (Read-Only Import)</div>
-          <div class="chip-select-wrap">${projChecks}</div>
-          <label class="field-inline"><span>Confidentiality Policy</span>
-            <select id="newSpaceShareMode" style="flex:1;">
-              <option value="shareable_clear">Shareable Synthesis (Filter out private TLP:RED items automatically)</option>
-              <option value="private_local">Local Private Only (Include TLP:RED locally, never share externally)</option>
+        <div id="bridgeConfigBox" class="hidden form-stack">
+          <fieldset class="field"><legend>Which projects should be merged? They stay unchanged.</legend>
+            <div class="chip-select-wrap">${projChecks}</div>
+          </fieldset>
+          <label class="field"><span>Private items</span>
+            <select id="newSpaceShareMode">
+              <option value="shareable_clear">Leave them out, so the merged project can be shared</option>
+              <option value="private_local">Include them, and keep the merged project on this computer only</option>
             </select>
           </label>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">Create &amp; Open Space</button>
-      </form>`
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary">Create and open</button>
+        </div>
+      </form>`,
+      false,
+      "form"
     );
+    $("modalBody").querySelector("[data-close-modal]").addEventListener("click", closeModal);
 
     const spaceForm = $("modalBody").querySelector("#createSpaceForm");
     const kindSel = spaceForm.querySelector("#newSpaceKind");
@@ -993,7 +1463,6 @@
     const syncKind = () => {
       const isBridge = kindSel.value === "bridge";
       bridgeBox.classList.toggle("hidden", !isBridge);
-      bridgeBox.style.display = isBridge ? "flex" : "none";
     };
     kindSel.addEventListener("change", syncKind);
     syncKind();
@@ -1036,9 +1505,10 @@
     if (savedUser) $("activeUserInput").value = savedUser;
     else if (env.default_user) $("activeUserInput").value = env.default_user;
 
-    const redPapers = ws.papers.filter((p) => p.tlp === "TLP:RED").length;
-    const redHyps = ws.hypotheses.filter((h) => h.tlp === "TLP:RED").length;
-    $("tlpRedCount").textContent = String(redPapers + redHyps);
+    const priv = countPrivateItems(ws);
+    $("tlpRedCount").textContent = String(priv.total);
+    $("tlpRedLabel").textContent = priv.total === 1 ? "private item" : "private items";
+    $("privacyShieldChip").title = `${priv.total} item(s) marked private (TLP:RED): ${priv.breakdown}. Only AI on this computer may read them; they are never sent to cloud AI. Click for details.`;
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
@@ -1046,8 +1516,10 @@
     populateHypothesisFilter();
     renderHomeView();
     renderConstellationGraph();
-    if (!state.selectedNodeId && ws.hypotheses.length) selectNode(ws.hypotheses[0].id);
-    else if (state.selectedNodeId) selectNode(state.selectedNodeId);
+    // The map opens unhighlighted; a selection is only kept if it still exists (CT-B35).
+    const allIds = new Set([...(ws.graph.nodes || []).map((n) => n.id), ...(ws.annotations || []).map((a) => a.id)]);
+    if (state.selectedNodeId && allIds.has(state.selectedNodeId)) selectNode(state.selectedNodeId);
+    else state.selectedNodeId = null;
     renderACHView();
     renderLinterView();
     renderBenchmarksView();
@@ -1080,82 +1552,82 @@
 
     const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
     const totalClaims = (ws.claims || []).length;
-    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const redCount = countPrivateItems(ws).total;
 
     return [
       {
         idx: 0,
         category: gDoc.cat || "Document Management & Search",
-        eyebrow: "01 · ZERO HALLUCINATIONS",
+        eyebrow: "01 · Quotes you can check",
         pillText: `${verifiedClaims}/${totalClaims} quotes verified`,
         pillKind: "badge-success",
         headline: "Check every quote against the original page.",
-        pitch: "Stop trusting AI summaries that sound plausible. Click any claim or graph node to jump directly to the exact archived paper page—verified word-for-word before it counts as proof.",
-        techLabel: `Technical specs: search, checksums & storage (${gDoc.features.length})`,
+        pitch: "A quote only counts when code finds it word-for-word on the cited page.",
+        techLabel: `What is built (${gDoc.features.length})`,
         features: gDoc.features,
         verifiedCount: gDoc.verifiedCount,
         targetView: "dms",
-        ctaLabel: "Open Papers & Search →",
+        ctaLabel: "1 Collect & Read →",
         stageKind: "quotes",
       },
       {
         idx: 1,
         category: gEpi.cat || "Epistemic Verification",
-        eyebrow: "02 · FAIR HYPOTHESIS TESTING",
+        eyebrow: "02 · Fair hypothesis testing",
         pillText: `${(ws.hypotheses || []).length} hypotheses weighed`,
         pillKind: "badge-info",
         headline: "Let contradictions decide, not confirmations.",
-        pitch: "Line up competing explanations side by side, require a clear condition that could prove each idea wrong, and automatically catch hidden conflicts between measurement numbers and units.",
-        techLabel: `Under the hood: Popper, Toulmin, ACH & unit checks (${gEpi.features.length})`,
+        pitch: "Each hypothesis is one card with its sources, author and every earlier version. The one with the fewest contradictions leads.",
+        techLabel: `What is built (${gEpi.features.length})`,
         features: gEpi.features,
         verifiedCount: gEpi.verifiedCount,
         targetView: "ach",
-        ctaLabel: "Open Hypothesis Matrix →",
+        ctaLabel: "2 Hypotheses →",
         stageKind: "hypotheses",
       },
       {
         idx: 2,
         category: gBench.cat || "Local & Frontier AI",
-        eyebrow: "03 · TOKEN-EFFICIENT LOCAL & GLOBAL AI",
-        pillText: `${redCount} private files kept offline`,
+        eyebrow: "03 · Private by default",
+        pillText: `${redCount} private ${redCount === 1 ? "item" : "items"} stay on this computer`,
         pillKind: "badge-danger",
-        headline: "The best mix of local & global AI — optionally collaborative.",
-        pitch: "Work token-efficiently on free local AI for private drafts, PDF triage, and quote pulls. Combine global Frontier models and optional team bridges only when complex synthesis genuinely needs them.",
-        techLabel: `Under the hood: privacy firewall & benchmark tasks (${gBench.features.length})`,
+        headline: "Your unpublished work stays with you.",
+        pitch: "Free AI on your own computer reads private work. Cloud AI joins only when you choose.",
+        techLabel: `What is built (${gBench.features.length})`,
         features: gBench.features,
         verifiedCount: gBench.verifiedCount,
         targetView: "benchmarks",
-        ctaLabel: "Open AI Model Guide →",
+        ctaLabel: "Which AI fits my task? →",
         stageKind: "privacy",
       },
       {
         idx: 3,
         category: gStudio.cat || "Visualization Studio & Teamwork",
-        eyebrow: "04 · VISUAL GRAPH & TEAMWORK",
-        pillText: "Page jump + Copilot",
+        eyebrow: "04 · A map you can click",
+        pillText: "Page jump + AI",
         pillKind: "badge-info",
         headline: "Jump from connections directly into your papers.",
-        pitch: "Explore how papers, quotes, and hypotheses connect in an interactive map, open the exact source paragraph with one click, reflect with a local Copilot, and share notes with co-authors.",
-        techLabel: `Under the hood: studio UX, teamwork & safe drafts (${gStudio.features.length})`,
+        pitch: "Click any shape or line to see where it comes from: document, page and paragraph.",
+        techLabel: `What is built (${gStudio.features.length})`,
         features: gStudio.features,
         verifiedCount: gStudio.verifiedCount,
         targetView: "constellation",
-        ctaLabel: "Open Evidence Graph →",
+        ctaLabel: "3 Evidence Map →",
         stageKind: "graph",
       },
       {
         idx: 4,
         category: gGov.cat || "Open-Source Governance",
-        eyebrow: "05 · FOR ENGINEERS & REVIEWERS",
+        eyebrow: "05 · Open and auditable",
         pillText: `${(ps.counts && ps.counts.verified) || 0}/${features.length} specs verified`,
         pillKind: "badge-muted",
-        headline: "Open source, plain text, and auditable from day one.",
-        pitch: "At the end of the stack for technical reviewers: all curated research stays in readable Markdown files with Git history, original PDF coverage audits, and branch-protected AI code drafts.",
-        techLabel: `View engineering specs & PDF checklist (${gGov.features.length})`,
+        headline: "Plain files you own, open source code.",
+        pitch: "Everything is plain text with full history, so reviewers can follow every step.",
+        techLabel: `What is built (${gGov.features.length})`,
         features: gGov.features,
         verifiedCount: gGov.verifiedCount,
         targetView: "project",
-        ctaLabel: "Open Roadmap & PDF →",
+        ctaLabel: "Roadmap →",
         stageKind: "engineering",
       },
     ];
@@ -1169,7 +1641,7 @@
     const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
     const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
     const totalClaims = (ws.claims || []).length;
-    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const redCount = countPrivateItems(ws).total;
 
     if (ch.stageKind === "quotes") {
       return `
@@ -1178,24 +1650,21 @@
           <div class="profiles-stack" style="margin-top:8px;">
             <div class="story-proof-card is-good">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong>✓ Exact Source Match Found</strong>
+                <strong>✓ Found on the page</strong>
                 <span class="badge badge-success">Verified · Page 4</span>
               </div>
-              <div class="muted" style="font-size:12px;">The quoted number and sentence match the archived paper character-for-character.</div>
+              <div class="muted" style="font-size:12px;">Matches the archived page letter for letter.</div>
             </div>
             <div class="story-proof-card is-bad">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-                <strong>✕ Altered or Invented Quote Blocked</strong>
+                <strong>✕ Changed or invented quote</strong>
                 <span class="badge badge-danger">Flagged</span>
               </div>
-              <div class="muted" style="font-size:12px;">If an AI changes a word or no source exists above threshold, Claimthinking refuses to fake support.</div>
+              <div class="muted" style="font-size:12px;">Never counted as evidence.</div>
             </div>
           </div>
         </div>
-        <div class="profile-card">
-          <strong>Workspace Status: ${verifiedClaims} of ${totalClaims} quotes verified</strong>
-          <div class="muted" style="font-size:12px;">Click any flagged claim to inspect the exact difference against its source PDF.</div>
-        </div>`;
+        `;
     }
 
     if (ch.stageKind === "hypotheses") {
@@ -1228,7 +1697,7 @@
           <div class="kpi-grid" style="margin:8px 0 10px;grid-template-columns:1fr 1fr;">
             <div class="kpi-card">
               <div class="kpi-lbl">Private On-Device</div>
-              <div class="kpi-val" style="color:var(--bad);">${redCount} Local-Only</div>
+              <div class="kpi-val" style="color:var(--bad);">${redCount} private ${redCount === 1 ? "item" : "items"}</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-lbl">Cloud API Cost (Local AI)</div>
@@ -1253,18 +1722,28 @@
 
     if (ch.stageKind === "graph") {
       return `
-        <svg viewBox="0 0 360 148" style="width:100%;height:auto;border-radius:12px;background:var(--bg-sunken);border:1px solid var(--border);">
-          <line x1="76" y1="42" x2="180" y2="74" stroke="#2563eb" stroke-width="2.2" />
-          <line x1="76" y1="108" x2="180" y2="74" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="5 3" />
-          <line x1="180" y1="74" x2="290" y2="74" stroke="#059669" stroke-width="2.4" />
-          <rect x="26" y="24" width="100" height="32" rx="16" fill="#2563eb" /><text x="76" y="44" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Source Paper</text>
-          <rect x="26" y="92" width="100" height="32" rx="16" fill="#dc2626" /><text x="76" y="112" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Counter-Paper</text>
-          <circle cx="180" cy="74" r="24" fill="#d97706" /><text x="180" y="78" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">Idea</text>
-          <rect x="248" y="54" width="94" height="40" rx="10" fill="#059669" /><text x="295" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Open Page</text><text x="295" y="85" text-anchor="middle" fill="#e0f2fe" font-size="9">+ Ask Copilot</text>
+        <svg class="story-graph" viewBox="0 0 360 160" role="img" aria-label="Two documents point at one hypothesis: one supports it, one contradicts it. Clicking opens the quoted page or asks AI.">
+          <defs>
+            <marker id="sg-sup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" /></marker>
+            <marker id="sg-con" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" /></marker>
+          </defs>
+          <line x1="78" y1="40" x2="146" y2="70" stroke="#059669" stroke-width="2.4" marker-end="url(#sg-sup)" />
+          <line x1="78" y1="120" x2="146" y2="92" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#sg-con)" />
+          <line x1="226" y1="80" x2="250" y2="80" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 3" />
+          <g transform="translate(58,40)">${docIconSvg("PDF")}</g>
+          <text x="58" y="76" text-anchor="middle" class="sg-label">Supporting document</text>
+          <g transform="translate(58,120)">${docIconSvg("MD")}</g>
+          <text x="58" y="156" text-anchor="middle" class="sg-label">Contradicting document</text>
+          <circle cx="186" cy="80" r="40" fill="#2563eb" stroke="var(--bg-sunken)" stroke-width="3" />
+          <text x="186" y="80" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">Hypothesis</text>
+          <text x="186" y="95" text-anchor="middle" fill="#dbeafe" font-size="10">(your idea)</text>
+          <rect x="252" y="60" width="96" height="40" rx="8" class="sg-action" />
+          <text x="300" y="77" text-anchor="middle" class="sg-action-text" font-weight="700">Open the page</text>
+          <text x="300" y="91" text-anchor="middle" class="sg-action-text">or ask AI</text>
         </svg>
         <div class="profile-card">
-          <strong>Click Any Circle → Jump to Page</strong>
-          <div class="muted" style="font-size:12px;">Inspect the exact archived paragraph or brainstorm follow-up tests without losing context.</div>
+          <strong>Click any node to see where it comes from</strong>
+          <div class="muted" style="font-size:12px;">Open the exact quoted paragraph, or think through the next test without losing your place.</div>
         </div>`;
     }
 
@@ -1326,11 +1805,10 @@
     const repoUrl = ps.repository_url || "https://github.com/sommeralex/claimthinking";
     const verifiedClaims = (ws.claims || []).filter((c) => c.verified).length;
     const totalClaims = (ws.claims || []).length;
-    const redCount = (ws.papers || []).filter((p) => p.tlp === "TLP:RED").length + (ws.hypotheses || []).filter((h) => h.tlp === "TLP:RED").length;
+    const redCount = countPrivateItems(ws).total;
     const st = (ws.store_capabilities && ws.store_capabilities.stats) || {};
     const nosqlCount = st.nosql_collections ? Object.keys(st.nosql_collections).length : 0;
 
-    $("homeKickerPill").textContent = "Private Research Workbench · Token-Efficient AI · Optionally Collaborative";
     $("homePdfGuideLink").href = state.isSnapshot
       ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
       : "/api/docs/updated-guide.pdf";
@@ -1338,10 +1816,10 @@
     const bestRun = (ws.benchmarks && ws.benchmarks.saved_local_runs && ws.benchmarks.saved_local_runs[0]) || null;
     const bestPct = bestRun ? Math.round(Number(bestRun.overall_score || 0) * 100) : 0;
     $("homeLiveMetrics").innerHTML = `
-      <div class="scrolly-metric-chip"><strong>${verifiedClaims} / ${totalClaims} Quotes Checked</strong><span>Verified word-for-word against original paper pages</span></div>
-      <div class="scrolly-metric-chip"><strong>${(ws.hypotheses || []).length} Competing Ideas</strong><span>Ranked by contradicting facts, not cherry-picking</span></div>
-      <div class="scrolly-metric-chip"><strong>${redCount} Local-Only Files</strong><span>Unpublished discoveries stay strictly on your computer</span></div>
-      <div class="scrolly-metric-chip"><strong>Local + Global AI Mix</strong><span>Token-efficient routing, optionally collaborative (${bestRun ? `${bestPct}% top` : "6 tasks"})</span></div>
+      <div class="scrolly-metric-chip" title="Quotes found word-for-word on the cited page of the archived document"><strong>${verifiedClaims} of ${totalClaims} quotes</strong><span>found word-for-word</span></div>
+      <div class="scrolly-metric-chip" title="Competing hypotheses in this project, ranked by contradicting quotes"><strong>${(ws.hypotheses || []).length} hypotheses</strong><span>ranked by contradictions</span></div>
+      <div class="scrolly-metric-chip" title="${redCount ? `${esc(countPrivateItems(ws).breakdown)}: read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}"><strong>${redCount} private ${redCount === 1 ? "item" : "items"}</strong><span>never leave this computer</span></div>
+      <div class="scrolly-metric-chip" title="${bestRun ? "Measured on this computer with our own test tasks" : "Run the AI Model Guide to see which model fits which task"}"><strong>${bestRun ? `${bestPct}% score` : "Local AI"}</strong><span>${bestRun ? "best local AI, our test tasks" : "not measured yet"}</span></div>
     `;
 
     const chapters = buildHomeChapters(ps, ws);
@@ -1365,7 +1843,7 @@
                   <summary><strong class="mono">${esc(f.id)}</strong> <span>${esc(f.feature.split("(")[0].trim())}</span></summary>
                   <div class="muted" style="margin-top:5px;font-size:12px;line-height:1.45;">
                     ${esc(f.notes)}
-                    <div class="mono" style="margin-top:3px;font-size:11px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
+                    <div class="mono" style="margin-top:3px;font-size:12px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
                   </div>
                 </details>`).join("")}
             </div>
@@ -1402,26 +1880,33 @@
     });
 
     if (state.homeObserver) state.homeObserver.disconnect();
-    if ("IntersectionObserver" in window) {
-      state.homeObserver = new IntersectionObserver((entries) => {
-        if (state.activeView !== "home") return;
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const idx = Number(entry.target.dataset.stepIdx || 0);
-            syncActiveStepIfChanged(chapters, idx);
-          }
-        });
-      }, { threshold: [0.42, 0.7], rootMargin: "-15% 0px -25% 0px" });
-
-      $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((el) => state.homeObserver.observe(el));
-    }
-
-    function syncActiveStepIfChanged(chs, idx) {
-      if (state.homeChapter !== idx) syncHomeActiveChapter(chs, idx);
-    }
+    if (state.homeScrollHandler) window.removeEventListener("scroll", state.homeScrollHandler);
+    // Deterministic rule: a card becomes active once its top edge reaches the top edge of the
+    // sticky stage on the right (the old IntersectionObserver thresholds fired for several cards
+    // at once, so the stage switched at seemingly random moments). At the end of the page the
+    // last card wins even if it can never scroll that high.
+    let ticking = false;
+    state.homeScrollHandler = () => {
+      if (ticking || state.activeView !== "home") return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const stage = document.querySelector(".scrolly-sticky-wrap");
+        const cards = [...$("scrollyStepsContainer").querySelectorAll(".scrolly-step")];
+        if (!stage || !cards.length) return;
+        const line = stage.getBoundingClientRect().top + 8;
+        let idx = 0;
+        cards.forEach((c, i) => { if (c.getBoundingClientRect().top <= line) idx = i; });
+        const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        const lastRect = cards[cards.length - 1].getBoundingClientRect();
+        if (atEnd && lastRect.top < window.innerHeight) idx = cards.length - 1;
+        if (state.homeChapter !== idx) syncHomeActiveChapter(chapters, idx);
+      });
+    };
+    window.addEventListener("scroll", state.homeScrollHandler, { passive: true });
 
     syncHomeActiveChapter(chapters, state.homeChapter);
-    $("homeCloseSub").textContent = "Explore the Evidence Graph, compare competing theories in the Hypothesis Matrix, or check which AI fits your task.";
+    $("homeCloseSub").textContent = "Start with your own documents, then write a hypothesis that could be proven wrong.";
 
     $("homeTechSummaryRow").innerHTML = `
       <div class="kpi-grid" style="margin-bottom:0;">
@@ -1440,21 +1925,50 @@
 
     const usp = ps.usp_comparison || { columns: [], rows: [] };
     if (usp.columns && usp.columns.length) {
+      const others = usp.columns.slice(0, -1);
+      const cell = (v) => (v === "-" ? `<td class="usp-cell usp-none" aria-label="not offered">–</td>` : `<td class="usp-cell">${esc(v)}</td>`);
       $("homeComparisonTable").innerHTML = `
-        <thead><tr><th>What Claimthinking Does (Click to Explain)</th>${usp.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
-        <tbody>${(usp.rows || []).map((row) => `
-          <tr>
-            <td>
+        <thead><tr><th class="usp-dim usp-stick-1">What you can do <span class="muted" style="font-weight:400;">(click a row for details)</span></th><th class="usp-cell usp-ours usp-stick-2">Claimthinking</th>${others.map((c) => `<th class="usp-cell">${esc(c)}</th>`).join("")}</tr></thead>
+        <tbody>${(usp.rows || []).map((row, idx, all) => {
+          // A heading row starts each group (shown in the order docs/FEATURES.md gives).
+          const groupHead = row.group && (idx === 0 || all[idx - 1].group !== row.group)
+            ? `<tr class="usp-group-row"><th scope="rowgroup" colspan="2" class="usp-stick-1 usp-group-name">${esc(row.group)}</th><td colspan="${others.length}" class="usp-group-fill"></td></tr>`
+            : "";
+          const vals = row.values || [];
+          const ours = vals[vals.length - 1] || "";
+          const next = row.release === "next_release";
+          return `${groupHead}
+          <tr class="${next ? "usp-next" : ""}">
+            <td class="usp-dim usp-stick-1">
               <details class="usp-details">
                 <summary>${esc(row.dimension)}</summary>
                 ${row.feature_detail ? `<p>${esc(row.feature_detail)}</p>` : ""}
+                <p class="mono" style="font-size:12px;">Features: ${(row.feature_ids || []).map(esc).join(", ")}</p>
               </details>
             </td>
-            ${(row.values || []).map((v, vIdx) => {
-              if (vIdx === row.values.length - 1) return `<td><span class="badge badge-success">${esc(v)}</span></td>`;
-              return v === "-" ? `<td class="muted" style="text-align:center;">-</td>` : `<td>${esc(v)}</td>`;
-            }).join("")}
-          </tr>`).join("")}</tbody>`;
+            <td class="usp-cell usp-ours usp-stick-2">${next
+              ? `<span class="badge badge-warn" title="Next release: planned and tracked in docs/FEATURES.md, not built yet">Next: ${esc(ours)}</span>`
+              : `<span class="badge badge-success">${esc(ours)}</span>`}</td>
+            ${vals.slice(0, -1).map(cell).join("")}
+          </tr>`;
+        }).join("")}</tbody>`;
+      // Our column stays in place next to the capability; the other tools scroll sideways.
+      const scroller = $("homeComparisonTable").parentElement;
+      const markScroll = () => {
+        const more = scroller.scrollWidth > scroller.clientWidth + 2;
+        scroller.classList.toggle("can-scroll", more);
+        scroller.classList.toggle("is-scrolled", scroller.scrollLeft > 2);
+        scroller.classList.toggle("at-end", scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2);
+      };
+      if (!scroller.dataset.scrollBound) {
+        scroller.dataset.scrollBound = "1";
+        scroller.addEventListener("scroll", markScroll, { passive: true });
+        window.addEventListener("resize", markScroll);
+      }
+      requestAnimationFrame(markScroll);
+      if ($("homeComparisonNote")) {
+        $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row marked "Next:" switches to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
+      }
     }
 
     const sync = ps.home_sync_status || { commits_since_sync: 0, threshold: 20, refresh_due: false, status_label: "Home Synced", refresh_prompt: "" };
@@ -1480,8 +1994,96 @@
   /* =====================================================================
      VIEW 1: CONSTELLATION GRAPH + PROGRESSIVE DISCLOSURE INSPECTOR
      ===================================================================== */
+  // ---- Evidence Map (CT-053, CT-B35, CT-B38). Every colour has exactly one meaning:
+  // status colours belong to hypotheses and links only (green supported, orange contested,
+  // red refuted or against, blue open, grey not tested / not reviewed yet); violet means a note
+  // you wrote; everything else (documents, claims, concepts, structural links) is neutral ink.
+  // Shape or line style always carries the meaning as well, for colour-blind readers.
+  const GRAPH_INK = "var(--graph-ink)";
+  const GRAPH_NOTE = "var(--graph-note)";
+  const GRAPH_EDGE_STYLE = {
+    supports: { key: "sup", color: "#059669", width: 2.2, dash: "", word: "supports" },
+    contradicts: { key: "con", color: "#dc2626", width: 2.2, dash: "6 4", word: "contradicts" },
+    cites: { key: "cit", color: GRAPH_INK, width: 1.2, dash: "", word: "quoted from" },
+    requires: { key: "req", color: GRAPH_INK, width: 1.8, dash: "8 4", word: "depends on" },
+    measures: { key: "cpt", color: GRAPH_INK, width: 1.2, dash: "6 3 1 3", word: "about a concept" },
+    generalizes: { key: "cpt", color: GRAPH_INK, width: 1.2, dash: "6 3 1 3", word: "about a concept" },
+    qualifies: { key: "cpt", color: GRAPH_INK, width: 1.2, dash: "6 3 1 3", word: "about a concept" },
+    rebuts: { key: "con", color: "#dc2626", width: 1.6, dash: "6 4", word: "contradicts" },
+    note_on: { key: "non", color: GRAPH_NOTE, width: 1.4, dash: "", word: "note on" },
+    concerns: { key: "nco", color: GRAPH_NOTE, width: 1.4, dash: "3 3", word: "note concerns" },
+    // A hypothesis points at a document, page or paragraph (source_refs, CT-038 / CT-B42).
+    based_on: { key: "bas", color: GRAPH_INK, width: 2.2, dash: "0.1 4.6", cap: "round", word: "based on" },
+  };
+  const UNREVIEWED_EDGE = { key: "unr", color: "#94a3b8", width: 1.4, dash: "2 4", word: "not reviewed yet" };
+  const HYP_STATUS_COLOR = { supported: "#059669", contested: "#d97706", refuted: "#dc2626", untested: "#64748b", open: "#2563eb" };
+  const HYP_STATUS_WORD = { supported: "supported", contested: "contested", refuted: "refuted", open: "open", untested: "not tested yet" };
+  // The same status colours as badges everywhere (cards, inspector, matrix).
+  const hypStatusBadgeClass = (st) => ({ supported: "badge-success", contested: "badge-warn", refuted: "badge-danger", open: "badge-info" }[st] || "badge-muted");
+
+  let _measureCtx = null;
+  function textWidth(text, px, weight = 700) {
+    if (!_measureCtx) _measureCtx = document.createElement("canvas").getContext("2d");
+    _measureCtx.font = `${weight} ${px}px ${getComputedStyle(document.body).fontFamily}`;
+    return _measureCtx.measureText(String(text)).width;
+  }
+
+  // Size of a node so that its inner text always fits (nothing is cut off inside a node).
+  function nodeGeom(n) {
+    if (n.type === "hypothesis") return { shape: "circle", r: Math.max(22, textWidth(n.id, 11) / 2 + 9), font: 11 };
+    if (n.type === "claim") return { shape: "quote", w: Math.max(30, textWidth(n.id, 10) + 14), h: 20, font: 10 };
+    if (n.type === "paper") {
+      const tag = String((n.metadata && n.metadata.format) || "MD");
+      return { shape: "doc", w: Math.max(34, Math.round(tag.length * 7 + 14)), h: 42, tag };
+    }
+    if (n.type === "note") return { shape: "note", w: textWidth(n.id, 10) + 14, h: 22, font: 10 };
+    return { shape: "diamond", r: 15 };
+  }
+  const geomRadius = (g) => (g.shape === "circle" || g.shape === "diamond" ? g.r : Math.max(g.w, g.h) / 2);
+
+  // Labels under a node: up to three lines (owner, 2026-12-06); longer text ends with "…" and is
+  // shown in full on hover and in the side panel.
+  function wrapLabel(text, max = 24) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    const lines = [""];
+    for (const w of words) {
+      const cur = lines[lines.length - 1];
+      if (!cur) lines[lines.length - 1] = w;
+      else if ((cur + " " + w).length <= max) lines[lines.length - 1] = cur + " " + w;
+      else if (lines.length < 3) lines.push(w);
+      else { lines[2] = (lines[2] + " " + w); break; }
+    }
+    return lines.map((l) => (l.length > max ? l.slice(0, max - 1) + "…" : l)).filter(Boolean);
+  }
+
+  function graphPosKey() {
+    return `ct-graph-pos:${state.activeSpaceId || "default"}:${state.graphArrange}`;
+  }
+  function loadPinnedPositions() {
+    state.nodePositions.clear();
+    state.pinnedNodes = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem(graphPosKey()) || "{}");
+      Object.entries(saved).forEach(([id, p]) => {
+        if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+          state.nodePositions.set(id, { x: p.x, y: p.y });
+          state.pinnedNodes.add(id);
+        }
+      });
+    } catch (_) { /* a broken entry only loses the saved layout */ }
+  }
+  function savePinnedPositions() {
+    const out = {};
+    (state.pinnedNodes || new Set()).forEach((id) => {
+      const p = state.nodePositions.get(id);
+      if (p) out[id] = { x: Math.round(p.x), y: Math.round(p.y) };
+    });
+    try { localStorage.setItem(graphPosKey(), JSON.stringify(out)); } catch (_) { /* storage full or blocked */ }
+  }
+
   function getFilteredGraph() {
-    const g = state.workspace.graph;
+    const ws = state.workspace;
+    const g = ws.graph;
     let visibleNodes = g.nodes.filter((n) => {
       if (!state.showCandidates && n.type === "claim" && n.status === "candidate") return false;
       if (state.tlpFilter !== "ALL" && n.tlp !== state.tlpFilter) return false;
@@ -1489,6 +2091,27 @@
     });
     let visibleIds = new Set(visibleNodes.map((n) => n.id));
     let visibleEdges = g.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target));
+
+    // Notes (CT-052) become nodes next to their document; they can be hidden.
+    if (state.showNotes) {
+      (ws.annotations || []).forEach((a) => {
+        if (!visibleIds.has(a.source)) return;
+        if (state.tlpFilter !== "ALL" && a.tlp !== state.tlpFilter) return;
+        visibleNodes.push({ id: a.id, type: "note", label: a.note, status: "note", tlp: a.tlp, metadata: { source: a.source, links: a.links } });
+        visibleEdges.push({ source: a.id, target: a.source, type: "note_on", status: "approved" });
+        (a.links || []).forEach((h) => { if (visibleIds.has(h)) visibleEdges.push({ source: a.id, target: h, type: "concerns", status: "approved" }); });
+      });
+      visibleIds = new Set(visibleNodes.map((n) => n.id));
+    }
+
+    // Document references (a hypothesis based on a document, page or paragraph) as one line per
+    // hypothesis and document, so a hypothesis placed in a document shows up on the map at once.
+    (ws.hypotheses || []).forEach((h) => {
+      if (!visibleIds.has(h.id)) return;
+      new Set((h.source_refs || []).map((r) => r.paper_id)).forEach((pid) => {
+        if (visibleIds.has(pid)) visibleEdges.push({ source: h.id, target: pid, type: "based_on", status: "approved" });
+      });
+    });
 
     if (state.focusHyp !== "ALL") {
       const keep = new Set([state.focusHyp]);
@@ -1503,109 +2126,551 @@
       visibleIds = new Set(visibleNodes.map((n) => n.id));
       visibleEdges = visibleEdges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target));
     }
+    // Every link gets a stable key, so it can be selected like a node (CT-B38).
+    const seenKeys = new Map();
+    visibleEdges = visibleEdges.map((e) => {
+      const base = `${e.type}|${e.source}|${e.target}`;
+      const n = (seenKeys.get(base) || 0) + 1;
+      seenKeys.set(base, n);
+      return { ...e, key: n > 1 ? `${base}|${n}` : base };
+    });
     return { nodes: visibleNodes, edges: visibleEdges };
   }
 
+  // Rings around the centre; "hypotheses" puts hypotheses in the middle, "documents" puts
+  // documents there. Only new nodes are placed; dragged nodes stay where the researcher put them.
   function computeDeterministicLayout(nodes, edges, width, height) {
     const cx = width / 2, cy = height / 2;
+    const fresh = new Set();
     const placeRing = (arr, rx, ry, offsetAngle) => {
       arr.forEach((n, i) => {
         if (state.nodePositions.has(n.id)) return;
         const angle = offsetAngle + (i / Math.max(1, arr.length)) * Math.PI * 2;
         state.nodePositions.set(n.id, { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry });
+        fresh.add(n.id);
       });
     };
-    placeRing(nodes.filter((n) => n.type === "hypothesis"), Math.min(130, width * 0.16), Math.min(100, height * 0.18), -Math.PI / 2);
-    placeRing(nodes.filter((n) => n.type === "claim"), Math.min(265, width * 0.31), Math.min(185, height * 0.32), 0.25);
-    placeRing(nodes.filter((n) => n.type === "paper"), Math.min(390, width * 0.43), Math.min(245, height * 0.42), 0.6);
-    placeRing(nodes.filter((n) => n.type === "concept"), Math.min(200, width * 0.24), Math.min(220, height * 0.37), 1.1);
+    const ring = (k) => [Math.min(Math.min(150, width * 0.17) * k, width / 2 - 90), Math.min(Math.min(90, height * 0.16) * k, height / 2 - 50)];
+    const of = (t) => nodes.filter((n) => n.type === t);
+    const docsFirst = state.graphArrange === "documents";
+    const [r1x, r1y] = ring(1), [r2x, r2y] = ring(2.05), [r3x, r3y] = ring(3.0);
+    placeRing(of(docsFirst ? "paper" : "hypothesis"), r1x, r1y, -Math.PI / 2);
+    placeRing(of("claim"), r2x, r2y, 0.25);
+    placeRing(of("concept"), r2x * 0.8, r2y * 1.15, 1.1);
+    placeRing(of(docsFirst ? "hypothesis" : "paper"), r3x, r3y, 0.6);
+    // A note sits just outside its document.
+    of("note").forEach((n, i) => {
+      if (state.nodePositions.has(n.id)) return;
+      const d = state.nodePositions.get(n.metadata.source) || { x: cx, y: cy };
+      const ang = Math.atan2(d.y - cy, d.x - cx) + (i % 3 - 1) * 0.5;
+      state.nodePositions.set(n.id, { x: d.x + Math.cos(ang) * 70, y: d.y + Math.sin(ang) * 70 });
+      fresh.add(n.id);
+    });
+    if (!fresh.size) return; // nothing new: keep the picture still (no drift on every click)
 
-    for (let iter = 0; iter < 50; iter++) {
+    // Spacing uses each node's whole box, shape plus label, so labels never sit on other nodes.
+    const pinned = state.pinnedNodes || new Set();
+    const boxes = new Map(nodes.map((n) => [n.id, nodeBox(n)]));
+    const pos = (id) => state.nodePositions.get(id);
+    for (let iter = 0; iter < 220; iter++) {
+      const step = iter < 160 ? 0.5 : 0.25;
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
-          const a = state.nodePositions.get(nodes[i].id), b = state.nodePositions.get(nodes[j].id);
-          const dx = b.x - a.x || 0.1, dy = b.y - a.y || 0.1, dist = Math.hypot(dx, dy) || 1;
-          if (dist < 105) {
-            const push = ((105 - dist) / dist) * 0.18;
-            a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
+          const A = boxes.get(nodes[i].id), B = boxes.get(nodes[j].id), a = pos(nodes[i].id), b = pos(nodes[j].id);
+          const dx = (b.x) - (a.x), dy = (b.y + B.cy) - (a.y + A.cy);
+          const ox = A.hw + B.hw + 10 - Math.abs(dx), oy = A.hh + B.hh + 8 - Math.abs(dy);
+          if (ox <= 0 || oy <= 0) continue;
+          const pa = pinned.has(nodes[i].id), pb = pinned.has(nodes[j].id);
+          if (pa && pb) continue;
+          const share = pa || pb ? 1 : 0.5;
+          if (ox < oy) {
+            const m = ox * step * share * (dx >= 0 ? 1 : -1) || 1;
+            if (!pa) a.x -= m; if (!pb) b.x += m;
+          } else {
+            const m = oy * step * share * (dy >= 0 ? 1 : -1) || 1;
+            if (!pa) a.y -= m; if (!pb) b.y += m;
           }
         }
       }
-      edges.forEach((e) => {
-        const a = state.nodePositions.get(e.source), b = state.nodePositions.get(e.target);
+      if (iter < 160) edges.forEach((e) => {
+        const a = pos(e.source), b = pos(e.target);
         if (!a || !b) return;
         const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
-        const pull = ((dist - (e.type === "cites" ? 130 : 155)) / dist) * 0.04;
-        a.x += dx * pull; a.y += dy * pull; b.x -= dx * pull; b.y -= dy * pull;
+        const pull = ((dist - (e.type === "note_on" ? 110 : 170)) / dist) * 0.02;
+        if (!pinned.has(e.source)) { a.x += dx * pull; a.y += dy * pull; }
+        if (!pinned.has(e.target)) { b.x -= dx * pull; b.y -= dy * pull; }
       });
       nodes.forEach((n) => {
-        const p = state.nodePositions.get(n.id);
-        p.x = Math.max(58, Math.min(width - 58, p.x));
-        p.y = Math.max(44, Math.min(height - 56, p.y));
+        if (pinned.has(n.id)) return;
+        const p = pos(n.id), bx = boxes.get(n.id);
+        p.x = Math.max(bx.hw + 6, Math.min(width - bx.hw - 6, p.x));
+        p.y = Math.max(bx.hh - bx.cy + 6, Math.min(height - bx.hh - bx.cy - 6, p.y));
       });
     }
   }
 
+  // The space a node takes on the map: its shape and the label lines under it.
+  function nodeLabelLines(n) {
+    return wrapLabel(n.type === "paper" ? `${n.id} (${n.year || "–"})` : n.label, n.type === "note" ? 20 : 24);
+  }
+  function nodeBox(n) {
+    const g = nodeGeom(n);
+    const sh = g.shape === "circle" || g.shape === "diamond" ? g.r : g.h / 2;
+    const sw = g.shape === "circle" || g.shape === "diamond" ? g.r : g.w / 2;
+    const lines = nodeLabelLines(n);
+    const lw = Math.max(0, ...lines.map((l) => textWidth(l, 11, 400))) / 2;
+    const top = sh + 2, bottom = sh + 6 + lines.length * 13;
+    return { hw: Math.max(sw, lw) + 2, hh: (top + bottom) / 2, cy: (bottom - top) / 2 };
+  }
+
+  function nodeFill(n) {
+    if (n.type === "hypothesis") return HYP_STATUS_COLOR[n.status] || HYP_STATUS_COLOR.open;
+    return ""; // claims, notes and concepts are drawn by CSS classes (neutral ink, violet note)
+  }
+  // A claim whose quote was not found on its page: red outline (red = against / failed check).
+  const claimUnverified = (n) => n.type === "claim" && n.metadata && n.metadata.verified === false && n.status === "approved";
+
+  // Small status sign on a hypothesis, so the status never depends on colour alone.
+  function statusMarkSvg(n, g) {
+    const at = `translate(${(g.r * 0.72).toFixed(1)},${(-g.r * 0.72).toFixed(1)})`;
+    const bg = `<circle class="gn-mark-bg" r="7" stroke="${HYP_STATUS_COLOR[n.status] || HYP_STATUS_COLOR.open}" />`;
+    const ink = `stroke="${HYP_STATUS_COLOR[n.status] || HYP_STATUS_COLOR.open}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+    if (n.status === "supported") return `<g transform="${at}" class="gn-mark">${bg}<path d="M-3.2,0.2 L-1,2.6 L3.4,-2.4" ${ink} /></g>`;
+    if (n.status === "contested") return `<g transform="${at}" class="gn-mark">${bg}<path d="M-3.4,-1.6 h6.8 M-3.4,1.6 h6.8" ${ink} /></g>`;
+    if (n.status === "open") return `<g transform="${at}" class="gn-mark">${bg}<path d="M-2.2,-1.8 a2.3,2.3 0 1 1 2.6,2.2 v1" ${ink} /><circle cy="3.6" r="0.9" fill="${HYP_STATUS_COLOR.open}" /></g>`;
+    return ""; // refuted has its slash, not tested its dashed ring
+  }
+
+  function nodeShapeSvg(n, g, fill) {
+    if (g.shape === "doc") return docIconSvg(g.tag);
+    if (g.shape === "note") return noteIconSvg(g.w, g.h);
+    if (g.shape === "quote") return quoteIconSvg(g.w, g.h, n.status === "candidate" ? "is-candidate" : claimUnverified(n) ? "is-unverified" : "");
+    if (g.shape === "diamond") return `<polygon class="gn-shape gn-concept" points="0,${-g.r} ${g.r},0 0,${g.r} ${-g.r},0" />`;
+    return `<circle class="gn-shape" r="${g.r.toFixed(1)}" fill="${fill}" />`;
+  }
+
+  function haloSvg(g) {
+    const pad = 7;
+    if (g.shape === "circle" || g.shape === "diamond") return `<circle class="gn-halo" r="${(g.r + pad).toFixed(1)}" />`;
+    return `<rect class="gn-halo" x="${-g.w / 2 - pad}" y="${-g.h / 2 - pad}" width="${g.w + 2 * pad}" height="${g.h + 2 * pad}" rx="10" />`;
+  }
+
+  // Legend (CT-053, CT-B35): generated from what is on the map right now, so it never lists
+  // things you cannot see. One short row; line styles and marks fold out under "Lines and marks".
+  function renderGraphLegend(nodes = [], edges = []) {
+    const box = $("graphLegend");
+    if (!box) return;
+    box.classList.toggle("hidden", !state.showLegend);
+    if (!state.showLegend) return;
+    const has = (t) => nodes.some((n) => n.type === t);
+    const statuses = ["supported", "contested", "refuted", "open", "untested"].filter((st) => nodes.some((n) => n.type === "hypothesis" && n.status === st));
+    const svgBox = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="${-w / 2} ${-h / 2} ${w} ${h}" aria-hidden="true">${inner}</svg>`;
+    const hypDot = (st) => {
+      let inner = `<circle r="7" fill="${HYP_STATUS_COLOR[st]}" />`;
+      if (st === "refuted") inner += `<line x1="-4.5" y1="4.5" x2="4.5" y2="-4.5" stroke="#fff" stroke-width="2" />`;
+      if (st === "untested") inner = `<circle r="6" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-untested" r="9" />`;
+      return svgBox(26, 26, `<g transform="translate(-2,2) scale(0.8)">${inner}${statusMarkSvg({ status: st }, { r: 7 })}</g>`);
+    };
+    const line = (st) => `<svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" style="stroke:${st.color}" stroke-width="${Math.max(2, st.width)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} ${st.cap ? `stroke-linecap="${st.cap}"` : ""} /></svg>`;
+    const shapes = [
+      has("paper") ? `<span class="leg-item" title="The small tag on each document in the map names its file type: PDF, DOCX, MD, TXT, IMG …">${svgBox(22, 26, `<g transform="scale(0.55)">${docIconSvg("")}</g>`)}<span><span class="term" data-term="document">Document</span> <span class="muted">(tag = file type)</span></span></span>` : "",
+      has("hypothesis") ? `<span class="leg-item">${svgBox(18, 18, `<circle r="7" fill="none" style="stroke:var(--graph-ink)" stroke-width="1.6" />`)}<span class="term" data-term="hypothesis">Hypothesis</span></span>` : "",
+      has("claim") ? `<span class="leg-item">${svgBox(26, 20, `<g transform="scale(0.7)">${quoteIconSvg(30, 18)}</g>`)}<span><span class="term" data-term="claim">Claim</span>: a quote</span></span>` : "",
+      has("note") ? `<span class="leg-item">${svgBox(24, 18, `<g transform="scale(0.8)">${noteIconSvg(24, 16)}</g>`)}<span class="term" data-term="annotation">Note</span></span>` : "",
+      has("concept") ? `<span class="leg-item">${svgBox(16, 16, `<polygon class="gn-concept" points="0,-7 7,0 0,7 -7,0" />`)}Concept</span>` : "",
+    ].join("");
+    const statusItems = statuses.map((st) => `<span class="leg-item">${hypDot(st)}${HYP_STATUS_WORD[st]}</span>`).join("");
+
+    const seen = new Map();
+    edges.forEach((e) => {
+      const st = e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires;
+      if (!seen.has(st.word)) seen.set(st.word, st);
+    });
+    const marks = [
+      nodes.some(claimUnverified) ? `<span class="leg-item">${svgBox(26, 20, `<g transform="scale(0.7)">${quoteIconSvg(30, 18, "is-unverified")}</g>`)}red outline: quote not found on its page</span>` : "",
+      nodes.some((n) => n.tlp === "TLP:RED") ? `<span class="leg-item">${svgBox(20, 20, `<circle r="5" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-private" r="8.5" />`)}red dotted ring: <span class="term" data-term="tlp">private</span>, stays on this computer</span>` : "",
+      `<span class="leg-item">${svgBox(22, 22, `<circle class="gn-legend-halo" r="9" /><circle r="5" fill="${HYP_STATUS_COLOR.open}" />`)}blue halo: what you selected</span>`,
+    ].join("");
+    box.innerHTML = `
+      <div class="legend-row">${shapes}${statusItems ? `<span class="legend-sep" aria-hidden="true"></span>${statusItems}` : ""}</div>
+      <details class="learn-more legend-more"${state.legendMoreOpen ? " open" : ""}>
+        <summary>Lines and marks</summary>
+        <p class="muted legend-hint">Click a <span class="term" data-term="relation">line</span> to see what justifies it; click it again to open that page.</p>
+        <div class="legend-row">${[...seen.values()].map((st) => `<span class="leg-item">${line(st)}${st.word}</span>`).join("")}</div>
+        <div class="legend-row">${marks}</div>
+      </details>`;
+    box.querySelector(".legend-more").addEventListener("toggle", (ev) => { state.legendMoreOpen = ev.target.open; });
+  }
+
   function renderConstellationGraph() {
     const svg = $("constellationSvg");
-    const rect = svg.parentElement.getBoundingClientRect();
-    const width = Math.max(680, rect.width || 880), height = 580;
+    const container = $("graphContainer");
+    const full = container.classList.contains("is-expanded") || document.fullscreenElement === container;
+    const rect = svg.getBoundingClientRect();
+    const width = Math.max(680, rect.width || 880), height = full ? Math.max(520, rect.height || 700) : 600;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    if (!state.pinnedNodes) loadPinnedPositions();
 
     const { nodes, edges } = getFilteredGraph();
     computeDeterministicLayout(nodes, edges, width, height);
+    const geoms = new Map(nodes.map((n) => [n.id, nodeGeom(n)]));
+    if (full && nodes.length) {
+      // Full screen: zoom so that all nodes and labels fill the window.
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      nodes.forEach((n) => {
+        const p = state.nodePositions.get(n.id), b = nodeBox(n);
+        x0 = Math.min(x0, p.x - b.hw); x1 = Math.max(x1, p.x + b.hw);
+        y0 = Math.min(y0, p.y + b.cy - b.hh); y1 = Math.max(y1, p.y + b.cy + b.hh);
+      });
+      const pad = 30;
+      svg.setAttribute("viewBox", `${(x0 - pad).toFixed(0)} ${(y0 - pad).toFixed(0)} ${(x1 - x0 + 2 * pad).toFixed(0)} ${(y1 - y0 + 2 * pad).toFixed(0)}`);
+    }
 
-    const edgeColor = (t) => (t === "supports" ? "#059669" : t === "contradicts" ? "#dc2626" : t === "cites" ? "#94a3b8" : "#6366f1");
-    const nodeColor = (n) => {
-      if (n.type === "hypothesis") {
-        return n.status === "supported" ? "#059669" : n.status === "contested" ? "#d97706" : n.status === "refuted" ? "#dc2626" : n.status === "untested" ? "#7c3aed" : "#2563eb";
-      }
-      if (n.type === "claim") return n.metadata && n.metadata.verified === false && n.status === "approved" ? "#dc2626" : n.status === "candidate" ? "#d97706" : "#2563eb";
-      return n.type === "paper" ? "#475569" : "#0d9488";
-    };
+    // Selection: the chosen node (or link) and what it touches stay bright, the rest steps back.
+    const selEdge = state.selectedEdgeKey ? edges.find((e) => e.key === state.selectedEdgeKey) || null : null;
+    const sel = !selEdge && nodes.some((n) => n.id === state.selectedNodeId) ? state.selectedNodeId : null;
+    const near = new Set(sel ? [sel] : selEdge ? [selEdge.source, selEdge.target] : []);
+    if (sel) edges.forEach((e) => { if (e.source === sel) near.add(e.target); if (e.target === sel) near.add(e.source); });
+    svg.classList.toggle("has-selection", Boolean(sel || selEdge));
 
-    let markup = `<defs>
-      <marker id="arrow-sup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" /></marker>
-      <marker id="arrow-con" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" /></marker>
-      <marker id="arrow-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" /></marker>
-    </defs>`;
+    const markerStyles = new Map([...Object.values(GRAPH_EDGE_STYLE), UNREVIEWED_EDGE].map((st) => [st.key, st.color]));
+    let markup = `<defs>${[...markerStyles].map(([k, c]) => `<marker id="ge-arrow-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" style="fill:${c}" /></marker>`).join("")}</defs>`;
 
+    // Links (CT-B38): a wide invisible hit line under each visible line, so a link can be
+    // clicked without precision. Links of the selected node, and the selected link, get their
+    // hit line in a layer above the nodes: they become keyboard reachable (Tab after the node).
+    let topHits = "";
     edges.forEach((e) => {
       const a = state.nodePositions.get(e.source), b = state.nodePositions.get(e.target);
       if (!a || !b) return;
-      const stroke = edgeColor(e.type);
+      const st = edgeStyle(e);
       const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
-      const tx = b.x - (dx / dist) * 20, ty = b.y - (dy / dist) * 20;
-      const marker = e.type === "supports" ? "url(#arrow-sup)" : e.type === "contradicts" ? "url(#arrow-con)" : "url(#arrow-mut)";
-      markup += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${stroke}" stroke-width="${e.type === "cites" ? 1.2 : 2.1}" stroke-opacity="0.72" ${e.type === "contradicts" ? 'stroke-dasharray="6 4"' : ""} marker-end="${marker}" />`;
+      const ra = geomRadius(geoms.get(e.source) || { shape: "circle", r: 12 }), rb = geomRadius(geoms.get(e.target) || { shape: "circle", r: 12 }) + 5;
+      const sx = a.x + (dx / dist) * ra, sy = a.y + (dy / dist) * ra, tx = b.x - (dx / dist) * rb, ty = b.y - (dy / dist) * rb;
+      const isSelEdge = selEdge && e.key === selEdge.key;
+      const isNear = isSelEdge || (sel && (e.source === sel || e.target === sel));
+      const coords = `x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}"`;
+      const words = edgeHoverText(e);
+      const hit = (top) => `<line class="ge-hit${top ? " ge-hit-top" : ""}" data-edge-key="${esc(e.key)}" ${coords}${top ? ` tabindex="0" role="button" aria-pressed="${Boolean(isSelEdge)}" aria-label="${esc(`Link: ${words}`)}"` : ""}><title>${esc(words)}</title></line>`;
+      markup += `<g class="graph-edge${isNear ? " is-near" : ""}${isSelEdge ? " is-selected" : ""}" data-edge-key="${esc(e.key)}">`;
+      if (isSelEdge) markup += `<line class="ge-halo" ${coords} />`;
+      markup += `<line class="ge${isNear ? " is-near" : ""}" ${coords} style="stroke:${st.color}" stroke-width="${(st.width + (isNear ? 1.2 : 0)).toFixed(1)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} ${st.cap ? `stroke-linecap="${st.cap}"` : ""} marker-end="url(#ge-arrow-${st.key})" />`;
+      if (isNear) topHits += hit(true);
+      else markup += hit(false);
+      markup += `</g>`;
     });
 
     nodes.forEach((n) => {
-      const p = state.nodePositions.get(n.id), fill = nodeColor(n), selected = n.id === state.selectedNodeId;
-      const ring = selected ? `stroke="#111827" stroke-width="3"` : `stroke="#ffffff" stroke-width="2"`;
-      const radius = n.type === "hypothesis" ? 22 : n.type === "claim" ? 14 : 12;
-      markup += `<g class="graph-node" data-node-id="${esc(n.id)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" style="cursor:pointer;">`;
-      if (n.type === "paper") markup += `<rect x="-13" y="-13" width="26" height="26" rx="5" fill="${fill}" ${ring} />`;
-      else if (n.type === "concept") markup += `<polygon points="0,-16 16,0 0,16 -16,0" fill="${fill}" ${ring} />`;
-      else markup += `<circle r="${radius}" fill="${fill}" ${ring} />`;
-      if (n.tlp === "TLP:RED") markup += `<circle r="${radius + 5}" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2" />`;
-      markup += `<text y="4" font-size="${n.type === "hypothesis" ? 11 : 9}" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(n.id.slice(0, 6))}</text>`;
-      const shortLbl = n.label.length > 26 ? n.label.slice(0, 24) + "…" : n.label;
-      markup += `<text y="${radius + 14}" font-size="11" font-weight="${n.type === "hypothesis" ? 700 : 500}" fill="currentColor" text-anchor="middle">${esc(shortLbl)}</text></g>`;
+      const p = state.nodePositions.get(n.id), g = geoms.get(n.id), fill = nodeFill(n);
+      const kindWord = { hypothesis: "Hypothesis", claim: "Claim", paper: `Document, ${g.tag || ""}`, concept: "Concept", note: "Note" }[n.type] || n.type;
+      const noteCount = n.type === "paper" ? notesFor(n.id).length : 0;
+      const cls = `graph-node gn-${n.type}${n.id === sel ? " is-selected" : ""}${near.has(n.id) ? " is-near" : ""}`;
+      const fullLabel = n.type === "paper" ? `${n.id} (${n.year || "–"})` : n.type === "note" ? n.label : n.label;
+      markup += `<g class="${cls}" data-node-id="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${n.id === sel}" aria-label="${esc(`${kindWord}: ${n.id}, ${fullLabel}${noteCount ? `, ${noteCount} notes` : ""}`)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">`;
+      markup += `<title>${esc(`${kindWord} ${n.id}: ${fullLabel}`)}</title>`;
+      markup += haloSvg(g);
+      markup += nodeShapeSvg(n, g, fill);
+      if (n.type === "hypothesis" && n.status === "untested") markup += `<circle class="gn-untested" r="${(g.r + 4).toFixed(1)}" />`;
+      if (n.type === "hypothesis") markup += statusMarkSvg(n, g);
+      if (n.type === "hypothesis" && n.status === "refuted") markup += `<line x1="${(-g.r * 0.62).toFixed(1)}" y1="${(g.r * 0.62).toFixed(1)}" x2="${(g.r * 0.62).toFixed(1)}" y2="${(-g.r * 0.62).toFixed(1)}" stroke="#ffffff" stroke-width="2" stroke-opacity="0.85" />`;
+      if (n.tlp === "TLP:RED") {
+        markup += g.shape === "circle" || g.shape === "diamond"
+          ? `<circle class="gn-private" r="${(g.r + (n.type === "hypothesis" && n.status === "untested" ? 9 : 5)).toFixed(1)}" />`
+          : `<rect class="gn-private" x="${-g.w / 2 - 5}" y="${-g.h / 2 - 5}" width="${g.w + 10}" height="${g.h + 10}" rx="8" />`;
+      }
+      if (g.shape === "circle") {
+        markup += `<text class="gn-id" y="${(g.font * 0.36).toFixed(1)}" font-size="${g.font}" fill="#ffffff" text-anchor="middle">${esc(n.id)}</text>`;
+      } else if (g.shape === "note" || g.shape === "quote") {
+        markup += `<text class="gn-id ${g.shape === "note" ? "gn-note-id" : "gn-quote-id"}" y="${(g.font * 0.36).toFixed(1)}" font-size="${g.font}" text-anchor="middle">${esc(n.id)}</text>`;
+      }
+      if (noteCount && !state.showNotes) markup += `<g transform="translate(${(g.w / 2).toFixed(1)},${(-g.h / 2).toFixed(1)})"><circle r="9" class="gn-note-count" /><text y="3.5" font-size="10" font-weight="700" class="gn-note-id" text-anchor="middle">${noteCount > 9 ? "9+" : noteCount}</text></g>`;
+      const lines = nodeLabelLines(n);
+      const top = (g.shape === "circle" || g.shape === "diamond" ? g.r : g.h / 2) + 14;
+      lines.forEach((ln, i) => {
+        markup += `<text class="gn-label" y="${(top + i * 13).toFixed(1)}" text-anchor="middle">${esc(ln)}</text>`;
+      });
+      markup += `</g>`;
+      // The selected node's links follow it directly, so Tab moves from the node to its links.
+      if (n.id === sel && topHits) { markup += `<g class="ge-hit-layer">${topHits}</g>`; topHits = ""; }
     });
+    if (topHits) markup += `<g class="ge-hit-layer">${topHits}</g>`;
 
     svg.innerHTML = markup;
-    svg.querySelectorAll(".graph-node").forEach((el) => el.addEventListener("click", () => selectNode(el.dataset.nodeId)));
+    state.graphEdges = edges;
+    renderGraphLegend(nodes, edges);
+    renderGraphScope(sel, near, selEdge);
+  }
+
+  /* ---------------- Links as things of their own (CT-B38, first part) ----------------
+     A link can be selected like a node. Its card is read-only and built only from data that
+     exists: the claim that carries a quote link, the hypothesis references with the text read
+     from the archived page, the note, or the hypothesis file for depends-on / conflicts-with. */
+  const edgeStyle = (e) => (e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires);
+  const TLP_RANK = { "TLP:CLEAR": 0, "TLP:GREEN": 1, "TLP:AMBER": 2, "TLP:RED": 3 };
+  // A link is as private as the most private thing it joins or rests on.
+  const TLP_WORDS = { "TLP:CLEAR": "published, may be shared", "TLP:GREEN": "for collaborators", "TLP:AMBER": "for your lab only", "TLP:RED": "private, stays on this computer" };
+
+  // Everything the card needs about one link, gathered in one place.
+  const _wsIndex = new WeakMap();
+  function wsIndex(ws) {
+    // One lookup table per workspace load, so a big map does not search lists for every link.
+    if (!_wsIndex.has(ws)) {
+      const by = (list) => new Map((list || []).map((x) => [x.id, x]));
+      _wsIndex.set(ws, { nodes: by(ws.graph && ws.graph.nodes), claims: by(ws.claims), notes: by(ws.annotations), hyps: by(ws.hypotheses) });
+    }
+    return _wsIndex.get(ws);
+  }
+  function edgeFacts(e) {
+    const ix = wsIndex(state.workspace || {});
+    const nodeOf = (id) => ix.nodes.get(id) || ix.notes.get(id) || { id };
+    const claim = ix.claims.get(e.source);
+    const note = ix.notes.get(e.source);
+    const hyp = ix.hyps.get(e.source);
+    const facts = { from: nodeOf(e.source), to: nodeOf(e.target), claim: null, note: null, refs: [], hyp: null, field: "" };
+    if (claim && ["supports", "contradicts", "cites", "requires", "measures", "rebuts"].includes(e.type)) facts.claim = claim;
+    else if (note && (e.type === "note_on" || e.type === "concerns")) facts.note = note;
+    else if (hyp && e.type === "based_on") { facts.hyp = hyp; facts.refs = (hyp.source_refs || []).filter((r) => r.paper_id === e.target); }
+    else if (hyp && (e.type === "requires" || e.type === "contradicts")) { facts.hyp = hyp; facts.field = e.type === "requires" ? "Depends on" : "Conflicts with"; }
+    const tlps = [facts.from.tlp, facts.to.tlp, facts.claim && facts.claim.tlp, facts.note && facts.note.tlp].filter(Boolean);
+    facts.tlp = tlps.sort((x, y) => (TLP_RANK[y] || 0) - (TLP_RANK[x] || 0))[0] || "TLP:CLEAR";
+    return facts;
+  }
+
+  function edgeHoverText(e) {
+    const f = edgeFacts(e);
+    const base = `${e.source} ${edgeStyle(e).word} ${e.target}`;
+    if (f.claim) return `${base} · ${f.claim.source}, page ${f.claim.page || 1}`;
+    if (f.refs.length) return `${base} · ${f.refs.map(refLocatorText).join("; ")}`;
+    if (f.note && f.note.page) return `${base} · page ${f.note.page}`;
+    return base;
+  }
+
+  // Plain words for what a link type means.
+  const EDGE_MEANING = {
+    supports: "The quote speaks for the hypothesis.",
+    contradicts: "One speaks against the other.",
+    rebuts: "One speaks against the other.",
+    cites: "The quote was copied word for word from this document.",
+    requires: "The first only holds if the second holds.",
+    measures: "The quote is about this concept.",
+    generalizes: "The concept groups this item.",
+    qualifies: "The concept limits this item.",
+    note_on: "A note you wrote on this document.",
+    concerns: "The note is about this hypothesis.",
+    based_on: "The hypothesis points at places in this document.",
+  };
+
+  function relationCardHtml(e) {
+    const f = edgeFacts(e);
+    const st = edgeStyle(e);
+    const ws = state.workspace || {};
+    const paperTitle = (id) => { const p = (ws.papers || []).find((x) => x.id === id); return p ? p.title : id; };
+    const typeCls = e.status === "candidate" ? "badge-muted" : e.type === "supports" ? "badge-success" : e.type === "contradicts" || e.type === "rebuts" ? "badge-danger" : "badge-muted";
+    const end = (n) => `<button type="button" class="link-btn" data-select-node="${esc(n.id)}">${esc(n.id)}</button> <span class="muted">${esc(n.type === "paper" ? paperTitle(n.id) : n.label || n.note || n.title || "")}</span>`;
+
+    let basis, opener = "", reviewed, recorded;
+    if (f.claim) {
+      const c = f.claim;
+      basis = `<div class="quote-box ${c.verified ? "" : "quote-bad"}">${esc(c.quote || "")}</div>
+        <div class="muted">${esc(paperTitle(c.source))}, page ${esc(c.page || 1)} · ${c.verified ? "quote found word for word on this page" : "quote not found on this page"}</div>`;
+      opener = `<button type="button" class="btn btn-primary btn-sm" data-edge-open>Open the page →</button>`;
+      reviewed = c.status === "approved" ? "Yes, a researcher accepted this quote." : c.status === "rejected" ? "Rejected by a researcher." : "Not yet: the quote was found by the AI and nobody has reviewed it.";
+      recorded = `the claim <button type="button" class="link-btn" data-select-node="${esc(c.id)}">${esc(c.id)}</button>`;
+    } else if (f.refs.length) {
+      basis = f.refs.map((r) => `<div class="hc-ref">
+          <span class="badge badge-info">${esc(refLocatorText(r))}</span>
+          <div class="hc-ref-body">${r.note ? `${esc(r.note)}` : ""}
+            ${r.excerpt ? `<div class="hc-excerpt">${esc(r.excerpt)}<span class="muted"> (text from the archived page)</span></div>` : ""}
+            ${!r.found ? `<div class="muted">This document is not in the project (anymore).</div>` : r.locator_valid === false ? `<div class="muted">This page or paragraph does not exist in the archived text.</div>` : ""}
+          </div>
+        </div>`).join("");
+      opener = `<button type="button" class="btn btn-primary btn-sm" data-edge-open>Open the page →</button>`;
+      reviewed = "Yes: a person placed this reference.";
+      recorded = `the hypothesis <button type="button" class="link-btn" data-hyp-card="${esc(f.hyp.id)}">${esc(f.hyp.id)}</button> (its document references)`;
+    } else if (f.note) {
+      const a = f.note;
+      basis = `<p style="margin:0;">${esc(a.note)}</p>${a.exact ? `<div class="quote-box">${esc(a.exact)}</div>` : ""}`;
+      opener = `<button type="button" class="btn btn-primary btn-sm" data-edge-open>Show it in the document →</button>`;
+      reviewed = `Written by ${esc(a.researcher || a.created_by || "unknown")}${a.created_at ? `, ${esc(String(a.created_at).slice(0, 10))}` : ""}. A note is not evidence.`;
+      recorded = `the note <button type="button" class="link-btn" data-select-node="${esc(a.id)}">${esc(a.id)}</button>`;
+    } else {
+      basis = `<p class="muted" style="margin:0;">No quoted basis recorded yet. Nothing on a page shows this link.</p>`;
+      reviewed = f.hyp ? `Written by ${esc(f.hyp.author || "unknown")} in the hypothesis.` : "Written in the concept file.";
+      recorded = f.hyp ? `the hypothesis <button type="button" class="link-btn" data-hyp-card="${esc(f.hyp.id)}">${esc(f.hyp.id)}</button> (field “${esc(f.field)}”)` : `the concept ${esc(e.source)}`;
+    }
+    const others = (state.graphEdges || []).filter((x) => x.key !== e.key && ((x.source === e.source && x.target === e.target) || (x.source === e.target && x.target === e.source)));
+    return `
+      <div class="relation-card" data-relation-key="${esc(e.key)}">
+        <span class="badge ${typeCls}"><span class="term" data-term="relation">Link</span>: ${esc(st.word)}</span>
+        <h3 style="margin:8px 0 4px;">${esc(e.source)} ${esc(st.word)} ${esc(e.target)}</h3>
+        <p class="muted" style="margin:0 0 8px;">${esc(EDGE_MEANING[e.type] || "")}</p>
+        <dl class="fact-list">
+          <dt>From</dt><dd>${end(f.from)}</dd>
+          <dt>To</dt><dd>${end(f.to)}</dd>
+          <dt>Reviewed</dt><dd>${reviewed}</dd>
+          <dt>Recorded in</dt><dd>${recorded}</dd>
+          <dt><span class="term" data-term="tlp">Privacy</span></dt><dd>${esc(f.tlp)} · ${esc(TLP_WORDS[f.tlp] || "")}</dd>
+        </dl>
+        <div class="section-label">Basis</div>
+        ${basis}
+        ${others.length ? `<div class="section-label">Other links between these two</div><div>${others.map((x) => `<button type="button" class="chip-link" data-select-edge="${esc(x.key)}">${esc(edgeStyle(x).word)}</button>`).join(" ")}</div>` : ""}
+        ${opener ? `<div style="margin-top:12px;">${opener}</div><p class="muted" style="margin:6px 0 0;">Or click the link again.</p>` : ""}
+      </div>`;
+  }
+
+  function selectEdge(key, { refocus = false } = {}) {
+    const e = (state.graphEdges || []).find((x) => x.key === key);
+    if (!e) return;
+    state.selectedEdgeKey = key;
+    state.selectedNodeId = null;
+    renderConstellationGraph();
+    $("inspectorEmpty").classList.add("hidden");
+    const box = $("inspectorContent");
+    box.classList.remove("hidden");
+    box.innerHTML = relationCardHtml(e);
+    box.querySelectorAll("[data-select-node]").forEach((el) => el.addEventListener("click", () => selectNode(el.dataset.selectNode)));
+    box.querySelectorAll("[data-select-edge]").forEach((el) => el.addEventListener("click", () => selectEdge(el.dataset.selectEdge)));
+    const open = box.querySelector("[data-edge-open]");
+    if (open) open.addEventListener("click", () => openEdgeSource(key));
+    if (refocus) {
+      const again = [...$("constellationSvg").querySelectorAll(".ge-hit-top")].find((x) => x.dataset.edgeKey === key);
+      if (again) again.focus();
+    }
+  }
+
+  // Second click on a selected link: open the page that justifies it.
+  function openEdgeSource(key) {
+    const e = (state.graphEdges || []).find((x) => x.key === key);
+    if (!e) return;
+    const f = edgeFacts(e);
+    if (f.claim) { openDocumentReaderModal(f.claim.source, Number(f.claim.page || 1), f.claim.quote || ""); return; }
+    if (f.refs.length) { openDocumentReaderModal(e.target, Number(f.refs[0].page || 1), "", { focusHypothesis: e.source }); return; }
+    if (f.note) { openDocumentReaderModal(f.note.source, f.note.page || 1, "", { openNote: f.note.id }); return; }
+    showToast(`No page justifies “${e.source} ${edgeStyle(e).word} ${e.target}” yet: it was written without a quote.`, "info");
+  }
+
+  // One line above the map that says why some things are faded or missing, with one click back
+  // to the full, unhighlighted map (CT-B35). Filters (what is shown) and selection (what is
+  // highlighted) are worded differently so the two are never confused.
+  function renderGraphScope(sel, near, selEdge = null) {
+    const box = $("graphScopeLine");
+    if (!box) return;
+    const parts = [];
+    if (state.focusHyp !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.focusHyp)} and the evidence around it are shown.</span>`);
+    if (state.tlpFilter !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.tlpFilter)} items are shown.</span>`);
+    if (sel) parts.push(`<span><strong>Highlight:</strong> ${esc(sel)} and the ${near.size - 1} ${near.size - 1 === 1 ? "item" : "items"} directly linked to it; the rest is faded.</span>`);
+    if (selEdge) parts.push(`<span><strong>Highlight:</strong> the link “${esc(selEdge.source)} ${esc(edgeStyle(selEdge).word)} ${esc(selEdge.target)}” and its two ends; the rest is faded.</span>`);
+    box.classList.toggle("hidden", !parts.length);
+    if (!parts.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `${parts.join(" ")}<button type="button" class="btn btn-secondary btn-sm" id="graphShowAllBtn">Show whole map</button>`;
+    box.querySelector("#graphShowAllBtn").addEventListener("click", showWholeGraph); // created here, so not via $() (that is for ids in index.html)
+  }
+
+  function clearGraphSelection() {
+    if (!state.selectedNodeId && !state.selectedEdgeKey) return false;
+    state.selectedNodeId = null;
+    state.selectedEdgeKey = null;
+    $("inspectorContent").classList.add("hidden");
+    $("inspectorContent").innerHTML = "";
+    $("inspectorEmpty").classList.remove("hidden");
+    renderConstellationGraph();
+    return true;
+  }
+
+  function showWholeGraph() {
+    state.focusHyp = "ALL";
+    state.tlpFilter = "ALL";
+    if ($("focusHypSelect")) $("focusHypSelect").value = "ALL";
+    if ($("tlpFilterSelect")) $("tlpFilterSelect").value = "ALL";
+    if (!clearGraphSelection()) renderConstellationGraph();
+    if (state.submode === "timeline") renderTimeline();
+  }
+
+  // Click selects, drag moves (and remembers the place), Enter or Space selects from the keyboard.
+  function bindGraphInteractions() {
+    const svg = $("constellationSvg");
+    let drag = null;
+    const toSvg = (ev) => {
+      const pt = svg.createSVGPoint();
+      pt.x = ev.clientX; pt.y = ev.clientY;
+      const m = svg.getScreenCTM();
+      return m ? pt.matrixTransform(m.inverse()) : { x: ev.clientX, y: ev.clientY };
+    };
+    let emptyDown = null, edgeDown = null;
+    svg.addEventListener("pointerdown", (ev) => {
+      const g = ev.target.closest(".graph-node");
+      const link = !g && ev.target.closest("[data-edge-key]");
+      if (link && ev.button === 0) { edgeDown = { key: link.dataset.edgeKey, x: ev.clientX, y: ev.clientY }; return; }
+      if (!g && ev.button === 0) { emptyDown = { x: ev.clientX, y: ev.clientY }; return; }
+      if (!g || ev.button !== 0) return;
+      const p = toSvg(ev), pos = state.nodePositions.get(g.dataset.nodeId);
+      if (!pos) return;
+      drag = { id: g.dataset.nodeId, dx: pos.x - p.x, dy: pos.y - p.y, sx: ev.clientX, sy: ev.clientY, moved: false };
+      try { svg.setPointerCapture(ev.pointerId); } catch (_) { /* synthetic pointer */ }
+    });
+    let frame = 0;
+    svg.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return;
+      drag.moved = true;
+      const p = toSvg(ev);
+      state.nodePositions.set(drag.id, { x: p.x + drag.dx, y: p.y + drag.dy });
+      state.pinnedNodes.add(drag.id);
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderConstellationGraph(); });
+    });
+    const end = (ev) => {
+      if (edgeDown) {
+        const d = edgeDown;
+        edgeDown = null;
+        if (!ev || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) >= 5) return;
+        if (d.key === state.selectedEdgeKey) openEdgeSource(d.key);
+        else selectEdge(d.key);
+        return;
+      }
+      if (emptyDown) {
+        const still = ev && Math.hypot(ev.clientX - emptyDown.x, ev.clientY - emptyDown.y) < 5;
+        emptyDown = null;
+        if (still) clearGraphSelection();
+        return;
+      }
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (d.moved) savePinnedPositions();
+      else if (d.id === state.selectedNodeId) openNodeSource(d.id);
+      else selectNode(d.id);
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", () => { drag = null; emptyDown = null; edgeDown = null; });
+    svg.addEventListener("keydown", (ev) => {
+      const link = ev.target.closest && ev.target.closest(".ge-hit-top");
+      if (link && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        if (link.dataset.edgeKey === state.selectedEdgeKey) openEdgeSource(link.dataset.edgeKey);
+        else selectEdge(link.dataset.edgeKey, { refocus: true });
+        return;
+      }
+      const g = ev.target.closest && ev.target.closest(".graph-node");
+      if (!g || (ev.key !== "Enter" && ev.key !== " ")) return;
+      ev.preventDefault();
+      const id = g.dataset.nodeId;
+      if (id === state.selectedNodeId) { openNodeSource(id); return; }
+      selectNode(id);
+      const again = [...svg.querySelectorAll(".graph-node")].find((x) => x.dataset.nodeId === id);
+      if (again) again.focus();
+    });
   }
 
   function selectNode(nodeId) {
     state.selectedNodeId = nodeId;
+    state.selectedEdgeKey = null;
     renderConstellationGraph();
     const ws = state.workspace;
     const hyp = ws.hypotheses.find((h) => h.id === nodeId);
     const claim = ws.claims.find((c) => c.id === nodeId);
     const paper = ws.papers.find((p) => p.id === nodeId);
     const concept = ws.concepts.find((c) => c.id === nodeId);
+    const note = (ws.annotations || []).find((a) => a.id === nodeId);
 
     $("inspectorEmpty").classList.add("hidden");
     const box = $("inspectorContent");
@@ -1645,11 +2710,13 @@
       box.innerHTML = renderPaperInspector(paper);
     } else if (concept) {
       box.innerHTML = `<span class="badge badge-info">Concept</span><h3>${esc(concept.title)}</h3><div class="quote-box">${esc(concept.body)}</div>`;
+    } else if (note) {
+      box.innerHTML = renderNoteInspector(note);
     }
 
     box.querySelectorAll("[data-open-doc]").forEach((el) => {
       el.addEventListener("click", () => {
-        openDocumentReaderModal(el.dataset.openDoc, Number(el.dataset.docPage || 1), el.dataset.docQuote || "");
+        openDocumentReaderModal(el.dataset.openDoc, Number(el.dataset.docPage || 1), el.dataset.docQuote || "", el.dataset.docNote ? { openNote: el.dataset.docNote } : {});
       });
     });
     box.querySelectorAll("[data-reflect-type]").forEach((el) => {
@@ -1659,10 +2726,57 @@
     });
   }
 
+  // Second click on a selected node, or its main button: open the full source.
+  function openNodeSource(nodeId) {
+    const ws = state.workspace;
+    if (ws.hypotheses.some((h) => h.id === nodeId)) { const b = document.querySelector(`#inspectorContent [data-hyp-card="${CSS.escape(nodeId)}"]`); if (b) b.click(); return; }
+    if (ws.claims.some((c) => c.id === nodeId)) { openClaimProofModal(nodeId); return; }
+    if (ws.papers.some((p) => p.id === nodeId)) { openDocumentReaderModal(nodeId, 1, ""); return; }
+    const a = (ws.annotations || []).find((x) => x.id === nodeId);
+    if (a) openDocumentReaderModal(a.source, a.page || 1, "", { openNote: a.id });
+  }
+
+  function renderNoteInspector(a) {
+    const paper = state.workspace.papers.find((p) => p.id === a.source);
+    const fmt = paper ? docFormat(paper) : null;
+    const where = a.region ? "a box on the image" : a.page ? `${fmt ? partWord(fmt) : "page"} ${a.page}${a.paragraph ? `, paragraph ${a.paragraph}` : ""}` : "the whole document";
+    return `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="badge badge-note"><span class="term" data-term="annotation">Note</span></span>
+        <span class="badge ${a.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(a.tlp)}</span>
+      </div>
+      <h3 style="margin:8px 0 4px;">${esc(a.id)} on ${esc(a.source)}</h3>
+      <p>${esc(a.note)}</p>
+      ${a.exact ? `<div class="quote-box">${esc(a.exact)}</div>` : ""}
+      <div class="muted">On ${esc(where)} · by ${esc(a.researcher || a.created_by || "unknown")}${a.created_at ? `, ${esc(String(a.created_at).slice(0, 10))}` : ""}</div>
+      ${(a.links || []).length ? `<div class="muted">About ${a.links.map((h) => `<button type="button" class="link-btn" data-hyp-card="${esc(h)}">${esc(h)}</button>`).join(", ")}</div>` : ""}
+      <div style="margin-top:12px;"><button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(a.source)}" data-doc-page="${a.page || 1}" data-doc-note="${esc(a.id)}">Show it in the document →</button></div>`;
+  }
+
+  // What a document says, in short: verbatim sentences with their page, or an AI summary that
+  // is marked as not checked. Shown only when a summary exists; never written here.
+  function renderDigestBlock(p) {
+    const d = p.digest;
+    if (!d || !(d.summary || (d.key_points || []).length)) {
+      return `<div class="muted" style="font-size:var(--fs-2);margin:6px 0;">No summary yet. ${p.abstract ? "Abstract below." : ""}</div>`;
+    }
+    const kind = d.extractive
+      ? `<span class="badge badge-success" title="Sentences copied word for word from the document">Quoted sentences</span>`
+      : `<span class="badge badge-warn" title="Written by an AI; not checked against the pages">AI summary, not checked</span>`;
+    const pts = (d.key_points || []).map((k) => {
+      const text = typeof k === "string" ? k : k.text || "";
+      const pg = typeof k === "object" && k ? k.page : null;
+      return `<li>${esc(text)}${pg ? ` <button type="button" class="link-btn" data-open-doc="${esc(p.id)}" data-doc-page="${pg}">p.${esc(pg)}</button>` : ""}</li>`;
+    }).join("");
+    return `<div class="section-label">Summary ${kind}${d.stale ? ` <span class="badge badge-muted" title="The document changed after this summary was made">out of date</span>` : ""}</div>
+      ${d.summary ? `<p style="font-size:var(--fs-2);">${esc(d.summary)}</p>` : ""}
+      ${pts ? `<ul class="note-list">${pts}</ul>` : ""}`;
+  }
+
   function renderHypothesisInspector(hyp) {
     const hood = state.workspace.neighborhoods[hyp.id];
     const t = hyp.toulmin;
-    const statusBadge = hyp.status === "supported" ? "badge-success" : hyp.status === "contested" ? "badge-warn" : hyp.status === "refuted" ? "badge-danger" : "badge-violet";
+    const statusBadge = hypStatusBadgeClass(hyp.status);
     const renderCards = (arr, pol) => arr.length
       ? arr.map((item) => `
           <div class="mini-link-item" data-inspect-claim="${esc(item.claim_id)}">
@@ -1687,6 +2801,7 @@
       ${(hyp.depends_on || []).length ? `<div class="muted" style="font-size:12px;margin-bottom:4px;"><strong>Depends on:</strong> ${hyp.depends_on.map(esc).join(", ")}</div>` : ""}
       ${(hyp.conflicts_with || []).length ? `<div class="muted" style="font-size:12px;margin-bottom:6px;"><strong>Conflicts with:</strong> ${hyp.conflicts_with.map(esc).join(", ")}</div>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button type="button" class="btn btn-secondary btn-sm" data-hyp-card="${esc(hyp.id)}">Open full card</button>
         <button type="button" class="btn btn-primary btn-sm" data-edit-hyp="${esc(hyp.id)}">Edit / Consequence Check →</button>
         <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">Reflect / Challenge (Local AI)</button>
       </div>
@@ -1733,7 +2848,7 @@
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-primary btn-sm" id="openProofFromInspector">Source Spotlight</button>
         <button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(c.source)}" data-doc-page="${esc(c.page)}" data-doc-quote="${esc(c.quote)}">Open Full Document →</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-reflect-type="claim" data-reflect-id="${esc(c.id)}">Reflect (Copilot)</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-reflect-type="claim" data-reflect-id="${esc(c.id)}">Ask AI about this</button>
         ${!state.isSnapshot && c.status !== "approved" ? `<button class="btn btn-secondary btn-sm" data-set-claim-status="approved">Approve</button>` : ""}
         ${!state.isSnapshot && c.status !== "rejected" ? `<button class="btn btn-ghost btn-sm" data-set-claim-status="rejected">Reject</button>` : ""}
       </div>
@@ -1743,20 +2858,38 @@
   function renderPaperInspector(p) {
     return `
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="badge badge-muted">OAIS AIP</span>
+        ${formatBadge(p)}
         <span class="badge ${p.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(p.tlp)}</span>
       </div>
       <h3 style="margin:8px 0 4px;">${esc(p.title)}</h3>
       <div class="muted">${esc(p.authors.join(", "))} (${esc(p.year)})</div>
-      <p style="font-size:13px;">${esc(p.abstract)}</p>
+      ${renderDigestBlock(p)}
+      ${(() => {
+        const hyps = new Map();
+        state.workspace.claims.filter((c) => c.source === p.id).forEach((c) => {
+          (c.supports || []).forEach((h) => hyps.set(h, hyps.get(h) === "contradicts" ? "both" : "supports"));
+          (c.contradicts || []).forEach((h) => hyps.set(h, hyps.get(h) === "supports" ? "both" : "contradicts"));
+        });
+        if (!hyps.size) return "";
+        const word = { supports: "badge-success", contradicts: "badge-danger", both: "badge-warn" };
+        return `<div class="section-label">Used for <span class="term" data-term="hypothesis">hypotheses</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;">${[...hyps].map(([h, k]) => `<button type="button" class="badge ${word[k]}" data-hyp-card="${esc(h)}" title="${esc(k === "both" ? "supports and contradicts" : k)}">${k === "contradicts" ? "−" : k === "both" ? "±" : "+"} ${esc(h)}</button>`).join("")}</div>`;
+      })()}
+      ${p.abstract ? `<details class="disclosure"><summary><span>Abstract</span></summary><p style="font-size:var(--fs-2);">${esc(p.abstract)}</p></details>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;">
-        <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(p.id)}" data-doc-page="1">Open Document Reader →</button>
+        <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(p.id)}" data-doc-page="1">Open in the reader →</button>
         <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="paper" data-reflect-id="${esc(p.id)}" data-reflect-page="1">Generate Hypotheses (Local AI)</button>
       </div>
+      ${(() => {
+        const notes = notesFor(p.id);
+        if (!notes.length) return "";
+        const fmt = docFormat(p);
+        return `<div class="section-label">${notes.length} <span class="term" data-term="annotation">note${notes.length === 1 ? "" : "s"}</span></div>
+          <ul class="note-list">${notes.slice(0, 6).map((a) => `<li><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" data-doc-page="${a.page || 1}" data-doc-note="${esc(a.id)}">${esc(a.id)}</button> <span class="muted">${a.region ? "box on the image" : a.page ? `${partShort(fmt)}${a.page}${a.paragraph ? ` ¶${a.paragraph}` : ""}` : "whole document"}</span> · ${esc(a.note.slice(0, 90))}${a.note.length > 90 ? "…" : ""}</li>`).join("")}</ul>`;
+      })()}
       <details class="disclosure">
-        <summary><span>Archived Pages &amp; SHA-256 Fixity</span><span class="badge badge-muted">${p.pages.length}p</span></summary>
+        <summary><span>Archived Pages &amp; SHA-256 Fixity</span><span class="badge badge-muted">${p.page_count ?? p.pages.length}p</span></summary>
         <div class="mono" style="margin-bottom:8px;">SHA-256: ${esc(p.sha256.slice(0, 24))}…</div>
-        ${p.pages.map((pg) => `<div class="toulmin-card" style="margin-bottom:6px;"><div class="toulmin-role">Page ${pg.page}</div>${esc(pg.text)}</div>`).join("")}
+        ${p.pages.length ? p.pages.map((pg) => `<div class="toulmin-card" style="margin-bottom:6px;"><div class="toulmin-role">Page ${pg.page}</div>${esc(pg.text)}</div>`).join("") : `<div class="muted" style="font-size:12px;">Open the Document Reader to read the pages.</div>`}
       </details>
     `;
   }
@@ -1865,6 +2998,10 @@
       renderHypRelationPickers(nextId, [], []);
       $("hypEditStatusMsg").textContent = "";
     }
+    $("hypEditContext").value = existing ? existing.author_context || "" : "";
+    $("hypEditChangeNote").value = existing && existing.readonly_ref ? `Cloned from ${existing.id} (${existing.origin_project})` : "";
+    renderRefRows(existing ? existing.source_refs || [] : []);
+    state.hypDerivedFrom = existing ? (existing.readonly_ref ? [existing.id] : existing.derived_from || []) : [];
     card.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -1883,6 +3020,10 @@
       counter_evidence_checked: $("hypEditCounterChecked").checked,
       depends_on,
       conflicts_with,
+      author_context: $("hypEditContext").value.trim(),
+      change_note: $("hypEditChangeNote").value.trim(),
+      source_refs: collectRefRows(),
+      derived_from: state.hypDerivedFrom || [],
       researcher: $("activeUserInput").value.trim() || "researcher",
     };
   }
@@ -1890,7 +3031,7 @@
   async function saveHypothesisFromEditor(e) {
     e.preventDefault();
     if (state.isSnapshot) {
-      showToast("Saving hypotheses requires local server mode (`claimthinking serve`).", "info");
+      showToast("Saving needs the app installed on your computer. This online demo is read-only.", "info");
       return;
     }
     const payload = collectHypFormPayload();
@@ -2034,18 +3175,23 @@
       const my = (a.y + b.y) / 2 - 6;
       return `
         <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="2.2" ${col === "#dc2626" ? 'stroke-dasharray="5 3"' : ""} />
-        <text x="${mx}" y="${my}" text-anchor="middle" fill="var(--muted)" font-size="9">${esc(e.relation.replace(/_/g, " "))}</text>`;
+        <text x="${mx}" y="${my}" text-anchor="middle" fill="var(--muted)" font-size="9" pointer-events="none">${esc(plainRelation(e.relation))}</text>`;
     }).join("");
 
+    const selected = state.conseqSelected && cg.nodes.some((n) => n.id === state.conseqSelected) ? state.conseqSelected : null;
     const nodesMarkup = cg.nodes.map((n) => {
       const p = pos.get(n.id);
       if (!p) return "";
       const r = n.role === "target" ? 28 : 20;
+      const kind = n.role === "target" || n.role === "downstream_hypothesis" || n.role === "upstream_hypothesis" ? "hypothesis" : "claim";
+      const kindWord = kind === "claim" ? "Claim (quoted from a paper)" : "Hypothesis";
+      const isSel = selected === n.id;
       return `
-        <g style="cursor:pointer;">
+        <g class="cg-node${isSel ? " is-selected" : ""}" data-cg-node="${esc(n.id)}" data-cg-kind="${kind}" tabindex="0" role="button" aria-label="${esc(n.id)} ${esc(kindWord)}: ${esc(n.label || "")}. Click for details.">
+          <title>${esc(n.id)} · ${esc(kindWord)} — ${esc(n.label || "")}. Click for details.</title>
           <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${nodeFill(n)}" stroke="#fff" stroke-width="2" />
-          <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="#fff" font-size="${n.role === "target" ? 11 : 9.5}" font-weight="700">${esc(n.id)}</text>
-          <text x="${p.x}" y="${p.y + r + 13}" text-anchor="middle" fill="var(--ink)" font-size="10">${esc((n.label || "").slice(0, 26))}</text>
+          <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="#fff" font-size="${n.role === "target" ? 11 : 9.5}" font-weight="700" pointer-events="none">${esc(n.id)}</text>
+          <text x="${p.x}" y="${p.y + r + 13}" text-anchor="middle" fill="var(--ink)" font-size="10" pointer-events="none">${esc((n.label || "").slice(0, 26))}</text>
         </g>`;
     }).join("");
 
@@ -2053,21 +3199,574 @@
 
     const warnHtml = (conseq.warnings || []).length
       ? conseq.warnings.map((w) => `<div class="story-proof-card ${w.severity === "contradictory" ? "is-bad" : "is-warn"}"><strong>${esc(w.code)}</strong><div class="muted" style="font-size:12px;">${esc(w.message)}</div></div>`).join("")
-      : `<div class="story-proof-card is-good"><strong>No Contradictions Detected</strong><div class="muted" style="font-size:12px;">All upstream paper evidence and downstream follow-on hypotheses are mutually consistent.</div></div>`;
+      : `<div class="story-proof-card is-good"><strong>No contradictions found</strong><div class="muted" style="font-size:12px;">The linked evidence and the follow-on hypotheses do not contradict each other.</div></div>`;
+
+    const ws = state.workspace || { claims: [], papers: [] };
+    const upHtml = (conseq.upstream || []).map((u) => {
+      const isClaim = u.kind === "claim";
+      const relCls = String(u.relation).includes("contradict") || String(u.relation).includes("weak") || String(u.relation).includes("missing") ? "badge-danger" : "badge-success";
+      const paper = isClaim ? (ws.papers || []).find((p) => p.id === u.source) : null;
+      return `
+      <div class="profile-card cg-card" data-cg-card="${esc(u.id)}" tabindex="0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong>${esc(u.id)} · ${esc(u.title)}</strong>
+          <span class="badge ${relCls}">${esc(plainRelation(u.relation))}</span>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:3px;">
+          ${isClaim
+            ? `<span class="term" data-term="claim">Claim</span> from <strong>${esc(paper ? paper.title : u.source)}</strong>${u.page ? `, page ${esc(u.page)}` : ""} · ${u.verified ? "✅ quote found word-for-word" : "⚠️ quote not yet verified"} · ${esc(u.status)}`
+            : `Prerequisite <span class="term" data-term="hypothesis">hypothesis</span> · status ${esc(u.status)}`}
+        </div>
+        <div class="toolbar-group" style="margin-top:6px;">
+          ${isClaim
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-cg-open-claim="${esc(u.id)}">See the quote</button>${u.source ? `<button type="button" class="btn btn-ghost btn-sm" data-open-doc="${esc(u.source)}" data-doc-page="${esc(u.page || 1)}">Open page ${esc(u.page || 1)}</button>` : ""}`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-hyp-card="${esc(u.id)}">Open hypothesis card</button>`}
+        </div>
+      </div>`;
+    }).join("") || `<div class="muted" style="font-size:12px;">No evidence linked yet. Attach a paragraph from a document to this hypothesis in the reader.</div>`;
+
     const downHtml = (conseq.downstream || []).map((d) => `
-      <div class="profile-card">
+      <div class="profile-card cg-card" data-cg-card="${esc(d.id)}" tabindex="0">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <strong>${esc(d.id)} · ${esc(d.title)}</strong>
-          <span class="badge ${d.impact === "invalidated_premise" || d.impact === "mutual_contradiction" ? "badge-danger" : d.impact === "ripple_review" ? "badge-warn" : "badge-info"}">${esc(d.impact.replace(/_/g, " "))}</span>
+          <span class="badge ${d.impact === "invalidated_premise" || d.impact === "mutual_contradiction" ? "badge-danger" : d.impact === "ripple_review" ? "badge-warn" : "badge-info"}">${esc(plainRelation(d.impact))}</span>
         </div>
         <div class="muted" style="font-size:12px;margin-top:3px;">${esc(d.reason)}</div>
-      </div>`).join("") || `<div class="muted">No follow-on hypotheses affected yet. Link dependencies via 'Depends On' or 'Conflicts With'.</div>`;
+        <div class="toolbar-group" style="margin-top:6px;"><button type="button" class="btn btn-ghost btn-sm" data-hyp-card="${esc(d.id)}">Open hypothesis card</button></div>
+      </div>`).join("") || `<div class="muted" style="font-size:12px;">No other hypothesis is affected. Link them with 'Depends on' or 'Conflicts with' in the editor.</div>`;
 
     $("consequenceDetailsBox").innerHTML = `
-      <div><div class="section-label" style="margin-top:0;">Consistency &amp; Unit Warnings</div><div class="profiles-stack" style="margin-top:6px;">${warnHtml}</div></div>
-      <div><div class="section-label">Downstream Follow-On Effects</div><div class="profiles-stack" style="margin-top:6px;">${downHtml}</div></div>
+      <div><div class="section-label" style="margin-top:0;">Contradictions and unit problems</div><div class="profiles-stack" style="margin-top:6px;">${warnHtml}</div></div>
+      <details class="disclosure" open><summary><span>What this hypothesis rests on (left side, ${(conseq.upstream || []).length})</span></summary><div class="profiles-stack" style="margin-top:6px;">${upHtml}</div></details>
+      <details class="disclosure" open><summary><span>Hypotheses affected if it changes (right side, ${(conseq.downstream || []).length})</span></summary><div class="profiles-stack" style="margin-top:6px;">${downHtml}</div></details>
     `;
+
+    const selectCg = (id, scroll) => {
+      state.conseqSelected = id;
+      svg.querySelectorAll(".cg-node").forEach((g) => g.classList.toggle("is-selected", g.dataset.cgNode === id));
+      svg.querySelectorAll(".cg-sel-ring").forEach((el) => el.remove());
+      const g = svg.querySelector(`.cg-node[data-cg-node="${CSS.escape(id)}"]`);
+      if (g) {
+        const c = g.querySelectorAll("circle");
+        const base = c[c.length - 1];
+        const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        ring.setAttribute("class", "cg-sel-ring");
+        ring.setAttribute("cx", base.getAttribute("cx"));
+        ring.setAttribute("cy", base.getAttribute("cy"));
+        ring.setAttribute("r", Number(base.getAttribute("r")) + 7);
+        ring.setAttribute("fill", "none");
+        ring.setAttribute("stroke", "var(--accent)");
+        ring.setAttribute("stroke-width", "3");
+        g.insertBefore(ring, g.firstChild);
+      }
+      $("consequenceDetailsBox").querySelectorAll(".cg-card").forEach((c) => c.classList.toggle("is-selected", c.dataset.cgCard === id));
+      const card = $("consequenceDetailsBox").querySelector(`.cg-card[data-cg-card="${CSS.escape(id)}"]`);
+      if (card && scroll) {
+        const det = card.closest("details");
+        if (det) det.open = true;
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    };
+    svg.querySelectorAll(".cg-node").forEach((g) => {
+      const activate = () => {
+        const id = g.dataset.cgNode;
+        if (id === conseq.hypothesis_id) {
+          openHypothesisCard(id);
+          return;
+        }
+        if (state.conseqSelected === id) {
+          // Second click on the same circle opens the full source.
+          if (g.dataset.cgKind === "claim") openClaimProofModal(id);
+          else openHypothesisCard(id);
+          return;
+        }
+        selectCg(id, true);
+      };
+      g.addEventListener("click", activate);
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          activate();
+        }
+      });
+    });
+    $("consequenceDetailsBox").querySelectorAll(".cg-card").forEach((c) => {
+      c.addEventListener("click", (e) => {
+        if (e.target.closest("button, [data-term]")) return;
+        selectCg(c.dataset.cgCard, false);
+      });
+    });
+    $("consequenceDetailsBox").querySelectorAll("[data-cg-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.cgOpenClaim)));
+    $("consequenceDetailsBox").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, Number(b.dataset.docPage || 1), "")));
+    if (selected) selectCg(selected, false);
   }
+
+  function plainRelation(rel) {
+    const r = String(rel || "");
+    const map = {
+      supports: "supports",
+      contradicts: "contradicts",
+      competing_shift: "competitor",
+      ripple_review: "needs a second look",
+      invalidated_premise: "loses its basis",
+      mutual_contradiction: "both cannot be true",
+      coherent: "still consistent",
+    };
+    if (map[r]) return map[r];
+    if (r.startsWith("premise")) return `prerequisite ${r.replace(/^premise\s*/, "")}`.trim();
+    return r.replace(/_/g, " ");
+  }
+
+  /* ---------------- Hypothesis smart card ---------------- */
+  function fmtDate(iso) {
+    if (!iso) return "unknown";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? esc(iso) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function refLocatorText(r) {
+    if (r.level === "paragraph") return `page ${r.page}, paragraph ${r.paragraph}`;
+    if (r.level === "page") return `page ${r.page}`;
+    return "whole document";
+  }
+
+  function openHypothesisCard(hid, versionIdx = null) {
+    const ws = state.workspace || { hypotheses: [], claims: [], papers: [] };
+    const h = (ws.hypotheses || []).find((x) => x.id === hid);
+    if (!h) {
+      showToast(`Hypothesis '${hid}' is not in this project.`, "warn");
+      return;
+    }
+    const claimById = new Map((ws.claims || []).map((c) => [c.id, c]));
+    const paperById = new Map((ws.papers || []).map((p) => [p.id, p]));
+    const stCls = hypStatusBadgeClass(h.status);
+    const claimRow = (cid, pol) => {
+      const c = claimById.get(cid);
+      const paper = c ? paperById.get(c.source) : null;
+      return `<div class="hc-ref">
+        <span class="badge ${pol === "contradicts" ? "badge-danger" : "badge-success"}">${pol === "contradicts" ? "− contradicts" : "+ supports"}</span>
+        <div class="hc-ref-body">
+          <strong>${esc(cid)}</strong> ${c ? esc(c.title || c.statement || "") : ""}
+          <div class="muted" style="font-size:12px;">${c ? `${esc(paper ? paper.title : c.source)}, page ${esc(c.page || 1)} · ${c.verified ? "✅ quote verified" : "⚠️ quote not verified"}` : "Claim not found in this project"}</div>
+        </div>
+        <div class="hc-ref-actions">
+          ${c ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-claim="${esc(cid)}">Quote</button><button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(c.source)}" data-hc-page="${esc(c.page || 1)}">Open page</button>` : ""}
+        </div>
+      </div>`;
+    };
+    const evidence = [
+      ...(h.supporting_claims || []).map((c) => claimRow(c, "supports")),
+      ...(h.contradicting_claims || []).map((c) => claimRow(c, "contradicts")),
+    ].join("") || `<p class="muted" style="font-size:12px;">No quoted evidence yet.</p>`;
+    const refs = (h.source_refs || []).map((r) => `<div class="hc-ref">
+        <span class="badge badge-info">${esc(refLocatorText(r))}</span>
+        <div class="hc-ref-body">
+          <strong>${esc(r.paper_title || r.paper_id)}</strong>${r.note ? ` — ${esc(r.note)}` : ""}
+          ${r.excerpt ? `<div class="hc-excerpt">${esc(r.excerpt)}<span class="muted"> (text from the archived page)</span></div>` : ""}
+          ${!r.found ? `<div class="muted" style="font-size:12px;">⚠️ This document is not in the project (anymore).</div>` : !r.locator_valid ? `<div class="muted" style="font-size:12px;">⚠️ This page or paragraph does not exist in the archived text.</div>` : ""}
+        </div>
+        <div class="hc-ref-actions">${r.found ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(r.paper_id)}" data-hc-page="${esc(r.page || 1)}">Open</button>` : ""}</div>
+      </div>`).join("") || `<p class="muted" style="font-size:12px;">No document references. Add them in the editor or with <em>Reference</em> in the reader.</p>`;
+    const relChips = (ids) => (ids || []).map((x) => `<button type="button" class="chip-link" data-hyp-card="${esc(x)}">${esc(x)}</button>`).join(" ") || `<span class="muted">none</span>`;
+    const t = h.toulmin || {};
+    const isOwn = !h.readonly_ref;
+    const origin = h.origin_project && ws.active_space && h.origin_project !== ws.active_space.id ? `project <strong>${esc(h.origin_project)}</strong> (read-only here)` : `this project`;
+
+    openModal(`${h.id} · ${h.title}`, `
+      <div class="hyp-card">
+        <div class="hc-badges">
+          <span class="badge ${stCls}">${esc(h.status)}</span>
+          <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}"><span class="term" data-term="tlp">${esc(h.tlp)}</span></span>
+          <span class="badge badge-muted">version ${esc(h.version || 1)}</span>
+          ${h.competing_group ? `<span class="badge badge-info">competes in “${esc(h.competing_group)}”</span>` : ""}
+        </div>
+        <p class="hc-statement">${esc(h.statement)}</p>
+        <div class="hc-provenance">
+          <div><span class="muted">Created by</span> <strong>${esc(h.author || "unknown")}</strong> · ${h.created_at ? fmtDate(h.created_at) : "before history tracking"}</div>
+          ${h.updated_at || h.last_edited_by ? `<div><span class="muted">Last change</span> <strong>${esc(h.last_edited_by || h.author || "unknown")}</strong> · ${fmtDate(h.updated_at)}${h.change_note ? ` — “${esc(h.change_note)}”` : ""}</div>` : ""}
+          <div><span class="muted">Lives in</span> ${origin}${(h.derived_from || []).length ? ` · <span class="muted">derived from</span> ${relChips(h.derived_from)}` : ""}</div>
+        </div>
+        ${h.author_context ? `<div class="hc-context"><div class="section-label" style="margin-top:0;">Author's context</div>${esc(h.author_context)}</div>` : ""}
+        <div class="hc-section"><div class="section-label"><span class="term" data-term="falsification">Proven wrong if</span></div>${h.falsification_criterion ? esc(h.falsification_criterion) : `<span class="badge badge-danger">missing</span> <span class="muted">Without it the idea cannot be tested.</span>`}</div>
+        <div class="hc-section"><div class="section-label">Evidence (quoted claims)</div>${evidence}</div>
+        <div class="hc-section"><div class="section-label">Based on these documents</div>${refs}</div>
+        <div class="hc-section hc-rel"><div><span class="muted">Depends on</span> ${relChips(h.depends_on)}</div><div><span class="muted">Conflicts with</span> ${relChips(h.conflicts_with)}</div></div>
+        <details class="disclosure"><summary><span>Argument structure (Toulmin)</span></summary>
+          <dl class="hc-toulmin">
+            <dt>Grounds</dt><dd>${(t.grounds || []).map(esc).join("<br>") || "–"}</dd>
+            <dt>Warrant</dt><dd>${esc(t.warrant || "–")}</dd><dt>Backing</dt><dd>${esc(t.backing || "–")}</dd>
+            <dt>Qualifier</dt><dd>${esc(t.qualifier || "–")}</dd><dt>Rebuttal</dt><dd>${esc(t.rebuttal || "–")}</dd>
+          </dl>
+        </details>
+        <details class="disclosure" id="hcHistory"${versionIdx !== null ? " open" : ""}><summary><span>History: all versions</span></summary><div id="hcHistoryBody" data-hc-for="${esc(h.id)}" class="muted" style="font-size:12px;">${state.isSnapshot ? "History needs the local app." : "Loading…"}</div></details>
+        <div class="toolbar-group hc-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-hc-edit="${esc(h.id)}">${isOwn ? "Edit" : "Clone into this project"}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-hc-conseq="${esc(h.id)}">What depends on it?</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-hc-ai="${esc(h.id)}">Ask AI about it</button>
+        </div>
+      </div>`, true);
+
+    const mb = $("modalBody");
+    mb.querySelectorAll("[data-hc-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.hcClaim)));
+    mb.querySelectorAll("[data-hc-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.hcDoc, Number(b.dataset.hcPage || 1), "")));
+    mb.querySelector("[data-hc-edit]").addEventListener("click", () => {
+      closeModal();
+      switchView("ach");
+      activateAchSubTab("ach-hypotheses");
+      openHypEditor(h.id);
+    });
+    mb.querySelector("[data-hc-conseq]").addEventListener("click", async () => {
+      closeModal();
+      switchView("ach");
+      await runConsequenceSimulation(h.id, null);
+      activateAchSubTab("ach-consequence");
+    });
+    mb.querySelector("[data-hc-ai]").addEventListener("click", () => {
+      closeModal();
+      openCopilotForTarget("hypothesis", h.id, 1);
+    });
+    if (!state.isSnapshot) loadHypothesisHistory(h.id, versionIdx);
+  }
+
+  async function loadHypothesisHistory(hid, versionIdx) {
+    const box = $("modalBody").querySelector("#hcHistoryBody");
+    let versions = [];
+    try {
+      versions = (await apiGet(`/api/hypotheses/history?space=${encodeURIComponent(state.activeSpaceId || "default")}&id=${encodeURIComponent(hid)}`)).versions || [];
+    } catch (err) {
+      if (box) box.textContent = `Could not load history: ${err.message}`;
+      return;
+    }
+    // The user may have opened another card while the history was loading.
+    const liveBox = $("modalBody").querySelector("#hcHistoryBody");
+    if (!liveBox || liveBox !== box || box.dataset.hcFor !== hid) return;
+    if (versions.length <= 1) {
+      box.innerHTML = `Only one version so far. Every save keeps the previous version here.`;
+      return;
+    }
+    let idx = versionIdx === null ? versions.length - 1 : Math.max(0, Math.min(versionIdx, versions.length - 1));
+    const draw = () => {
+      const v = versions[idx];
+      const changed = new Set(v.changed || []);
+      const field = (key, label, val) => `<dt${changed.has(key) ? ' class="is-changed"' : ""}>${label}${changed.has(key) ? " <span class=\"badge badge-warn\">changed</span>" : ""}</dt><dd>${val || "–"}</dd>`;
+      box.innerHTML = `
+        <ol class="hc-timeline">
+          ${versions.map((x, i) => `<li><button type="button" class="chip-link${i === idx ? " is-active" : ""}" data-hc-ver="${i}">v${esc(x.version)}${x.file === "current" ? " (current)" : ""}</button> <span class="muted">${fmtDate(x.updated_at)} · ${esc(x.last_edited_by || x.author || "unknown")}${x.change_note ? ` — ${esc(x.change_note)}` : ""}</span></li>`).join("")}
+        </ol>
+        <div class="hc-version">
+          <div class="toolbar-group" style="justify-content:space-between;">
+            <button type="button" class="btn btn-ghost btn-sm" data-hc-step="-1" ${idx === 0 ? "disabled" : ""}>← Older</button>
+            <strong>Version ${esc(v.version)} of ${versions.length}</strong>
+            <button type="button" class="btn btn-ghost btn-sm" data-hc-step="1" ${idx === versions.length - 1 ? "disabled" : ""}>Newer →</button>
+          </div>
+          <dl class="hc-toulmin">
+            ${field("title", "Title", esc(v.title))}
+            ${field("statement", "Statement", esc(v.statement))}
+            ${field("status", "Status", esc(v.status))}
+            ${field("falsification_criterion", "Proven wrong if", esc(v.falsification_criterion))}
+            ${field("author_context", "Author's context", esc(v.author_context))}
+            ${field("source_refs", "Document references", (v.source_refs || []).map(esc).join("<br>"))}
+            ${field("depends_on", "Depends on", (v.depends_on || []).map(esc).join(", "))}
+            ${field("conflicts_with", "Conflicts with", (v.conflicts_with || []).map(esc).join(", "))}
+          </dl>
+        </div>`;
+      box.querySelectorAll("[data-hc-ver]").forEach((b) => b.addEventListener("click", () => { idx = Number(b.dataset.hcVer); draw(); }));
+      box.querySelectorAll("[data-hc-step]").forEach((b) => b.addEventListener("click", () => { idx += Number(b.dataset.hcStep); draw(); }));
+    };
+    box.classList.remove("muted");
+    draw();
+  }
+
+  /* ---------------- Document references in the editor ---------------- */
+  function renderRefRows(refs) {
+    const box = $("hypEditRefs");
+    if (!box) return;
+    box.innerHTML = "";
+    (refs || []).forEach((r) => addRefRow(r));
+  }
+
+  function addRefRow(r = {}) {
+    const papers = (state.workspace && state.workspace.papers) || [];
+    const row = document.createElement("div");
+    row.className = "ref-row";
+    row.innerHTML = `
+      <select data-ref-paper aria-label="Document">
+        <option value="">Choose a document…</option>
+        ${papers.map((p) => `<option value="${esc(p.id)}" ${p.id === r.paper_id ? "selected" : ""}>${esc(p.id)} · ${esc((p.title || "").slice(0, 60))}</option>`).join("")}
+      </select>
+      <input type="number" min="1" data-ref-page placeholder="page" aria-label="Page (optional)" value="${r.page ? esc(r.page) : ""}" />
+      <input type="number" min="1" data-ref-para placeholder="¶" aria-label="Paragraph (optional)" value="${r.paragraph ? esc(r.paragraph) : ""}" title="Paragraph number on that page, as numbered in the reader" />
+      <input type="text" data-ref-note placeholder="note (optional)" aria-label="Note (optional)" value="${esc(r.note || "")}" />
+      <button type="button" class="icon-btn" data-ref-remove aria-label="Remove reference" title="Remove reference">×</button>`;
+    row.querySelector("[data-ref-remove]").addEventListener("click", () => row.remove());
+    $("hypEditRefs").appendChild(row);
+  }
+
+  function collectRefRows() {
+    return Array.from(document.querySelectorAll("#hypEditRefs .ref-row"))
+      .map((row) => ({
+        paper_id: row.querySelector("[data-ref-paper]").value,
+        page: row.querySelector("[data-ref-page]").value || null,
+        paragraph: row.querySelector("[data-ref-para]").value || null,
+        note: row.querySelector("[data-ref-note]").value.trim(),
+      }))
+      .filter((r) => r.paper_id);
+  }
+
+  /* ---------------- Combine hypotheses and findings into new ones (CT-050) ----------------
+     The researcher picks two or more items and may add an idea; the AI proposes, deterministic
+     code checks each proposal on the server, and the researcher accepts, edits or rejects. */
+  const TLP_STRICT_ORDER = ["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"];
+  const strictestTlp = (levels) => TLP_STRICT_ORDER.find((l) => levels.includes(l)) || "TLP:CLEAR";
+  const chosenModel = () => ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+  // Elements of a dialog are created on demand, so they are looked up inside the open dialog.
+  const inModal = (id) => $("modalBody").querySelector(`#${id}`);
+
+  function combinePicks(root) {
+    const picked = Array.from(root.querySelectorAll("input[name='combinePick']:checked"));
+    return {
+      h: picked.filter((i) => i.dataset.kind === "h").map((i) => i.value),
+      c: picked.filter((i) => i.dataset.kind === "c").map((i) => i.value),
+      tlp: strictestTlp(picked.map((i) => i.dataset.tlp)),
+      n: picked.length,
+    };
+  }
+
+  function openCombineDialog(preselect = []) {
+    const ws = state.workspace || {};
+    const hyps = ws.hypotheses || [];
+    const findings = (ws.claims || []).filter((c) => c.verified && c.status !== "rejected");
+    const pre = new Set(preselect);
+    const pick = (kind, id, label, sub, tlp) => `
+      <label class="pick-row"><input type="checkbox" name="combinePick" data-kind="${kind}" value="${esc(id)}" data-tlp="${esc(tlp)}" ${pre.has(id) ? "checked" : ""} />
+        <span><span class="mono">${esc(id)}</span> ${esc(label)}${sub ? ` <span class="muted">· ${esc(sub)}</span>` : ""}</span></label>`;
+    openModal("Combine into a new hypothesis", `
+      <form id="combineForm" class="form-stack">
+        <p class="muted" style="margin:0;">Pick two or more. The AI proposes new <span class="term" data-term="hypothesis" role="button" tabindex="0">hypotheses</span> that connect them. You decide what to keep.</p>
+        <fieldset class="field"><legend>Hypotheses</legend>
+          <div class="pick-list">${hyps.map((h) => pick("h", h.id, h.title, "", h.tlp)).join("") || `<span class="muted">No hypotheses yet.</span>`}</div>
+        </fieldset>
+        <fieldset class="field"><legend>Findings from papers <span class="muted">(optional, quote verified word for word)</span></legend>
+          <div class="pick-list">${findings.map((c) => pick("c", c.id, c.statement || c.title, `${c.source}${c.page ? ` p.${c.page}` : ""}`, c.tlp)).join("") || `<span class="muted">No verified findings yet.</span>`}</div>
+        </fieldset>
+        <label class="field"><span>Your idea or question <span class="muted">(optional)</span></span>
+          <textarea id="combineIdea" rows="2" placeholder="e.g., Could the flares and the dips have the same cause?"></textarea>
+        </label>
+        <details class="learn-more"><summary>What happens with my choice?</summary>
+          <p>The AI reads only the items you pick and your idea, and proposes up to three new hypotheses. Before you see them, the app checks each one without AI: it may only combine items you picked, may only cite findings whose quote was found word for word, and must say what would prove it wrong. Problems are listed on the proposal.</p>
+          <p>Nothing is saved as a hypothesis until you accept it. An accepted proposal starts as <em>untested</em>, names the AI as its author and you as the person who accepted it. Rejected proposals stay on record in the project's <span class="mono">proposals</span> folder.</p>
+          <p><em>Write my own</em> opens the editor with your picks already linked, if you prefer to formulate it yourself.</p>
+        </details>
+        <p id="combinePrivacy" class="muted" style="margin:0;"></p>
+        <div id="combineResult" aria-live="polite"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="combineCancelBtn">Cancel</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="combineOwnBtn">Write my own</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="combineAskBtn">Ask AI for proposals</button>
+        </div>
+      </form>`, false, "form");
+    const form = inModal("combineForm");
+    const out = inModal("combineResult");
+    const showPrivacy = () => {
+      const sel = combinePicks(form);
+      inModal("combinePrivacy").innerHTML = sel.n
+        ? `${sel.n} chosen. ${sel.tlp === "TLP:RED"
+            ? `Includes <span class="term" data-term="tlp" role="button" tabindex="0">private</span> items: only the AI on this computer may read them (${esc(chosenModel())}).`
+            : `Strictest <span class="term" data-term="tlp" role="button" tabindex="0">privacy level</span>: ${esc(TLP_PLAIN[sel.tlp] || sel.tlp)}. Read by your <span class="term" data-term="localai" role="button" tabindex="0">local AI</span> (${esc(chosenModel())}).`}`
+        : "Nothing chosen yet.";
+    };
+    form.addEventListener("change", showPrivacy);
+    showPrivacy();
+    inModal("combineCancelBtn").addEventListener("click", closeModal);
+    inModal("combineOwnBtn").addEventListener("click", () => {
+      const sel = combinePicks(form);
+      const claims = (ws.claims || []).filter((c) => sel.c.includes(c.id));
+      closeModal();
+      switchView("ach");
+      activateAchSubTab("ach-hypotheses");
+      openHypEditor(null);
+      state.hypDerivedFrom = sel.h;
+      $("hypEditTlp").value = sel.tlp === "TLP:AMBER" ? "TLP:RED" : sel.tlp;
+      const parts = [...sel.h, ...sel.c];
+      $("hypEditContext").value = parts.length ? `Combines ${parts.join(", ")}.` : "";
+      renderRefRows(claims.filter((c) => c.source).map((c) => ({ paper_id: c.source, page: c.page, note: c.id })));
+      $("hypEditStatusMsg").textContent = parts.length ? `Linked to ${parts.join(", ")}. Write the new statement and what would prove it wrong.` : "";
+      $("hypEditTitle").focus();
+    });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sel = combinePicks(form);
+      if (sel.n < 2) {
+        out.innerHTML = `<p class="form-error">Choose at least two items to combine.</p>`;
+        return;
+      }
+      if (state.isSnapshot) {
+        out.innerHTML = `<p class="muted">Asking the AI needs the app installed on your computer. This online demo is read-only. <em>Write my own</em> shows how a combined hypothesis is linked.</p>`;
+        showToast("Asking the AI needs the app installed on your computer. This online demo is read-only.", "info");
+        return;
+      }
+      await runBusy(inModal("combineAskBtn"), "Asking the AI…", async () => {
+        out.innerHTML = "";
+        try {
+          const res = await apiPost("/api/synthesis/propose", {
+            space_id: state.activeSpaceId || "default",
+            hypothesis_ids: sel.h,
+            claim_ids: sel.c,
+            idea: inModal("combineIdea").value.trim(),
+            model: chosenModel(),
+            researcher: $("activeUserInput").value.trim() || "researcher",
+          });
+          state.workspace = res.workspace;
+          renderAll();
+          out.innerHTML = res.proposals.length
+            ? `<p class="muted" style="margin:0 0 8px;">${res.proposals.length} proposal${res.proposals.length === 1 ? "" : "s"} from ${esc(res.model)} in ${res.seconds} s. They also wait in the Hypotheses list until you decide.</p>${res.proposals.map((p) => proposalCardHtml(p, false)).join("")}`
+            : `<p class="form-error">The AI gave no usable proposal. Try again, add your own idea, or choose another model in the AI Assistant.</p>`;
+          bindProposalActions(out);
+        } catch (err) {
+          out.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+        }
+        out.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      });
+    });
+  }
+
+  function proposalCardHtml(p, primary = true) {
+    const fact = (label, value) => (value ? `<dt>${label}</dt><dd>${value}</dd>` : "");
+    const notes = p.check_notes || [];
+    return `
+      <article class="proposal-card" data-proposal="${esc(p.id)}">
+        <div class="proposal-head"><strong>${esc(p.title)}</strong> <span class="badge badge-violet" title="Proposed by ${esc(p.model || "an AI")}. Not evidence.">AI proposal</span></div>
+        <p class="proposal-statement">${esc(p.statement)}</p>
+        <dl class="proposal-facts">
+          ${fact("Combines", esc((p.combines || []).join(" + ")))}
+          ${fact("Connecting idea", esc(p.bridging_assumption))}
+          ${fact(`Would be wrong if (<span class="term" data-term="falsification" role="button" tabindex="0">test</span>)`, p.falsification_criterion ? esc(p.falsification_criterion) : `<span class="badge badge-warn">no test given</span>`)}
+          ${fact("Not yet checked", esc(p.missing_evidence))}
+          ${fact("Cites", esc((p.cited_claims || []).join(", ")))}
+          ${p.researcher_idea ? fact("Your idea", esc(p.researcher_idea)) : ""}
+        </dl>
+        ${notes.length
+          ? `<ul class="check-notes">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`
+          : `<p class="check-ok">✓ Checked by the app: combines only your items and cites only verified findings.</p>`}
+        <p class="proposal-meta">${esc(p.id)} · proposed by ${esc(p.model || "an AI")} · ${esc(TLP_PLAIN[p.tlp] || p.tlp || "")}</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-proposal-reject="${esc(p.id)}">Reject</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-proposal-edit="${esc(p.id)}">Edit first</button>
+          <button type="button" class="btn ${primary ? "btn-primary" : "btn-secondary"} btn-sm" data-proposal-accept="${esc(p.id)}" ${p.falsification_criterion ? "" : `disabled title="Write what would prove it wrong first: use Edit first"`}>Accept as hypothesis</button>
+        </div>
+      </article>`;
+  }
+
+  function findProposal(pid) {
+    return ((state.workspace && state.workspace.hypothesis_proposals) || []).find((p) => p.id === pid);
+  }
+
+  async function decideProposal(btn, pid, decision, edits = null) {
+    if (state.isSnapshot) {
+      showToast("Saving needs the app installed on your computer. This online demo is read-only.", "info");
+      return null;
+    }
+    return runBusy(btn, decision === "accept" ? "Saving…" : "Rejecting…", async () => {
+      try {
+        const res = await apiPost("/api/synthesis/decide", {
+          space_id: state.activeSpaceId || "default",
+          id: pid,
+          decision,
+          edits,
+          researcher: $("activeUserInput").value.trim() || "researcher",
+        });
+        state.workspace = res.workspace;
+        renderAll();
+        const card = btn.isConnected ? btn.closest(".proposal-card") : null;
+        if (decision === "accept") {
+          const hid = res.saved.id;
+          if (card) card.outerHTML = `<p class="check-ok proposal-done">✓ Saved ${esc(pid)} as <button type="button" class="link-title" data-hyp-card="${esc(hid)}">${esc(hid)} ${esc(res.saved.meta.title)}</button>. It stays untested until someone searches for counter-evidence.</p>`;
+          showToast(`Saved as ${hid}. It stays untested until someone searches for counter-evidence.`, "success");
+        } else {
+          if (card) card.outerHTML = `<p class="muted proposal-done">Rejected ${esc(pid)}. The record stays in the proposals folder.</p>`;
+          showToast(`Rejected ${pid}. The record stays in the proposals folder.`, "info");
+        }
+        return res;
+      } catch (err) {
+        const card = btn.isConnected ? btn.closest(".proposal-card") : null;
+        if (card) {
+          let errEl = card.querySelector(".form-error");
+          if (!errEl) {
+            errEl = document.createElement("p");
+            errEl.className = "form-error";
+            card.querySelector(".form-actions").before(errEl);
+          }
+          errEl.textContent = err.message;
+        }
+        showToast(err.message, "error");
+        return null;
+      }
+    });
+  }
+
+  function openProposalEditor(pid) {
+    const p = findProposal(pid);
+    if (!p) {
+      showToast(`Proposal ${pid} is no longer waiting for a decision.`, "info");
+      return;
+    }
+    openModal(`Edit ${pid} before accepting`, `
+      <form id="proposalEditForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" id="propEditTitle" value="${esc(p.title)}" required /></label>
+        <label class="field"><span>Statement</span><textarea id="propEditStatement" rows="3" required>${esc(p.statement)}</textarea></label>
+        <label class="field"><span>What would prove it wrong? (<span class="term" data-term="falsification" role="button" tabindex="0">falsification condition</span>)</span>
+          <textarea id="propEditFalsification" rows="2" placeholder="e.g., Speckle imaging finds no companion within 2 arcsec." required>${esc(p.falsification_criterion || "")}</textarea></label>
+        <p class="muted" style="margin:0;">Combines ${esc((p.combines || []).join(" + ") || "your picks")}. The links to those items and the cited findings are kept.</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="propEditCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="propEditSaveBtn">Accept as hypothesis</button>
+        </div>
+      </form>`, false, "form");
+    inModal("propEditCancelBtn").addEventListener("click", closeModal);
+    inModal("proposalEditForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await decideProposal(inModal("propEditSaveBtn"), pid, "accept", {
+        title: inModal("propEditTitle").value.trim(),
+        statement: inModal("propEditStatement").value.trim(),
+        falsification_criterion: inModal("propEditFalsification").value.trim(),
+      });
+      if (res) {
+        closeModal();
+        openHypothesisCard(res.saved.id);
+      }
+    });
+  }
+
+  function bindProposalActions(root) {
+    root.querySelectorAll("[data-proposal-accept]").forEach((b) => b.addEventListener("click", () => decideProposal(b, b.dataset.proposalAccept, "accept")));
+    root.querySelectorAll("[data-proposal-reject]").forEach((b) => b.addEventListener("click", () => decideProposal(b, b.dataset.proposalReject, "reject")));
+    root.querySelectorAll("[data-proposal-edit]").forEach((b) => b.addEventListener("click", () => openProposalEditor(b.dataset.proposalEdit)));
+  }
+
+  // The list shows one line per waiting proposal; the full card (with Accept / Edit first / Reject)
+  // opens in a dialog, like a hypothesis (CLAUDE.md §4.3).
+  function openProposalCard(pid) {
+    const p = findProposal(pid);
+    if (!p) {
+      showToast(`Proposal ${pid} is no longer waiting for a decision.`, "info");
+      return;
+    }
+    openModal(`Proposal ${p.id}`, proposalCardHtml(p, true));
+    bindProposalActions($("modalBody"));
+  }
+
+  function renderProposalsBox() {
+    const box = $("hypProposals");
+    if (!box) return;
+    const pending = (state.workspace && state.workspace.hypothesis_proposals) || [];
+    box.classList.toggle("hidden", !pending.length);
+    box.innerHTML = pending.length
+      ? `<p class="proposals-title">${pending.length} AI proposal${pending.length === 1 ? " waits" : "s wait"} for your decision</p>
+         <ul class="proposal-rows">${pending.map((p) => `<li><button type="button" class="link-title" data-open-proposal="${esc(p.id)}" title="Read it, then accept, edit or reject it"><span class="mono">${esc(p.id)}</span> ${esc(p.title)}</button></li>`).join("")}</ul>`
+      : "";
+    box.querySelectorAll("[data-open-proposal]").forEach((b) => b.addEventListener("click", () => openProposalCard(b.dataset.openProposal)));
+  }
+
 
   function renderACHView() {
     const ws = state.workspace || { hypotheses: [], ach: { hypotheses: [], rows: [] } };
@@ -2085,67 +3784,103 @@
 
     const ranked = [...hyps].sort((a, b) => liveCounts[a.id].contradictions - liveCounts[b.id].contradictions || liveCounts[b.id].supports - liveCounts[a.id].supports);
     const minContra = ranked.length ? liveCounts[ranked[0].id].contradictions : 0;
+    const againstLabel = (n) => `${n} against`;
     $("achRankingStrip").innerHTML = ranked.length
       ? ranked.map((h, idx) => {
           const c = liveCounts[h.id];
           const cls = c.contradictions > minContra ? "eliminated" : idx === 0 ? "leading" : "";
           return `
-            <div class="ach-rank-card ${cls}">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong>${esc(h.id)} · ${esc(h.title)}</strong>
-                <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}">${c.contradictions} contra</span>
-              </div>
+            <div class="ach-rank-card ${cls}" data-hyp-card="${esc(h.id)}" role="button" tabindex="0" title="Open the full card">
+              <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+              <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}" title="${c.contradictions} verified quote(s) speak against it">${againstLabel(c.contradictions)}</span>
             </div>`;
         }).join("")
-      : `<div class="muted" style="font-size:13px;">No hypotheses in this Project Space yet. Click <strong>+ New Hypothesis</strong> to add one.</div>`;
+      : "";
 
-    // Render Sub-Tab 1: All Hypotheses & Editor list
+    // Sub-tab 1: one scannable row per hypothesis; everything else opens in the smart card (CLAUDE.md §4.3, §4.7).
     const fullHyps = ws.hypotheses || [];
+    const activeId = (ws.active_space && ws.active_space.id) || state.activeSpaceId || "default";
+    // Contradictions as ACH counts them (approved, verified quotes), independent of what-if toggles in the matrix.
+    const contraFor = (h) => {
+      if (!hyps.some((x) => x.id === h.id)) return (h.contradicting_claims || []).length;
+      return ach.rows.filter((r) => r.status === "approved" && r.verified && r.cells[h.id] === "contradicts").length;
+    };
+    // The project's usual privacy level is the most common one; only hypotheses that differ get a badge.
+    const tlpCount = {};
+    fullHyps.forEach((h) => (tlpCount[h.tlp] = (tlpCount[h.tlp] || 0) + 1));
+    const defaultTlp = Object.keys(tlpCount).sort((a, b) => tlpCount[b] - tlpCount[a])[0] || "";
+    $("hypDefaultNote").innerHTML = fullHyps.length
+      ? `${fullHyps.length} hypothes${fullHyps.length === 1 ? "is" : "es"}. Click one to see everything about it. Who may read them: <span class="term" data-term="tlp" role="button" tabindex="0">${esc(TLP_PLAIN[defaultTlp] || defaultTlp)}</span>${Object.keys(tlpCount).length > 1 ? ", unless marked" : ""}.`
+      : "";
+    const stBadge = (st) => {
+      const cls = hypStatusBadgeClass(st);
+      return `<span class="badge ${cls}">${esc(st)}</span>`;
+    };
+    const rowHtml = (h) => {
+      const isRef = Boolean(h.readonly_ref);
+      const foreign = h.origin_project && h.origin_project !== activeId;
+      const n = contraFor(h);
+      const extra = [
+        h.tlp !== defaultTlp ? `<span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}" title="${esc(h.tlp)}">${esc(TLP_PLAIN[h.tlp] || h.tlp)}</span>` : "",
+        foreign ? `<span class="badge badge-info" title="Comes from another project${isRef ? " and is read-only here" : ""}">from ${esc(h.origin_project)}</span>` : "",
+      ].join("");
+      return `<tr class="hyp-row" data-hyp-row="${esc(h.id)}">
+        <td><button type="button" class="link-title" data-hyp-card="${esc(h.id)}" title="Open everything about ${esc(h.id)}: statement, evidence, sources, history"><span class="mono">${esc(h.id)}</span> ${esc(h.title)}</button>${extra ? ` <span class="hyp-row-extra">${extra}</span>` : ""}</td>
+        <td>${stBadge(h.status)}</td>
+        <td class="num"><span class="badge ${n ? "badge-danger" : "badge-muted"} nowrap" title="${n} verified quote(s) speak against it">${n}</span></td>
+        <td class="num">
+          <details class="row-menu">
+            <summary class="btn btn-ghost btn-sm" aria-label="Actions for ${esc(h.id)}">Actions ▾</summary>
+            <div class="row-menu-popover">
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-edit="${esc(h.id)}">${isRef ? "Copy into this project and edit" : "Edit"}</button>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-conseq="${esc(h.id)}">What depends on it?</button>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-combine="${esc(h.id)}">Combine with others…</button>
+              <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-hyp-reflect="${esc(h.id)}">Ask AI about it</button>
+            </div>
+          </details>
+        </td>
+      </tr>`;
+    };
     $("hypothesesOverviewList").innerHTML = fullHyps.length
-      ? fullHyps.map((h) => {
-          const stCls = h.status === "supported" ? "badge-success" : h.status === "contested" ? "badge-warn" : h.status === "refuted" ? "badge-danger" : "badge-violet";
-          const isRef = Boolean(h.readonly_ref);
-          const originTxt = h.origin_project && ws.active_space && h.origin_project !== ws.active_space.id
-            ? `<span class="badge badge-info">From ${esc(h.origin_project)}${isRef ? " · Read-Only" : ""}</span>`
-            : `<span class="badge badge-muted">${esc((ws.active_space && ws.active_space.name) || "Primary")}</span>`;
-          return `
-            <div class="profile-card">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <strong>${esc(h.id)} · ${esc(h.title)}</strong>
-                  <span class="badge ${stCls}">${esc(h.status.toUpperCase())}</span>
-                  <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(h.tlp)}</span>
-                  ${originTxt}
-                </div>
-                <div class="toolbar-group">
-                  <button type="button" class="btn btn-secondary btn-sm" data-hyp-edit="${esc(h.id)}">${isRef ? "Clone to Bridge" : "Edit"}</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-hyp-conseq="${esc(h.id)}">Consequence Graph</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-hyp-reflect="${esc(h.id)}">Reflect (AI)</button>
-                </div>
-              </div>
-              <div style="font-size:13px;margin-bottom:4px;">${esc(h.statement)}</div>
-              <div class="muted" style="font-size:12px;">
-                <strong>Falsified if:</strong> ${esc(h.falsification_criterion || "MISSING")} ·
-                <strong>Supports:</strong> ${(h.supporting_claims || []).length} ·
-                <strong>Contradicts:</strong> ${(h.contradicting_claims || []).length}
-                ${(h.depends_on || []).length ? ` · <strong>Depends on:</strong> ${h.depends_on.map(esc).join(", ")}` : ""}
-                ${(h.conflicts_with || []).length ? ` · <strong>Conflicts with:</strong> ${h.conflicts_with.map(esc).join(", ")}` : ""}
-              </div>
-            </div>`;
-        }).join("")
-      : `<div class="profile-card"><div class="muted">This space has no hypotheses yet. Click <strong>+ New Hypothesis</strong> above to create your first testable hypothesis.</div></div>`;
+      ? `<table class="data-table hyp-table" id="hypTable"><thead><tr>
+          <th><span class="term" data-term="hypothesis" role="button" tabindex="0">Hypothesis</span></th>
+          <th><span class="term" data-term="hypstatus" role="button" tabindex="0">Status</span></th>
+          <th class="num"><span class="term" data-term="contradiction" role="button" tabindex="0">Quotes against</span></th>
+          <th class="num"><span class="visually-hidden">Actions</span></th>
+        </tr></thead><tbody>${fullHyps.map(rowHtml).join("")}</tbody></table>`
+      : `<div class="profile-card"><div class="muted">This project has no hypotheses yet. Click <strong>+ New Hypothesis</strong> to write your first testable idea.</div></div>`;
 
-    $("hypothesesOverviewList").querySelectorAll("[data-hyp-edit]").forEach((b) => {
-      b.addEventListener("click", () => openHypEditor(b.dataset.hypEdit));
+    const list = $("hypothesesOverviewList");
+    const closeMenus = () => list.querySelectorAll("details.row-menu[open]").forEach((d) => (d.open = false));
+    list.querySelectorAll("details.row-menu").forEach((d) => {
+      d.addEventListener("toggle", () => {
+        if (d.open) list.querySelectorAll("details.row-menu[open]").forEach((o) => o !== d && (o.open = false));
+      });
     });
-    $("hypothesesOverviewList").querySelectorAll("[data-hyp-conseq]").forEach((b) => {
+    // A click anywhere on a row (outside the menu) opens the smart card, like clicking the title.
+    list.querySelectorAll("tr[data-hyp-row]").forEach((tr) => {
+      tr.addEventListener("click", (e) => {
+        if (e.target.closest("details.row-menu, button, [data-term]")) return;
+        openHypothesisCard(tr.dataset.hypRow);
+      });
+    });
+    list.querySelectorAll("[data-hyp-edit]").forEach((b) => {
+      b.addEventListener("click", () => { closeMenus(); openHypEditor(b.dataset.hypEdit); });
+    });
+    list.querySelectorAll("[data-hyp-conseq]").forEach((b) => {
       b.addEventListener("click", async () => {
+        closeMenus();
         await runConsequenceSimulation(b.dataset.hypConseq, null);
         activateAchSubTab("ach-consequence");
       });
     });
-    $("hypothesesOverviewList").querySelectorAll("[data-hyp-reflect]").forEach((b) => {
+    list.querySelectorAll("[data-hyp-combine]").forEach((b) => {
+      b.addEventListener("click", () => { closeMenus(); openCombineDialog([b.dataset.hypCombine]); });
+    });
+    renderProposalsBox();
+    list.querySelectorAll("[data-hyp-reflect]").forEach((b) => {
       b.addEventListener("click", () => {
+        closeMenus();
         state.copilotProposedHyp = null;
         openCopilotForTarget("hypothesis", b.dataset.hypReflect, 1);
       });
@@ -2196,41 +3931,93 @@
   function renderLinterView() {
     const l = state.workspace.linter, s = l.summary;
     $("linterKpiGrid").innerHTML = `
-      <div class="kpi-card"><div class="kpi-lbl">Health Score</div><div class="kpi-val" style="color:${l.healthy ? "var(--good)" : "var(--bad)"}">${l.score}/100</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Errors</div><div class="kpi-val" style="color:var(--bad)">${s.errors}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Warnings</div><div class="kpi-val" style="color:var(--warn)">${s.warnings}</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Candidates</div><div class="kpi-val" style="color:var(--accent)">${s.info}</div></div>
+      <div class="kpi-card" title="100 = no findings. Each finding lowers it: must fix −18, should check −6, note −2."><div class="kpi-lbl">Overall score</div><div class="kpi-val" style="color:${l.healthy ? "var(--good)" : "var(--bad)"}">${l.score}/100</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Must fix</div><div class="kpi-val" style="color:var(--bad)">${s.errors}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Should check</div><div class="kpi-val" style="color:var(--warn)">${s.warnings}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Notes</div><div class="kpi-val" style="color:var(--accent)">${s.info}</div></div>
     `;
     renderIntervalPlots();
     renderLinterIssues();
   }
 
+  const humanizeQty = (q) => String(q || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const fmtNum = (v) => {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1000) return Math.round(v).toLocaleString("en-US");
+    if (a < 0.01) return v.toExponential(1);
+    return String(Number(v.toPrecision(3)));
+  };
+
   function renderIntervalPlots() {
     const groups = state.workspace.linter.quantity_intervals || {}, keys = Object.keys(groups);
-    if (!keys.length) { $("intervalPlotsContainer").innerHTML = `<p class="muted">No quantitative intervals.</p>`; return; }
+    if (!keys.length) { $("intervalPlotsContainer").innerHTML = `<p class="muted">No numbers with units found in your claims yet.</p>`; return; }
     $("intervalPlotsContainer").innerHTML = keys.map((qty) => {
-      const g = groups[qty], ms = g.measurements;
-      const lows = ms.map((m) => (m.low === null ? m.canonical_value : m.low)), highs = ms.map((m) => (m.high === null ? m.canonical_value : m.high));
-      const minV = Math.min(...lows), maxV = Math.max(...highs), span = maxV - minV || Math.abs(maxV) * 0.2 || 1;
-      const x0 = minV - span * 0.14, x1 = maxV + span * 0.14, toPct = (v) => ((v - x0) / (x1 - x0)) * 100;
-      const bars = ms.map((m) => {
-        const lo = m.low === null ? m.canonical_value : m.low, hi = m.high === null ? m.canonical_value : m.high;
-        const left = toPct(lo), width = Math.max(1.8, toPct(hi) - left);
-        return `<div style="margin:6px 0;"><div style="display:flex;justify-content:space-between;font-size:12px;"><strong>${esc(m.claim_id)} (${esc(m.source)})</strong><span class="mono">${esc(m.raw_value)} ± ${esc(m.raw_uncertainty)} ${esc(m.raw_unit)}</span></div><div style="position:relative;height:12px;background:var(--bg-sunken);border-radius:6px;margin-top:3px;"><div style="position:absolute;left:${left.toFixed(1)}%;width:${width.toFixed(1)}%;height:12px;background:${g.compatible ? "var(--good)" : "var(--bad)"};border-radius:6px;"></div></div></div>`;
+      const g = groups[qty], ms = g.measurements || [];
+      if (!ms.length) return "";
+      // Bars are drawn on one shared scale, in the unit of the first measurement.
+      const ref = ms.find((m) => m.canonical_value) || ms[0];
+      const factor = ref.canonical_value ? ref.raw_value / ref.canonical_value : 1;
+      const unit = ref.raw_unit || "";
+      const lo = (m) => (m.low === null ? m.canonical_value : m.low);
+      const hi = (m) => (m.high === null ? m.canonical_value : m.high);
+      const minV = Math.min(...ms.map(lo)), maxV = Math.max(...ms.map(hi));
+      const span = maxV - minV || Math.abs(maxV) * 0.2 || 1;
+      const x0 = minV - span * 0.15, x1 = maxV + span * 0.15;
+      const pct = (v) => ((v - x0) / (x1 - x0)) * 100;
+      const color = g.compatible ? "var(--good)" : "var(--bad)";
+      const rows = ms.map((m) => {
+        const l = pct(lo(m)), w = Math.max(1.5, pct(hi(m)) - l), c = pct(m.canonical_value);
+        return `
+          <div class="iv-label"><button type="button" class="btn btn-ghost btn-sm mono iv-claim" data-open-claim="${esc(m.claim_id)}" title="Open the quote">${esc(m.claim_id)}</button><span class="muted">${esc(m.source)}</span></div>
+          <div class="iv-track" role="img" aria-label="${esc(m.claim_id)}: ${esc(m.raw_value)} ± ${esc(m.raw_uncertainty)} ${esc(m.raw_unit)}">
+            <div class="iv-bar" style="left:${l.toFixed(1)}%;width:${w.toFixed(1)}%;background:${color};"></div>
+            <div class="iv-dot" style="left:${c.toFixed(1)}%;"></div>
+          </div>
+          <div class="iv-value mono">${esc(m.raw_value)} ± ${esc(m.raw_uncertainty)} ${esc(m.raw_unit)}</div>`;
       }).join("");
-      return `<div class="interval-group"><div style="display:flex;justify-content:space-between;"><strong>${esc(qty)}</strong><span class="badge ${g.compatible ? "badge-success" : "badge-danger"}">${g.compatible ? "Compatible" : "CONFLICT"}</span></div>${bars}</div>`;
+      const ticks = [x0 + (x1 - x0) * 0.1, (x0 + x1) / 2, x1 - (x1 - x0) * 0.1];
+      const axis = `
+          <div></div>
+          <div class="iv-axis">${ticks.map((t) => `<span style="left:${pct(t).toFixed(1)}%;">${esc(fmtNum(t * factor))}</span>`).join("")}</div>
+          <div class="iv-value muted">${esc(unit)}</div>`;
+      return `<div class="interval-group">
+        <div class="iv-head"><strong>${esc(humanizeQty(qty))}</strong><span class="badge ${g.compatible ? "badge-success" : "badge-danger"}">${g.compatible ? "Can all be true" : "Contradict each other"}</span></div>
+        <div class="iv-grid">${rows}${axis}</div>
+      </div>`;
     }).join("");
+    $("intervalPlotsContainer").querySelectorAll("[data-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.openClaim)));
   }
+
+  // Plain-language titles for checker codes (the code stays visible in the details for experts).
+  const FINDING_TITLES = {
+    "SHACL-PENDING-CANDIDATE": "Claim waiting for your approval",
+    "PROV-QUOTE-MISMATCH": "Quote not found word-for-word on the cited page",
+    "ECHO-UNTESTED-HYPOTHESIS": "Hypothesis never tested against counter-evidence",
+    "TOULMIN-INCOMPLETE": "Argument is missing parts (reason, backing or limits)",
+    "Z3-INTERVAL-CONTRADICTION": "Measurements contradict each other",
+  };
+  const findingTitle = (code) => FINDING_TITLES[code] || String(code || "").toLowerCase().replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const SEVERITY_LABEL = { error: "Must fix", warning: "Should check", info: "Note" };
 
   function renderLinterIssues() {
     const issues = state.workspace.linter.issues.filter((i) => state.linterSeverity === "ALL" || i.severity === state.linterSeverity);
+    const sevBadge = (s) => (s === "error" ? "badge-danger" : s === "warning" ? "badge-warn" : "badge-info");
     $("linterIssuesList").innerHTML = issues.length
-      ? issues.map((i) => `
-          <details class="disclosure sev-${esc(i.severity)}" style="border-left:4px solid ${i.severity === "error" ? "var(--bad)" : i.severity === "warning" ? "var(--warn)" : "var(--accent)"};">
-            <summary><span class="mono">${esc(i.code)} · ${esc(i.target_id)}</span><span class="badge ${i.severity === "error" ? "badge-danger" : i.severity === "warning" ? "badge-warn" : "badge-info"}">${esc(i.severity)}</span></summary>
-            <div>${esc(i.message)}</div>
-          </details>`).join("")
-      : `<p class="muted">No issues in this filter.</p>`;
+      ? issues.map((i) => {
+          const tid = String(i.target_id || "");
+          const open = /^H-/.test(tid)
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-hyp-card="${esc(tid)}">Open ${esc(tid)}</button>`
+            : /^C-/.test(tid) ? `<button type="button" class="btn btn-secondary btn-sm" data-open-claim="${esc(tid)}">Open ${esc(tid)}</button>` : "";
+          return `
+          <details class="disclosure finding sev-${esc(i.severity)}">
+            <summary><span class="finding-title">${esc(findingTitle(i.code))} <span class="muted mono finding-target">${esc(tid)}</span></span><span class="badge ${sevBadge(i.severity)}">${esc(SEVERITY_LABEL[i.severity] || i.severity)}</span></summary>
+            <p style="margin:0 0 8px;">${esc(i.message)}</p>
+            <div class="finding-foot">${open}<span class="muted mono" style="font-size:12px;">Rule: ${esc(i.code)}</span></div>
+          </details>`;
+        }).join("")
+      : `<p class="muted">No findings in this filter.</p>`;
+    $("linterIssuesList").querySelectorAll("[data-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.openClaim)));
   }
 
   /* =====================================================================
@@ -2305,8 +4092,8 @@
           ${fmtRunPill("Local", sc.local_result, sc.case_id)}
           ${fmtRunPill("Frontier", sc.frontier_result, sc.case_id)}
         </div>
-        <div class="quote-box" style="margin:6px 0;font-size:12.5px;"><strong>Concrete Example:</strong> ${esc(sc.example_question)}</div>
-        <p class="muted" style="margin:4px 0 0;font-size:12.5px;"><strong>Why this matters in practice:</strong> ${esc(sc.why_plain)}</p>
+        <div class="quote-box" style="margin:6px 0;font-size:12px;"><strong>Concrete Example:</strong> ${esc(sc.example_question)}</div>
+        <p class="muted" style="margin:4px 0 0;font-size:12px;"><strong>Why this matters in practice:</strong> ${esc(sc.why_plain)}</p>
       </details>`).join("");
   }
 
@@ -2456,7 +4243,8 @@
           <span class="badge ${pillCls}">${esc(r.origin || "measured_local_run")} · ${esc(pillLabel)}</span>
         </summary>
         <div class="table-scroll" style="margin-top:6px;">
-          <table class="data-table">
+          <table class="data-table grid-table">
+            <colgroup><col style="width:200px" /><col style="width:96px" /><col style="width:120px" /><col /></colgroup>
             <thead><tr><th>Case</th><th>Result</th><th>Latency</th><th>Detail</th></tr></thead>
             <tbody>${(r.cases || []).map((c) => `<tr><td class="mono">${esc(c.case_id)}</td><td><span class="badge ${c.passed ? "badge-success" : "badge-danger"}">${c.passed ? "PASS" : "FAIL"}</span></td><td class="mono">${c.latency_ms} ms</td><td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
           </table>
@@ -2496,53 +4284,529 @@
   function renderSearchPayload(res) {
     const r = res.search;
     const renderHits = (arr) => arr.length
-      ? arr.map((h) => `<div class="mini-link-item"><strong>${esc(h.doc_id)} · ${esc(h.citation_key)} p.${esc(h.page)}</strong> <span class="badge ${h.verified ? "badge-success" : "badge-danger"}">${h.verified ? "VERIFIED" : "UNVERIFIED"}</span><div class="quote-box">${esc(h.quote)}</div></div>`).join("")
+      ? arr.map((h) => `<div class="mini-link-item"><strong>${esc(h.doc_id)} · ${esc(h.citation_key)} p.${esc(h.page)}</strong> <span class="badge ${h.verified ? "badge-success" : "badge-danger"}" title="${h.verified ? "The quote was found word-for-word on this page" : "The quote was NOT found word-for-word on this page"}">${h.verified ? "Quote verified" : "Quote not verified"}</span><div class="quote-box">${esc(h.quote)}</div></div>`).join("")
       : `<div class="quote-box">Nothing found above the evidence threshold.</div>`;
-    let html = `<div class="two-col-grid"><div><div class="section-label">Verified Evidence</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Synthesis</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
+    let html = `<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
     if (res.counter_probe) {
       const cp = res.counter_probe;
-      html += `<details class="disclosure"><summary><span>Maxim Counter-Probe</span><span class="badge badge-info">${cp.order_changed ? "Ranking Shifted" : "Invariant"}</span></summary><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With Maxims</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without Maxims</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
+      html += `<details class="disclosure"><summary><span>With vs. without your <span class="term" data-term="maxims">method rules</span></span><span class="badge ${cp.order_changed ? "badge-warn" : "badge-info"}">${cp.order_changed ? "Ranking changed" : "Same ranking"}</span></summary><p class="muted" style="font-size:12px;margin:0 0 8px;">${cp.order_changed ? "Your method rules change which results come first. Check that they do not hide inconvenient evidence." : "Your method rules do not change the order of results."}</p><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With method rules</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without method rules</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
     }
     $("searchResultsContainer").innerHTML = html;
   }
 
+  /* =====================================================================
+     UPLOAD: drop zone, per-file progress, results, "Add the PDF" (CT-042)
+     Rules mirror src/claimthinking/uploads.py; tests/test_uploads.py keeps them in sync.
+     ===================================================================== */
+  const UPLOAD_RULES = {
+    allowed: [".pdf", ".docx", ".tex", ".md", ".txt", ".bib", ".png", ".jpg", ".jpeg", ".webp"],
+    labels: { ".pdf": "PDF", ".docx": "Word", ".tex": "LaTeX", ".md": "Markdown", ".txt": "Plain text", ".bib": "BibTeX", ".png": "Image", ".jpg": "Image", ".jpeg": "Image", ".webp": "Image" },
+    maxBytes: 100 * 1024 * 1024,
+  };
+  const TLP_PLAIN = { "TLP:RED": "Private", "TLP:AMBER": "My lab", "TLP:GREEN": "Collaborators", "TLP:CLEAR": "Public" };
+  const fileSuffix = (name) => { const m = /\.[^.]+$/.exec(String(name || "")); return m ? m[0].toLowerCase() : ""; };
+  const humanSize = (n) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+  function clientCheckFile(f, onlyPdf = false) {
+    const suf = fileSuffix(f.name);
+    const allowed = onlyPdf ? [".pdf"] : UPLOAD_RULES.allowed;
+    if (!allowed.includes(suf)) return `${suf || "Files without an extension"} ${suf ? "files are" : "are"} not supported. Allowed: ${allowed.join(", ")}.`;
+    if (!f.size) return "The file is empty.";
+    if (f.size > UPLOAD_RULES.maxBytes) return `${humanSize(f.size)} is larger than the limit of 100 MB per file.`;
+    return "";
+  }
+
+  function readFileBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || "").split(",")[1] || "");
+      reader.onerror = () => reject(new Error("The file could not be read from your disk."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // XMLHttpRequest instead of fetch: only XHR reports upload progress.
+  // A rejected promise always means "no answer at all" (err.network === true): the request may
+  // or may not have reached the app. Retrying is safe because the server recognises files it
+  // already has (same SHA-256) and never stores them twice.
+  function postJsonWithProgress(path, body, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", path);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+      xhr.upload.onload = () => onProgress && onProgress(1);
+      xhr.onload = () => {
+        let json = null;
+        try { json = JSON.parse(xhr.responseText || "{}"); } catch (_) { json = { error: xhr.responseText }; }
+        resolve({ status: xhr.status, json });
+      };
+      xhr.onerror = () => {
+        const err = new Error("The app on your computer did not answer.");
+        err.network = true;
+        reject(err);
+      };
+      xhr.send(JSON.stringify(body));
+    });
+  }
+
+  async function checkAppReachable(timeoutMs = 3000) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch("/api/health", { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      // 404: an app from before /api/health answered. It is running, only older (CT-B27).
+      if (res.status === 404) { renderAppUpdateBanner(true, null); return true; }
+      return res.ok;
+    } catch (_) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // ---- Newer code on disk than in the running app (CT-B27) ----
+  let lastCodeCheck = 0;
+  async function checkAppVersion(force = false) {
+    if (state.isSnapshot) return;
+    if (!force && Date.now() - lastCodeCheck < 15000) return;
+    lastCodeCheck = Date.now();
+    let res;
+    try { res = await fetch("/api/health", { cache: "no-store" }); } catch (_) { return; } // "not reachable" is shown elsewhere
+    if (res.status === 404) { renderAppUpdateBanner(true, null); return; }
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    state.appCode = data.code || null;
+    // A restart from the Tools menu is always offered in dev mode, not only when code changed.
+    if ($("appRestartMenu")) $("appRestartMenu").classList.toggle("hidden", !(state.appCode && state.appCode.can_restart));
+    renderAppUpdateBanner(!state.appCode || Boolean(state.appCode.code_outdated), state.appCode);
+  }
+  window.ctCheckAppVersion = checkAppVersion; // used by the browser check
+
+  function renderAppUpdateBanner(outdated, info) {
+    const box = $("appUpdateBanner");
+    if (!box) return;
+    const key = info ? `${info.started_at}|${info.commit_on_disk}` : "no-version";
+    if (!outdated || sessionStorage.getItem("ct-update-dismissed") === key) { box.classList.add("hidden"); return; }
+    box.dataset.key = key;
+    const started = info && info.started_at ? new Date(info.started_at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const commits = info && info.commit_on_disk && info.commit_loaded && info.commit_on_disk !== info.commit_loaded
+      ? ` (app: ${info.commit_loaded.slice(0, 7)}, on disk: ${info.commit_on_disk.slice(0, 7)})` : "";
+    $("appUpdateText").textContent = info
+      ? `The app on your computer still runs older code${started ? `, started ${started}` : ""}. Newer code is on disk${commits}. Restart the app to use it.`
+      : "The app on your computer runs an older version than this page, so some buttons may fail. Restart it to use the new code.";
+    const canRestart = Boolean(info && info.can_restart);
+    $("appRestartBtn").classList.toggle("hidden", !canRestart);
+    $("appRestartHelp").open = !canRestart;
+    box.classList.remove("hidden");
+  }
+
+  async function restartAppFromPage(btn) {
+    const jobs = $("jobsPill");
+    if (jobs && !jobs.classList.contains("hidden") && !window.confirm("A background job is running. Restarting the app stops it. Restart anyway?")) return;
+    await runBusy(btn, "Restarting…", async () => {
+      const before = state.appCode && state.appCode.started_at;
+      try {
+        await apiPost("/api/dev/restart", {});
+      } catch (err) {
+        showToast(`Could not restart the app: ${err.message}`, "error");
+        return;
+      }
+      const t0 = Date.now();
+      while (Date.now() - t0 < 30000) {
+        await new Promise((r) => setTimeout(r, 700));
+        try {
+          const r = await fetch("/api/health", { cache: "no-store" });
+          if (r.ok) {
+            const j = await r.json();
+            if (j.code && j.code.started_at !== before) { location.reload(); return; }
+          }
+        } catch (_) { /* still starting */ }
+      }
+      showToast("The app did not come back within 30 seconds. Start it in the terminal: python3 scripts/restart_app.py", "error");
+    });
+  }
+
+  function renderAppPill(ok) {
+    const pill = $("uploadServerPill");
+    if (!pill) return;
+    setStatusClass(pill, `badge ${ok ? "badge-success" : "badge-danger"}`);
+    pill.textContent = ok ? "App: connected" : "App: not reachable";
+    pill.title = ok
+      ? "This page is connected to the app running on your computer."
+      : "This page cannot reach the app on your computer. Start it again in the terminal (claimthinking serve), then press Check again.";
+    syncUploadCheckAgain();
+  }
+
+  async function refreshUploadStatus() {
+    if (state.isSnapshot) return;
+    renderAppPill(await checkAppReachable());
+    refreshOllamaRuntimeStatus();
+  }
+
+  // Wait until the app answers again (it may be restarting). Shows a countdown on the row.
+  async function waitForApp(row, rows, maxMs = 30000) {
+    const started = Date.now();
+    while (Date.now() - started < maxMs) {
+      if (await checkAppReachable(2500)) { renderAppPill(true); return true; }
+      renderAppPill(false);
+      row.note = `No answer from the app on your computer. Waiting for it… (${Math.round((maxMs - (Date.now() - started)) / 1000)} s left)`;
+      renderUploadProgress(rows);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    return false;
+  }
+
+  function selectedUploadTlp() {
+    const r = document.querySelector('input[name="uploadTlp"]:checked');
+    return r ? r.value : "TLP:RED";
+  }
+
+  const UP_STATE_TEXT = { waiting: "Waiting", reading: "Reading file", sending: "Sending", processing: "Reading the text…", done: "Added", warn: "Added, with a warning", known: "Already here", rejected: "Not added", error: "Failed" };
+  const UP_FINISHED = ["done", "warn", "known", "rejected", "error"];
+
+  function renderUploadProgress(rows) {
+    const failed = rows.filter((r) => r.state === "error" && r.retryable).length;
+    const busy = !!state.uploadBusy;
+    $("uploadProgressList").innerHTML = (rows.length && (failed || state.uploadFinalizePending) && !busy ? `
+      <div class="up-retry-bar">
+        <span>${failed ? `${failed} file${failed === 1 ? "" : "s"} could not be sent.` : "The documents were added, but the search index was not updated."}</span>
+        <button type="button" class="btn btn-primary btn-sm" data-retry-upload="all">${failed ? "Try again for all failed" : "Update search index"}</button>
+      </div>` : "") + rows.map((r, i) => {
+      const pct = r.state === "sending" ? Math.round((r.pct || 0) * 100) : UP_FINISHED.includes(r.state) || r.state === "processing" ? 100 : r.state === "reading" ? 5 : 0;
+      const label = r.state === "sending" ? `Sending ${pct} %` : UP_STATE_TEXT[r.state] || r.state;
+      const retry = r.state === "error" && r.retryable && !busy ? `<button type="button" class="btn btn-secondary btn-sm" data-retry-upload="${i}">Try again</button>` : "";
+      return `<div class="up-row up-${esc(r.state)}">
+        <div class="up-name"><strong>${esc(r.file.name)}</strong> <span class="muted">${esc(humanSize(r.file.size))} · ${esc(UPLOAD_RULES.labels[fileSuffix(r.file.name)] || "unsupported type")}</span></div>
+        <div class="up-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(r.file.name)}"><div style="width:${pct}%;"></div></div>
+        <div class="up-state">${esc(label)}${retry}</div>
+        ${r.note ? `<div class="up-note">${esc(r.note)}</div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  function renderUploadResult(added, refused) {
+    const box = $("uploadResultBox");
+    if (!added.length && !refused.length) { box.classList.add("hidden"); return; }
+    const first = added[0];
+    const fresh = added.filter((d) => !d.already_present).length;
+    const known = added.length - fresh;
+    const head = added.length
+      ? [fresh ? `${fresh} document${fresh === 1 ? "" : "s"} added` : "", known ? `${known} already in this project` : ""].filter(Boolean).join(" · ")
+      : "Nothing was added";
+    box.innerHTML = `
+      <div class="up-result-head"><strong>${esc(head)}</strong>${refused.length ? ` · <span class="text-bad">${refused.length} file${refused.length === 1 ? "" : "s"} not added</span>` : ""}</div>
+      ${added.length ? `<ul class="up-added">${added.map((d) => `
+        <li>
+          <div class="up-added-main">
+            <div><strong>${esc(d.title)}</strong> <span class="muted mono">${esc(d.id)}</span>
+              <div class="muted" style="font-size:12px;">${esc(d.kind)} · ${d.pages} page${d.pages === 1 ? "" : "s"}${d.pages_without_text && d.pages_without_text.length ? ` · ${d.pages_without_text.length} without text` : ""}${d.has_pdf ? " · original PDF kept" : ""}</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(d.id)}">Open</button>
+          </div>
+          ${(d.warnings || []).map((w) => `<div class="up-warning">⚠ ${esc(w)}</div>`).join("")}
+        </li>`).join("")}</ul>` : ""}
+      ${added.length ? `<div class="next-step">
+        <div><strong>Next step: attach paragraphs to a hypothesis.</strong> Open a document, then choose <em>Use this paragraph</em> next to a paragraph: start a new hypothesis there, or quote it word for word as evidence.</div>
+        <div class="next-step-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(first.id)}">Open “${esc(String(first.title).slice(0, 40))}”</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-goto-view="ach">Go to 2 Hypotheses</button>
+        </div>
+      </div>` : ""}`;
+    box.classList.remove("hidden");
+    box.querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, 1, "")));
+  }
+
+  // Send one file. On "no answer" wait for the app (up to 30 s) and try once more by itself;
+  // after that the row offers "Try again".
+  async function sendUploadRow(r, rows, tlp) {
+    r.retryable = false;
+    r.note = "";
+    r.state = "reading"; renderUploadProgress(rows);
+    if (!r.b64) r.b64 = await readFileBase64(r.file);
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      r.state = "sending"; r.pct = 0; renderUploadProgress(rows);
+      try {
+        const { status, json } = await postJsonWithProgress("/api/ingest/upload", {
+          files: [{ filename: r.file.name, content_base64: r.b64 }],
+          space_id: state.activeSpaceId || "default",
+          tlp,
+          refresh: false,
+          researcher: $("activeUserInput").value.trim() || "researcher",
+        }, (f) => {
+          r.pct = f;
+          if (f >= 1) r.state = "processing";
+          renderUploadProgress(rows);
+        });
+        const results = (json && json.results) || [];
+        const ok = results.filter((x) => x.status === "ok");
+        if (status >= 400 || !ok.length) {
+          r.state = status >= 500 ? "error" : "rejected";
+          r.retryable = status >= 500;
+          r.note = (results[0] && results[0].error) || (json && json.error) || `The app answered with error ${status}.`;
+        } else {
+          r.added = ok;
+          r.b64 = "";
+          const allKnown = ok.every((x) => x.already_present);
+          r.state = allKnown ? "known" : ok.some((x) => (x.warnings || []).length) ? "warn" : "done";
+          r.note = ok.length > 1 ? `${ok.length} references imported.` : "";
+        }
+        renderAppPill(true);
+        return;
+      } catch (err) {
+        if (!err.network) { r.state = "error"; r.note = err.message; return; }
+        r.state = "error";
+        const back = attempt === 1 && (await waitForApp(r, rows));
+        if (!back) {
+          r.retryable = true;
+          r.note = "The app on your computer did not answer, so it is unclear whether this file arrived. "
+            + "Check that the app is still running (terminal: claimthinking serve), then press Try again. "
+            + "A file that did arrive is recognised and not stored twice.";
+          return;
+        }
+        r.note = "The app is reachable again. Trying once more…";
+      }
+    }
+  }
+
+  async function runUploadRows(rows, indices) {
+    if (state.uploadBusy) { showToast("An upload is still running. Please wait until it has finished.", "warn"); return; }
+    state.uploadBusy = true;
+    state.uploadRows = rows;
+    $("uploadResultBox").classList.add("hidden");
+    const tlp = state.uploadTlp || selectedUploadTlp();
+    try {
+      for (const i of indices) {
+        const r = rows[i];
+        try {
+          await sendUploadRow(r, rows, tlp);
+        } catch (err) {
+          r.state = "error"; r.retryable = false; r.note = err.message;
+        }
+        renderUploadProgress(rows);
+      }
+      const added = rows.flatMap((r) => r.added || []);
+      if (added.some((d) => !d.already_present) || state.uploadFinalizePending) {
+        try {
+          const res = await apiPost("/api/ingest/finalize", { space_id: state.activeSpaceId || "default" });
+          state.workspace = res.workspace;
+          state.uploadFinalizePending = false;
+          renderAll();
+        } catch (err) {
+          state.uploadFinalizePending = true;
+          showToast(`Documents were added, but the search index could not be updated: ${err.message}`, "warn");
+        }
+      }
+      // Failed sends are listed above with "Try again"; the summary names only final outcomes.
+      renderUploadResult(added, rows.filter((r) => r.state === "rejected" || (r.state === "error" && !r.retryable)));
+    } finally {
+      state.uploadBusy = false;
+      renderUploadProgress(rows);
+    }
+    $("uploadResultBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function uploadFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (state.isSnapshot) {
+      showToast("This is a read-only snapshot. Start the app on your computer (claimthinking serve) to add documents.", "warn");
+      return;
+    }
+    if (state.uploadBusy) { showToast("An upload is still running. Please wait until it has finished.", "warn"); return; }
+    switchView("dms");
+    state.uploadTlp = selectedUploadTlp();
+    state.uploadFinalizePending = false;
+    const rows = files.map((file) => ({ file, state: "waiting", pct: 0, note: "", added: [], retryable: false, b64: "" }));
+    const toSend = [];
+    rows.forEach((r, i) => {
+      const problem = clientCheckFile(r.file);
+      if (problem) { r.state = "rejected"; r.note = problem; } else toSend.push(i);
+    });
+    renderUploadProgress(rows);
+    await runUploadRows(rows, toSend);
+  }
+
+  function retryUploads(which) {
+    const rows = state.uploadRows || [];
+    const indices = which === "all"
+      ? rows.map((r, i) => (r.state === "error" && r.retryable ? i : -1)).filter((i) => i >= 0)
+      : [Number(which)].filter((i) => rows[i] && rows[i].state === "error" && rows[i].retryable);
+    runUploadRows(rows, indices);
+  }
+
+  function bindUploadControls() {
+    const zone = $("uploadDropZone"), input = $("multiFileInput");
+    $("chooseFilesBtn").addEventListener("click", (e) => { e.stopPropagation(); input.click(); });
+    $("uploadProgressList").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-retry-upload]");
+      if (b) retryUploads(b.dataset.retryUpload);
+    });
+    $("uploadStatusRefreshBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Checking…", refreshUploadStatus));
+    $("uploadAiWarmBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Waking up…", triggerOllamaWarmup));
+    zone.addEventListener("click", (e) => { if (e.target !== input) input.click(); });
+    // The drop zone "swallows" what it is given (decorative; CSS turns it off for reduced motion).
+    const absorb = () => {
+      zone.classList.remove("is-absorbing");
+      void zone.offsetWidth; // restart the animation when files come in quick succession
+      zone.classList.add("is-absorbing");
+      clearTimeout(zone._absorbTimer);
+      zone._absorbTimer = setTimeout(() => zone.classList.remove("is-absorbing"), 1400);
+    };
+    input.addEventListener("change", () => { const fs = Array.from(input.files || []); input.value = ""; if (fs.length) absorb(); uploadFiles(fs); });
+    const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    // Global drag & drop: files dropped anywhere in the app go to the upload of the active project.
+    let depth = 0;
+    window.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth += 1; document.body.classList.add("is-dragging-files"); });
+    window.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; zone.classList.toggle("is-over", zone.contains(e.target)); });
+    window.addEventListener("dragleave", (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) { document.body.classList.remove("is-dragging-files"); zone.classList.remove("is-over"); } });
+    window.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      document.body.classList.remove("is-dragging-files");
+      zone.classList.remove("is-over");
+      closeModal();
+      if (e.dataTransfer.files && e.dataTransfer.files.length) absorb();
+      uploadFiles(e.dataTransfer.files);
+    });
+    $("attachPdfInput").addEventListener("change", async () => {
+      const input2 = $("attachPdfInput");
+      const f = (input2.files || [])[0];
+      input2.value = "";
+      const target = state.attachPdfTarget;
+      if (!f || !target) return;
+      await attachPdfToDocument(target.id, f, target.reopenReader);
+    });
+  }
+
+  function startAttachPdf(paperId, reopenReader = false) {
+    if (state.isSnapshot) { showToast("Adding a PDF needs the app running on your computer.", "warn"); return; }
+    state.attachPdfTarget = { id: paperId, reopenReader };
+    $("attachPdfInput").click();
+  }
+
+  async function attachPdfToDocument(paperId, file, reopenReader) {
+    const problem = clientCheckFile(file, true);
+    if (problem) { showToast(`Not added: ${problem}`, "error"); return; }
+    showToast(`Adding ${file.name} to ${paperId}…`);
+    try {
+      const b64 = await readFileBase64(file);
+      const { status, json } = await postJsonWithProgress("/api/papers/attach_pdf", {
+        space_id: state.activeSpaceId || "default",
+        id: paperId,
+        filename: file.name,
+        content_base64: b64,
+        researcher: $("activeUserInput").value.trim() || "researcher",
+      });
+      if (status >= 400) { showToast(`PDF not added: ${(json && json.error) || status}`, "error"); return; }
+      state.workspace = json.workspace;
+      renderAll();
+      const quoteLine = json.quotes_checked ? `${json.quotes_found} of ${json.quotes_checked} quotes of this document were found in the PDF.` : "";
+      if ((json.warnings || []).length) {
+        openModal(`PDF added to ${paperId}, please check`, `
+          <p>The PDF is stored and shown in the reader. The document's text and its verified quotes stay unchanged.</p>
+          ${quoteLine ? `<p class="muted">${esc(quoteLine)}</p>` : ""}
+          ${json.warnings.map((w) => `<div class="up-warning">⚠ ${esc(w)}</div>`).join("")}
+          <p style="margin-top:12px;"><button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(paperId)}">Open in the reader</button></p>`);
+        $("modalBody").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(paperId, 1, "", { mode: "split" })));
+      } else {
+        showToast(`PDF added to ${paperId}. ${quoteLine}`, "success");
+        if (reopenReader) openDocumentReaderModal(paperId, 1, "", { mode: "split" });
+      }
+    } catch (err) {
+      showToast(`PDF not added: ${err.message}`, "error");
+    }
+  }
+
   function renderDMSView() {
-    const stores = state.workspace.store_capabilities || {};
-    if ($("storeStatusBadge") && stores.active_vector_backend) $("storeStatusBadge").textContent = `${stores.active_fts_backend} · ${stores.active_vector_backend}`;
-    const tl = state.workspace.thematic_links || { paper_links: [], hypothesis_affinities: [] };
+    const ws = state.workspace;
+    const papers = ws.papers || [];
+    const view = $("view-dms");
+    const empty = !papers.length;
+    view.classList.toggle("dms-empty", empty);
+    $("uploadEmptyHint").textContent = empty
+      ? "This project has no documents yet. Start with the papers you work with: several files at once are fine, up to 100 MB each."
+      : "Several files at once are fine. Up to 100 MB per file.";
+
+    const tl = ws.thematic_links || { paper_links: [], hypothesis_affinities: [] };
     $("thematicSummaryPill").textContent = `${(tl.paper_links || []).length} links`;
     $("thematicLinksBox").innerHTML = `
-      <div><div class="section-label">Cross-Paper Links</div>${(tl.paper_links || []).slice(0, 5).map((l) => `<div class="mini-link-item"><strong>${esc(l.source)} ↔ ${esc(l.target)}</strong> <span class="badge badge-info">${l.score}</span></div>`).join("") || "None"}</div>
-      <div><div class="section-label">Hypothesis Affinities</div>${(tl.hypothesis_affinities || []).slice(0, 5).map((a) => `<div class="mini-link-item"><strong>${esc(a.paper_id)} → ${esc(a.hypothesis_id)}</strong> <span class="badge ${a.already_linked_via_claim ? "badge-success" : "badge-warn"}">${a.score}</span></div>`).join("") || "None"}</div>
+      <div><div class="section-label">Documents on similar topics</div>${(tl.paper_links || []).slice(0, 5).map((l) => `<div class="mini-link-item"><strong>${esc(l.source)} ↔ ${esc(l.target)}</strong> <span class="badge badge-info" title="Similarity from 0 to 1">${l.score}</span></div>`).join("") || `<p class="muted">None yet.</p>`}</div>
+      <div><div class="section-label">Documents that may fit a hypothesis</div>${(tl.hypothesis_affinities || []).slice(0, 5).map((a) => `<div class="mini-link-item"><strong>${esc(a.paper_id)} → ${esc(a.hypothesis_id)}</strong> <span class="badge ${a.already_linked_via_claim ? "badge-success" : "badge-warn"}" title="${a.already_linked_via_claim ? "Already linked through a quoted claim" : "Not linked yet: worth a look"}">${a.score}</span></div>`).join("") || `<p class="muted">None yet.</p>`}</div>
     `;
-    const manifest = state.workspace.dms_manifest || [];
-    $("dmsCountPill").textContent = `${manifest.length} papers`;
-    $("dmsTable").innerHTML = `<thead><tr><th>Citekey</th><th>Title</th><th>Year</th><th>TLP</th><th>SHA-256</th></tr></thead><tbody>${manifest.map((m) => `<tr><td class="mono"><button type="button" class="btn btn-ghost btn-sm mono" data-open-doc="${esc(m.record_id)}"><strong>${esc(m.record_id)}</strong></button></td><td>${esc(m.title)}</td><td class="mono">${esc(m.year)}</td><td><span class="badge ${m.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(m.tlp)}</span></td><td class="mono">${esc(m.sha256.slice(0, 12))}…</td></tr>`).join("")}</tbody>`;
-    $("dmsTable").querySelectorAll("[data-open-doc]").forEach((btn) => {
-      btn.addEventListener("click", () => openDocumentReaderModal(btn.dataset.openDoc, 1, ""));
-    });
+
+    const activeId = state.activeSpaceId || "default";
+    $("dmsCountPill").textContent = `${papers.length} document${papers.length === 1 ? "" : "s"}`;
+    const limit = state.showAllDocs ? papers.length : 50;
+    const row = (p) => {
+      const own = !p.origin_project || p.origin_project === activeId;
+      const noText = p.pages_without_text || 0;
+      const fmt = docFormat(p);
+      // "+ Add PDF" only where a PDF can still help: text records without one, not images or Word files.
+      const canAddPdf = !p.has_pdf && fmt.unit === "page" && fmt.kind !== "image" && own && !state.isSnapshot;
+      const pdfCell = `${formatBadge(p)}${canAddPdf ? ` <button type="button" class="btn btn-ghost btn-sm" data-attach-pdf="${esc(p.id)}" title="Add the PDF for this document. Its text and quotes stay unchanged.">+ Add PDF</button>` : ""}`;
+      const partsCell = fmt.kind === "image" ? `<span class="muted" title="An image has no text pages">–</span>` : `${esc(p.page_count ?? 0)}${fmt.unit === "section" ? ` <span class="muted">${partWord(fmt, p.page_count)}</span>` : ""}`;
+      return `<tr>
+        <td><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" title="SHA-256 ${esc(String(p.sha256 || "").slice(0, 16))}…">${esc(p.title)}</button><div class="muted mono" style="font-size:12px;">${esc(p.id)}${own ? "" : ` · from ${esc(p.origin_project)}`}</div></td>
+        <td class="mono">${p.year ? esc(p.year) : "–"}</td>
+        <td><span class="badge ${p.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}" title="${esc(p.tlp)}">${esc(TLP_PLAIN[p.tlp] || p.tlp)}</span></td>
+        <td class="num">${partsCell}${noText && fmt.kind !== "image" ? ` <span class="badge badge-warn" title="Pages without a text layer (scans or images) cannot be searched or quoted">${noText} without text</span>` : ""}</td>
+        <td>${pdfCell}</td>
+        <td class="num"><button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(p.id)}">Open</button></td>
+      </tr>`;
+    };
+    $("dmsTable").innerHTML = `<thead><tr><th>Document</th><th>Year</th><th>Who may read it</th><th class="num">Pages</th><th><span class="term" data-term="docformat">File type</span></th><th class="num"><span class="visually-hidden">Open</span></th></tr></thead><tbody>${papers.slice(0, limit).map(row).join("")}</tbody>`;
+    $("dmsTableMore").innerHTML = papers.length > limit ? `<button type="button" class="btn btn-ghost btn-sm" data-show-all-docs>Show all ${papers.length} documents</button>` : "";
+    const moreBtn = $("dmsTableMore").querySelector("[data-show-all-docs]");
+    if (moreBtn) moreBtn.addEventListener("click", () => { state.showAllDocs = true; renderDMSView(); });
+    $("dmsTable").querySelectorAll("[data-open-doc]").forEach((btn) => btn.addEventListener("click", () => openDocumentReaderModal(btn.dataset.openDoc, 1, "")));
+    $("dmsTable").querySelectorAll("[data-attach-pdf]").forEach((btn) => btn.addEventListener("click", () => startAttachPdf(btn.dataset.attachPdf)));
+
+    renderStorageDetails();
+  }
+
+  // Settings → "Where your data is stored" (moved out of Collect & Read: it is for technical users).
+  function renderStorageDetails() {
+    const stores = state.workspace.store_capabilities || {};
     const st = stores.stats || {};
     const nosqlCols = Array.isArray(st.nosql_collections)
       ? st.nosql_collections
       : Object.entries(st.nosql_collections || {}).map(([k, v]) => `${k} (${v})`);
-    $("dbSummaryPill").textContent = `${st.fts_chunks ?? 0} chunks · ${st.vector_count ?? 0} vectors · ${nosqlCols.length} NoSQL`;
-    const adapterRows = Object.entries(stores.pluggable_adapters || {}).map(([name, info]) => {
+    if ($("dbSummaryPill")) $("dbSummaryPill").textContent = `${st.fts_chunks ?? 0} text pieces indexed`;
+    if (!$("dbInspectorBox")) return;
+    const inUse = `<span class="badge badge-success">In use</span>`;
+    const row = (name, engine, purpose, size, where) => `<tr>
+        <td><strong>${esc(name)}</strong><div class="muted mono" style="font-size:12px;">${esc(engine)}</div></td>
+        <td>${esc(purpose)}</td>
+        <td>${inUse}</td>
+        <td class="mono nowrap">${esc(size)}</td>
+        <td class="mono path-cell" title="${esc(where)}">${esc(where)}</td>
+      </tr>`;
+    const optional = Object.entries(stores.pluggable_adapters || {}).map(([name, info]) => {
+      // "ready" only means the adapter code is present; it does not mean a server is running.
       const ok = typeof info === "boolean" ? info : Boolean(info && (info.ready || info.available || info.configured || info.reachable || info.sdk_installed || info.installed));
+      const url = typeof info === "object" && info !== null ? (info.default_url || info.url || "") : "";
       const note = typeof info === "object" && info !== null
-        ? (info.default_url || info.url || info.note || (info.sdk_installed ? "SDK installed" : "Optional SDK not installed"))
+        ? (url ? `Needs its own server at ${url}` : info.note || (info.sdk_installed ? "Software installed" : "Software not installed"))
         : String(info);
-      return `<tr><td class="mono">${esc(name)}</td><td><span class="badge ${ok ? "badge-info" : "badge-muted"}">${ok ? "Ready" : "Optional"}</span></td><td class="muted">${esc(note)}</td></tr>`;
+      return `<tr>
+        <td><strong>${esc(name)}</strong><div class="muted" style="font-size:12px;">optional, for very large libraries</div></td>
+        <td class="muted">Alternative to the built-in store</td>
+        <td><span class="badge ${ok ? "badge-info" : "badge-muted"}" title="${ok ? "Supported by this app; not checked whether the server is running" : "The required software is not installed"}">${ok ? "Can be connected" : "Not set up"}</span></td>
+        <td></td>
+        <td class="mono path-cell" title="${esc(note)}">${esc(note)}</td>
+      </tr>`;
     }).join("");
     $("dbInspectorBox").innerHTML = `
-      <p class="muted" style="margin:0 0 8px;">Plain-text Markdown+YAML in Git is the permanent source of truth; embedded DBs inside <code>.claimthinking/</code> are 100% disposable and rebuildable.</p>
       <div class="table-scroll">
-        <table class="data-table">
-          <thead><tr><th>Store</th><th>Status / Size</th><th>Location / Collections</th></tr></thead>
+        <table class="data-table storage-table">
+          <thead><tr><th>Store</th><th>What it is for</th><th>Status</th><th>Size</th><th>Where</th></tr></thead>
           <tbody>
-            <tr><td><strong>SQLite FTS5 Index</strong></td><td><span class="badge badge-success">${esc(stores.active_fts_backend || "sqlite_fts5")}</span> <span class="mono">${st.fts_chunks ?? 0} chunks · ${st.fts_db_kb ?? 0} KB</span></td><td class="mono">${esc(st.fts_db_path || ".claimthinking/index.sqlite")}</td></tr>
-            <tr><td><strong>Embedded Vector DB</strong></td><td><span class="badge badge-success">${esc(stores.active_vector_backend || "sqlite_vector")}</span> <span class="mono">${st.vector_count ?? 0} vectors · ${st.vector_db_kb ?? 0} KB</span></td><td class="mono">${esc(st.vector_db_path || ".claimthinking/vectors.sqlite")}</td></tr>
-            <tr><td><strong>Embedded NoSQL Store</strong></td><td><span class="badge badge-info">${nosqlCols.length} JSON collections</span></td><td class="mono">${esc(st.nosql_dir || ".claimthinking/nosql")}${nosqlCols.length ? ` (${esc(nosqlCols.join(", "))})` : ""}</td></tr>
-            ${adapterRows}
+            ${row("Search index", stores.active_fts_backend || "SQLite FTS5", "Finds words in your documents", `${st.fts_chunks ?? 0} text pieces · ${st.fts_db_kb ?? 0} KB`, st.fts_db_path || ".claimthinking/index.sqlite")}
+            ${row("Similarity index", stores.active_vector_backend || "SQLite vectors", "Finds passages with a similar meaning", `${st.vector_count ?? 0} entries · ${st.vector_db_kb ?? 0} KB`, st.vector_db_path || ".claimthinking/vectors.sqlite")}
+            ${row("Extra data", "JSON files", "Related-document links and cached results", `${nosqlCols.length} collections`, `${st.nosql_dir || ".claimthinking/nosql"}${nosqlCols.length ? ` (${nosqlCols.join(", ")})` : ""}`)}
+            ${optional}
           </tbody>
         </table>
       </div>`;
@@ -2664,7 +4928,8 @@
       const catOk = state.featureCategoryFilter === "ALL" || (f.category || "General") === state.featureCategoryFilter;
       return stOk && catOk;
     });
-    $("featureCountBadge").textContent = `${features.length} / ${(ps.features || []).length}`;
+    const featTotal = (ps.features || []).length;
+    $("featureCountBadge").textContent = features.length === featTotal ? `${featTotal} features` : `${features.length} of ${featTotal} features`;
 
     const byCat = new Map();
     features.forEach((f) => {
@@ -2673,6 +4938,7 @@
       byCat.get(cat).push(f);
     });
     const catEntries = Array.from(byCat.entries());
+    state.featureIndex = new Map((ps.features || []).map((f) => [f.id, f]));
     $("featuresGroupedList").innerHTML = catEntries.length
       ? catEntries.map(([cat, rows], idx) => {
           const verN = rows.filter((r) => r.status === "verified").length;
@@ -2683,20 +4949,15 @@
                 <span><strong>${esc(cat)}</strong></span>
                 <span class="badge ${verN === rows.length ? "badge-success" : "badge-info"}">${verN}/${rows.length} verified</span>
               </summary>
-              <div class="table-scroll" style="margin-top:6px;">
-                <table class="data-table">
+              <div class="table-scroll" style="margin-top:8px;">
+                <table class="data-table grid-table">
+                  <colgroup><col style="width:112px" /><col /><col style="width:136px" /></colgroup>
                   <thead><tr><th>ID</th><th>Capability</th><th>Status</th></tr></thead>
                   <tbody>
                     ${rows.map((f) => `
                       <tr>
-                        <td class="mono"><strong>${esc(f.id)}</strong></td>
-                        <td>
-                          <details>
-                            <summary style="cursor:pointer;font-weight:600;">${esc(f.feature)}</summary>
-                            <div class="muted" style="margin-top:4px;font-size:12px;">${esc(f.notes)}</div>
-                            <div class="mono" style="margin-top:2px;font-size:11px;">${esc((f.modules || []).join(", "))}</div>
-                          </details>
-                        </td>
+                        <td class="mono">${esc(f.id)}</td>
+                        <td><button type="button" class="link-title" data-feature-id="${esc(f.id)}">${esc(f.feature)}</button></td>
                         <td><span class="badge ${f.status === "verified" ? "badge-success" : f.status === "built_local" ? "badge-info" : "badge-warn"}">${esc(f.status)}</span></td>
                       </tr>`).join("")}
                   </tbody>
@@ -2708,20 +4969,17 @@
 
     const pdfItems = (pdfCov.items || []).filter((it) => state.pdfStatusFilter === "ALL" || it.status === state.pdfStatusFilter);
     $("pdfCoverageBadge").textContent = `${pdfItems.length} / ${pdfCounts.total || (pdfCov.items || []).length}`;
+    state.pdfIndex = new Map((pdfCov.items || []).map((it) => [String(it.ref), it]));
     $("pdfCoverageTable").innerHTML = `
+      <colgroup><col style="width:112px" /><col /><col style="width:200px" /><col style="width:136px" /></colgroup>
       <thead><tr><th>Ref</th><th>Original PDF Requirement</th><th>Theme</th><th>Status</th></tr></thead>
       <tbody>
         ${pdfItems.map((it) => {
           const cls = it.status === "implemented" ? "badge-success" : it.status === "partial" ? "badge-warn" : "badge-danger";
           return `
             <tr>
-              <td class="mono"><strong>${esc(it.ref)}</strong></td>
-              <td>
-                <details>
-                  <summary style="cursor:pointer;font-weight:600;">${esc(it.requirement)}</summary>
-                  <div class="muted" style="margin-top:4px;font-size:12px;">${esc(it.detail)}</div>
-                </details>
-              </td>
+              <td class="mono">${esc(it.ref)}</td>
+              <td><button type="button" class="link-title" data-pdf-ref="${esc(it.ref)}">${esc(it.requirement)}</button></td>
               <td><span class="badge badge-muted">${esc(it.theme)}</span></td>
               <td><span class="badge ${cls}">${esc(it.status)}</span></td>
             </tr>`;
@@ -2748,10 +5006,11 @@
   /* =====================================================================
      MODAL
      ===================================================================== */
-  function openClaimProofModal(claimId) {
+  async function openClaimProofModal(claimId) {
     const c = state.workspace.claims.find((x) => x.id === claimId);
     if (!c) return;
     const paper = state.workspace.papers.find((p) => p.id === c.source);
+    try { await ensurePaperPages(paper); } catch (err) { showToast(err.message, "error"); }
     const pageObj = paper ? paper.pages.find((pg) => pg.page === c.page) : null;
     let pageHtml = pageObj ? esc(pageObj.text) : "Source page not found.";
     if (pageObj && c.verified) {
@@ -3024,18 +5283,298 @@
     }
   }
 
-  function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
+  // Page choice in the reader. A short document shows one button per page; a long one (a book
+  // with hundreds of pages) shows Previous / Next, the first, nearby and last pages, and a field to
+  // jump to any page, instead of a wall of buttons (owner, 2026-12-06).
+  function readerPagerHtml(pages, cur, PART) {
+    const pill = (n) => `<button type="button" class="doc-page-pill${n === cur ? " active" : ""}" data-doc-pg="${n}"${n === cur ? ' aria-current="page"' : ""}>${PART} ${n}</button>`;
+    if (pages.length <= 12) return `<div class="doc-page-pills" style="margin:0;">${pages.map((pg) => pill(pg.page)).join("")}</div>`;
+    const nums = pages.map((pg) => pg.page);
+    const i = Math.max(0, nums.indexOf(cur));
+    const show = [...new Set([0, i - 2, i - 1, i, i + 1, i + 2, nums.length - 1])].filter((k) => k >= 0 && k < nums.length).sort((a, b) => a - b);
+    let items = "", last = -1;
+    show.forEach((k) => { if (last >= 0 && k > last + 1) items += `<span class="doc-page-gap" aria-hidden="true">…</span>`; items += pill(nums[k]); last = k; });
+    const prev = i > 0 ? nums[i - 1] : null, next = i < nums.length - 1 ? nums[i + 1] : null;
+    return `<nav class="doc-pager" aria-label="${PART}s">
+        <button type="button" class="btn btn-secondary btn-sm"${prev === null ? " disabled" : ` data-doc-pg="${prev}"`}>Previous</button>
+        <div class="doc-page-pills" style="margin:0;">${items}</div>
+        <button type="button" class="btn btn-secondary btn-sm"${next === null ? " disabled" : ` data-doc-pg="${next}"`}>Next</button>
+        <label class="toolbar-field doc-page-jump"><span>Go to ${PART.toLowerCase()}</span>
+          <input type="number" class="doc-page-input" min="${nums[0]}" max="${nums[nums.length - 1]}" value="${cur}" aria-label="Go to ${PART.toLowerCase()} (${nums[0]} to ${nums[nums.length - 1]})" />
+        </label>
+        <span class="muted doc-page-count">of ${nums[nums.length - 1]}</span>
+      </nav>`;
+  }
+
+  /* ---------------- CT-B42: place a hypothesis in a document ----------------
+     A hypothesis chip in the reader's tray is dragged (pointer events: mouse, pen and touch) onto a
+     paragraph, the page heading or the document title, or picked up with a click / Enter and then
+     put down with a click / Enter on the place. Esc cancels. Saving shows the chip busy; the toast
+     offers Undo, which removes exactly that reference as a new version. */
+  let placeState = null; // { mb, hid, chip, mode: "pick" | "drag", over, ghost, x, y, raf }
+  let placeCtx = null; // { paperId, page, part, reopen } of the reader that is open
+  let placeHandlersInstalled = false;
+
+  function placeStatus(text) {
+    const el = $("modalBody").querySelector("[data-place-status]");
+    if (el) el.textContent = text;
+  }
+  function endPlacing() {
+    if (!placeState) return;
+    const s = placeState;
+    placeState = null;
+    if (s.raf) cancelAnimationFrame(s.raf);
+    if (s.ghost) s.ghost.remove();
+    if (s.over) s.over.classList.remove("is-drop-over");
+    s.mb.classList.remove("is-placing", "is-dragging");
+    s.chip.classList.remove("is-picked");
+    s.chip.setAttribute("aria-pressed", "false");
+    s.mb.querySelectorAll("[data-place-target]").forEach((t) => {
+      t.removeAttribute("tabindex");
+      t.removeAttribute("role");
+      t.removeAttribute("aria-label");
+    });
+  }
+  function startPlacing(chip, mode) {
+    endPlacing();
+    const mb = $("modalBody");
+    placeState = { mb, hid: chip.dataset.placeHyp, chip, mode, over: null, ghost: null, x: 0, y: 0, raf: 0 };
+    mb.classList.add("is-placing");
+    chip.classList.add("is-picked");
+    chip.setAttribute("aria-pressed", "true");
+    mb.querySelectorAll("[data-place-target]").forEach((t) => {
+      t.setAttribute("tabindex", "0");
+      t.setAttribute("role", "button");
+      t.setAttribute("aria-label", `Place ${placeState.hid} here: ${t.dataset.dropHint}`);
+    });
+    placeStatus(mode === "drag"
+      ? `Drop ${placeState.hid} on a highlighted place.`
+      : `${placeState.hid} is picked up. Click a highlighted place, or press Tab to reach it and Enter. Esc cancels.`);
+  }
+  function placeRefFor(target) {
+    const level = target.dataset.placeTarget;
+    return {
+      paper_id: placeCtx.paperId,
+      page: level === "document" ? null : placeCtx.page,
+      paragraph: level === "paragraph" ? Number(target.dataset.paraIdx) + 1 : null,
+      note: "",
+    };
+  }
+  function describeRefPlace(ref, part = "page") {
+    if (!ref.page) return `the whole document ${ref.paper_id}`;
+    return `${ref.paper_id}, ${part} ${ref.page}${ref.paragraph ? `, paragraph ${ref.paragraph}` : ""}`;
+  }
+  // The shared save path for dropping and for the paragraph menu: busy feedback on the control,
+  // the map and the card update, the reader stays on its page, and the toast offers Undo.
+  async function saveHypothesisRef(hid, ref, busyEl, ctx) {
+    const where = describeRefPlace(ref, ctx.part);
+    const researcher = $("activeUserInput").value.trim() || "researcher";
+    const spaceId = state.activeSpaceId || "default";
+    let res;
+    try {
+      res = await runBusy(busyEl, "Saving…", () => apiPost("/api/hypotheses/add_ref", { space_id: spaceId, id: hid, ref, researcher }));
+    } catch (err) {
+      showToast(err.message, "error");
+      return false;
+    }
+    if (!res) return false; // already saving
+    if (res.already) {
+      showToast(`${hid} already points to ${where}. Nothing changed.`, "info");
+      return false;
+    }
+    state.workspace = res.workspace;
+    renderAll();
+    await ctx.reopen();
+    const mb = $("modalBody");
+    const placed = ref.paragraph
+      ? mb.querySelector(`[data-place-target="paragraph"][data-para-idx="${ref.paragraph - 1}"]`)
+      : mb.querySelector(`[data-place-target="${ref.page ? "page" : "document"}"]`);
+    if (placed) {
+      placed.classList.add("is-just-placed");
+      placed.scrollIntoView({ block: "nearest" });
+      setTimeout(() => placed.classList.remove("is-just-placed"), 2400);
+    }
+    showToast(`${hid} now points to ${where}. Saved as a new version.`, "success", {
+      label: "Undo",
+      busy: "Undoing…",
+      onClick: async () => {
+        const back = await apiPost("/api/hypotheses/remove_ref", { space_id: spaceId, id: hid, ref: res.ref, researcher });
+        state.workspace = back.workspace;
+        renderAll();
+        const tray = $("modalBody").querySelector("[data-place-tray]");
+        if (!$("modalBackdrop").classList.contains("hidden") && tray && tray.dataset.paperId === ref.paper_id) await ctx.reopen();
+        showToast(`Undone: ${hid} no longer points to ${where}.`, "info");
+      },
+    });
+    return true;
+  }
+  function placeOn(target) {
+    const s = placeState;
+    if (!s || !placeCtx || !target.isConnected) return;
+    const ref = placeRefFor(target);
+    const chip = s.chip, hid = s.hid;
+    endPlacing();
+    target.classList.add("is-saving");
+    saveHypothesisRef(hid, ref, chip, placeCtx).finally(() => target.classList.remove("is-saving"));
+  }
+  // While dragging near the top or bottom edge of a scrolling box, scroll it.
+  function placeAutoScroll() {
+    const s = placeState;
+    if (!s || s.mode !== "drag") return;
+    let el = document.elementFromPoint(s.x, s.y);
+    while (el && el !== document.body) {
+      const cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2) {
+        const r = el.getBoundingClientRect();
+        if (s.y < r.top + 48) el.scrollTop -= 14;
+        else if (s.y > r.bottom - 48) el.scrollTop += 14;
+        break;
+      }
+      el = el.parentElement;
+    }
+    s.raf = requestAnimationFrame(placeAutoScroll);
+  }
+  function installPlaceHandlers() {
+    if (placeHandlersInstalled) return;
+    placeHandlersInstalled = true;
+    // Pick-up mode: a click on a place puts the hypothesis down there (before the place's own buttons react).
+    document.addEventListener("click", (e) => {
+      const s = placeState;
+      if (!s || s.mode !== "pick") return;
+      if (!s.chip.isConnected) { endPlacing(); return; }
+      if (e.target.closest("[data-place-hyp]")) return;
+      const t = e.target.closest("[data-place-target]");
+      if (!t || !s.mb.contains(t)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      placeOn(t);
+    }, true);
+    document.addEventListener("keydown", (e) => {
+      const s = placeState;
+      if (!s) return;
+      if (!s.chip.isConnected) { endPlacing(); return; }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation(); // Esc cancels placing; it does not close the reader
+        const chip = s.chip;
+        endPlacing();
+        placeStatus("Cancelled. Nothing was saved.");
+        chip.focus();
+        return;
+      }
+      const t = e.target.closest && e.target.closest("[data-place-target]");
+      if ((e.key === "Enter" || e.key === " ") && t && e.target === t) {
+        e.preventDefault();
+        placeOn(t);
+      }
+    }, true);
+  }
+  function bindPlaceTray(mb, ctx) {
+    installPlaceHandlers();
+    placeCtx = ctx;
+    const tray = mb.querySelector("[data-place-tray]");
+    if (!tray) return;
+    const filter = tray.querySelector("[data-place-filter]");
+    if (filter) {
+      filter.addEventListener("input", () => {
+        const q = filter.value.trim().toLowerCase();
+        tray.querySelectorAll("[data-place-hyp]").forEach((c) => c.classList.toggle("hidden", Boolean(q) && !c.title.toLowerCase().includes(q)));
+      });
+    }
+    tray.querySelectorAll("[data-place-hyp]").forEach((chip) => {
+      let suppressClick = false;
+      chip.addEventListener("click", (e) => {
+        if (suppressClick) { suppressClick = false; return; }
+        if (placeState && placeState.chip === chip) {
+          endPlacing();
+          placeStatus("Cancelled. Nothing was saved.");
+          return;
+        }
+        startPlacing(chip, "pick");
+        if (e.detail === 0) { // keyboard: go straight to the first place
+          const first = mb.querySelector("[data-place-target]");
+          if (first) first.focus();
+        }
+      });
+      chip.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || chip.getAttribute("aria-busy") === "true") return;
+        const sx = ev.clientX, sy = ev.clientY;
+        let dragging = false;
+        const move = (e) => {
+          if (!dragging) {
+            if (Math.hypot(e.clientX - sx, e.clientY - sy) < 6) return;
+            dragging = true;
+            startPlacing(chip, "drag");
+            const ghost = document.createElement("div");
+            ghost.className = "place-ghost";
+            ghost.textContent = chip.dataset.placeHyp;
+            document.body.appendChild(ghost);
+            placeState.ghost = ghost;
+            mb.classList.add("is-dragging");
+            placeState.raf = requestAnimationFrame(placeAutoScroll);
+          }
+          const st = placeState;
+          if (!st) return;
+          e.preventDefault();
+          st.x = e.clientX;
+          st.y = e.clientY;
+          st.ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 10}px)`;
+          const under = document.elementFromPoint(e.clientX, e.clientY);
+          const t = under && under.closest("[data-place-target]");
+          const over = t && mb.contains(t) ? t : null;
+          if (over !== st.over) {
+            if (st.over) st.over.classList.remove("is-drop-over");
+            if (over) over.classList.add("is-drop-over");
+            st.over = over;
+          }
+        };
+        const up = (e) => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
+          if (!dragging) return; // a plain click: the click handler picks the hypothesis up
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 0);
+          const target = placeState && placeState.over;
+          if (target && e.type === "pointerup") placeOn(target);
+          else {
+            endPlacing();
+            placeStatus("Not placed: drop it on a highlighted place.");
+          }
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+      });
+    });
+  }
+
+  async function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
     const ws = state.workspace || { papers: [], claims: [], hypotheses: [] };
     const paper = (ws.papers || []).find((p) => p.id === paperId);
     if (!paper) {
       showToast(`Document '${paperId}' not found in vault.`, "warn");
       return;
     }
+    try {
+      await ensurePaperPages(paper);
+    } catch (err) {
+      showToast(`Could not load pages: ${err.message}`, "error");
+    }
 
     const pages = paper.pages || [];
     const curPgObj = pages.find((pg) => pg.page === activePage) || pages[0] || { page: 1, text: "No text extracted." };
+    const fmt = docFormat(paper);
+    const isImage = fmt.kind === "image";
+    // Live app: the stored original from the server. Static demo and snapshots: embedded copy.
+    const imgSrc = isImage ? (state.isSnapshot ? paper.original_data_url : paper.original_url || paper.original_data_url) || "" : "";
+    const PART = fmt.unit === "section" ? "Section" : "Page";
+    const part = PART.toLowerCase();
+    const docNotes = notesFor(paper.id);
+    const canWrite = !state.isSnapshot;
     const hasPdf = Boolean(paper.has_pdf && paper.pdf_url && !state.isSnapshot);
-    const readerMode = opts.mode || (hasPdf ? "split" : "passages");
+    const canAttachPdf = !hasPdf && !isImage && fmt.unit === "page" && !state.isSnapshot && (!paper.origin_project || paper.origin_project === (state.activeSpaceId || "default"));
+    const readerMode = isImage ? "image" : opts.mode || (hasPdf ? "split" : "passages");
     const pdfScale = Number(opts.scale || 1.15);
     const focusHyp = opts.focusHypothesis || "ALL";
 
@@ -3072,7 +5611,7 @@
       <div class="reader-hyp-ribbon">
         <div class="reader-hyp-row">
           <span style="font-size:12px;font-weight:700;">Document Hypothesis Map:</span>
-          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet — click <strong>Pin Claim / Hypothesis</strong> on any paragraph below.</span>` : ""}
+          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet. Use <strong>Use this paragraph</strong> next to any paragraph below.</span>` : ""}
           ${supOrigin.map((g) => `<button type="button" class="badge badge-success" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to supporting passage on p.${g.firstPage}">+ ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
           ${conOrigin.map((g) => `<button type="button" class="badge badge-danger" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to contradicting passage on p.${g.firstPage}">− ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
         </div>
@@ -3086,8 +5625,17 @@
       ? [{ id: "FOCUS", title: "Focused Quote", statement: "Jumped from Hypothesis / Proof Link", quote: highlightQuote, supports: [], contradicts: [], verified: true, status: "approved" }, ...pageClaims]
       : pageClaims;
 
+    // Hypotheses that point at this document, page or paragraph (W3C-style locators, see hypothesis_provenance.py)
+    const refsHere = (ws.hypotheses || []).flatMap((h) => (h.source_refs || []).filter((r) => r.paper_id === paper.id).map((r) => ({ h, r })));
+    const refBadge = ({ h, r }) => `<span class="badge badge-muted ref-badge" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
+    const docLevelRefs = refsHere.filter(({ r }) => !r.page || (r.page === curPgObj.page && !r.paragraph));
+    const noteChip = (a) => `<button type="button" class="note-chip" data-note-open="${esc(a.id)}" title="${esc(a.note.slice(0, 160))}">Note ${esc(a.id)}</button>`;
+    // Notes on the whole document, or on this page/section without a paragraph.
+    const looseNotes = docNotes.filter((a) => !a.region && (a.page === null || (a.page === curPgObj.page && !a.paragraph)));
     const passagesHtml = paragraphs.map((pText, pIdx) => {
       const { html, matchedClaims } = highlightParagraphHtml(pText, extraSearchClaims);
+      const paraRefs = refsHere.filter(({ r }) => r.page === curPgObj.page && r.paragraph === pIdx + 1);
+      const paraNotes = docNotes.filter((a) => a.page === curPgObj.page && a.paragraph === pIdx + 1);
       const isFocused = highlightQuote && pText.toLowerCase().includes(highlightQuote.slice(0, 28).toLowerCase());
       const hasSup = matchedClaims.some((c) => (c.supports || []).length > 0);
       const hasCon = matchedClaims.some((c) => (c.contradicts || []).length > 0);
@@ -3096,24 +5644,35 @@
         .filter((c) => c.id !== "FOCUS")
         .map((c) => {
           const hTags = [
-            ...(c.supports || []).map((h) => `<span class="badge badge-success" data-open-hyp-editor="${esc(h)}" style="cursor:pointer;">+ ${esc(h)}</span>`),
-            ...(c.contradicts || []).map((h) => `<span class="badge badge-danger" data-open-hyp-editor="${esc(h)}" style="cursor:pointer;">− ${esc(h)}</span>`),
+            ...(c.supports || []).map((h) => `<span class="badge badge-success" data-hyp-card="${esc(h)}" style="cursor:pointer;" title="Open hypothesis card">+ ${esc(h)}</span>`),
+            ...(c.contradicts || []).map((h) => `<span class="badge badge-danger" data-hyp-card="${esc(h)}" style="cursor:pointer;" title="Open hypothesis card">− ${esc(h)}</span>`),
           ].join(" ");
-          return `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}" style="padding:2px 6px;min-height:24px;"><strong>${esc(c.id)}</strong></button> ${hTags}`;
+          return `<button type="button" class="btn btn-ghost btn-sm" data-doc-jump-claim="${esc(c.id)}"><strong>${esc(c.id)}</strong></button> ${hTags}`;
         })
         .join(" ");
 
       return `
-        <div class="${cardCls}" data-para-idx="${pIdx}" ${isFocused ? 'data-para-focused="1"' : ""}>
+        <div class="${cardCls}" data-para-idx="${pIdx}" ${canWrite ? `data-place-target="paragraph" data-drop-hint="Paragraph ${pIdx + 1}"` : ""} ${isFocused ? 'data-para-focused="1"' : ""}>
+          <span class="para-num" title="Paragraph ${pIdx + 1} in ${part} ${curPgObj.page}. Hypotheses and notes can point exactly here.">¶${pIdx + 1}</span>
           <div style="white-space:pre-wrap;">${html}</div>
           <div class="reader-passage-footer">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-              ${badgeLinks || `<span class="muted" style="font-size:11px;">Unannotated paragraph</span>`}
+              ${paraRefs.map(refBadge).join(" ")}
+              ${paraNotes.map(noteChip).join(" ")}
+              ${badgeLinks || (paraRefs.length || paraNotes.length ? "" : `<span class="muted" style="font-size:12px;">No hypothesis points here yet</span>`)}
             </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              ${!state.isSnapshot ? `<button type="button" class="btn btn-secondary btn-sm" data-pin-para="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">+ Pin Claim / Hyp</button>` : ""}
-              <button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}" style="min-height:26px;padding:2px 8px;font-size:11px;">Ask Copilot</button>
-            </div>
+            ${state.isSnapshot
+              ? `<button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}">Ask AI</button>`
+              : `<details class="row-menu para-menu">
+                  <summary class="btn btn-ghost btn-sm" aria-label="Use paragraph ${pIdx + 1} for a hypothesis">Use this paragraph ▾</summary>
+                  <div class="row-menu-popover">
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-new-hyp-para="${pIdx}" title="Open the hypothesis editor with this paragraph as its first source">Start a new hypothesis here</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-pin-para="${pIdx}" title="Save a word-for-word quote from this paragraph as evidence for or against a hypothesis">Quote it as evidence…</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-ref-para="${pIdx}" title="Note that a hypothesis is based on this paragraph, page or document (no quote needed)">Mark as basis of a hypothesis…</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-note-para="${pIdx}" title="Write down what you noticed here. A note is not evidence and changes no hypothesis.">Add a note…</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-para-copilot="${pIdx}">Ask AI about it</button>
+                  </div>
+                </details>`}
           </div>
         </div>`;
     }).join("");
@@ -3122,11 +5681,11 @@
     const pinFormHtml = `
       <div class="profile-card hidden" data-pin-form-box style="margin-top:8px;border-left:4px solid var(--accent);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong>Anchor Passage to Claim / Hypothesis (Page ${curPgObj.page})</strong>
+          <strong>Anchor Passage to Claim / Hypothesis (${PART} ${curPgObj.page})</strong>
           <button type="button" class="btn btn-ghost btn-sm" data-pin-cancel>Cancel</button>
         </div>
         <form data-pin-form style="display:flex;flex-direction:column;gap:6px;">
-          <textarea name="quote" rows="2" placeholder="Verbatim quote on page ${curPgObj.page}…" required></textarea>
+          <textarea name="quote" rows="2" placeholder="Verbatim quote on ${part} ${curPgObj.page}…" required></textarea>
           <input type="text" name="statement" placeholder="Concise claim summary / scientific takeaway…" required />
           <div class="two-col-grid">
             <select name="hypothesis_id">${hypOpts}</select>
@@ -3141,27 +5700,94 @@
       </div>
     `;
 
+    const hypLinkOpts = `<option value="">No, just a note</option>` + (ws.hypotheses || []).filter((h) => !h.readonly_ref).map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("");
+    const noteFormHtml = canWrite ? `
+      <div class="profile-card hidden note-form-box" data-note-form-box>
+        <div class="note-form-head"><strong>Add a note</strong><button type="button" class="icon-btn" data-note-cancel aria-label="Close" title="Close">×</button></div>
+        <form data-note-form class="form-stack">
+          <div class="muted" data-note-target></div>
+          <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="5000" required placeholder="e.g., The y-axis is logarithmic, so the dip is smaller than it looks."></textarea></label>
+          <label class="field"><span>Does it concern a hypothesis? <span class="muted">(optional)</span></span><select name="link">${hypLinkOpts}</select></label>
+          <div class="form-actions"><button type="button" class="btn btn-ghost" data-note-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save note</button></div>
+        </form>
+      </div>` : "";
+    const notePanelHtml = `<div class="profile-card hidden note-panel" data-note-panel aria-live="polite"></div>`;
+    const selectionBarHtml = canWrite ? `
+      <div class="selection-bar hidden" data-selection-bar>
+        <span class="muted" data-selection-preview></span>
+        <button type="button" class="btn btn-secondary btn-sm" data-sel-quote>Quote it as evidence…</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sel-note>Add a note…</button>
+      </div>` : "";
+    const imagePaneHtml = isImage ? `
+      <div class="image-reader">
+        ${imgSrc
+          ? `<div class="image-stage${canWrite ? " can-draw" : ""}" data-image-stage>
+              <img src="${esc(imgSrc)}" alt="${esc(paper.title)}" draggable="false" />
+              <div class="image-overlay" data-image-overlay>
+                ${docNotes.filter((a) => a.region).map((a) => {
+                  const m = /^xywh=percent:([0-9.]+),([0-9.]+),([0-9.]+),([0-9.]+)$/.exec(a.region);
+                  if (!m) return "";
+                  return `<button type="button" class="note-box" data-note-open="${esc(a.id)}" style="left:${m[1]}%;top:${m[2]}%;width:${m[3]}%;height:${m[4]}%;" aria-label="Note ${esc(a.id)}: ${esc(a.note.slice(0, 80))}"><span class="note-box-num">${docNotes.indexOf(a) + 1}</span></button>`;
+                }).join("")}
+              </div>
+            </div>`
+          : `<div class="profile-card">This image is not part of this export. Open the project in the app to see it.</div>`}
+        <div class="image-notes">
+          <div class="section-label" style="margin-top:0;">Notes on this image (${docNotes.length})</div>
+          ${docNotes.length
+            ? `<ol class="note-list">${docNotes.map((a) => `<li><button type="button" class="link-btn" data-note-open="${esc(a.id)}">${esc(a.id)}</button> <span class="muted">${a.region ? "box" : "whole image"}</span> · ${esc(a.note.slice(0, 120))}${a.note.length > 120 ? "…" : ""}</li>`).join("")}</ol>`
+            : `<p class="muted">No notes yet.${canWrite ? " Drag a box on the image to add one." : ""}</p>`}
+          ${canWrite ? `<button type="button" class="btn btn-secondary btn-sm" data-note-whole>Add a note to the whole image…</button>` : ""}
+          ${notePanelHtml}
+          ${noteFormHtml}
+        </div>
+      </div>` : "";
+
     const pdfPaneHtml = `
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
           <span class="badge badge-info">Open-Source Mozilla PDF.js (Apache-2.0 · Local)</span>
           <div style="display:flex;gap:4px;align-items:center;">
-            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="out" style="min-height:26px;padding:2px 8px;">−</button>
-            <span class="mono" style="font-size:11.5px;">${Math.round(pdfScale * 100)}%</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="in" style="min-height:26px;padding:2px 8px;">+</button>
-            <a class="btn btn-ghost btn-sm" href="${esc(paper.pdf_url)}" target="_blank" rel="noopener noreferrer" style="min-height:26px;padding:2px 8px;">Raw PDF ↗</a>
+            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="out">−</button>
+            <span class="mono" style="font-size:12px;">${Math.round(pdfScale * 100)}%</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-pdf-zoom="in">+</button>
+            <a class="btn btn-ghost btn-sm" href="${esc(paper.pdf_url)}" target="_blank" rel="noopener noreferrer">Raw PDF ↗</a>
           </div>
         </div>
         <div class="pdf-viewer-shell" data-pdf-stage></div>
-        <div class="muted" style="font-size:11px;margin-top:4px;">Tip: Highlight any phrase on the PDF to pin it as a verified claim or hypothesis.</div>
+        ${selectionBarHtml}
+        <div class="muted" style="font-size:12px;margin-top:4px;">Tip: mark a passage in the PDF to quote it as evidence or to add a note.</div>
       </div>`;
 
-    const bodyLayoutHtml =
-      readerMode === "split" && hasPdf
-        ? `<div class="reader-split">${pdfPaneHtml}<div><div class="section-label" style="margin-top:0;">Paragraphs &amp; Hypothesis Links (Page ${curPgObj.page})</div><div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}</div></div>`
+    // CT-B42: a heading for the page shown, which is also where a hypothesis is dropped to point at
+    // the whole page, and a tray of hypotheses to drag onto a paragraph, the page or the title.
+    const pageHeadHtml = `<div class="reader-page-head" ${canWrite ? `data-place-target="page" data-drop-hint="Whole ${part}"` : ""}>${PART} ${curPgObj.page}</div>`;
+    const placeable = canWrite ? (ws.hypotheses || []).filter((h) => !h.readonly_ref) : [];
+    const placeWhere = isImage ? "the document title (the whole image)" : "a paragraph, the page heading or the document title";
+    const placeTrayHtml = !canWrite ? "" : `
+      <div class="place-tray" data-place-tray data-paper-id="${esc(paper.id)}">
+        <div class="place-tray-head">
+          <strong>Place a <span class="term" data-term="hypothesis">hypothesis</span> in this document</strong>
+          ${placeable.length > 8 ? `<input type="search" class="place-filter" data-place-filter aria-label="Find a hypothesis to place" placeholder="e.g., H-002 or centroid" />` : ""}
+          <details class="learn-more"><summary>How does this work?</summary>
+            <p>Drag a hypothesis onto ${placeWhere}. It then points at exactly that place: the hypothesis card lists it, the reader shows it next to the place, and the map draws a dotted “based on” line to this document. It is saved as a new version, and Undo takes it back.</p>
+            <p>Without a mouse: click a hypothesis (or press Enter on it), then click the place (or press Tab to reach it and Enter). Esc cancels. The menu <em>Use this paragraph</em> → <em>Mark as basis of a hypothesis…</em> does the same with a short note.</p>
+          </details>
+        </div>
+        ${placeable.length
+          ? `<div class="place-chips">${placeable.map((h) => `<button type="button" class="place-chip" data-place-hyp="${esc(h.id)}" data-no-busy aria-pressed="false" title="${esc(`${h.id} · ${h.title}`)}" aria-label="${esc(`${h.id}: ${h.title}. Drag it onto ${placeWhere}, or press Enter and then choose the place.`)}"><span class="place-dot" style="background:${HYP_STATUS_COLOR[h.status] || HYP_STATUS_COLOR.untested}" aria-hidden="true"></span><span class="place-chip-id">${esc(h.id)}</span><span class="place-chip-title">${esc(h.title)}</span></button>`).join("")}</div>`
+          : `<p class="muted place-empty">There is no hypothesis yet. ${isImage ? "Write one in 2 Hypotheses first." : "Choose <em>Use this paragraph</em> → <em>Start a new hypothesis here</em> next to a paragraph."}</p>`}
+        <div class="muted place-status" data-place-status aria-live="polite"></div>
+      </div>`;
+    const notesStripHtml = looseNotes.length ? `<div class="reader-help"><strong>Notes on this ${looseNotes.some((a) => a.page === null) ? "document" : part}:</strong> ${looseNotes.map(noteChip).join(" ")}</div>` : "";
+    const sideForms = isImage ? "" : `${notePanelHtml}${noteFormHtml}`;
+    const bodyLayoutHtml = isImage
+      ? imagePaneHtml
+      : readerMode === "split" && hasPdf
+        ? `<div class="reader-split">${pdfPaneHtml}<div>${pageHeadHtml}<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}</div></div>`
         : readerMode === "pdf" && hasPdf
-          ? `${pdfPaneHtml}${pinFormHtml}`
-          : `<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}`;
+          ? `${pageHeadHtml}${pdfPaneHtml}${pinFormHtml}${sideForms}`
+          : `${pageHeadHtml}<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}`;
 
     const modeButtons = hasPdf
       ? `<div class="segmented" data-reader-modes>
@@ -3169,36 +5795,48 @@
            <button type="button" class="seg-btn${readerMode === "pdf" ? " active" : ""}" data-rmode="pdf">Original PDF (PDF.js)</button>
            <button type="button" class="seg-btn${readerMode === "passages" ? " active" : ""}" data-rmode="passages">Annotated Passages</button>
          </div>`
-      : `<span class="badge badge-muted">Extracted Pages Mode (Upload .pdf in Papers &amp; Search for visual PDF overlay)</span>`;
+      : canAttachPdf ? `<button type="button" class="btn btn-secondary btn-sm" data-reader-attach-pdf="${esc(paper.id)}">+ Add the PDF for this document</button>` : "";
+    const readerHelpHtml = isImage
+      ? `<div class="reader-help"><strong>An image has no text to quote.</strong> ${canWrite ? "Drag a box on the image to write a <span class=\"term\" data-term=\"annotation\">note</span> about that region, or add a note to the whole image. A note can name the hypothesis it concerns." : "Click a box to read its note."}</div>`
+      : fmt.unit === "section"
+        ? `<div class="reader-help"><strong>This ${esc(fmt.label)} has no fixed pages,</strong> so it is split into sections at its headings and places are given as section numbers (§). <em>Use this paragraph</em> starts a hypothesis, quotes it as evidence, marks it as a basis or adds a note.</div>`
+        : hasPdf
+      ? `<div class="reader-help"><strong>Link this document to a hypothesis:</strong> select text in the PDF to quote it as evidence, or switch to the text view and use <em>Use this paragraph</em> to start a new hypothesis, quote it, or mark it as a basis.</div>`
+      : paper.has_pdf && state.isSnapshot
+        ? `<div class="reader-help"><strong>You are reading the text taken from the PDF.</strong> The PDF itself opens only in the app on your own computer; this online demo shows its text, page by page, with the same quotes.</div>`
+      : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. <em>Use this paragraph</em> next to each paragraph starts a new hypothesis there, saves a word-for-word quote as evidence, or marks the paragraph, page or document as a basis. ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
 
     openModal(
-      `Document Reader — ${paper.id} (Page ${curPgObj.page}/${pages.length || 1})`,
+      isImage ? `Document Reader — ${paper.id} · image` : `Document Reader — ${paper.id} · ${part} ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} ${partWord(fmt, pages.length)}${fmt.unit === "page" ? " with text" : ""})` : ""}`,
       `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="badge ${paper.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(paper.tlp)}</span>
-            ${hasPdf ? `<span class="badge badge-success">PDF Archived</span>` : ""}
+            ${formatBadge(paper)}
+            ${!isImage && paper.original_url && fmt.tag === "DOCX" && canWrite ? `<a class="link-btn" href="${esc(paper.original_url)}" download>Download the Word file</a>` : ""}
             <span class="muted" style="font-size:12px;">${esc((paper.authors || []).join(", "))} (${esc(paper.year)})</span>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <select data-reader-hyp-filter aria-label="Filter highlighted hypothesis" style="padding:3px 8px;font-size:12px;">
+            ${isImage ? "" : `<select data-reader-hyp-filter aria-label="Filter highlighted hypothesis" style="padding:3px 8px;font-size:12px;">
               <option value="ALL">Highlight: All Hypotheses (${allLinkedHypIds.length})</option>
               ${allLinkedHypIds.map((hid) => `<option value="${esc(hid)}" ${focusHyp === hid ? "selected" : ""}>Focus: ${esc(hid)}</option>`).join("")}
-            </select>
+            </select>`}
             ${modeButtons}
           </div>
         </div>
-        <h3 style="margin:0 0 8px;">${esc(paper.title)}</h3>
-        ${originRibbonHtml}
-        <div class="reader-toolbar">
-          <div class="doc-page-pills" style="margin:0;">
-            ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">Page ${pg.page}</button>`).join("")}
-          </div>
+        <h3 class="reader-doc-title" ${canWrite ? `data-place-target="document" data-drop-hint="Whole document"` : ""}>${esc(paper.title)}</h3>
+        ${isImage ? "" : originRibbonHtml}
+        ${placeTrayHtml}
+        ${isImage ? "" : `<div class="reader-toolbar">
+          ${readerPagerHtml(pages, curPgObj.page, PART)}
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Reflect Page ${curPgObj.page} (AI)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Reflect ${PART} ${curPgObj.page} (AI)</button>
             <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Hypothesis Matrix →</button>
           </div>
-        </div>
+        </div>`}
+        ${readerHelpHtml}
+        ${isImage ? "" : notesStripHtml}
+        ${docLevelRefs.length ? `<div class="reader-help"><strong>Hypotheses based on this ${docLevelRefs.some(({ r }) => !r.page) ? "document" : "page"}:</strong> ${docLevelRefs.map(refBadge).join(" ")}</div>` : ""}
         ${bodyLayoutHtml}
       `,
       true
@@ -3214,10 +5852,205 @@
       box.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
 
+    // ---- Notes (CT-052): one form for paragraph, passage, image box and whole document.
+    const reopenReader = () => openDocumentReaderModal(paper.id, curPgObj.page, "", { ...opts, mode: readerMode === "image" ? undefined : readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+    const placeContext = { paperId: paper.id, page: curPgObj.page, part, reopen: reopenReader };
+    bindPlaceTray(mb, placeContext);
+    let pendingNote = null;
+    const describeNoteTarget = (t) => {
+      if (t.region) return "A note on the box you drew.";
+      if (isImage) return "A note on the whole image.";
+      const where = t.page ? `${part} ${t.page}${t.paragraph ? `, paragraph ${t.paragraph}` : ""}` : "the whole document";
+      return t.exact ? `A note on the passage “${t.exact.slice(0, 120)}${t.exact.length > 120 ? "…" : ""}” (${where}).` : `A note on ${where}.`;
+    };
+    const openNoteForm = (target) => {
+      const box = mb.querySelector("[data-note-form-box]");
+      if (!box) return;
+      pendingNote = target;
+      mb.querySelector("[data-note-panel]")?.classList.add("hidden");
+      box.querySelector("[data-note-target]").textContent = describeNoteTarget(target);
+      box.classList.remove("hidden");
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      box.querySelector("textarea").focus();
+    };
+    const closeNoteForm = () => {
+      const box = mb.querySelector("[data-note-form-box]");
+      if (box) box.classList.add("hidden");
+      mb.querySelector("[data-drawing-box]")?.remove();
+      pendingNote = null;
+    };
+    mb.querySelectorAll("[data-note-cancel]").forEach((b) => b.addEventListener("click", closeNoteForm));
+    const noteForm = mb.querySelector("[data-note-form]");
+    if (noteForm) {
+      noteForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (!pendingNote) return;
+        const fd = new FormData(noteForm);
+        const submitBtn = noteForm.querySelector("button[type=submit]");
+        await runBusy(submitBtn, "Saving…", async () => {
+          try {
+            const res = await apiPost("/api/annotations/create", {
+              space_id: state.activeSpaceId || "default",
+              source: paper.id,
+              ...pendingNote,
+              note: String(fd.get("note") || ""),
+              links: fd.get("link") ? [String(fd.get("link"))] : [],
+              researcher: $("activeUserInput").value.trim() || "researcher",
+            });
+            state.workspace = res.workspace;
+            renderAll();
+            const a = res.annotation;
+            showToast(a.exact && a.quote_found === false
+              ? `Saved ${a.id}. The marked passage was not found word for word in the archived text; the note shows this.`
+              : `Saved ${a.id}.`, a.exact && a.quote_found === false ? "warn" : "success");
+            reopenReader();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+      });
+    }
+    // Text marked inside a paragraph is remembered, so "Add a note…" can point at that passage.
+    let lastParaSelection = null;
+    mb.querySelectorAll(".reader-passage-card").forEach((cardEl) => cardEl.addEventListener("mouseup", () => {
+      const txt = (window.getSelection() ? window.getSelection().toString() : "").trim();
+      lastParaSelection = txt.length >= 3 ? { idx: Number(cardEl.dataset.paraIdx), text: txt } : null;
+    }));
+    mb.querySelectorAll("[data-note-para]").forEach((btn) => btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.notePara || 0);
+      const exact = lastParaSelection && lastParaSelection.idx === idx ? lastParaSelection.text : "";
+      openNoteForm({ page: curPgObj.page, paragraph: idx + 1, exact });
+    }));
+    mb.querySelectorAll("[data-note-whole]").forEach((btn) => btn.addEventListener("click", () => openNoteForm({})));
+
+    // A passage marked in the PDF: quote it as evidence or write a note about it.
+    let pendingSelection = "";
+    const selBar = mb.querySelector("[data-selection-bar]");
+    const showSelectionChoice = (text) => {
+      if (!selBar) return;
+      pendingSelection = text;
+      selBar.querySelector("[data-selection-preview]").textContent = `Marked: “${text.slice(0, 80)}${text.length > 80 ? "…" : ""}”`;
+      selBar.classList.remove("hidden");
+    };
+    if (selBar) {
+      selBar.querySelector("[data-sel-quote]").addEventListener("click", () => { selBar.classList.add("hidden"); openPinWithText(pendingSelection); });
+      selBar.querySelector("[data-sel-note]").addEventListener("click", () => { selBar.classList.add("hidden"); openNoteForm({ page: curPgObj.page, exact: pendingSelection }); });
+    }
+
+    // Draw a box on an image: press, drag, release. Coordinates are stored in percent of the
+    // image, so the box stays in place at any zoom or window size.
+    const overlay = mb.querySelector("[data-image-overlay]");
+    if (overlay && canWrite) {
+      let start = null, boxEl = null;
+      const pct = (ev) => {
+        const r = overlay.getBoundingClientRect();
+        return { x: Math.max(0, Math.min(100, ((ev.clientX - r.left) / r.width) * 100)), y: Math.max(0, Math.min(100, ((ev.clientY - r.top) / r.height) * 100)) };
+      };
+      const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+      overlay.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || ev.target.closest(".note-box")) return;
+        ev.preventDefault();
+        closeNoteForm();
+        start = pct(ev);
+        boxEl = document.createElement("div");
+        boxEl.className = "note-box is-drawing";
+        boxEl.dataset.drawingBox = "1";
+        overlay.appendChild(boxEl);
+        try { overlay.setPointerCapture(ev.pointerId); } catch (_) { /* synthetic or finished pointer */ }
+      });
+      overlay.addEventListener("pointermove", (ev) => {
+        if (!start || !boxEl) return;
+        const r = rectOf(start, pct(ev));
+        Object.assign(boxEl.style, { left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
+      });
+      const finish = (ev) => {
+        if (!start || !boxEl) return;
+        const r = rectOf(start, pct(ev));
+        start = null;
+        if (r.w < 1 || r.h < 1) {
+          boxEl.remove();
+          boxEl = null;
+          showToast("Drag a larger box to mark a region.", "info");
+          return;
+        }
+        const f = (v) => Math.round(v * 100) / 100;
+        const keep = boxEl;
+        boxEl = null;
+        openNoteForm({ region: `xywh=percent:${f(r.x)},${f(r.y)},${f(r.w)},${f(r.h)}` });
+        keep.classList.add("is-pending"); // stays visible until the note is saved or cancelled
+      };
+      overlay.addEventListener("pointerup", finish);
+      overlay.addEventListener("pointercancel", () => { start = null; boxEl?.remove(); boxEl = null; });
+    }
+
+    // Read, change or remove one note.
+    const showNote = (id) => {
+      const a = docNotes.find((x) => x.id === id);
+      const panel = mb.querySelector("[data-note-panel]");
+      if (!a || !panel) return;
+      closeNoteForm();
+      mb.querySelectorAll(".note-box").forEach((b) => b.classList.toggle("is-active", b.dataset.noteOpen === id));
+      const where = a.region ? "box on the image" : a.page === null ? (isImage ? "whole image" : "whole document") : `${PART} ${a.page}${a.paragraph ? `, paragraph ${a.paragraph}` : ""}`;
+      const when = (a.updated_at || a.created_at || "").slice(0, 10);
+      panel.innerHTML = `
+        <div class="note-form-head"><strong>Note ${esc(a.id)}</strong><button type="button" class="icon-btn" data-note-panel-close aria-label="Close" title="Close">×</button></div>
+        <div class="muted">${esc(where)} · ${esc(a.updated_by || a.created_by)}${when ? ` · ${esc(when)}` : ""}${a.tlp !== paper.tlp ? ` · ${esc(TLP_PLAIN[a.tlp] || a.tlp)}` : ""}</div>
+        ${a.exact ? `<div class="quote-box">“${esc(a.exact)}”${a.quote_found === false ? ` <span class="badge badge-warn" title="This passage was not found word for word in the archived text of this ${esc(part)}">not found in the text</span>` : ""}</div>` : ""}
+        <div class="note-text" data-note-text>${esc(a.note)}</div>
+        ${a.links.length ? `<div>Concerns ${a.links.map((h) => `<span class="badge badge-muted" data-hyp-card="${esc(h)}" style="cursor:pointer;">${esc(h)}</span>`).join(" ")}</div>` : ""}
+        ${canWrite ? `<div class="form-actions"><button type="button" class="btn btn-ghost" data-note-delete>Remove</button><button type="button" class="btn btn-secondary" data-note-edit>Change the text</button></div>` : ""}`;
+      panel.classList.remove("hidden");
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      panel.querySelector("[data-note-panel-close]").addEventListener("click", () => {
+        panel.classList.add("hidden");
+        mb.querySelectorAll(".note-box.is-active").forEach((b) => b.classList.remove("is-active"));
+      });
+      const del = panel.querySelector("[data-note-delete]");
+      if (del) del.addEventListener("click", async () => {
+        if (!window.confirm(`Remove note ${a.id}? Its file is deleted; Git keeps the old version.`)) return;
+        await runBusy(del, "Removing…", async () => {
+          try {
+            const res = await apiPost("/api/annotations/delete", { space_id: state.activeSpaceId || "default", id: a.id, researcher: $("activeUserInput").value.trim() || "researcher" });
+            state.workspace = res.workspace;
+            renderAll();
+            showToast(`Removed ${a.id}.`, "success");
+            reopenReader();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+      });
+      const edit = panel.querySelector("[data-note-edit]");
+      if (edit) edit.addEventListener("click", () => {
+        const holder = panel.querySelector("[data-note-text]");
+        holder.innerHTML = `<form class="form-stack" data-note-edit-form><label class="field"><span>Note</span><textarea rows="3" maxlength="5000" required>${esc(a.note)}</textarea></label><div class="form-actions"><button type="button" class="btn btn-ghost" data-edit-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save the change</button></div></form>`;
+        edit.closest(".form-actions").classList.add("hidden");
+        const f = holder.querySelector("form");
+        f.querySelector("textarea").focus();
+        f.querySelector("[data-edit-cancel]").addEventListener("click", () => showNote(a.id));
+        f.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          await runBusy(f.querySelector("button[type=submit]"), "Saving…", async () => {
+            try {
+              const res = await apiPost("/api/annotations/update", { space_id: state.activeSpaceId || "default", id: a.id, note: f.querySelector("textarea").value, researcher: $("activeUserInput").value.trim() || "researcher" });
+              state.workspace = res.workspace;
+              renderAll();
+              showToast(`Changed ${a.id}.`, "success");
+              reopenReader();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          });
+        });
+      });
+    };
+    mb.querySelectorAll("[data-note-open]").forEach((b) => b.addEventListener("click", () => showNote(b.dataset.noteOpen)));
+    if (opts.openNote) showNote(opts.openNote);
+
     if (hasPdf && (readerMode === "split" || readerMode === "pdf")) {
       const stageHost = mb.querySelector("[data-pdf-stage]");
       if (stageHost) {
-        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => openPinWithText(selQuote));
+        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => showSelectionChoice(selQuote));
       }
       mb.querySelectorAll("[data-pdf-zoom]").forEach((zb) => {
         zb.addEventListener("click", () => {
@@ -3226,6 +6059,10 @@
         });
       });
     }
+
+    mb.querySelectorAll("[data-reader-attach-pdf]").forEach((btn) => {
+      btn.addEventListener("click", () => startAttachPdf(btn.dataset.readerAttachPdf, true));
+    });
 
     mb.querySelectorAll("[data-rmode]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -3254,6 +6091,19 @@
     mb.querySelectorAll("[data-doc-pg]").forEach((btn) => {
       btn.addEventListener("click", () => openDocumentReaderModal(paper.id, Number(btn.dataset.docPg || 1), "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp }));
     });
+    const pageInput = mb.querySelector(".doc-page-input");
+    if (pageInput) {
+      const go = () => {
+        const want = Number(pageInput.value);
+        if (!Number.isFinite(want)) return;
+        // Pages without text are not in the list: go to the nearest page that has text.
+        const target = pages.reduce((best, pg) => (Math.abs(pg.page - want) < Math.abs(best - want) ? pg.page : best), pages[0].page);
+        if (target !== curPgObj.page) openDocumentReaderModal(paper.id, target, "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+        else pageInput.value = String(target);
+      };
+      pageInput.addEventListener("change", go);
+      pageInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+    }
     mb.querySelectorAll("[data-doc-jump-claim]").forEach((btn) => {
       btn.addEventListener("click", () => openClaimProofModal(btn.dataset.docJumpClaim));
     });
@@ -3267,10 +6117,83 @@
         await runConsequenceSimulation(hid, null);
       });
     });
+    // One menu per paragraph; opening one closes the others, choosing an item closes it.
+    const paraMenus = mb.querySelectorAll("details.para-menu");
+    // The paragraph list scrolls inside the dialog, which would cut off a menu near its edges, so
+    // the menu is placed relative to the window (below its button, or above if there is no room)
+    // and closes as soon as anything scrolls.
+    const placeParaMenu = (d) => {
+      const pop = d.querySelector(".row-menu-popover");
+      const r = d.querySelector("summary").getBoundingClientRect();
+      pop.classList.add("is-floating");
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      const roomBelow = r.bottom + 4 + h <= window.innerHeight - 8;
+      pop.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+      pop.style.top = `${roomBelow ? r.bottom + 4 : Math.max(8, r.top - 4 - h)}px`;
+    };
+    paraMenus.forEach((d) => d.addEventListener("toggle", () => {
+      if (!d.open) return;
+      paraMenus.forEach((o) => o !== d && (o.open = false));
+      placeParaMenu(d);
+      document.addEventListener("scroll", () => { d.open = false; }, { capture: true, once: true });
+    }));
+    mb.querySelectorAll("details.para-menu .menu-item-btn").forEach((b) => b.addEventListener("click", () => {
+      const d = b.closest("details");
+      if (d) d.open = false;
+    }));
+    mb.querySelectorAll("[data-new-hyp-para]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.newHypPara || 0);
+        const ref = { paper_id: paper.id, page: curPgObj.page, paragraph: idx + 1, note: "" };
+        closeModal();
+        switchView("ach");
+        activateAchSubTab("ach-hypotheses");
+        openHypEditor(null);
+        if (paper.tlp) $("hypEditTlp").value = paper.tlp === "TLP:AMBER" ? "TLP:RED" : paper.tlp;
+        renderRefRows([ref]);
+        $("hypEditStatusMsg").textContent = `Based on ${paper.id} p.${curPgObj.page} ¶${idx + 1}. Write the statement and what would prove it wrong.`;
+        $("hypEditTitle").focus();
+      });
+    });
     mb.querySelectorAll("[data-pin-para]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.pinPara || 0);
         openPinWithText(paragraphs[idx] || curPgObj.text);
+      });
+    });
+    mb.querySelectorAll("[data-ref-para]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.refPara);
+        const cardEl = btn.closest(".reader-passage-card");
+        if (!cardEl || cardEl.querySelector(".ref-inline-form")) return;
+        const own = (ws.hypotheses || []).filter((h) => !h.readonly_ref);
+        if (!own.length) {
+          showToast("There is no hypothesis yet. Choose 'Start a new hypothesis here' in the same menu.", "info");
+          return;
+        }
+        const form = document.createElement("form");
+        form.className = "ref-inline-form";
+        form.innerHTML = `
+          <span class="muted" style="font-size:12px;">Mark page ${curPgObj.page}, paragraph ${idx + 1} as a basis of:</span>
+          <select required aria-label="Hypothesis">${own.map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("")}</select>
+          <input type="text" placeholder="why? (optional note)" aria-label="Note" />
+          <label class="checkbox-inline" title="Point at the page or the whole document instead of this paragraph"><select aria-label="Precision"><option value="paragraph">this paragraph</option><option value="page">whole page</option><option value="document">whole document</option></select></label>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-ref-cancel>Cancel</button>`;
+        cardEl.appendChild(form);
+        form.querySelector("[data-ref-cancel]").addEventListener("click", () => form.remove());
+        form.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const [hypSel, precSel] = form.querySelectorAll("select");
+          const level = precSel.value;
+          const ref = {
+            paper_id: paper.id,
+            page: level === "document" ? null : curPgObj.page,
+            paragraph: level === "paragraph" ? idx + 1 : null,
+            note: form.querySelector("input[type=text]").value.trim(),
+          };
+          await saveHypothesisRef(hypSel.value, ref, form.querySelector("button[type=submit]"), placeContext);
+        });
       });
     });
     mb.querySelectorAll("[data-para-copilot]").forEach((btn) => {
@@ -3361,7 +6284,7 @@
           : `Challenge ${targetId} with strongest counter-evidence and verify model suitability.`;
     }
     renderCopilotAwareness();
-    refreshOllamaRuntimeStatus();
+    onAssistantOpened();
   }
 
   function renderCopilotAwareness() {
@@ -3370,7 +6293,7 @@
     const tgt = state.copilotTarget;
     if (!tgt && $("copilotContextBadge")) {
       const spName = (ws.active_space && ws.active_space.name) || "Primary Project";
-      $("copilotContextBadge").textContent = `${spName} · ${(ws.hypotheses || []).length}H / ${(ws.papers || []).length}P + Codebase`;
+      $("copilotContextBadge").textContent = `Knows: ${spName} · ${(ws.hypotheses || []).length} hypotheses · ${(ws.papers || []).length} papers · code`;
     }
     let tlp = "TLP:CLEAR";
     if (tgt && tgt.type === "paper") {
@@ -3382,15 +6305,15 @@
     } else if (tgt && tgt.type === "claim") {
       const c = (ws.claims || []).find((x) => x.id === tgt.id);
       if (c) tlp = c.tlp;
-    } else if ((ws.papers || []).some((p) => p.tlp === "TLP:RED") || (ws.hypotheses || []).some((h) => h.tlp === "TLP:RED")) {
+    } else if (countPrivateItems(ws).total) {
       tlp = "TLP:RED";
     }
     const runs = (ws.benchmarks && ws.benchmarks.saved_local_runs) || [];
     const loc = runs.find((r) => r.model === model) || runs.find((r) => !String(r.origin || "").includes("frontier"));
     const isEdge = /7b|8b|3b|4b|edge|mini/i.test(model) && !/35b/i.test(model);
-    const localText = isEdge ? "Compact Edge (~50-65% est.)" : (loc ? `${loc.passed_cases}/${loc.total_cases} (${Math.round(loc.overall_score * 100)}%)` : "Local MoE");
+    const localText = isEdge ? "small model, est. 50–65% of test tasks" : (loc ? `passed ${loc.passed_cases} of ${loc.total_cases} test tasks` : "not benchmarked yet");
     const policy = tlp !== "TLP:CLEAR"
-      ? `<span class="badge badge-danger">${esc(tlp)} · Localhost Only</span>`
+      ? `<span class="badge badge-danger" title="${esc(tlp)}: this project contains private items">Private · this computer only</span>`
       : `<span class="badge badge-success">${esc(tlp)} · Cloud Eligible</span>`;
     const advice = tlp !== "TLP:CLEAR"
       ? "Confidential work stays strictly on local Ollama. Never escalated externally."
@@ -3399,11 +6322,265 @@
         : "Good for verbatim triage & reflection; escalate multi-paper formal schema extraction to Frontier.";
     $("copilotAwarenessBox").innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-        <strong>Self-Awareness: ${esc(model)} (${esc(localText)})</strong>
+        <strong title="Result of the AI Model Guide benchmark on this machine">${esc(model)} <span class="muted" style="font-weight:400;">· ${esc(localText)}</span></strong>
         ${policy}
       </div>
       <div class="muted">${esc(advice)}</div>
     `;
+  }
+
+  /* ---------------- Background jobs ---------------- */
+  function bindJobsAndSettings() {
+    document.querySelectorAll("[data-job-kind]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const params = {};
+        if (btn.dataset.jobMode) {
+          params.mode = btn.dataset.jobMode;
+          params.model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+        }
+        startJob(btn.dataset.jobKind, params);
+      });
+    });
+    $("deepSearchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = $("deepSearchInput").value.trim();
+      if (q) startJob("deep_search", { query: q });
+    });
+    $("jobsPill").addEventListener("click", () => switchView("settings"));
+    $("sysCheckBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Checking…", () => runSystemCheck(false)));
+    $("sysHelloBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Asking the model…", () => runSystemCheck(true)));
+    $("copyMcpConfigBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("mcpConfigSnippet").textContent);
+        showToast("MCP configuration copied.", "success");
+      } catch (_) {
+        showToast("Select the text and copy it manually.", "info");
+      }
+    });
+    $("copilotHandoffBtn").addEventListener("click", openFrontierHandoff);
+    if (!state.isSnapshot) refreshJobs();
+  }
+
+  async function startJob(kind, params = {}) {
+    if (state.isSnapshot) {
+      showToast("Background jobs need the local app (claimthinking serve).", "info");
+      return;
+    }
+    try {
+      const res = await apiPost("/api/jobs", { kind, space_id: state.activeSpaceId || "default", params });
+      showToast(`Started: ${res.job.title}. Progress is shown below and in the top bar.`, "success");
+      refreshJobs();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function refreshJobs() {
+    if (state.isSnapshot) return;
+    let jobs = [];
+    try {
+      jobs = (await apiGet(`/api/jobs?space=${encodeURIComponent(state.activeSpaceId || "default")}`)).jobs || [];
+    } catch (_) {
+      return;
+    }
+    const prevRunning = new Set((state.jobs || []).filter((j) => j.status === "running" || j.status === "queued").map((j) => j.id));
+    state.jobs = jobs;
+    renderJobs();
+    const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
+    const justFinished = jobs.filter((j) => prevRunning.has(j.id) && !(j.status === "running" || j.status === "queued"));
+    for (const j of justFinished) {
+      showToast(`${j.title}: ${j.status === "done" ? "finished" : j.status}.`, j.status === "done" ? "success" : "warn");
+      if (j.kind === "deep_search" && j.status === "done") showDeepSearchResult(j.id);
+    }
+    if (justFinished.some((j) => j.kind !== "deep_search")) {
+      try {
+        state.workspace = await apiGet(`/api/workspace?space=${encodeURIComponent(state.activeSpaceId || "default")}`);
+        renderAll();
+      } catch (_) {}
+    }
+    clearTimeout(state.jobsTimer);
+    if (running.length) state.jobsTimer = setTimeout(refreshJobs, 1000);
+  }
+
+  function renderJobs() {
+    const jobs = state.jobs || [];
+    const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
+    const pill = $("jobsPill");
+    if (running.length) {
+      const pct = running[0].total ? Math.round((running[0].done / running[0].total) * 100) : 0;
+      $("jobsPillText").textContent = `${running.length} job${running.length === 1 ? "" : "s"} running · ${pct}%`;
+      pill.classList.remove("hidden");
+    } else {
+      pill.classList.add("hidden");
+    }
+    const html = jobs.length
+      ? jobs.slice(0, 8).map((j) => {
+          const pct = j.total ? Math.round((j.done / j.total) * 100) : (j.status === "done" ? 100 : 0);
+          const active = j.status === "running" || j.status === "queued";
+          const badge = { done: "badge-success", failed: "badge-danger", cancelled: "badge-muted", interrupted: "badge-warn" }[j.status] || "badge-info";
+          return `<div class="job-row">
+            <div class="job-row-head">
+              <strong>${esc(j.title)}</strong>
+              <span class="badge ${badge}">${esc(j.status)}</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="progress-fill" style="width:${Math.max(2, pct)}%;"></div></div>
+            <div class="job-row-meta muted">
+              <span>${j.total ? `${j.done} / ${j.total}` : ""} ${esc(j.error || j.message || "")}</span>
+              ${active ? `<button type="button" class="btn btn-ghost btn-sm" data-cancel-job="${esc(j.id)}">Cancel</button>` : ""}
+              ${j.kind === "deep_search" && j.status === "done" ? `<button type="button" class="btn btn-ghost btn-sm" data-show-job="${esc(j.id)}">Show results</button>` : ""}
+            </div>
+          </div>`;
+        }).join("")
+      : `<p class="muted" style="font-size:13px;">No background jobs yet.</p>`;
+    ["jobsListCollect", "jobsListSettings"].forEach((id) => {
+      const box = $(id);
+      if (!box) return;
+      box.innerHTML = html;
+      box.querySelectorAll("[data-cancel-job]").forEach((b) => b.addEventListener("click", async () => {
+        try { await apiPost(`/api/jobs/${encodeURIComponent(b.dataset.cancelJob)}/cancel`, {}); } catch (_) {}
+        refreshJobs();
+      }));
+      box.querySelectorAll("[data-show-job]").forEach((b) => b.addEventListener("click", () => showDeepSearchResult(b.dataset.showJob)));
+    });
+    const ds = (state.workspace && state.workspace.digest_status) || null;
+    if (ds && $("digestStatusPill")) {
+      $("digestStatusPill").textContent = ds.digests
+        ? `${ds.digests} of ${ds.papers} documents summarized${ds.stale ? ` · ${ds.stale} outdated` : ""}`
+        : "No summaries yet";
+    }
+  }
+
+  async function showDeepSearchResult(jobId) {
+    let job;
+    try { job = (await apiGet(`/api/jobs/${encodeURIComponent(jobId)}`)).job; } catch (err) { showToast(err.message, "error"); return; }
+    const r = job.result || {};
+    const direct = (r.direct_hits || []).map((h) => `<div class="toulmin-card"><div class="toulmin-role">${esc(h.doc_id)} · p.${esc(h.page)}</div>${esc(h.excerpt)}</div>`).join("");
+    const drill = (r.drilldown || []).map((d) => d.passages.map((q) => `<div class="toulmin-card"><div class="toulmin-role">${esc(d.paper_id)} · p.${esc(q.page)} <span class="badge badge-info">found via summary</span></div>“${esc(q.quote)}”<div class="muted" style="font-size:12px;">More on pp. ${d.pages[0]}–${d.pages[1]} · <button type="button" class="btn btn-ghost btn-sm" data-open-doc="${esc(d.paper_id)}" data-doc-page="${q.page}">Open page</button></div></div>`).join("")).join("");
+    openModal(`Deep search: ${r.query || ""}`, `
+      <p class="muted">${esc(r.message || "")} · Searched ${r.papers ?? "?"} documents, ${r.digests_available ?? 0} with summaries.</p>
+      ${direct ? `<div class="section-label">Direct matches</div>${direct}` : ""}
+      ${drill ? `<div class="section-label">Found by following document summaries</div>${drill}` : ""}
+      ${!direct && !drill ? `<p><strong>Nothing found above the evidence threshold.</strong></p>` : ""}`);
+    $("modalBody").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, Number(b.dataset.docPage || 1), "")));
+  }
+
+  /* ---------------- Settings ---------------- */
+  function renderHelpView() {
+    const entries = Object.entries(GLOSSARY).sort((x, y) => x[1][0].localeCompare(y[1][0]));
+    $("glossaryList").innerHTML = entries.map(([k, g]) => `<details class="disclosure" id="term-${esc(k)}"><summary><span>${esc(g[0])}</span></summary><p style="margin:6px 0 2px;"><strong>${esc(g[1])}</strong></p><p class="muted" style="margin:0;">${esc(g[2])}</p></details>`).join("");
+  }
+
+  function renderSettingsView() {
+    const drawMcp = (rt) => {
+      const vault = (rt && rt.vault_root) || (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
+      const server = { command: (rt && rt.python) || "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] };
+      if (rt && rt.package_src) server.env = { PYTHONPATH: rt.package_src };
+      $("mcpConfigSnippet").textContent = JSON.stringify({ mcpServers: { claimthinking: server } }, null, 2);
+    };
+    drawMcp(state.sysRuntime);
+    if (!state.isSnapshot && !state.sysRuntime) {
+      apiGet("/api/system/runtime").then((rt) => { state.sysRuntime = rt; drawMcp(rt); }).catch(() => {});
+    }
+    renderJobs();
+    refreshJobs();
+  }
+
+  async function runSystemCheck(hello) {
+    if (state.isSnapshot) {
+      $("sysCheckResult").innerHTML = `<p class="muted">The system check needs the local app (<code>claimthinking serve</code>).</p>`;
+      return;
+    }
+    const model = $("sysHelloModel").value;
+    $("sysCheckBadge").textContent = hello ? "Asking the model…" : "Checking…";
+    $("sysCheckBadge").className = "badge badge-info";
+    try {
+      const r = await apiGet(`/api/system/check?hello=${hello ? 1 : 0}&model=${encodeURIComponent(model)}`);
+      const ok = r.ollama_reachable;
+      $("sysCheckBadge").textContent = ok ? "Local AI reachable" : "Not reachable";
+      $("sysCheckBadge").className = `badge ${ok ? "badge-success" : "badge-danger"}`;
+      const models = r.models || [];
+      if (models.length) {
+        const prev = model;
+        $("sysHelloModel").innerHTML = models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("");
+        if (prev && models.some((m) => m.name === prev)) $("sysHelloModel").value = prev;
+        $("sysHelloBtn").disabled = false;
+      }
+      const hw = r.hello_world;
+      $("sysCheckResult").innerHTML = `
+        <ul class="check-list">
+          <li>${ok ? "✅" : "❌"} Ollama at <code>${esc(r.ollama_endpoint)}</code> ${ok ? `answered in ${r.ping_ms} ms` : "did not answer. Install it from ollama.com and start it with <code>ollama serve</code>."}</li>
+          <li>${r.endpoint_is_local ? "✅ Runs on this computer: private items may be used." : "⚠️ Not on this computer: private (TLP:RED) items will not be sent there."}</li>
+          <li>${models.length ? `✅ ${models.length} model(s) installed: ${models.map((m) => esc(m.name)).join(", ")}` : "❌ No models installed. Example: <code>ollama pull qwen4:35b-a3b</code>"}</li>
+          ${hw ? `<li>${hw.ok ? `✅ ${esc(hw.model)} replied “${esc(hw.reply)}” in ${hw.seconds} s${hw.load_seconds ? ` (${hw.load_seconds} s of that was loading the model into memory)` : ""}` : `❌ ${esc(hw.model)} failed: ${esc(hw.error)}`}</li>` : ""}
+        </ul>`;
+    } catch (err) {
+      $("sysCheckBadge").textContent = "Check failed";
+      $("sysCheckBadge").className = "badge badge-danger";
+      $("sysCheckResult").innerHTML = `<p class="muted">${esc(err.message)}</p>`;
+    }
+  }
+
+  /* ---------------- Roadmap rows open their details ---------------- */
+  document.addEventListener("click", (e) => {
+    const feat = e.target.closest("[data-feature-id]");
+    if (feat && state.featureIndex) {
+      const f = state.featureIndex.get(feat.dataset.featureId);
+      if (!f) return;
+      openModal(`${f.id} · ${f.feature}`, `
+        <p><span class="badge ${f.status === "verified" ? "badge-success" : "badge-warn"}">${esc(f.status)}</span> <span class="muted">${esc(f.category || "")}</span></p>
+        <p>${esc(f.notes || "")}</p>
+        ${(f.modules || []).length ? `<div class="section-label">Where in the code</div><p class="mono">${esc(f.modules.join(", "))}</p>` : ""}`);
+      return;
+    }
+    const pdf = e.target.closest("[data-pdf-ref]");
+    if (pdf && state.pdfIndex) {
+      const it = state.pdfIndex.get(pdf.dataset.pdfRef);
+      if (!it) return;
+      openModal(`${it.ref} · ${it.requirement}`, `
+        <p><span class="badge badge-muted">${esc(it.theme || "")}</span> <span class="badge">${esc(it.status || "")}</span></p>
+        <p>${esc(it.detail || "")}</p>`);
+    }
+  });
+
+  /* ---------------- Frontier hand-off ---------------- */
+  function openFrontierHandoff() {
+    const msgs = (state.copilotMessages || []).filter((m) => m.text);
+    if (!msgs.length) {
+      showToast("Ask the assistant something first; then you can hand the chat over.", "info");
+      return;
+    }
+    const priv = countPrivateItems(state.workspace || {});
+    const sp = (state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "my project";
+    const transcript = msgs.slice(-12).map((m) => `${m.role === "user" ? "Me" : "Local model"}: ${m.text.replace(/\n\n\[Time:[^\]]*\]$/, "")}`).join("\n\n");
+    const prompt = `I am working on a research project ("${sp}"). A local AI model helped me so far, but I need deeper reasoning.\n\nPlease: (1) check the local model's answers for errors, (2) answer my last question more thoroughly, (3) say clearly what you are unsure about. Do not invent quotes or citations; ask me for the source text instead.\n\nConversation so far:\n\n${transcript}`;
+    openModal("Continue in a frontier model", `
+      <p class="muted" style="margin-top:0;">This copies your recent chat as a ready-to-paste prompt for Claude, ChatGPT, Gemini or similar. Nothing is sent automatically.</p>
+      ${priv.total ? `<div class="profile-card" style="border-left:4px solid var(--bad);margin-bottom:8px;"><strong>This project contains ${priv.total} private item(s).</strong> The chat may quote unpublished work. Cloud models are outside your computer. Read the text below and remove anything unpublished before copying.<label class="checkbox-inline" style="margin-top:6px;"><input type="checkbox" id="handoffConfirm" /> <span>I checked it: the text contains nothing I may not share.</span></label></div>` : ""}
+      <textarea id="handoffText" rows="12" style="width:100%;">${esc(prompt)}</textarea>
+      <div class="toolbar-group" style="margin-top:8px;"><button type="button" class="btn btn-primary btn-sm" id="handoffCopyBtn" ${priv.total ? "disabled" : ""}>Copy prompt</button></div>`);
+    const confirm = $("modalBody").querySelector("#handoffConfirm");
+    const btn = $("modalBody").querySelector("#handoffCopyBtn");
+    if (confirm) confirm.addEventListener("change", () => { btn.disabled = !confirm.checked; });
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("modalBody").querySelector("#handoffText").value);
+        showToast("Prompt copied. Paste it into your frontier model.", "success");
+      } catch (_) {
+        showToast("Select the text and copy it manually.", "info");
+      }
+    });
+  }
+
+  function countPrivateItems(ws) {
+    const isRed = (x) => x && x.tlp === "TLP:RED";
+    const papers = ((ws && ws.papers) || []).filter(isRed).length;
+    const claims = ((ws && ws.claims) || []).filter(isRed).length;
+    const hypotheses = ((ws && ws.hypotheses) || []).filter(isRed).length;
+    const parts = [];
+    if (papers) parts.push(`${papers} paper${papers === 1 ? "" : "s"}`);
+    if (claims) parts.push(`${claims} claim${claims === 1 ? "" : "s"}`);
+    if (hypotheses) parts.push(`${hypotheses} hypothes${hypotheses === 1 ? "is" : "es"}`);
+    return { total: papers + claims + hypotheses, papers, claims, hypotheses, breakdown: parts.join(", ") || "none" };
   }
 
   function copilotStorageKey() {
@@ -3433,6 +6610,7 @@
       state.copilotMessages = (chosen.messages || []).map((m) => ({
         role: m.role,
         text: m.content || m.text || "",
+        source: m.source || "",
         timing: m.timing,
         context_window: m.context_window,
       }));
@@ -3495,6 +6673,7 @@
     state.copilotMessages = (sess.messages || []).map((m) => ({
       role: m.role,
       text: m.content || m.text || "",
+      source: m.source || "",
       timing: m.timing,
       context_window: m.context_window,
     }));
@@ -3575,18 +6754,25 @@
 
     let used = 0;
     let measured = false;
+    let sent = true;
+    let overflow = false;
     let histTok = 0;
-    let wsTok = (state.copilotBaselineCtx && state.copilotBaselineCtx.used_tokens) || 950;
+    let wsTok = state.copilotBaselineCtx ? Number(state.copilotBaselineCtx.used_tokens || 0) : 0;
     let turnsCount = (state.copilotMessages || []).length;
     let trimmed = 0;
+    let compacted = 0;
 
     if (explicitMetrics && explicitMetrics.used_tokens) {
       used = Number(explicitMetrics.used_tokens) + draftTokens;
       measured = Boolean(explicitMetrics.measured);
+      sent = explicitMetrics.sent_to_model !== false;
+      overflow = Boolean(explicitMetrics.overflow);
       const bd = explicitMetrics.breakdown || {};
       wsTok = Number(bd.workspace_tokens_est || wsTok);
       histTok = Number(bd.history_tokens_est || 0);
       trimmed = Number(explicitMetrics.trimmed_turns || 0);
+      compacted = Number(explicitMetrics.compacted_turns || 0);
+      turnsCount = Math.max(0, Number(explicitMetrics.turns_in_window || 0) - 2);
     } else {
       histTok = (state.copilotMessages || []).reduce((acc, m) => acc + Math.ceil(String(m.text || "").length / 4) + 4, 0);
       used = wsTok + histTok + draftTokens;
@@ -3595,24 +6781,40 @@
     const pct = Math.min(100, (used / Math.max(1024, limit)) * 100);
     $("copilotCtxLabel").textContent = `${used.toLocaleString()} / ${limit.toLocaleString()} tokens`;
     const pctEl = $("copilotCtxPct");
-    pctEl.textContent = `${pct.toFixed(1)}%${measured ? " · measured" : " · est"}`;
-    pctEl.className = `mono badge ${pct > 85 ? "badge-danger" : pct > 65 ? "badge-warn" : "badge-muted"}`;
+    const kind = !sent ? "projected" : measured ? "measured" : "estimated";
+    pctEl.textContent = `${pct.toFixed(0)}% · ${kind}`;
+    pctEl.title = !sent
+      ? "The last answer did not come from a model, so nothing was sent. This shows what the next request would use."
+      : measured
+        ? "Exact token count reported by the local model."
+        : "Rough estimate (about 4 characters per token).";
+    pctEl.className = `mono badge ${overflow || pct > 85 ? "badge-danger" : pct > 65 ? "badge-warn" : "badge-muted"}`;
     const fill = $("copilotCtxFill");
     fill.style.width = `${Math.max(2, pct).toFixed(1)}%`;
-    fill.style.background = pct > 85 ? "var(--bad)" : pct > 65 ? "var(--warn)" : "var(--accent)";
-    $("copilotCtxDetail").textContent = `Space+Codebase: ~${wsTok} tok · Session history (${turnsCount} msgs): ~${histTok} tok${trimmed ? ` · Pruned ${trimmed} oldest turn(s)` : ""}`;
+    fill.style.background = overflow || pct > 85 ? "var(--bad)" : pct > 65 ? "var(--warn)" : "var(--accent)";
+    const notes = explicitMetrics
+      ? [`Last request: project data ~${wsTok.toLocaleString()} tok`, `${turnsCount} earlier msgs ~${histTok.toLocaleString()} tok`]
+      : [`Next request (estimate): project data ~${wsTok.toLocaleString()} tok`, `chat ~${histTok.toLocaleString()} tok`];
+    if (compacted) notes.push(`${compacted} older msgs summarized`);
+    if (trimmed) notes.push(`${trimmed} oldest msgs left out`);
+    if (overflow) notes.push("Too full: the model cuts off the start. Start a new chat.");
+    $("copilotCtxDetail").textContent = notes.join(" · ");
   }
 
   function renderCopilotMessages() {
     const msgs = state.copilotMessages || [];
     $("copilotMessagesBox").innerHTML = msgs.length
-      ? msgs.map((m) => `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}"><strong>${m.role === "user" ? "You" : "Claimthinking AI"}:</strong>\n${esc(m.text)}</div>`).join("")
+      ? msgs.map((m) => {
+          const offline = m.role !== "user" && m.source && !String(m.source).startsWith("ollama:");
+          const who = m.role === "user" ? "You" : offline ? "Offline summary (no AI model reached)" : "Claimthinking AI";
+          return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${esc(m.text)}</div>`;
+        }).join("")
       : `<div class="muted" style="font-size:13px;padding:6px;">Start asking about hypotheses, papers, PDFs, consequences, or code — your multi-turn session persists automatically across page reloads.</div>`;
     $("copilotMessagesBox").scrollTop = $("copilotMessagesBox").scrollHeight;
   }
 
-  function appendCopilotMessage(role, text) {
-    state.copilotMessages.push({ role, text });
+  function appendCopilotMessage(role, text, source) {
+    state.copilotMessages.push({ role, text, source: source || "" });
     renderCopilotMessages();
   }
 
@@ -3691,7 +6893,7 @@
         state.workspace.copilot_sessions = res.sessions;
         state.copilotSessions = res.sessions;
       }
-      appendCopilotMessage("assistant", `${res.reply}${timingNote}`);
+      appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "");
       renderCopilotSessionBar();
       renderCopilotContextMeter(res.context_window || null);
       if (res.ollama_status) renderOllamaStatusPills(res.ollama_status);
@@ -3708,7 +6910,7 @@
       clearInterval(timer);
       bar.classList.add("hidden");
       btn.disabled = false;
-      btn.textContent = "Ask Self-Aware Assistant";
+      btn.textContent = "Send";
     }
   }
 
@@ -3717,7 +6919,7 @@
     const lastUser = [...state.copilotMessages].reverse().find((m) => m.role === "user");
     const rationale = (lastUser && lastUser.text) || title;
     if (state.isSnapshot) {
-      showToast("Branch creation is available in local server mode only.", "warn");
+      showToast("Creating a branch needs the app installed on your computer.", "warn");
       return;
     }
     try {
@@ -3728,7 +6930,7 @@
         create_branch: createBranch,
         researcher: $("activeUserInput").value.trim() || "researcher",
       });
-      $("copilotDraftOutput").innerHTML = `<strong>${esc(res.branch)}</strong> · ${esc(res.note)}<pre class="quote-box mono" style="margin-top:6px;white-space:pre-wrap;font-size:11px;">${esc(res.markdown)}</pre>`;
+      $("copilotDraftOutput").innerHTML = `<strong>${esc(res.branch)}</strong> · ${esc(res.note)}<pre class="quote-box mono" style="margin-top:6px;white-space:pre-wrap;font-size:12px;">${esc(res.markdown)}</pre>`;
       showToast(res.branch_created ? `Created isolated branch ${res.branch}` : `Generated preview for ${res.branch}`, "success");
     } catch (err) {
       $("copilotDraftOutput").textContent = err.message;
@@ -3736,17 +6938,23 @@
     }
   }
 
-  function openModal(title, html, wide = false) {
+  // size: "form" for dialogs that ask for input (560 px), default for reading (780 px); wide for the reader.
+  function openModal(title, html, wide = false, size = "") {
+    endPlacing();
     $("modalTitle").textContent = title;
     $("modalBody").innerHTML = html;
     const dlg = $("modalBackdrop").querySelector(".modal-dialog");
-    if (dlg) dlg.classList.toggle("is-reader-wide", Boolean(wide));
+    if (dlg) {
+      dlg.classList.toggle("is-reader-wide", Boolean(wide));
+      dlg.classList.toggle("is-form", size === "form");
+    }
     $("modalBackdrop").classList.remove("hidden");
   }
   function closeModal() {
+    endPlacing();
     $("modalBackdrop").classList.add("hidden");
     const dlg = $("modalBackdrop").querySelector(".modal-dialog");
-    if (dlg) dlg.classList.remove("is-reader-wide");
+    if (dlg) dlg.classList.remove("is-reader-wide", "is-form");
   }
 
   document.addEventListener("DOMContentLoaded", init);

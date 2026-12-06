@@ -4,19 +4,31 @@
   "git": {
     "deploymentEnabled": false
   },
-  "installCommand": "echo 'Skipping package install for stdlib static build'",
-  "buildCommand": "PYTHONPATH=src python3 scripts/build_vercel_demo.py",
+  "installCommand": "echo 'Prebuilt static demo: nothing to install'",
+  "buildCommand": "test -f dist-vercel/index.html || (echo 'Build the demo locally first: python3 scripts/build_vercel_demo.py (see docs/DEPLOYMENT.md)' && exit 1)",
   "outputDirectory": "dist-vercel",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "X-Frame-Options", "value": "DENY" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
       ]
     }
   ]

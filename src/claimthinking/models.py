@@ -144,6 +144,10 @@ class PaperDocument:
     raw_markdown: str = ""
     file_path: str = ""
     pdf_path: str = ""
+    # MIME type of the file the text came from (see doc_formats.py) and, for images and Word
+    # files, the stored original next to the Markdown record.
+    source_format: str = ""
+    original_path: str = ""
     origin_project: str = ""
     provenance: ProvenanceRecord = field(default_factory=ProvenanceRecord)
 
@@ -231,6 +235,17 @@ class Hypothesis:
     raw_body: str = ""
     origin_project: str = ""
     readonly_ref: bool = False
+    # Provenance (who, when, on what basis, which earlier versions exist).
+    author: str = ""
+    last_edited_by: str = ""
+    created_at: str = ""
+    updated_at: str = ""
+    version: int = 1
+    change_note: str = ""
+    author_context: str = ""
+    source_refs: List[str] = field(default_factory=list)   # "[[PAPER]] p.4 ¶3 — note" locators
+    derived_from: List[str] = field(default_factory=list)  # hypothesis IDs this one was cloned/derived from
+    history_dir: str = ""                                    # where earlier versions are kept
 
 
 @dataclass

@@ -9,6 +9,7 @@ import re
 import tempfile
 import threading
 import time
+import traceback
 import urllib.parse
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -55,13 +56,29 @@ from .dms import (
     parse_bibtex_entries,
     parse_tlp,
 )
+from .annotations import create_annotation, delete_annotation, load_annotations, update_annotation
+from .doc_formats import describe_document_format
 from .graph import ResearchVault, load_vault
+from .hypothesis_provenance import list_versions, resolve_source_refs
 from .hypotheses_mgr import (
+    add_source_ref,
+    remove_source_ref,
     analyze_hypothesis_consequences,
     save_claim_from_passage,
     save_hypothesis_markdown,
 )
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
+from .uploads import (
+    MAX_REQUEST_BYTES,
+    UploadRejected,
+    attach_pdf_to_paper,
+    check_upload,
+    describe_existing,
+    describe_ingested,
+    find_document_by_hash,
+    pages_without_text,
+    unique_citation_key,
+)
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
@@ -69,18 +86,26 @@ from .radar import evaluate_potential_radar
 from .search import SearchIndex
 from .sessions import (
     append_turn_to_session,
+    build_compaction_prompt,
     build_context_window_metrics,
     create_session,
     delete_session,
     estimate_tokens,
     list_sessions,
     load_session,
+    eligible_history,
     select_history_within_budget,
 )
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
-from .thematic import build_thematic_links, propose_claims_with_local_ollama
-from .utils import dump_frontmatter, parse_frontmatter
+from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
+from .ai_providers import ModelCallFailed, ModelCallRefused
+from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
+from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
+from .digests import EXTRACTIVE_METHOD, digest_status, load_digests, page_fingerprint
+from . import devmode
+from .jobs import get_job_manager
+from .utils import dump_frontmatter, parse_frontmatter, sha256_bytes
 from .viz.exporter import render_standalone_html
 
 try:
@@ -114,18 +139,76 @@ def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
     }
 
 
+def _scrub_private_ids(text: str, private_ids: List[str]) -> str:
+    """Shareable exports: free text that names a private (TLP:RED) document is withheld."""
+    if text and any(pid and pid in text for pid in private_ids):
+        return "(withheld: mentions a private document)"
+    return text
+
+
+# Largest image embedded in exports that have no server (static demo, HTML snapshot).
+MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024
+
+
 def build_workspace_payload(
     vault_dir: Path,
     exclude_tlp_red: bool = False,
     space_id: str = "default",
+    include_copilot_sessions: bool = True,
+    include_page_text: bool = False,
 ) -> Dict[str, Any]:
-    """Assemble the full deterministic workspace state JSON for the active Project Space."""
+    """Assemble the full deterministic workspace state JSON for the active Project Space.
+
+    `include_copilot_sessions=False` marks an export that leaves this machine (HTML snapshot,
+    static demo): local filesystem paths are then removed everywhere in the payload.
+    """
+    payload = _assemble_workspace_payload(
+        vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
+    )
+    if not include_copilot_sessions:
+        _strip_local_paths(payload, [str(Path(vault_dir).resolve()), str(Path(__file__).resolve().parents[2])])
+    return payload
+
+
+def _strip_local_paths(obj: Any, roots: List[str]) -> Any:
+    """Replace absolute local paths (vault, repository, home folder) in-place with neutral text."""
+    home = os.path.expanduser("~")
+    prefixes = sorted({r for r in roots + [home] if r and len(r) > 1}, key=len, reverse=True)
+
+    def clean(val: Any) -> Any:
+        if isinstance(val, str):
+            for pre in prefixes:
+                if pre in val:
+                    val = val.replace(pre, "<local>")
+            return val
+        if isinstance(val, dict):
+            for k in list(val):
+                val[k] = clean(val[k])
+            return val
+        if isinstance(val, list):
+            for i, item in enumerate(val):
+                val[i] = clean(item)
+            return val
+        return val
+
+    return clean(obj)
+
+
+def _assemble_workspace_payload(
+    vault_dir: Path,
+    exclude_tlp_red: bool,
+    space_id: str,
+    include_copilot_sessions: bool,
+    include_page_text: bool,
+) -> Dict[str, Any]:
     try:
         vault, active_space, space_dir = load_space_vault(vault_dir, space_id)
     except KeyError:
         vault, active_space, space_dir = load_space_vault(vault_dir, "default")
 
+    private_paper_ids: List[str] = []
     if exclude_tlp_red:
+        private_paper_ids = [k for k, v in vault.papers.items() if v.tlp == TLPLevel.RED]
         vault.papers = {k: v for k, v in vault.papers.items() if v.tlp != TLPLevel.RED}
         vault.claims = {
             k: v
@@ -201,10 +284,27 @@ def build_workspace_payload(
                 "origin_project": h.origin_project or active_space["id"],
                 "readonly_ref": bool(h.readonly_ref),
                 "toulmin": asdict(h.toulmin),
+                "author": h.author,
+                "last_edited_by": h.last_edited_by,
+                "created_at": h.created_at,
+                "updated_at": h.updated_at,
+                "version": h.version,
+                "change_note": _scrub_private_ids(h.change_note, private_paper_ids),
+                "author_context": _scrub_private_ids(h.author_context, private_paper_ids),
+                "derived_from": list(h.derived_from),
+                "tags": list(h.tags),
+                "notes": h.raw_body[:4000],
+                # Text at each locator is read from the archived page here, never stored with the reference.
+                # In shareable exports, drop references to private documents entirely (even their IDs).
+                "source_refs": [
+                    r for r in resolve_source_refs(list(h.source_refs), vault.papers)
+                    if r["found"] or not exclude_tlp_red
+                ],
             }
         )
 
     papers_payload = []
+    space_digests = load_digests(space_dir)
     for p in sorted(papers_list, key=lambda x: x.id):
         has_pdf = bool(p.pdf_path and Path(p.pdf_path).exists())
         pdf_url = (
@@ -212,6 +312,20 @@ def build_workspace_payload(
             if has_pdf
             else ""
         )
+        doc_format = describe_document_format(p.source_format, has_pdf)
+        has_original = bool(p.original_path and Path(p.original_path).is_file())
+        original_url = (
+            f"/api/papers/{urllib.parse.quote(p.id, safe='')}/original?space={urllib.parse.quote(active_space['id'], safe='')}"
+            if has_original
+            else ""
+        )
+        # Exports without a server (static demo, HTML snapshot) carry small images inline, so a
+        # note on an image region can still be shown there.
+        original_data_url = ""
+        if has_original and include_page_text and doc_format["kind"] == "image":
+            raw_img = Path(p.original_path).read_bytes()
+            if len(raw_img) <= MAX_INLINE_IMAGE_BYTES:
+                original_data_url = f"data:{doc_format['mime']};base64,{base64.b64encode(raw_img).decode('ascii')}"
         hyp_links: List[Dict[str, Any]] = []
         seen_links = set()
         for c in sorted(vault.claims.values(), key=lambda x: x.id):
@@ -277,18 +391,49 @@ def build_workspace_payload(
                 "sha256": p.sha256,
                 "has_pdf": has_pdf,
                 "pdf_url": pdf_url,
+                "format": doc_format,
+                # Short summary for the graph's side panel. "extractive" = sentences copied word
+                # for word by code (with page); anything else was written by a model, unchecked.
+                "digest": (
+                    {
+                        "summary": space_digests[p.id].summary,
+                        "key_points": space_digests[p.id].key_points[:5],
+                        "method": space_digests[p.id].method,
+                        "extractive": space_digests[p.id].method == EXTRACTIVE_METHOD,
+                        "generated_at": space_digests[p.id].generated_at,
+                        "stale": space_digests[p.id].source_fingerprint != page_fingerprint(p),
+                    }
+                    if p.id in space_digests
+                    else None
+                ),
+                "original_url": original_url,
+                "original_data_url": original_data_url,
                 "hypothesis_links": hyp_links,
                 "origin_project": p.origin_project or active_space["id"],
-                "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages],
+                # Full page text of every paper made the payload grow with the corpus (hundreds of MB
+                # at a few thousand PDFs). The live UI loads pages per document via /api/papers/pages;
+                # offline HTML exports (no server) still embed them.
+                "pages": [{"page": pg.page, "text": pg.text} for pg in p.pages] if include_page_text else [],
+                "page_count": len(p.pages),
+                "pages_without_text": len(pages_without_text(p.pages)),
+                "pages_lazy": not include_page_text,
             }
         )
 
+    # Exports (include_copilot_sessions=False) leave this machine: never embed local filesystem
+    # paths, which usually contain the researcher's user name.
+    is_export = not include_copilot_sessions
     return {
-        "vault_root": str(vault_dir),
+        "vault_root": "" if is_export else str(vault_dir),
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
         "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
-        "copilot_sessions": [] if exclude_tlp_red else list_sessions(space_dir, space_id=active_space["id"]),
+        # Chat transcripts are private working notes: never embed them in exported HTML snapshots.
+        "copilot_sessions": (
+            list_sessions(space_dir, space_id=active_space["id"])
+            if include_copilot_sessions and not exclude_tlp_red
+            else []
+        ),
         "maxims": vault.maxims,
         "papers": papers_payload,
         "claims": claims_payload,
@@ -312,10 +457,35 @@ def build_workspace_payload(
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),
         "store_capabilities": get_store_capabilities(space_dir),
-        "thematic_links": build_thematic_links(vault),
+        "thematic_links": load_thematic_links(vault),
+        # Pending AI proposals for new hypotheses (CT-050); decided ones stay in the folder only.
+        "hypothesis_proposals": load_proposals(space_dir, status="pending", exclude_tlp_red=exclude_tlp_red),
+        # Notes on documents (CT-052). Notes on documents left out of this payload go with them.
+        "annotations": load_annotations(space_dir, exclude_tlp_red=exclude_tlp_red, paper_ids=set(vault.papers)),
+        "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
         "mcp_inbox": list_inbox_tasks(vault_dir),
         "project_status": get_project_status_payload(vault_dir),
     }
+
+
+def _codebase_symbol_snippets(repo_root: Optional[Path], question: str) -> List[str]:
+    """Message-dependent detail: list symbols of modules the question names explicitly."""
+    if repo_root is None:
+        return []
+    src_pkg = repo_root / "src" / "claimthinking"
+    q_low = (question or "").lower()
+    out: List[str] = []
+    if not q_low or not src_pkg.exists():
+        return out
+    for pyf in sorted(src_pkg.glob("*.py")):
+        if pyf.stem.lower() in q_low or pyf.name.lower() in q_low:
+            try:
+                raw_txt = pyf.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                continue
+            defs = [ln.strip() for ln in raw_txt.splitlines() if ln.strip().startswith(("def ", "class "))]
+            out.append(f"Symbols in {pyf.name}: {', '.join(defs[:20])}")
+    return out
 
 
 def _build_codebase_summary(repo_root: Optional[Path], question: str) -> str:
@@ -324,8 +494,7 @@ def _build_codebase_summary(repo_root: Optional[Path], question: str) -> str:
         return ""
     lines: List[str] = ["CLAIMTHINKING REPOSITORY ARCHITECTURE:"]
     src_pkg = repo_root / "src" / "claimthinking"
-    q_low = (question or "").lower()
-    matched_snippets: List[str] = []
+    matched_snippets: List[str] = _codebase_symbol_snippets(repo_root, question)
     if src_pkg.exists():
         for pyf in sorted(src_pkg.glob("*.py")):
             first_doc = ""
@@ -333,10 +502,6 @@ def _build_codebase_summary(repo_root: Optional[Path], question: str) -> str:
                 head = pyf.read_text(encoding="utf-8", errors="replace").splitlines()[:12]
                 joined = " ".join(ln.strip().strip('"').strip("'") for ln in head[:4] if ln.strip())
                 first_doc = joined[:110]
-                if pyf.stem.lower() in q_low or pyf.name.lower() in q_low:
-                    raw_txt = pyf.read_text(encoding="utf-8", errors="replace")
-                    defs = [ln.strip() for ln in raw_txt.splitlines() if ln.strip().startswith(("def ", "class "))]
-                    matched_snippets.append(f"Symbols in {pyf.name}: {', '.join(defs[:20])}")
             except Exception:
                 pass
             lines.append(f"- src/claimthinking/{pyf.name}: {first_doc}")
@@ -364,8 +529,40 @@ def _build_copilot_context(
     message: str,
     proposed_hypothesis: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, TLPLevel]:
-    """Build complete, ground-truth Project Space + Codebase context for the AI assistant."""
+    """Full grounding text (stable workspace part + per-turn focus part) and its highest TLP."""
+    stable, focus, tlp_lvl = _build_copilot_context_parts(
+        vault, space_meta, repo_root, target_type, target_id, target_page, mode, message, proposed_hypothesis
+    )
+    return "\n\n".join(x for x in (stable, focus) if x), tlp_lvl
+
+
+def _build_copilot_context_parts(
+    vault: ResearchVault,
+    space_meta: Dict[str, Any],
+    repo_root: Optional[Path],
+    target_type: str,
+    target_id: str,
+    target_page: Any,
+    mode: str,
+    message: str,
+    proposed_hypothesis: Optional[Dict[str, Any]] = None,
+    stable_budget_tokens: int = 0,
+) -> Tuple[str, str, TLPLevel]:
+    """Build ground-truth Project Space + Codebase context for the AI assistant.
+
+    With `stable_budget_tokens > 0` the stable part degrades gracefully for large spaces: claims,
+    then papers, then hypotheses are replaced by compact listings so the prompt never exceeds the
+    model's context window (a full listing of 400 papers + 1,500 claims is ~97k tokens). Detail
+    for the current question is then retrieved per turn (see `corpus.retrieve_for_question`).
+
+    Returns `(stable, focus, highest_tlp)`. `stable` depends only on the vault and goes into the
+    system prompt, so it stays byte-identical between turns and Ollama can reuse its KV cache for
+    the whole prefix. `focus` depends on the selected artifact / current question and is attached
+    to the current user turn instead.
+    """
     parts: List[str] = []
+    focus_parts: List[str] = []
+    compact: Dict[str, Tuple[int, str]] = {}  # section -> (index in parts, compact text)
     highest_tlp = TLPLevel.CLEAR
 
     def _bump_tlp(tlp_val: TLPLevel) -> None:
@@ -395,6 +592,14 @@ def _build_copilot_context(
                 f"SupportsClaims: {h.supporting_claims or []} | ContradictsClaims: {h.contradicting_claims or []}"
             )
         parts.append("\n".join(h_lines))
+        compact["hypotheses"] = (
+            len(parts) - 1,
+            "HYPOTHESES IN ACTIVE SPACE (compact; ask for details of a specific ID):\n"
+            + "\n".join(
+                f"- {h.id} | {h.title[:90]} | {h.status.value if h.counter_evidence_checked else 'untested'} | {h.tlp.value}"
+                for h in (vault.hypotheses[k] for k in sorted(vault.hypotheses))
+            ),
+        )
     else:
         parts.append("HYPOTHESES IN ACTIVE SPACE: None created yet.")
 
@@ -408,6 +613,11 @@ def _build_copilot_context(
                 f"- {p.id} ({p.year}, {p.tlp.value}, project={p.origin_project or space_meta.get('id')}): {p.title}"
             )
         parts.append("\n".join(p_lines))
+        compact["papers"] = (
+            len(parts) - 1,
+            f"PAPERS IN ACTIVE SPACE: {len(vault.papers)} papers. Too many to list; passages relevant to each "
+            "question are retrieved and attached to the question.",
+        )
 
     # Verified & pending claims digest
     if vault.claims:
@@ -422,6 +632,12 @@ def _build_copilot_context(
                 f"supports={c.supports} contradicts={c.contradicts}"
             )
         parts.append("\n".join(c_lines))
+        n_ver = sum(1 for c in vault.claims.values() if c.verification and c.verification.status.value == "verified")
+        compact["claims"] = (
+            len(parts) - 1,
+            f"CLAIMS IN ACTIVE SPACE: {len(vault.claims)} claims ({n_ver} quotes verified). Relevant claims are "
+            "retrieved per question.",
+        )
 
     # ACH & Linter concise summary
     ach = vault.get_ach_matrix()
@@ -445,7 +661,8 @@ def _build_copilot_context(
         pg_num = int(target_page) if target_page else 1
         pg = next((x for x in p.pages if x.page == pg_num), p.pages[0] if p.pages else None)
         if pg:
-            parts.append(f"FOCUSED PAPER PAGE ({p.id} p.{pg.page}):\n{pg.text[:2500]}")
+            _bump_tlp(p.tlp)
+            focus_parts.append(f"FOCUSED PAPER PAGE ({p.id} p.{pg.page}):\n{pg.text[:2500]}")
     elif (target_type == "hypothesis" or target_type == "consequence") and (target_id in vault.hypotheses or proposed_hypothesis):
         try:
             conseq = analyze_hypothesis_consequences(
@@ -453,7 +670,7 @@ def _build_copilot_context(
                 target_id or str((proposed_hypothesis or {}).get("id") or ""),
                 proposed=proposed_hypothesis,
             )
-            parts.append(
+            focus_parts.append(
                 "FOCUSED HYPOTHESIS CONSEQUENCE SIMULATION:\n"
                 f"- Target: {conseq['hypothesis_id']} ({conseq['simulated_status']}) -> Verdict: {conseq['verdict']} ({conseq['headline']})\n"
                 f"- Upstream papers/premises: {len(conseq['upstream'])}, Downstream affected: {len(conseq['downstream'])}\n"
@@ -463,16 +680,74 @@ def _build_copilot_context(
             pass
     elif target_type == "claim" and target_id in vault.claims:
         c = vault.claims[target_id]
-        parts.append(f"FOCUSED CLAIM {c.id} VERBATIM QUOTE ({c.source} p.{c.page}):\n\"{c.quote}\"")
+        focus_parts.append(f"FOCUSED CLAIM {c.id} VERBATIM QUOTE ({c.source} p.{c.page}):\n\"{c.quote}\"")
 
     # Codebase & Architecture awareness whenever asking about features, code, or repository
     code_kws = ("code", "repo", "module", "funktion", "feature", "bug", "server", "python", "api", "unit", "test", "arch", ".py", ".js")
     if mode in ("feature_gap", "code") or any(k in message.lower() for k in code_kws) or repo_root is not None:
-        cb = _build_codebase_summary(repo_root, message)
+        cb = _build_codebase_summary(repo_root, "")
         if cb:
             parts.append(cb)
+        focus_parts.extend(_codebase_symbol_snippets(repo_root, message))
 
-    return "\n\n".join(parts), highest_tlp
+    if stable_budget_tokens > 0:
+        for section in ("claims", "papers", "hypotheses"):
+            if estimate_tokens("\n\n".join(parts)) <= stable_budget_tokens:
+                break
+            if section in compact:
+                idx_pos, text = compact[section]
+                parts[idx_pos] = text
+        total = estimate_tokens("\n\n".join(parts))
+        if total > stable_budget_tokens and "hypotheses" in compact:
+            # Still too large: keep as many compact hypothesis lines as fit, and say how many were cut.
+            idx_pos, text = compact["hypotheses"]
+            lines = text.split("\n")
+            others = total - estimate_tokens(text)
+            keep: List[str] = [lines[0]]
+            for ln in lines[1:]:
+                if others + estimate_tokens("\n".join(keep + [ln])) > stable_budget_tokens - 30:
+                    break
+                keep.append(ln)
+            cut = len(lines) - len(keep)
+            parts[idx_pos] = "\n".join(keep) + (f"\n- … {cut} more hypotheses not listed (ask by ID or topic)." if cut else "")
+
+    return "\n\n".join(parts), "\n\n".join(focus_parts), highest_tlp
+
+
+_LOCAL_OLLAMA_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+
+
+def _ping_ollama(endpoint: str) -> bool:
+    try:
+        return requests.get(f"{endpoint}/api/version", timeout=2).ok  # type: ignore[union-attr]
+    except Exception:
+        return False
+
+
+def _is_local_endpoint(url: str) -> bool:
+    """True if `url` points at this machine (TLP:RED may only be processed there)."""
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+    except Exception:
+        return False
+    return host in _LOCAL_OLLAMA_HOSTS or host.startswith("127.")
+
+
+# Which code this server loaded, to notice when newer code is on disk (CT-B27).
+_CODE_WATCH = devmode.CodeWatch()
+_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+def _is_loopback_name(host: str) -> bool:
+    host = (host or "").strip().lower()
+    return host in _LOOPBACK_NAMES or host.startswith("127.")
+
+
+def _host_without_port(value: str) -> str:
+    value = (value or "").strip()
+    if value.startswith("["):
+        return value.split("]", 1)[0] + "]"
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
 
 
 def make_handler(vault_dir: Path):
@@ -497,7 +772,49 @@ def make_handler(vault_dir: Path):
             raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self._send_bytes(code, raw, "application/json; charset=utf-8")
 
+        def _refresh_after_ingest(self, space_id: str) -> Dict[str, Any]:
+            """Update the search index and related-document links after new documents arrived."""
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
+            idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+            return {
+                "thematic_links": build_thematic_links(vault),
+                "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+            }
+
+        def _guarded(self, handler: Any) -> None:
+            """Answer every request, even when the handler crashes.
+
+            Without this, an exception closes the connection without a response and the browser
+            can only say "connection failed", which hides the real cause (for example an index
+            file written by another version of the app).
+            """
+            try:
+                handler()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except Exception as exc:  # noqa: BLE001 - last line of defence for one request
+                traceback.print_exc()
+                detail = f"{exc.__class__.__name__}: {str(exc)[:200]}"
+                try:
+                    self._send_json(500, {
+                        "code": "internal_error",
+                        "error": (
+                            f"The app hit an internal error ({detail}). Some changes may already be saved: "
+                            "reload the page to see the current state. Details are in the terminal window "
+                            "where the app runs."
+                        ),
+                    })
+                except Exception:  # noqa: BLE001 - the connection itself is gone
+                    pass
+
         def do_GET(self) -> None:  # noqa: N802
+            self._guarded(self._handle_get)
+
+        def do_POST(self) -> None:  # noqa: N802
+            self._guarded(self._handle_post)
+
+        def _handle_get(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
@@ -510,6 +827,10 @@ def make_handler(vault_dir: Path):
                 return
             if path == "/app.js":
                 self._send_bytes(200, (_UI_DIR / "app.js").read_bytes(), "application/javascript; charset=utf-8")
+                return
+            if path == "/api/health":
+                # Cheap liveness check for the browser (upload retry, "is the app running?").
+                self._send_json(200, {"ok": True, "time": datetime.now(timezone.utc).isoformat(), "code": _CODE_WATCH.status()})
                 return
             if path == "/logo.svg":
                 self._send_bytes(200, (_UI_DIR / "logo.svg").read_bytes(), "image/svg+xml; charset=utf-8")
@@ -560,6 +881,34 @@ def make_handler(vault_dir: Path):
                 )
                 return
 
+            if path.startswith("/api/papers/") and path.endswith("/original"):
+                pid = urllib.parse.unquote(path[len("/api/papers/") : -len("/original")]).strip("/")
+                space_id = (qs.get("space") or ["default"])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                paper = vault.papers.get(pid)
+                if paper is None or not paper.original_path or not Path(paper.original_path).is_file():
+                    self._send_json(404, {"error": f"No stored original file for '{pid}'."})
+                    return
+                fmt = describe_document_format(paper.source_format, False)
+                safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", pid) + Path(paper.original_path).suffix
+                # Images open in the page; anything else (Word) downloads, never rendered here.
+                disposition = "inline" if fmt["kind"] == "image" else "attachment"
+                self._send_bytes(
+                    200,
+                    Path(paper.original_path).read_bytes(),
+                    fmt["mime"],
+                    {
+                        "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+                        "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": "default-src 'none'; img-src 'self'; sandbox",
+                    },
+                )
+                return
+
             if path == "/api/workspace":
                 space_id = (qs.get("space") or ["default"])[0]
                 self._send_json(200, build_workspace_payload(vault_dir, space_id=space_id))
@@ -567,6 +916,110 @@ def make_handler(vault_dir: Path):
 
             if path == "/api/spaces":
                 self._send_json(200, {"spaces": list_spaces(vault_dir)})
+                return
+
+            if path == "/api/jobs":
+                space_id = (qs.get("space") or [None])[0]
+                self._send_json(200, {"jobs": get_job_manager(vault_dir).list(space_id=space_id)})
+                return
+
+            if path.startswith("/api/jobs/"):
+                job = get_job_manager(vault_dir).get(path.rsplit("/", 1)[-1])
+                if job is None:
+                    self._send_json(404, {"error": "Unknown job"})
+                else:
+                    self._send_json(200, {"job": job})
+                return
+
+            if path == "/api/system/runtime":
+                # Settings > editor connection: exact interpreter and source path for a working MCP config.
+                import sys as _sys
+
+                self._send_json(
+                    200,
+                    {
+                        "python": _sys.executable,
+                        "package_src": str(Path(__file__).resolve().parents[1]),
+                        "vault_root": str(vault_dir),
+                    },
+                )
+                return
+
+            if path == "/api/system/check":
+                # Settings > System check: is Ollama reachable, which models exist, does a tiny prompt work?
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                model = (qs.get("model") or [""])[0]
+                hello = (qs.get("hello") or ["0"])[0] == "1"
+                out: Dict[str, Any] = {
+                    "ollama_endpoint": endpoint,
+                    "endpoint_is_local": _is_local_endpoint(endpoint),
+                    "python_requests": requests is not None,
+                }
+                t0 = time.perf_counter()
+                models = list_ollama_models(base_url=endpoint)
+                out["ollama_reachable"] = bool(models) or (requests is not None and _ping_ollama(endpoint))
+                out["ping_ms"] = round((time.perf_counter() - t0) * 1000)
+                out["models"] = models
+                if hello and out["ollama_reachable"] and models:
+                    target = model or str(models[0]["name"])
+                    t1 = time.perf_counter()
+                    try:
+                        r = requests.post(
+                            f"{endpoint}/api/chat",
+                            json={"model": target, "stream": False, "think": False, "options": {"num_predict": 12},
+                                  "messages": [{"role": "user", "content": "Reply with exactly: Hello World"}]},
+                            timeout=120,
+                        )
+                        r.raise_for_status()
+                        dj = r.json()
+                        out["hello_world"] = {
+                            "model": target,
+                            "ok": True,
+                            "reply": ((dj.get("message") or {}).get("content") or "").strip()[:80],
+                            "seconds": round(time.perf_counter() - t1, 2),
+                            "load_seconds": round((dj.get("load_duration") or 0) / 1e9, 2),
+                        }
+                    except Exception as exc:
+                        out["hello_world"] = {"model": target, "ok": False, "error": str(exc)[:200]}
+                self._send_json(200, out)
+                return
+
+            if path == "/api/papers/pages":
+                space_id = (qs.get("space") or ["default"])[0]
+                paper_id = (qs.get("id") or [""])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                paper = vault.papers.get(paper_id)
+                if paper is None:
+                    self._send_json(404, {"error": f"Unknown paper: {paper_id}"})
+                    return
+                self._send_json(200, {"id": paper.id, "pages": [{"page": pg.page, "text": pg.text} for pg in paper.pages]})
+                return
+
+            if path == "/api/hypotheses/history":
+                space_id = (qs.get("space") or ["default"])[0]
+                hyp_id = (qs.get("id") or [""])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                h = vault.hypotheses.get(hyp_id)
+                if h is None:
+                    self._send_json(404, {"error": f"Unknown hypothesis: {hyp_id}"})
+                    return
+                current = {
+                    "title": h.title, "statement": h.statement, "status": h.status.value, "tlp": h.tlp.value,
+                    "falsification_criterion": h.falsification_criterion, "author_context": h.author_context,
+                    "source_refs": list(h.source_refs), "depends_on": list(h.depends_on),
+                    "conflicts_with": list(h.conflicts_with), "competing_group": h.competing_group,
+                    "version": h.version, "author": h.author, "last_edited_by": h.last_edited_by,
+                    "updated_at": h.updated_at, "change_note": h.change_note, "notes": h.raw_body[:2000],
+                }
+                self._send_json(200, {"id": h.id, "versions": list_versions(h.history_dir, current)})
                 return
 
             if path == "/api/ollama/ps":
@@ -620,7 +1073,7 @@ def make_handler(vault_dir: Path):
                 user = (qs.get("user") or [self.headers.get("X-Claimthinking-User") or ""])[0]
                 vault, _, space_dir = load_space_vault(vault_dir, space_id)
                 idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
+                idx.sync(list(vault.papers.values()), list(vault.claims.values()))
                 s_res = idx.search(q, maxims=vault.maxims)
                 record_agent_event(
                     vault_dir=vault_dir,
@@ -685,6 +1138,8 @@ def make_handler(vault_dir: Path):
                     vault_dir,
                     exclude_tlp_red=shareable,
                     space_id=space_id,
+                    include_copilot_sessions=False,
+                    include_page_text=True,
                 )
                 html = render_standalone_html(payload)
                 fname = f"claimthinking-{re.sub(r'[^a-zA-Z0-9_-]', '-', space_id)}.html"
@@ -698,14 +1153,76 @@ def make_handler(vault_dir: Path):
 
             self._send_json(404, {"error": f"Not found: {path}"})
 
-        def do_POST(self) -> None:  # noqa: N802
+        def _handle_post(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_REQUEST_BYTES:
+                # Refuse before reading: never buffer an unbounded body in memory.
+                self.close_connection = True
+                self._send_json(413, {"error": f"Request too large ({length // (1024 * 1024)} MB). Upload one file at a time, up to 100 MB each."})
+                return
             raw_body = self.rfile.read(length) if length > 0 else b"{}"
             try:
                 body = json.loads(raw_body.decode("utf-8"))
             except json.JSONDecodeError:
                 self._send_json(400, {"error": "Invalid JSON body"})
+                return
+
+            if parsed.path == "/api/dev/restart":
+                # Restart only from this computer, only from this app's own page, only in a
+                # source checkout. A web page elsewhere must not be able to restart the app.
+                host = _host_without_port(self.headers.get("Host") or "")
+                origin = self.headers.get("Origin") or ""
+                origin_host = _host_without_port(urllib.parse.urlparse(origin).netloc) if origin else host
+                if not (_is_loopback_name(self.client_address[0]) and _is_loopback_name(host) and _is_loopback_name(origin_host)):
+                    self._send_json(403, {"error": "The app can only be restarted from a page on this computer."})
+                    return
+                if not devmode.restart_allowed():
+                    self._send_json(403, {"error": "Restarting from the page is only available when the app runs from its source folder. Stop it in the terminal (Ctrl+C) and start it again."})
+                    return
+                # Plan the restart before answering: it waits 0.4 s, long enough to send this
+                # answer, and a caller that has the answer knows the restart is already planned.
+                devmode.schedule_restart(vault=vault_dir)
+                self._send_json(202, {"restarting": True, "started_at": _CODE_WATCH.started_at})
+                return
+
+            if parsed.path == "/api/jobs":
+                kind = str(body.get("kind") or "")
+                space_id = str(body.get("space_id") or "default")
+                params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                try:
+                    vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                if kind == "index_sync":
+                    fn, title = (lambda ctx: run_index_sync(ctx, vault, space_dir)), "Update search index"
+                elif kind == "thematic_links":
+                    fn, title = (lambda ctx: run_thematic(ctx, vault)), "Find related documents"
+                elif kind == "digests":
+                    mode = "llm" if params.get("mode") == "llm" else "extractive"
+                    model = str(params.get("model") or "qwen4:35b-a3b")
+                    fn = lambda ctx: run_digests(ctx, vault, space_dir, mode, model, endpoint, _is_local_endpoint, bool(params.get("rebuild_all")))
+                    title = "Summarize documents" + (f" with {model}" if mode == "llm" else "")
+                elif kind == "deep_search":
+                    query = str(params.get("query") or "").strip()
+                    if not query:
+                        self._send_json(400, {"error": "params.query must not be empty."})
+                        return
+                    fn = lambda ctx: deep_search(query, vault, space_dir, progress=ctx.progress, should_cancel=ctx.should_cancel)
+                    title = f"Deep search: {query[:60]}"
+                else:
+                    self._send_json(400, {"error": f"Unknown job kind: {kind}"})
+                    return
+                job = get_job_manager(vault_dir).submit(kind, fn, title=title, space_id=space_meta["id"], params=params)
+                self._send_json(200, {"job": job})
+                return
+
+            if parsed.path.startswith("/api/jobs/") and parsed.path.endswith("/cancel"):
+                job_id = parsed.path.split("/")[3]
+                ok = get_job_manager(vault_dir).cancel(job_id)
+                self._send_json(200 if ok else 409, {"cancelled": ok, "job": get_job_manager(vault_dir).get(job_id)})
                 return
 
             if parsed.path == "/api/benchmarks/run":
@@ -962,81 +1479,341 @@ def make_handler(vault_dir: Path):
                     self._send_json(400, {"error": str(exc)})
                 return
 
+            if parsed.path == "/api/synthesis/propose":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "")
+                hyp_ids = [str(x) for x in (body.get("hypothesis_ids") or []) if str(x).strip()]
+                claim_ids = [str(x) for x in (body.get("claim_ids") or []) if str(x).strip()]
+                vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                try:
+                    result = propose_hypotheses(
+                        vault,
+                        space_dir,
+                        hyp_ids,
+                        claim_ids,
+                        researcher_idea=str(body.get("idea") or "")[:2000],
+                        model=str(body.get("model") or ""),
+                        requested_by=user,
+                    )
+                except SynthesisInputError as exc:
+                    self._send_json(400, {"code": "bad_selection", "error": str(exc)})
+                    return
+                except ModelCallRefused as exc:
+                    self._send_json(403, {"code": "privacy_refused", "error": str(exc)})
+                    return
+                except ModelCallFailed as exc:
+                    self._send_json(502, {"code": "model_failed", "error": str(exc)})
+                    return
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action="propose_hypotheses",
+                    prompt_summary=(
+                        f"[{space_id}] Combine {', '.join(hyp_ids + claim_ids)}: "
+                        f"{len(result['proposals'])} proposal(s)"
+                    ),
+                    agent_client="web-ui",
+                    model_id=result["model"],
+                    tlp=result["tlp"],
+                    verified_outcome="no_usable_answer" if result["unusable_answer"] else "proposals_checked",
+                )
+                result["workspace"] = build_workspace_payload(vault_dir, space_id=space_id)
+                self._send_json(200, result)
+                return
+
+            if parsed.path == "/api/synthesis/decide":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "researcher")
+                vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                try:
+                    proposal, saved = decide_proposal(
+                        vault,
+                        space_dir,
+                        str(body.get("id") or ""),
+                        str(body.get("decision") or ""),
+                        researcher=user,
+                        edits=body.get("edits") if isinstance(body.get("edits"), dict) else None,
+                        space_id=space_id,
+                    )
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                    return
+                except (ValueError, PermissionError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                record_agent_event(
+                    vault_dir=vault_dir,
+                    researcher=user,
+                    action=f"{proposal['status']}_proposal",
+                    prompt_summary=f"[{space_id}] {proposal['id']} {proposal['status']}"
+                    + (f" as {saved['id']}" if saved else ""),
+                    agent_client="web-ui",
+                    model_id="human-researcher",
+                    tlp=str(proposal.get("tlp") or "TLP:RED"),
+                    verified_outcome=proposal["status"],
+                )
+                self._send_json(200, {
+                    "proposal": proposal,
+                    "saved": saved,
+                    "workspace": build_workspace_payload(vault_dir, space_id=space_id),
+                })
+                return
+
+            if parsed.path in ("/api/annotations/create", "/api/annotations/update", "/api/annotations/delete"):
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "researcher")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    if parsed.path.endswith("/create"):
+                        ann = create_annotation(
+                            space_dir,
+                            vault,
+                            source=str(body.get("source") or ""),
+                            note=str(body.get("note") or ""),
+                            page=body.get("page"),
+                            paragraph=body.get("paragraph"),
+                            exact=str(body.get("exact") or ""),
+                            region=str(body.get("region") or ""),
+                            links=body.get("links") if isinstance(body.get("links"), list) else [],
+                            tlp=body.get("tlp"),
+                            researcher=user,
+                        )
+                    elif parsed.path.endswith("/update"):
+                        ann = update_annotation(
+                            space_dir,
+                            vault,
+                            str(body.get("id") or ""),
+                            note=body.get("note") if isinstance(body.get("note"), str) else None,
+                            links=body.get("links") if isinstance(body.get("links"), list) else None,
+                            researcher=user,
+                        )
+                    else:
+                        delete_annotation(space_dir, str(body.get("id") or ""), researcher=user)
+                        ann = {"id": str(body.get("id") or ""), "deleted": True}
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                    return
+                except (TypeError, ValueError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, {"annotation": ann, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                return
+
+            if parsed.path == "/api/hypotheses/add_ref":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    h = vault.hypotheses.get(str(body.get("id") or ""))
+                    if h is not None and h.readonly_ref:
+                        raise PermissionError(
+                            f"'{h.id}' belongs to project '{h.origin_project}'. Clone it into this merged project first."
+                        )
+                    ref = body.get("ref") if isinstance(body.get("ref"), dict) else {}
+                    saved = add_source_ref(space_dir, vault, str(body.get("id") or ""), ref, researcher=user, space_id=space_id)
+                    if saved.get("already"):  # nothing changed: no new version, no workspace rebuild
+                        self._send_json(200, {"saved": None, "already": True, "ref": saved["ref"]})
+                        return
+                    self._send_json(200, {"saved": saved, "ref": saved["ref"], "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path == "/api/hypotheses/remove_ref":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    h = vault.hypotheses.get(str(body.get("id") or ""))
+                    if h is not None and h.readonly_ref:
+                        raise PermissionError(
+                            f"'{h.id}' belongs to project '{h.origin_project}'. Clone it into this merged project first."
+                        )
+                    saved = remove_source_ref(space_dir, vault, str(body.get("id") or ""), str(body.get("ref") or ""), researcher=user, space_id=space_id)
+                    self._send_json(200, {"saved": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                except Exception as exc:
+                    self._send_json(400, {"error": str(exc)})
+                return
+
             if parsed.path == "/api/ingest/upload":
                 files = body.get("files") or []
                 if not files:
                     self._send_json(400, {"error": "No files supplied"})
                     return
                 space_id = str(body.get("space_id") or "default")
-                space_dir, _ = resolve_space_dir(vault_dir, space_id)
+                try:
+                    space_dir, space_meta = resolve_space_dir(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
                 tlp_lvl = parse_tlp(body.get("tlp"), TLPLevel.RED)
                 user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
+                # refresh=False lets the browser send files one by one (real per-file progress) and
+                # rebuild the search index and related-document links once via /api/ingest/finalize.
+                refresh = body.get("refresh", True) is not False
                 ingested_ids: List[str] = []
+                results: List[Dict[str, Any]] = []
+                papers_dir = space_dir / "papers"
 
                 with tempfile.TemporaryDirectory(prefix="ct_upload_") as tmpdir:
                     for item in files:
                         fname = Path(str(item.get("filename") or "document.txt")).name
-                        suffix = Path(fname).suffix.lower()
-                        raw_bytes: bytes
-                        if item.get("content_base64"):
-                            raw_bytes = base64.b64decode(item["content_base64"])
-                        else:
-                            raw_bytes = str(item.get("text") or "").encode("utf-8")
-
-                        if suffix == ".bib":
-                            entries = parse_bibtex_entries(raw_bytes.decode("utf-8", errors="replace"))
-                            for ent in entries:
-                                ck = re.sub(r"[^a-zA-Z0-9_-]", "", str(ent.get("id") or "ref"))
-                                doc = ingest_document_to_vault(
-                                    vault_dir=space_dir,
-                                    citation_key=ck,
-                                    title=str(ent.get("title") or ck),
-                                    authors=ent.get("authors") or ["Unknown"],
-                                    year=int(ent.get("year") or 2026),
-                                    pages=[PageText(page=1, text=str(ent.get("abstract") or ent.get("title") or ck))],
-                                    venue=str(ent.get("journal") or ""),
-                                    doi=str(ent.get("doi") or ""),
-                                    tlp=tlp_lvl,
-                                    abstract=str(ent.get("abstract") or ""),
-                                )
-                                ingested_ids.append(doc.id)
+                        try:
+                            if item.get("content_base64"):
+                                raw_bytes = base64.b64decode(item["content_base64"], validate=True)
+                            else:
+                                raw_bytes = str(item.get("text") or "").encode("utf-8")
+                            suffix = check_upload(fname, raw_bytes)
+                        except UploadRejected as rej:
+                            results.append({"filename": fname, "status": "rejected", "code": rej.code, "http_status": rej.http_status, "error": str(rej)})
+                            continue
+                        except (ValueError, TypeError):
+                            results.append({"filename": fname, "status": "rejected", "code": "unreadable", "http_status": 400, "error": f"'{fname}' could not be decoded."})
                             continue
 
-                        tmp_path = Path(tmpdir) / fname
-                        tmp_path.write_bytes(raw_bytes)
-                        stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
-                        doc = ingest_document_to_vault(
-                            vault_dir=space_dir,
-                            citation_key=str(item.get("citation_key") or stem),
-                            title=str(item.get("title") or Path(fname).stem.replace("_", " ").title()),
-                            authors=item.get("authors") or [user or "Researcher Upload"],
-                            year=int(item.get("year") or 2026),
-                            source_path=tmp_path,
-                            tlp=tlp_lvl,
-                        )
-                        ingested_ids.append(doc.id)
+                        try:
+                            if suffix == ".bib":
+                                entries = parse_bibtex_entries(raw_bytes.decode("utf-8", errors="replace"))
+                                if not entries:
+                                    results.append({"filename": fname, "status": "rejected", "code": "no_entries", "http_status": 400, "error": f"'{fname}' contains no BibTeX entries."})
+                                    continue
+                                for ent in entries:
+                                    wanted = re.sub(r"[^a-zA-Z0-9_-]", "", str(ent.get("id") or "ref")) or "ref"
+                                    ck = unique_citation_key(papers_dir, wanted)
+                                    doc = ingest_document_to_vault(
+                                        vault_dir=space_dir,
+                                        citation_key=ck,
+                                        title=str(ent.get("title") or ck),
+                                        authors=ent.get("authors") or ["Unknown"],
+                                        year=int(ent.get("year") or 0) if str(ent.get("year") or "").isdigit() else 0,
+                                        pages=[PageText(page=1, text=str(ent.get("abstract") or ent.get("title") or ck))],
+                                        venue=str(ent.get("journal") or ""),
+                                        doi=str(ent.get("doi") or ""),
+                                        tlp=tlp_lvl,
+                                        abstract=str(ent.get("abstract") or ""),
+                                        source_format="application/x-bibtex",
+                                    )
+                                    ingested_ids.append(doc.id)
+                                    results.append({"filename": fname, **describe_ingested(doc, suffix, wanted if ck != wanted else None)})
+                                continue
 
-                vault, _, _ = load_space_vault(vault_dir, space_id)
-                idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.rebuild(list(vault.papers.values()), list(vault.claims.values()))
-                thematic = build_thematic_links(vault)
+                            existing = find_document_by_hash(papers_dir, sha256_bytes(raw_bytes))
+                            if existing is not None:
+                                results.append({"filename": fname, **describe_existing(existing, suffix)})
+                                continue
+                            tmp_path = Path(tmpdir) / fname
+                            tmp_path.write_bytes(raw_bytes)
+                            stem = re.sub(r"[^a-zA-Z0-9_-]", "_", Path(fname).stem).lower()[:32] or "doc"
+                            wanted = re.sub(r"[^a-zA-Z0-9_-]", "_", str(item.get("citation_key") or stem)) or "doc"
+                            ck = unique_citation_key(papers_dir, wanted)
+                            doc = ingest_document_to_vault(
+                                vault_dir=space_dir,
+                                citation_key=ck,
+                                title=str(item.get("title") or Path(fname).stem.replace("_", " ").title()),
+                                authors=item.get("authors") or [user or "Researcher Upload"],
+                                year=int(item.get("year") or datetime.now().year),
+                                source_path=tmp_path,
+                                tlp=tlp_lvl,
+                            )
+                            ingested_ids.append(doc.id)
+                            results.append({"filename": fname, **describe_ingested(doc, suffix, wanted if ck != wanted else None)})
+                        except Exception as exc:  # damaged PDF, encrypted PDF, unreadable file
+                            results.append({
+                                "filename": fname,
+                                "status": "error",
+                                "code": "unreadable",
+                                "http_status": 422,
+                                "error": f"'{fname}' could not be read ({exc.__class__.__name__}). Is it damaged or password-protected?",
+                            })
+
+                if not ingested_ids and not any(r.get("already_present") for r in results):
+                    first = next((r for r in results if r.get("http_status")), {"http_status": 400, "error": "Nothing was added."})
+                    self._send_json(int(first["http_status"]), {"error": first["error"], "results": results, "ingested_ids": []})
+                    return
+
+                if ingested_ids:
+                    record_agent_event(
+                        vault_dir=vault_dir,
+                        researcher=user,
+                        action="multi_doc_upload",
+                        prompt_summary=f"[{space_id}] Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
+                        agent_client="web-ui",
+                        model_id="dms-ingestion",
+                        tlp=tlp_lvl.value,
+                    )
+                payload: Dict[str, Any] = {"ingested_ids": ingested_ids, "results": results}
+                if refresh:
+                    payload.update(self._refresh_after_ingest(space_id))
+                self._send_json(200, payload)
+                return
+
+            if parsed.path == "/api/ingest/finalize":
+                space_id = str(body.get("space_id") or "default")
+                try:
+                    payload = self._refresh_after_ingest(space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                self._send_json(200, payload)
+                return
+
+            if parsed.path == "/api/papers/attach_pdf":
+                space_id = str(body.get("space_id") or "default")
+                paper_id = str(body.get("id") or "")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                paper = vault.papers.get(paper_id)
+                if paper is None or not paper.file_path:
+                    self._send_json(404, {"error": f"Document '{paper_id}' not found in this project."})
+                    return
+                try:
+                    data = base64.b64decode(str(body.get("content_base64") or ""), validate=True)
+                except (ValueError, TypeError):
+                    self._send_json(400, {"error": "The file could not be decoded."})
+                    return
+                quotes = [c.quote for c in vault.claims.values() if c.source == paper_id and c.quote]
+                try:
+                    result = attach_pdf_to_paper(
+                        space_dir,
+                        Path(paper.file_path),
+                        data,
+                        quotes=quotes,
+                        filename=Path(str(body.get("filename") or "document.pdf")).name,
+                        replace=bool(body.get("replace")),
+                    )
+                except UploadRejected as rej:
+                    self._send_json(rej.http_status, {"error": str(rej), "code": rej.code})
+                    return
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                    return
+                except FileExistsError as exc:
+                    self._send_json(409, {"error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self._send_json(422, {"error": str(exc)})
+                    return
                 record_agent_event(
                     vault_dir=vault_dir,
-                    researcher=user,
-                    action="multi_doc_upload",
-                    prompt_summary=f"[{space_id}] Ingested {len(ingested_ids)} file(s): {', '.join(ingested_ids)}",
+                    researcher=str(body.get("researcher") or ""),
+                    action="attach_pdf",
+                    prompt_summary=f"[{space_id}] Added PDF to {paper_id}",
                     agent_client="web-ui",
                     model_id="dms-ingestion",
-                    tlp=tlp_lvl.value,
+                    tlp=paper.tlp.value,
                 )
-                self._send_json(
-                    200,
-                    {
-                        "ingested_ids": ingested_ids,
-                        "thematic_links": thematic,
-                        "workspace": build_workspace_payload(vault_dir, space_id=space_id),
-                    },
-                )
+                self._send_json(200, {**result, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
                 return
 
             if parsed.path == "/api/graph/auto-link":
@@ -1251,7 +2028,9 @@ def make_handler(vault_dir: Path):
                     create_if_missing=True,
                 )
                 repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
-                full_context, tlp_lvl = _build_copilot_context(
+                ctx_info = get_ollama_model_context_info(model=model)
+                ctx_limit = int(ctx_info["active_num_ctx"])
+                stable_context, focus_context, tlp_lvl = _build_copilot_context_parts(
                     vault=vault,
                     space_meta=space_meta,
                     repo_root=repo_root,
@@ -1261,7 +2040,12 @@ def make_handler(vault_dir: Path):
                     mode=mode,
                     message=message,
                     proposed_hypothesis=proposed_hyp,
+                    stable_budget_tokens=int(ctx_limit * 0.35),
                 )
+                retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15))
+                if retrieval:
+                    focus_context = "\n\n".join(x for x in (focus_context, retrieval) if x)
+                full_context = "\n\n".join(x for x in (stable_context, focus_context) if x)
 
                 saved_runs = merge_saved_benchmarks(
                     vault_dir / "benchmarks", vault_dir / ".claimthinking" / "benchmarks"
@@ -1287,21 +2071,78 @@ def make_handler(vault_dir: Path):
                     )
                 )
 
-                ctx_info = get_ollama_model_context_info(model=model)
-                ctx_limit = int(ctx_info["active_num_ctx"])
+                num_predict = 700
+                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+                # TLP firewall: the grounding contains every artifact of the space. If anything is
+                # TLP:RED it may only be processed by a model running on this machine.
+                endpoint_blocked = tlp_lvl == TLPLevel.RED and not _is_local_endpoint(endpoint)
+                may_call_model = requests is not None and mode != "offline_only" and not endpoint_blocked
+
+                # Stable prefix (system + workspace grounding) stays byte-identical between turns so
+                # Ollama can reuse the KV cache; per-turn focus goes into the current user message.
                 system_with_grounding = (
                     f"{awareness['system_instruction']}\n\n"
-                    f"LIVE PROJECT SPACE GROUNDING (ALWAYS CURRENT):\n{full_context}"
+                    f"LIVE PROJECT SPACE GROUNDING (ALWAYS CURRENT):\n{stable_context}"
                 )
-                cur_user_turn = f"[TASK MODE: {mode}]\n{message}"
+                cur_user_turn = (
+                    f"[TASK MODE: {mode}]\n"
+                    + (f"[FOCUS FOR THIS QUESTION]\n{focus_context}\n[/FOCUS]\n" if focus_context else "")
+                    + message
+                )
 
-                # Reserve 75% of active num_ctx for system + workspace + prior history turns
-                fixed_est = estimate_tokens(system_with_grounding) + estimate_tokens(cur_user_turn) + 900
-                history_budget = max(1024, int(ctx_limit * 0.75) - fixed_est)
-                history_turns, _, trimmed_turns = select_history_within_budget(
-                    active_session.get("messages") or [],
-                    budget_tokens=history_budget,
+                # History may use what is left of num_ctx after the fixed prompt and the reply budget.
+                fixed_est = estimate_tokens(system_with_grounding) + estimate_tokens(cur_user_turn) + 64
+                history_budget = ctx_limit - num_predict - fixed_est
+                prior_messages = active_session.get("messages") or []
+                summary_text = str(active_session.get("compacted_summary") or "")
+                compacted_upto = int(active_session.get("compacted_upto") or 0)
+                summary_cost = estimate_tokens(summary_text) + 24 if summary_text else 0
+                history_turns, _, trimmed_turns, _ = select_history_within_budget(
+                    prior_messages,
+                    budget_tokens=history_budget - summary_cost,
+                    start_index=compacted_upto,
                 )
+
+                # Auto-compaction: when older turns no longer fit, fold them into a running summary
+                # (same local model) instead of silently forgetting them. Keep only ~50% of the budget
+                # as verbatim history afterwards so the next turns do not trigger compaction again.
+                compaction: Optional[Dict[str, Any]] = None
+                if trimmed_turns and may_call_model and history_budget > 0:
+                    keep_turns, _, _, keep_from = select_history_within_budget(
+                        prior_messages,
+                        budget_tokens=max(0, history_budget // 2 - 600),
+                        start_index=compacted_upto,
+                    )
+                    to_fold = [t for idx, t in eligible_history(prior_messages, compacted_upto) if idx < keep_from]
+                    if to_fold:
+                        try:
+                            c_resp = requests.post(
+                                f"{endpoint}/api/chat",
+                                json={
+                                    "model": model,
+                                    "stream": False,
+                                    "think": False,
+                                    "keep_alive": "10m",
+                                    "options": {"temperature": 0.0, "num_predict": 400, "num_ctx": ctx_limit},
+                                    "messages": build_compaction_prompt(summary_text, to_fold),
+                                },
+                                timeout=120,
+                            )
+                            c_resp.raise_for_status()
+                            new_summary = ((c_resp.json().get("message") or {}).get("content") or "").strip()
+                        except Exception:
+                            new_summary = ""
+                        if new_summary:
+                            compaction = {"summary": new_summary, "upto": keep_from, "turns": len(to_fold)}
+                            summary_text = new_summary
+                            history_turns = keep_turns
+                            trimmed_turns = 0
+
+                if summary_text:
+                    system_with_grounding += (
+                        "\n\nEARLIER CONVERSATION SUMMARY (auto-compacted by the local model; AI synthesis, "
+                        f"not verified evidence):\n{summary_text}"
+                    )
 
                 ollama_messages = (
                     [{"role": "system", "content": system_with_grounding}]
@@ -1314,8 +2155,7 @@ def make_handler(vault_dir: Path):
                 timing: Dict[str, Any] = {}
                 measured_prompt_tokens: Optional[int] = None
                 measured_eval_tokens: Optional[int] = None
-                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-                if requests is not None and mode != "offline_only":
+                if may_call_model:
                     t0 = time.perf_counter()
                     try:
                         resp = requests.post(
@@ -1327,7 +2167,7 @@ def make_handler(vault_dir: Path):
                                 "keep_alive": "10m",
                                 "options": {
                                     "temperature": 0.15,
-                                    "num_predict": 700,
+                                    "num_predict": num_predict,
                                     "num_ctx": ctx_limit,
                                 },
                                 "messages": ollama_messages,
@@ -1362,7 +2202,10 @@ def make_handler(vault_dir: Path):
                         + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
                         + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
                         + (
-                            "Tip: Start local Ollama (`ollama serve`) or click 'Warm Up' to generate live reflections over your hypotheses, papers, and codebase."
+                            "Blocked: this space contains TLP:RED items and OLLAMA_BASE_URL points to a non-local host "
+                            f"({endpoint}). Point it at localhost to get live answers."
+                            if endpoint_blocked
+                            else "Tip: Start local Ollama (`ollama serve`) or click 'Warm Up' to generate live reflections over your hypotheses, papers, and codebase."
                         )
                     )
 
@@ -1376,6 +2219,11 @@ def make_handler(vault_dir: Path):
                     measured_prompt_tokens=measured_prompt_tokens,
                     measured_eval_tokens=measured_eval_tokens,
                     trimmed_turns=trimmed_turns,
+                    sent_to_model=source_mode.startswith("ollama:"),
+                    reserved_output_tokens=num_predict,
+                    compacted_turns=int(active_session.get("compacted_turns") or 0)
+                    + (compaction["turns"] if compaction else 0),
+                    summary_text=summary_text,
                 )
 
                 updated_session = append_turn_to_session(
@@ -1388,6 +2236,7 @@ def make_handler(vault_dir: Path):
                     model=model,
                     timing=timing,
                     context_window=context_window,
+                    compaction=compaction,
                 )
 
                 researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
@@ -1472,10 +2321,15 @@ def make_handler(vault_dir: Path):
 def serve_vault(vault_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
     """Start the local HTTP Visualization Studio server."""
     server = ThreadingHTTPServer((host, port), make_handler(Path(vault_dir)))
+    devmode.write_run_file(host, port, Path(vault_dir))
     print(f"Claimthinking Visualization Studio serving vault '{vault_dir}' at http://{host}:{port}")
+    commit = _CODE_WATCH.loaded_commit
+    if devmode.repo_root() is not None:
+        print(f"Code loaded{f' at commit {commit}' if commit else ''}. To restart with newer code: python3 scripts/restart_app.py --port {port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down Claimthinking server.")
     finally:
+        devmode.remove_run_file(port)
         server.server_close()

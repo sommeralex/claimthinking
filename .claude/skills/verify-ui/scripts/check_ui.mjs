@@ -1,0 +1,823 @@
+// Headless UI check for the Claimthinking Web Visualization Studio.
+// Usage: node check_ui.mjs <base-url> <out-dir>
+// Visits every nav view in light and dark theme, opens the Copilot drawer, and reports
+// console errors, uncaught exceptions, HTTP >= 400 responses and horizontal overflow.
+// Exit code 1 if anything was found. Needs Node >= 22 (global WebSocket) and Chrome/Chromium.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const [BASE, OUT] = process.argv.slice(2);
+if (!BASE || !OUT) {
+  console.error("usage: node check_ui.mjs <base-url> <out-dir>");
+  process.exit(2);
+}
+mkdirSync(OUT, { recursive: true });
+
+function findChrome() {
+  if (process.env.CHROME && existsSync(process.env.CHROME)) return process.env.CHROME;
+  const candidates = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  const pw = join(homedir(), "Library/Caches/ms-playwright");
+  if (existsSync(pw)) {
+    for (const d of readdirSync(pw).filter((x) => x.startsWith("chromium-")).sort().reverse()) {
+      candidates.push(join(pw, d, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"));
+    }
+  }
+  return candidates.find((c) => existsSync(c));
+}
+
+const chrome = findChrome();
+if (!chrome) {
+  console.error("No Chrome/Chromium found. Set CHROME=/path/to/chrome.");
+  process.exit(2);
+}
+const port = 9300 + Math.floor(Math.random() * 500);
+const profile = mkdtempSync(join(OUT, "profile-"));
+const proc = spawn(chrome, ["--headless=new", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let ws;
+for (let i = 0; i < 60 && !ws; i++) {
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const page = list.find((t) => t.type === "page");
+    if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
+  } catch {}
+  if (!ws) await sleep(250);
+}
+if (!ws) {
+  console.error("Could not connect to Chrome DevTools.");
+  proc.kill();
+  process.exit(2);
+}
+await new Promise((r) => ws.addEventListener("open", r));
+
+let seq = 0;
+const pending = new Map();
+const problems = [];
+const eventHooks = [];
+let where = "load";
+ws.addEventListener("message", (event) => {
+  const m = JSON.parse(event.data);
+  for (const hook of eventHooks) hook(m);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
+  if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+    problems.push(`[${where}] console.error: ${m.params.args.map((a) => a.value ?? a.description).join(" ")}`);
+  }
+  if (m.method === "Runtime.exceptionThrown") {
+    const d = m.params.exceptionDetails;
+    problems.push(`[${where}] exception: ${d.exception?.description || d.text}`);
+  }
+  if (m.method === "Network.responseReceived" && m.params.response.status >= 400) {
+    problems.push(`[${where}] HTTP ${m.params.response.status} ${m.params.response.url}`);
+  }
+});
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const id = ++seq;
+    pending.set(id, resolve);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+const evaluate = async (expression) =>
+  (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const shot = async (name) => {
+  const r = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.result.data, "base64"));
+};
+const overflowCheck = async () => {
+  const over = await evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1");
+  if (over) problems.push(`[${where}] horizontal overflow`);
+  // Page-level overflow misses content that sticks out of its own card (e.g. a long badge in a
+  // narrow card's disclosure row), so also compare every visible element with its card's box.
+  const escaped = await evaluate(`(() => {
+    const out = [];
+    document.querySelectorAll(".view.active .card, .view.active details.disclosure").forEach((box) => {
+      const b = box.getBoundingClientRect();
+      if (!b.width) return;
+      box.querySelectorAll(".badge, summary > *, button, h3").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width || el.closest(".hidden")) return;
+        // A badge squeezed into a column too narrow for it wraps letter by letter.
+        if (el.matches(".badge") && r.height > 44) out.push((el.id || el.textContent.trim().slice(0, 40)) + " badge is squeezed onto several lines");
+        if (el.closest(".table-scroll, pre")) return;
+        if (r.right > b.right + 1 || r.left < b.left - 1) out.push((el.id || el.textContent.trim().slice(0, 40)) + " sticks out of its card");
+      });
+    });
+    return [...new Set(out)].slice(0, 10);
+  })()`);
+  for (const e of escaped || []) problems.push(`[${where}] ${e}`);
+};
+
+await send("Runtime.enable");
+await send("Network.enable");
+await send("Page.enable");
+await send("Page.navigate", { url: BASE });
+await sleep(4000);
+// Opening Ask AI would wake (load) a sleeping local model; this check never loads a model, so the
+// setting is off for the run and is switched on only where the wake-up is answered with a canned reply.
+await evaluate(`localStorage.setItem("ct-ai-autowake", "0")`);
+// Hard guard: a real model load (many GB) fails the run. Only the busy-feedback section may ask for
+// one, and there the request is answered with a canned reply and never reaches the app.
+let modelLoadAnsweredHere = false;
+eventHooks.push((m) => {
+  if (m.method === "Network.requestWillBeSent" && /\/api\/ollama\/warmup/.test(m.params.request.url) && !modelLoadAnsweredHere) {
+    problems.push(`[${where}] the page asked the app to load a local model (POST /api/ollama/warmup); verify-ui must never load one`);
+  }
+});
+
+const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
+if (!views.length) problems.push("[load] no views (section.view) found");
+
+for (const theme of ["light", "dark"]) {
+  await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
+  await sleep(400);
+  for (const view of views) {
+    where = `${theme}/${view}`;
+    await evaluate(`location.hash = "#${view}"`);
+    await sleep(900);
+    await overflowCheck();
+    await shot(`${theme}-${view}`);
+    // Also check what is hidden in accordions: open them all, check, close them again.
+    where = `${theme}/${view}/opened`;
+    await evaluate(`document.querySelectorAll(".view.active details:not([open])").forEach((d) => { d.dataset.ctOpened = "1"; d.open = true; })`);
+    await sleep(300);
+    await overflowCheck();
+    await evaluate(`document.querySelectorAll("details[data-ct-opened]").forEach((d) => { d.open = false; delete d.dataset.ctOpened; })`);
+  }
+  where = `${theme}/copilot`;
+  await evaluate(`document.getElementById("copilotToggleBtn") && document.getElementById("copilotToggleBtn").click()`);
+  await sleep(1200);
+  await overflowCheck();
+  await shot(`${theme}-copilot`);
+  await evaluate(`document.getElementById("copilotCloseBtn") && document.getElementById("copilotCloseBtn").click()`);
+  await sleep(300);
+}
+
+// Information density (CLAUDE.md §4.1, CT-B18): count the words a first-time researcher sees on the
+// first screen (1440 x 900, scrolled to the top, closed accordions and graph labels not counted).
+// Budget: 150 words. Adults read English non-fiction silently at about 238 words per minute
+// (Brysbaert 2019, J. Memory and Language 109, meta-analysis), so 150 words take about 40 seconds:
+// the most a first screen may ask before the researcher can act. Views not reworked yet carry a
+// higher cap that may only go down (they are listed as open work in CT-B18); never raise a cap.
+const WORD_BUDGET = 150;
+const WORD_CAPS_NOT_REWORKED = { linter: 190, settings: 240 };
+const countVisibleWords = `(() => {
+  const root = document.querySelector(".view.active"); if (!root) return -1;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let n = 0, node;
+  while ((node = walker.nextNode())) {
+    const el = node.parentElement;
+    if (!el || el.closest("svg, script, style, .hidden, details:not([open]) > :not(summary)")) continue;
+    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (!r.width || r.top >= innerHeight || r.bottom <= 0) continue;
+    n += node.textContent.split(/\\s+/).filter((t) => /[A-Za-z0-9]/.test(t)).length;
+  }
+  return n;
+})()`;
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+const wordCounts = {};
+for (const view of views) {
+  where = `density/${view}`;
+  await evaluate(`location.hash = "#${view}"`);
+  await sleep(900);
+  await evaluate(`window.scrollTo(0, 0)`);
+  await sleep(150);
+  const n = await evaluate(countVisibleWords);
+  wordCounts[view] = n;
+  const cap = WORD_CAPS_NOT_REWORKED[view] ?? WORD_BUDGET;
+  if (n > cap) problems.push(`[${where}] ${n} visible words above the fold (budget ${cap}): move explanations into ⓘ or "Learn more"`);
+}
+
+// Home is one column: every block shares the same left and right edge, and the footer ends the page.
+where = "layout/home-alignment";
+await evaluate(`location.hash = "#home"`);
+await sleep(900);
+const homeEdges = await evaluate(`(() => {
+  const out = [];
+  document.querySelectorAll("#view-home .scrolly-metrics-row, #view-home .scrolly-stage, #view-home .home-block").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width) out.push([el.className.split(" ").slice(0, 2).join("."), Math.round(r.left), Math.round(r.right)]);
+  });
+  return out;
+})()`);
+if (!homeEdges || homeEdges.length < 4) problems.push(`[${where}] expected at least 4 home blocks, found ${homeEdges ? homeEdges.length : 0}`);
+else for (const [name, l, r] of homeEdges) {
+  if (Math.abs(l - homeEdges[0][1]) > 1 || Math.abs(r - homeEdges[0][2]) > 1) problems.push(`[${where}] ${name} spans ${l}-${r} px, not the shared column ${homeEdges[0][1]}-${homeEdges[0][2]} px`);
+}
+for (const hash of ["#home", "#ach", "#settings"]) {
+  await evaluate(`location.hash = "${hash}"`);
+  await sleep(700);
+  await evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await sleep(300);
+  const gap = await evaluate(`Math.round(document.documentElement.scrollHeight - (document.querySelector(".app-footer").getBoundingClientRect().bottom + scrollY))`);
+  if (gap > 1) problems.push(`[layout/footer${hash}] ${gap} px of empty page below the footer`);
+}
+await evaluate(`window.scrollTo(0, 0)`);
+
+// Interaction checks (CLAUDE.md §4.6-4.7): graph nodes are clickable and sync with the cards,
+// hypotheses open as smart cards, terms open explanations, the reader numbers paragraphs.
+const expect = async (label, expr) => {
+  const ok = await evaluate(expr);
+  if (!ok) problems.push(`[interaction] ${label}`);
+};
+// Comparison table (owner, 2026-12-06): capability and Claimthinking stay in place while the
+// other tools scroll sideways, so our column is always visible next to each row.
+where = "interaction/comparison";
+await evaluate(`location.hash = "#home"`);
+await sleep(800);
+await evaluate(`document.getElementById("homeComparisonTable").scrollIntoView({ block: "center" })`);
+await sleep(300);
+await expect("the comparison is grouped and leads with working on the map", `(() => { const g = [...document.querySelectorAll("#homeComparisonTable .usp-group-name")].map((x) => x.textContent); return g.length >= 4 && /map/i.test(g[0]) && g[g.length - 1] === "Basics"; })()`);
+await expect("Claimthinking is the second column of the comparison", `(() => { const th = document.querySelectorAll("#homeComparisonTable thead th"); return th.length > 3 && /Claimthinking/.test(th[1].textContent); })()`);
+await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = "640px"; sc.scrollLeft = 10000; sc.dispatchEvent(new Event("scroll")); })()`);
+await sleep(300);
+await expect("capability and Claimthinking stay in place while the other tools scroll", `(() => { const sc = document.getElementById("homeComparisonTable").parentElement; const box = sc.getBoundingClientRect(); const a = document.querySelector("#homeComparisonTable thead .usp-stick-1").getBoundingClientRect(); const b = document.querySelector("#homeComparisonTable thead .usp-stick-2").getBoundingClientRect(); return sc.scrollLeft > 0 && Math.abs(a.left - box.left) < 2 && Math.abs(b.left - a.right) < 2; })()`);
+await shot("interaction-comparison-scrolled");
+await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = ""; sc.scrollLeft = 0; sc.dispatchEvent(new Event("scroll")); })()`);
+where = "interaction/consequence";
+await evaluate(`location.hash = "#ach"`);
+await sleep(800);
+await evaluate(`document.querySelector('[data-subpanel="ach-consequence"]') && document.querySelector('[data-subpanel="ach-consequence"]').click()`);
+await sleep(1500);
+await expect("consequence graph has clickable nodes", `document.querySelectorAll("#consequenceSvg .cg-node").length > 1`);
+await expect("consequence graph has a legend", `!!document.querySelector("#consequenceLegend [data-term]")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#consequenceSvg .cg-node")].find((x) => x.dataset.cgKind === "claim"); if (g) g.dispatchEvent(new MouseEvent("click", { bubbles: true })); })()`);
+await sleep(500);
+await expect("clicking a claim node highlights its card", `!!document.querySelector("#consequenceDetailsBox .cg-card.is-selected")`);
+await shot("interaction-consequence-selected");
+where = "interaction/hypothesis-card";
+await evaluate(`(() => { const t = [...document.querySelectorAll("#consequenceSvg .cg-node")].find((x) => x.dataset.cgNode === (document.getElementById("conseqTargetSelect") || {}).value); if (t) t.dispatchEvent(new MouseEvent("click", { bubbles: true })); })()`);
+await sleep(1500);
+await expect("clicking the central node opens the hypothesis card", `!!document.querySelector("#modalBody .hyp-card") && !document.getElementById("modalBackdrop").classList.contains("hidden")`);
+await evaluate(`document.querySelector("#hcHistory") && (document.querySelector("#hcHistory").open = true)`);
+await sleep(400);
+await overflowCheck();
+await shot("interaction-hypothesis-card");
+where = "interaction/glossary";
+await evaluate(`document.querySelector("#modalBody [data-term]") && document.querySelector("#modalBody [data-term]").click()`);
+await sleep(400);
+await expect("a term opens its explanation", `/Private|Proven|Claim|Falsification/i.test(document.getElementById("modalTitle").textContent)`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+where = "interaction/reader";
+await evaluate(`(() => { const b = document.querySelector("#consequenceDetailsBox [data-open-doc]"); if (b) b.click(); })()`);
+await sleep(1500);
+await expect("reader numbers paragraphs for precise references", `document.querySelectorAll("#modalBody .para-num").length > 0`);
+await expect("each paragraph has one menu instead of loose buttons", `(() => { const cards = document.querySelectorAll("#modalBody [data-para-idx]"); return cards.length > 0 && [...cards].every((c) => c.querySelectorAll("details.para-menu").length === 1); })()`);
+await evaluate(`document.querySelector("#modalBody details.para-menu").open = true`);
+await sleep(200);
+await expect("the paragraph menu offers a new hypothesis, a quote, a basis and Ask AI", `(() => { const t = document.querySelector("#modalBody details.para-menu[open]").textContent; return /Start a new hypothesis here/.test(t) && /Quote it as evidence/.test(t) && /Mark as basis/.test(t) && /Ask AI/.test(t); })()`);
+await shot("interaction-reader");
+await evaluate(`document.querySelector("#modalBody details.para-menu[open] [data-new-hyp-para]").click()`);
+await sleep(900);
+await expect("Start a new hypothesis here opens the editor with the paragraph as its source", `!document.getElementById("hypEditorCard").classList.contains("hidden") && document.getElementById("modalBackdrop").classList.contains("hidden") && !!document.querySelector("#hypEditRefs .ref-row [data-ref-para]") && document.querySelector("#hypEditRefs .ref-row [data-ref-para]").value !== ""`);
+await shot("interaction-reader-new-hypothesis");
+await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
+// File types and notes (CT-051, CT-052): the graph says what is stored, notes work on text and images.
+where = "interaction/file-types";
+await evaluate(`location.hash = "#constellation"`);
+await sleep(1200);
+await expect("every graph node can be reached with the keyboard", `(() => { const n = document.querySelectorAll("#constellationSvg .graph-node"); return n.length > 0 && [...n].every((g) => g.getAttribute("tabindex") === "0" && g.getAttribute("aria-label")); })()`);
+await expect("document nodes show their file type (image = IMG, Markdown = MD)", `(() => { const tag = (id) => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === id); return g ? g.querySelector("text").textContent : ""; }; return tag("s42_lightcurve") === "IMG" && tag("vega2023") === "MD"; })()`);
+await expect("the graph legend explains documents and notes", `!!document.querySelector(".graph-legend [data-term='document']") && !!document.querySelector(".graph-legend [data-term='annotation']")`);
+// Graph overhaul (CT-053): nothing cut off inside nodes, legend below the map, halo selection,
+// notes on and off, both arrangements, dragging remembered, second click opens the source.
+where = "interaction/graph";
+await expect("no node id is cut off inside its node", `[...document.querySelectorAll("#constellationSvg .graph-node")].every((g) => { const t = g.querySelector(".gn-id"); if (!t) return true; const shape = g.querySelector(".gn-shape"); const w = shape.getBBox().width; return t.getBBox().width <= w - 4; })`);
+// Owner review 2026-12-06 (CT-B35): the map opens unhighlighted, one colour = one meaning,
+// a neutral document icon in the legend, highlighting explained and always reversible.
+await expect("the graph opens with nothing highlighted", `!document.getElementById("constellationSvg").classList.contains("has-selection") && document.getElementById("graphScopeLine").classList.contains("hidden") && !document.getElementById("inspectorEmpty").classList.contains("hidden")`);
+await expect("the legend shows the document icon without a file-type tag and explains the tag", `(() => { const l = document.getElementById("graphLegend"); return !!l.querySelector(".gn-doc") && !l.querySelector(".gn-doc-tag") && /file type/.test(l.textContent); })()`);
+await expect("notes are violet and nothing else on the map is", `(() => { const fill = (el) => el ? getComputedStyle(el).fill : ""; const note = fill(document.querySelector("#constellationSvg path.gn-note")); const others = [...document.querySelectorAll("#constellationSvg .gn-shape:not(.gn-note)")].map(fill); return /221, 214, 254/.test(note) && !others.some((f) => /221, 214, 254|124, 58, 237|245, 158, 11/.test(f)); })()`);
+await expect("every hypothesis carries a status sign, not colour alone", `[...document.querySelectorAll("#constellationSvg .gn-hypothesis")].every((g) => !!g.querySelector(".gn-mark, .gn-untested, line"))`);
+await expect("the legend is one short row; lines and marks fold out", `(() => { const l = document.getElementById("graphLegend"); const more = l.querySelector("details.legend-more"); return !!more && !more.open && l.querySelectorAll(":scope > .legend-row").length === 1; })()`);
+await expect("the legend sits below the map, not on top of nodes", `(() => { const l = document.getElementById("graphLegend").getBoundingClientRect(), s = document.getElementById("constellationSvg").getBoundingClientRect(); return l.height > 0 && l.top >= s.bottom - 1; })()`);
+await evaluate(`document.getElementById("graphFullscreenBtn").click()`);
+await sleep(500);
+await expect("full screen offers the Show menu and marks the active arrangement", `(() => { const bar = document.querySelector(".graph-fs-bar"); return !!bar.querySelector(".graph-show-menu") && bar.querySelector('[data-fs-arrange="' + (localStorage.getItem("ct-graph-arrange") || "hypotheses") + '"]').getAttribute("aria-pressed") === "true"; })()`);
+await expect("Full screen fills the window with the map, its bar and the legend", `(() => { const r = document.getElementById("graphContainer").getBoundingClientRect(); const bar = document.querySelector(".graph-fs-bar").getBoundingClientRect(); return r.width >= innerWidth - 2 && r.height >= innerHeight - 2 && bar.height > 0 && document.getElementById("constellationSvg").getBoundingClientRect().height > innerHeight * 0.5; })()`);
+await shot("interaction-graph-fullscreen");
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(400);
+await expect("Esc leaves full screen", `!document.getElementById("graphContainer").classList.contains("is-expanded")`);
+await expect("the Show menu returns to the toolbar after full screen", `!!document.querySelector(".view-toolbar .graph-show-menu")`);
+await expect("notes are drawn as nodes", `document.querySelectorAll("#constellationSvg .gn-note").length >= 3`);
+await evaluate(`(() => { const t = document.getElementById("showNotesToggle"); t.checked = false; t.dispatchEvent(new Event("change")); })()`);
+await sleep(300);
+await expect("the Show menu hides notes", `document.querySelectorAll("#constellationSvg .gn-note").length === 0`);
+await evaluate(`(() => { const t = document.getElementById("showNotesToggle"); t.checked = true; t.dispatchEvent(new Event("change")); })()`);
+await sleep(300);
+await expect("untested hypotheses are grey with a dashed ring", `(() => { const g = [...document.querySelectorAll("#constellationSvg .gn-hypothesis")].find((x) => x.dataset.nodeId === "H-004"); return !!g && !!g.querySelector(".gn-untested") && g.querySelector(".gn-shape").getAttribute("fill") === "#64748b"; })()`);
+const centreGap = `(() => { const box = document.getElementById("constellationSvg").viewBox.baseVal; const cx = box.width / 2, cy = box.height / 2; const mean = (cls) => { const n = [...document.querySelectorAll("#constellationSvg ." + cls)].map((g) => { const m = /translate\\(([-\\d.]+), ([-\\d.]+)\\)/.exec(g.getAttribute("transform")); return Math.hypot(m[1] - cx, m[2] - cy); }); return n.reduce((a, b) => a + b, 0) / n.length; }; return mean("gn-paper") - mean("gn-hypothesis"); })()`;
+await evaluate(`document.querySelector('#graphArrangeGroup [data-arrange="documents"]').click()`);
+await sleep(500);
+await expect("Documents in the middle puts documents nearer the centre than hypotheses", `${centreGap} < 0`);
+await shot("interaction-graph-documents-middle");
+await evaluate(`document.querySelector('#graphArrangeGroup [data-arrange="hypotheses"]').click()`);
+await sleep(500);
+await expect("Hypotheses in the middle puts hypotheses nearer the centre", `${centreGap} > 0`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-002"); const r = g.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const svg = document.getElementById("constellationSvg"); const opt = (cx, cy) => ({ bubbles: true, clientX: cx, clientY: cy, pointerId: 7, button: 0 }); g.querySelector(".gn-shape").dispatchEvent(new PointerEvent("pointerdown", opt(x, y))); svg.dispatchEvent(new PointerEvent("pointermove", opt(x + 40, y + 30))); svg.dispatchEvent(new PointerEvent("pointermove", opt(x + 80, y + 60))); svg.dispatchEvent(new PointerEvent("pointerup", opt(x + 80, y + 60))); })()`);
+await sleep(400);
+await expect("a dragged node keeps its new place after reloading the data", `Object.keys(localStorage).filter((k) => k.startsWith("ct-graph-pos:") && k.endsWith(":hypotheses")).some((k) => Object.keys(JSON.parse(localStorage.getItem(k) || "{}")).includes("H-002"))`);
+await evaluate(`document.getElementById("resetLayoutBtn").click()`);
+await sleep(300);
+await evaluate(`(() => { document.getElementById("modalBackdrop").classList.add("hidden"); const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); g.focus(); if (!g.classList.contains("is-selected")) g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
+const themeNow = async () => (await evaluate(`document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light"`));
+await expect("the selected node shows a visible halo", `(() => { const h = document.querySelector("#constellationSvg .graph-node.is-selected .gn-halo"); if (!h) return false; const st = getComputedStyle(h).stroke; return st && st !== "none" && !/rgba\\(0, 0, 0, 0\\)|transparent/.test(st); })()`);
+await expect("nodes not linked to the selection step back", `document.getElementById("constellationSvg").classList.contains("has-selection") && [...document.querySelectorAll("#constellationSvg .graph-node:not(.is-near)")].length > 0`);
+await shot(`interaction-graph-selected-${await themeNow()}`);
+await evaluate(`(() => { const dark = document.documentElement.getAttribute("data-theme") === "dark"; document.querySelector('#themeChoice [data-theme-choice="' + (dark ? "light" : "dark") + '"]').click(); })()`);
+await sleep(400);
+await expect("the halo stays visible after switching the theme", `(() => { const h = document.querySelector("#constellationSvg .graph-node.is-selected .gn-halo"); const st = h && getComputedStyle(h).stroke; return !!st && st !== "none" && !/rgba\\(0, 0, 0, 0\\)|transparent|rgb\\(0, 0, 0\\)/.test(st); })()`);
+await shot(`interaction-graph-selected-${await themeNow()}`);
+await evaluate(`(() => { const dark = document.documentElement.getAttribute("data-theme") === "dark"; document.querySelector('#themeChoice [data-theme-choice="' + (dark ? "light" : "dark") + '"]').click(); })()`);
+await sleep(300);
+// Highlight is explained and reversible (CT-B35). Select H-001 again in case the theme switch re-rendered.
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); if (!g.classList.contains("is-selected")) { g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } })()`);
+await sleep(300);
+await expect("a line says why things are faded and offers the whole map", `(() => { const b = document.getElementById("graphScopeLine"); return !b.classList.contains("hidden") && /Highlight/.test(b.textContent) && /H-001/.test(b.textContent) && !!document.getElementById("graphShowAllBtn"); })()`);
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(300);
+await expect("Esc clears the highlight", `!document.getElementById("constellationSvg").classList.contains("has-selection") && document.getElementById("graphScopeLine").classList.contains("hidden")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(300);
+await evaluate(`(() => { const svg = document.getElementById("constellationSvg"); const r = svg.getBoundingClientRect(); let free = null; for (let y = r.top + 8; y < r.bottom - 8 && !free; y += 12) for (let x = r.left + 8; x < r.right - 8; x += 12) { if (document.elementFromPoint(x, y) === svg) { free = [x, y]; break; } } if (!free) return; const o = { bubbles: true, clientX: free[0], clientY: free[1], pointerId: 9, button: 0 }; svg.dispatchEvent(new PointerEvent("pointerdown", o)); svg.dispatchEvent(new PointerEvent("pointerup", o)); })()`);
+await sleep(300);
+await expect("a click on empty space clears the highlight", `!document.getElementById("constellationSvg").classList.contains("has-selection")`);
+await evaluate(`(() => { const s = document.getElementById("focusHypSelect"); s.value = "H-002"; s.dispatchEvent(new Event("change")); })()`);
+await sleep(300);
+await expect("a filter is named as a filter, with one click back", `/Filter/.test(document.getElementById("graphScopeLine").textContent) && !/Highlight/.test(document.getElementById("graphScopeLine").textContent)`);
+await shot("interaction-graph-filtered");
+await evaluate(`document.getElementById("graphShowAllBtn").click()`);
+await sleep(300);
+await expect("Show whole map removes the filter", `document.getElementById("focusHypSelect").value === "ALL" && document.getElementById("graphScopeLine").classList.contains("hidden")`);
+// Links as things of their own (CT-B38, first part) and the name "Evidence Map" (owner, 2026-12-06).
+where = "interaction/links";
+await expect("step 3 is called Evidence Map, in the menu and in full screen", `[...document.querySelectorAll(".nav-tab")].some((b) => b.dataset.view === "constellation" && /Evidence Map/.test(b.textContent)) && /Evidence Map/.test(document.querySelector(".graph-fs-title").textContent) && !/Explore Graph/.test(document.body.innerText)`);
+await expect("every link has a wide invisible hit line", `(() => { const e = document.querySelectorAll("#constellationSvg .graph-edge"); const h = document.querySelectorAll("#constellationSvg .ge-hit"); return e.length > 0 && h.length === e.length && [...h].every((x) => parseFloat(getComputedStyle(x).strokeWidth) >= 12); })()`);
+await expect("links are not keyboard stops while nothing is selected", `document.querySelectorAll("#constellationSvg .ge-hit-top").length === 0`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(300);
+await expect("the selected node's links become wider and follow it for Tab", `(() => { const tops = [...document.querySelectorAll("#constellationSvg .ge-hit-top")]; const node = document.querySelector("#constellationSvg .graph-node.is-selected"); const wide = [...document.querySelectorAll("#constellationSvg .graph-edge.is-near .ge")].every((l) => parseFloat(l.getAttribute("stroke-width")) >= 2.4); return tops.length > 0 && tops.every((t) => t.getAttribute("tabindex") === "0" && /^Link: /.test(t.getAttribute("aria-label"))) && node && node.nextElementSibling && node.nextElementSibling.classList.contains("ge-hit-layer") && wide; })()`);
+await expect("the based-on line from H-001 to vega2023 is reachable", `[...document.querySelectorAll("#constellationSvg .ge-hit-top")].some((t) => t.dataset.edgeKey === "based_on|H-001|vega2023")`);
+// Click a quote link of H-001 with the pointer, at a point of the line that nothing covers.
+const clickLink = (pattern) => `(() => { const re = new RegExp(${JSON.stringify(pattern)}); const hit = [...document.querySelectorAll("#constellationSvg .ge-hit")].find((x) => re.test(x.dataset.edgeKey)); if (!hit) return "no link"; const svg = document.getElementById("constellationSvg"); const m = svg.getScreenCTM(); const p = (t) => { const pt = svg.createSVGPoint(); pt.x = +hit.getAttribute("x1") + (hit.getAttribute("x2") - hit.getAttribute("x1")) * t; pt.y = +hit.getAttribute("y1") + (hit.getAttribute("y2") - hit.getAttribute("y1")) * t; return pt.matrixTransform(m); }; for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) { const q = p(t); const el = document.elementFromPoint(q.x, q.y); const link = el && el.closest && el.closest("[data-edge-key]"); if (link && link.dataset.edgeKey === hit.dataset.edgeKey) { const o = { bubbles: true, clientX: q.x, clientY: q.y, pointerId: 11, button: 0 }; el.dispatchEvent(new PointerEvent("pointerdown", o)); el.dispatchEvent(new PointerEvent("pointerup", o)); return hit.dataset.edgeKey; } } return "covered"; })()`;
+const quoteLink = await evaluate(clickLink("^(supports|contradicts)\\|C-[^|]+\\|H-001$"));
+await sleep(400);
+await expect(`a click on the line selects the link (${quoteLink})`, `/^(supports|contradicts)\\|C-/.test(${JSON.stringify(String(quoteLink))}) && document.getElementById("constellationSvg").classList.contains("has-selection") && !!document.querySelector("#constellationSvg .graph-edge.is-selected .ge-halo") && !document.querySelector("#constellationSvg .graph-node.is-selected")`);
+await expect("the link card names type, ends, basis quote with page, review and privacy", `(() => { const c = document.querySelector("#inspectorContent .relation-card"); if (!c) return false; const t = c.textContent; return /From/.test(t) && /To/.test(t) && /H-001/.test(t) && !!c.querySelector(".quote-box") && /page \\d+/.test(t) && /Reviewed/.test(t) && /Privacy/.test(t) && /TLP:/.test(t) && !!c.querySelector("[data-term='relation']") && c.querySelectorAll(".badge").length === 1; })()`);
+await expect("the highlight line names the link", `/Highlight:.*link/.test(document.getElementById("graphScopeLine").textContent)`);
+await shot(`interaction-graph-link-selected-${await themeNow()}`);
+const linkDoc = await evaluate(`(() => { const t = [...document.querySelectorAll("#constellationSvg .ge-hit title")].find((x) => x.parentNode.dataset.edgeKey === ${JSON.stringify(String(quoteLink))}); const m = t && /· (\\S+), page \\d+/.exec(t.textContent); return m ? m[1] : ""; })()`);
+const second = await evaluate(clickLink("^" + String(quoteLink).replace(/[|]/g, "\\|") + "$"));
+await sleep(1500);
+await expect(`a second click on the link opens the quoted page in the reader (${linkDoc}, ${second})`, `${JSON.stringify(String(second))} === ${JSON.stringify(String(quoteLink))} && !!${JSON.stringify(String(linkDoc))} && !document.getElementById("modalBackdrop").classList.contains("hidden") && document.getElementById("modalTitle").textContent.includes(${JSON.stringify(String(linkDoc))})`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(300);
+await expect("Esc clears a selected link", `!document.getElementById("constellationSvg").classList.contains("has-selection") && !document.querySelector("#constellationSvg .graph-edge.is-selected") && !document.getElementById("inspectorEmpty").classList.contains("hidden")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); const t = [...document.querySelectorAll("#constellationSvg .ge-hit-top")].find((x) => x.dataset.edgeKey === "based_on|H-001|vega2023"); t.focus(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
+await expect("Enter on a focused link selects it and keeps the focus on it", `(() => { const a = document.activeElement; return !!a && a.dataset && a.dataset.edgeKey === "based_on|H-001|vega2023" && a.getAttribute("aria-pressed") === "true"; })()`);
+await expect("a based-on card lists page and paragraph with the archived text", `(() => { const c = document.querySelector("#inspectorContent .relation-card"); return !!c && /page 3, paragraph 1/.test(c.textContent) && /text from the archived page/.test(c.textContent) && !!c.querySelector(".hc-excerpt"); })()`);
+await shot("interaction-graph-link-based-on");
+await evaluate(`document.getElementById("graphShowAllBtn").click()`);
+await sleep(300);
+await expect("Show whole map clears a selected link", `!document.getElementById("constellationSvg").classList.contains("has-selection") && document.getElementById("graphScopeLine").classList.contains("hidden")`);
+where = "interaction/graph";
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "vega2023"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
+await expect("clicking a document shows its summary and the hypotheses it is used for", `/Summary|No summary yet/.test(document.getElementById("inspectorContent").textContent) && !!document.querySelector("#inspectorContent [data-hyp-card]")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "vega2023"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(1500);
+await expect("a second click on the selected document opens it in the reader", `!document.getElementById("modalBackdrop").classList.contains("hidden") && /vega2023/.test(document.getElementById("modalTitle").textContent)`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+where = "interaction/file-types";
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "s42_lightcurve"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
+await expect("Enter on a focused node selects it and lists its notes", `/IMG/.test(document.getElementById("inspectorContent").textContent) && document.querySelectorAll("#inspectorContent .note-list li").length >= 2`);
+await shot("interaction-graph-file-types");
+// Help and About (owner decision 2026-12-06): plain "Help" label, About reached from the footer.
+where = "interaction/about";
+await expect("the Help tab says Help without a symbol", `[...document.querySelectorAll(".nav-tab")].some((b) => b.dataset.view === "help" && b.textContent.trim() === "Help")`);
+await evaluate(`document.querySelector('.app-footer [data-goto-view="about"]').click()`);
+await sleep(600);
+await expect("the footer About link opens About with who we are and this project", `document.getElementById("view-about").classList.contains("active") && /Who we are/.test(document.getElementById("view-about").textContent) && /About this project/.test(document.getElementById("view-about").textContent)`);
+await shot("interaction-about");
+await evaluate(`location.hash = "#constellation"`);
+await sleep(900);
+await expect("the Tools menu always offers Restart the app when the app runs from its source folder", `!document.getElementById("appRestartMenu").classList.contains("hidden") && /Restart the app/.test(document.getElementById("appRestartMenuBtn").textContent)`);
+// Newer code on disk than in the running app (CT-B27): the page says so and offers a restart.
+where = "interaction/app-update";
+await evaluate(`(() => { window.__realFetch = window.__realFetch || window.fetch; window.fetch = (u, o) => String(u).includes("/api/health") ? Promise.resolve(new Response(JSON.stringify({ ok: true, code: { started_at: "2026-12-05T11:35:00Z", code_outdated: true, commit_loaded: "6a083d3aaaaa", commit_on_disk: "253c763bbbbb", dev_mode: true, can_restart: true } }), { status: 200, headers: { "Content-Type": "application/json" } })) : window.__realFetch(u, o); sessionStorage.removeItem("ct-update-dismissed"); return window.ctCheckAppVersion(true); })()`);
+await sleep(300);
+await expect("an outdated app is named in a banner with a Restart button", `!document.getElementById("appUpdateBanner").classList.contains("hidden") && !document.getElementById("appRestartBtn").classList.contains("hidden") && /older code/.test(document.getElementById("appUpdateText").textContent)`);
+await shot("interaction-app-update");
+await evaluate(`(() => { window.fetch = (u, o) => String(u).includes("/api/health") ? Promise.resolve(new Response("{}", { status: 404 })) : window.__realFetch(u, o); return window.ctCheckAppVersion(true); })()`);
+await sleep(300);
+await expect("an app without a version check is named as older, with the terminal command instead of a button", `!document.getElementById("appUpdateBanner").classList.contains("hidden") && document.getElementById("appRestartBtn").classList.contains("hidden") && document.getElementById("appRestartHelp").open`);
+await evaluate(`(() => { window.fetch = window.__realFetch; document.getElementById("appUpdateCloseBtn").click(); })()`);
+await expect("the banner can be hidden", `document.getElementById("appUpdateBanner").classList.contains("hidden")`);
+where = "interaction/image-notes";
+await evaluate(`document.querySelector("#inspectorContent [data-open-doc]").click()`);
+await sleep(1500);
+await expect("an image document opens as an image with its note boxes", `(() => { const img = document.querySelector("#modalBody .image-stage img"); return !!img && img.complete && img.naturalWidth > 0 && document.querySelectorAll("#modalBody .note-box").length >= 1; })()`);
+await evaluate(`(() => { const o = document.querySelector("#modalBody [data-image-overlay]"); const r = o.getBoundingClientRect(); const ev = (type, fx, fy) => o.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 7, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy })); ev("pointerdown", 0.05, 0.05); ev("pointermove", 0.2, 0.25); ev("pointerup", 0.2, 0.25); })()`);
+await sleep(400);
+await expect("dragging a box on the image opens the note form for that region", `(() => { const b = document.querySelector("#modalBody [data-note-form-box]"); return !!b && !b.classList.contains("hidden") && /box you drew/.test(b.textContent) && !!document.querySelector("#modalBody .note-box.is-pending"); })()`);
+await shot("interaction-image-note-form");
+await evaluate(`document.querySelector("#modalBody .note-box[data-note-open]").click()`);
+await sleep(400);
+await expect("clicking a box shows its note", `(() => { const p = document.querySelector("#modalBody [data-note-panel]"); return !!p && !p.classList.contains("hidden") && /flat bottom/.test(p.textContent); })()`);
+await overflowCheck();
+await shot("interaction-image-note");
+where = "interaction/text-notes";
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); location.hash = "#dms"`);
+await sleep(900);
+await evaluate(`document.querySelector("#dmsTable [data-open-doc='vega2023']").click()`);
+await sleep(1200);
+await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody [data-doc-pg]")].find((x) => x.dataset.docPg === "3"); if (b) b.click(); })()`);
+await sleep(1200);
+await expect("a note on a paragraph shows next to that paragraph", `!!document.querySelector("#modalBody [data-para-idx='0'] [data-note-open='A-003']")`);
+await evaluate(`document.querySelector("#modalBody details.para-menu").open = true`);
+await sleep(200);
+await expect("the paragraph menu offers Add a note", `/Add a note/.test(document.querySelector("#modalBody details.para-menu[open]").textContent)`);
+await evaluate(`document.querySelector("#modalBody details.para-menu[open] [data-note-para]").click()`);
+await sleep(400);
+await expect("Add a note opens the note form for that paragraph", `(() => { const b = document.querySelector("#modalBody [data-note-form-box]"); return !!b && !b.classList.contains("hidden") && /paragraph 1/.test(b.textContent); })()`);
+await shot("interaction-text-note-form");
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
+// CT-B42: place a hypothesis in a document by dragging it (pointer events) or with the keyboard,
+// with busy feedback while saving, Undo in the toast, and Esc cancelling without closing the reader.
+where = "interaction/place-hypothesis";
+const PLACE_HOLD = 1200;
+const openVegaPage3 = async () => {
+  await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.querySelector("#dmsTable [data-open-doc='vega2023']").click()`);
+  await sleep(1200);
+  await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody [data-doc-pg]")].find((x) => x.dataset.docPg === "3"); if (b) b.click(); })()`);
+  await sleep(1200);
+};
+await openVegaPage3();
+await expect("the reader offers a tray of hypotheses to place", `document.querySelectorAll("#modalBody [data-place-tray] [data-place-hyp]").length >= 2`);
+await expect("paragraphs, the page heading and the title are places", `!!document.querySelector("#modalBody [data-place-target='paragraph']") && !!document.querySelector("#modalBody [data-place-target='page']") && !!document.querySelector("#modalBody [data-place-target='document']")`);
+await expect("before placing, H-003 does not point at paragraph 1", `!document.querySelector("#modalBody [data-para-idx='0'] .ref-badge[data-hyp-card='H-003']")`);
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/hypotheses\/add_ref/.test(m.params.request.url)) return;
+  setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), PLACE_HOLD);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/hypotheses/add_ref*" }] });
+await evaluate(`document.querySelector("#modalBody [data-para-idx='0']").scrollIntoView({ block: "center" })`);
+await sleep(300);
+await evaluate(`(() => {
+  const chip = document.querySelector("#modalBody [data-place-hyp='H-003']");
+  const c = chip.getBoundingClientRect();
+  const ev = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 9, clientX: x, clientY: y }));
+  ev(chip, "pointerdown", c.left + 10, c.top + 10);
+  ev(chip, "pointermove", c.left + 40, c.top + 30);
+  const t = document.querySelector("#modalBody [data-para-idx='0']").getBoundingClientRect();
+  ev(document.body, "pointermove", t.left + t.width / 2, t.top + t.height / 2);
+  window.__ctDragState = { placing: document.getElementById("modalBody").classList.contains("is-dragging"), over: document.querySelector("#modalBody [data-para-idx='0']").classList.contains("is-drop-over"), ghost: !!document.querySelector(".place-ghost") };
+})()`);
+await expect("while dragging, the places are marked and the paragraph under the pointer is highlighted", `window.__ctDragState.placing && window.__ctDragState.over && window.__ctDragState.ghost`);
+await shot("interaction-place-dragging");
+await evaluate(`(() => { const t = document.querySelector("#modalBody [data-para-idx='0']").getBoundingClientRect(); document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerId: 9, clientX: t.left + t.width / 2, clientY: t.top + t.height / 2 })); })()`);
+await sleep(250);
+await expect("while saving, the dragged hypothesis shows it is busy", `(() => { const c = document.querySelector("#modalBody [data-place-hyp='H-003']"); return !!c && c.getAttribute("aria-busy") === "true" && /Saving/.test(c.textContent) && !document.querySelector(".place-ghost"); })()`);
+await sleep(PLACE_HOLD + 1500);
+await send("Fetch.disable");
+await expect("after the drop, paragraph 1 lists H-003", `!!document.querySelector("#modalBody [data-para-idx='0'] .ref-badge[data-hyp-card='H-003']")`);
+await expect("the toast confirms the place and offers Undo", `(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points to vega2023, page 3, paragraph 1/.test(x.textContent)); return !!t && /Undo/.test(t.querySelector("button")?.textContent || ""); })()`);
+await expect("the map draws a based-on line from H-003 to the document", `[...document.querySelectorAll("#constellationSvg .ge-hit title")].some((t) => t.parentNode.dataset.edgeKey === "based_on|H-003|vega2023" && /^H-003 based on vega2023 · page 3, paragraph 1/.test(t.textContent))`);
+await shot("interaction-place-dropped");
+await evaluate(`[...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points/.test(x.textContent)).querySelector("button").click()`);
+await sleep(1800);
+await expect("Undo removes the reference again", `!document.querySelector("#modalBody [data-para-idx='0'] .ref-badge[data-hyp-card='H-003']") && [...document.querySelectorAll("#toastRegion .toast")].some((x) => /Undone: H-003/.test(x.textContent))`);
+// Keyboard path: Enter on a chip picks it up and moves focus to the first place; Esc cancels and
+// keeps the reader open; Enter on the page heading places it there.
+await evaluate(`document.querySelector("#modalBody [data-place-hyp='H-002']").focus(); document.querySelector("#modalBody [data-place-hyp='H-002']").click()`);
+await sleep(200);
+await expect("Enter on a hypothesis picks it up and moves focus to a place", `document.getElementById("modalBody").classList.contains("is-placing") && !!document.activeElement.closest("[data-place-target]") && /picked up/.test(document.querySelector("#modalBody [data-place-status]").textContent)`);
+await shot("interaction-place-picked");
+await evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(200);
+await expect("Esc cancels placing and keeps the reader open", `!document.getElementById("modalBody").classList.contains("is-placing") && !document.getElementById("modalBackdrop").classList.contains("hidden") && document.activeElement === document.querySelector("#modalBody [data-place-hyp='H-002']")`);
+await evaluate(`document.querySelector("#modalBody [data-place-hyp='H-002']").click()`);
+await sleep(150);
+await evaluate(`(() => { const t = document.querySelector("#modalBody [data-place-target='page']"); t.focus(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(1800);
+await expect("Enter on the page heading bases H-002 on the whole page", `/Hypotheses based on this page/.test(document.getElementById("modalBody").textContent) && !!document.querySelector("#modalBody .reader-help .ref-badge[data-hyp-card='H-002']")`);
+await evaluate(`document.querySelector("#modalBody [data-place-hyp='H-002']").click()`);
+await sleep(150);
+await evaluate(`document.querySelector("#modalBody [data-place-target='page']").click()`);
+await sleep(1500);
+await expect("placing the same hypothesis on the same place again changes nothing and says so", `[...document.querySelectorAll("#toastRegion .toast")].some((x) => /H-002 already points to vega2023, page 3. Nothing changed/.test(x.textContent))`);
+await evaluate(`(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-002 now points/.test(x.textContent)); if (t) t.querySelector("button").click(); })()`);
+await sleep(1500);
+await overflowCheck();
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
+// The demo PDF (CT-B35 item 4): a generated, fictional 14-page PDF with a text layer, so the reader
+// shows the page pager and placing a hypothesis can be tried in "Split: PDF + Passages".
+where = "interaction/demo-pdf";
+await evaluate(`document.querySelector("#dmsTable [data-open-doc='s42_campaign2026']").click()`);
+await sleep(3000);
+await expect("the demo PDF opens in Split: PDF + Passages", `!!document.querySelector("#modalBody [data-rmode='split'].active") && !!document.querySelector("#modalBody [data-pdf-stage]") && !!document.querySelector("#modalBody .reader-passages-pane")`);
+await expect("the PDF page is drawn with a selectable text layer", `!!document.querySelector("#modalBody [data-pdf-stage] canvas") && /Fictional Demo Report|Fictional demo document/.test(document.querySelector("#modalBody [data-pdf-stage] .textLayer")?.textContent || "")`);
+await expect("14 pages get the pager: Previous, Next, a gap and Go to page", `(() => { const nav = document.querySelector("#modalBody nav.doc-pager"); if (!nav) return false; const inp = nav.querySelector(".doc-page-input"); return /Previous/.test(nav.textContent) && /Next/.test(nav.textContent) && !!nav.querySelector(".doc-page-gap") && inp && inp.max === "14"; })()`);
+await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody nav.doc-pager button")].find((x) => /Next/.test(x.textContent)); b.click(); })()`);
+await sleep(2000);
+await expect("Next goes to page 2", `/page 2/.test(document.getElementById("modalTitle").textContent) && /1\\. Why this campaign/.test(document.querySelector("#modalBody .reader-passages-pane").textContent)`);
+await evaluate(`(() => { const i = document.querySelector("#modalBody .doc-page-input"); i.value = "11"; i.dispatchEvent(new Event("change")); })()`);
+await sleep(2500);
+await expect("Go to page 11 shows page 11 with its quoted claim", `/page 11/.test(document.getElementById("modalTitle").textContent) && /No rotational modulation larger than 0\\.05 percent/.test(document.querySelector("#modalBody .reader-passages-pane").textContent) && /C-010/.test(document.getElementById("modalBody").textContent)`);
+await shot("interaction-demo-pdf-page11");
+await evaluate(`(() => { const c = document.querySelector("#modalBody [data-place-hyp='H-003']"); c.focus(); c.click(); })()`);
+await sleep(200);
+await evaluate(`(() => { const t = document.querySelector("#modalBody [data-place-target='paragraph']"); t.click(); })()`);
+await sleep(1800);
+await expect("in Split mode, a hypothesis can be placed on a PDF page's paragraph", `[...document.querySelectorAll("#toastRegion .toast")].some((x) => /H-003 now points to s42_campaign2026, page 11, paragraph 1/.test(x.textContent))`);
+await evaluate(`(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points to s42_campaign2026/.test(x.textContent)); if (t) t.querySelector("button").click(); })()`);
+await sleep(1500);
+await overflowCheck();
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
+// 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
+where = "interaction/hypothesis-list";
+await evaluate(`location.hash = "#ach"`);
+await sleep(900);
+await evaluate(`document.querySelector('[data-subpanel="ach-hypotheses"]').click()`);
+await sleep(300);
+await expect("hypotheses are listed one row each", `document.querySelectorAll("#hypTable tbody tr[data-hyp-row]").length === (window.__ctHypCount = document.querySelectorAll("#hypTable tbody tr").length) && window.__ctHypCount > 0`);
+await expect("the list shows no statements or falsification text (they live in the card)", `!/Falsified if/i.test(document.getElementById("hypothesesOverviewList").textContent)`);
+await expect("each row has one action menu, not loose buttons", `[...document.querySelectorAll("#hypTable tbody tr")].every((tr) => tr.querySelectorAll("details.row-menu").length === 1 && tr.querySelectorAll(":scope > td > button.btn").length === 0)`);
+await evaluate(`(() => { const d = document.querySelector("#hypTable details.row-menu"); d.open = true; })()`);
+await sleep(200);
+await expect("the action menu offers Edit, What depends on it? and Ask AI", `(() => { const t = document.querySelector("#hypTable details.row-menu[open] .row-menu-popover").textContent; return /Edit|Copy into/.test(t) && /What depends on it/.test(t) && /Ask AI/.test(t); })()`);
+await shot("interaction-hypothesis-menu");
+await evaluate(`document.body.click()`);
+await sleep(200);
+await expect("clicking outside closes the action menu", `!document.querySelector("#hypTable details.row-menu[open]")`);
+await evaluate(`document.querySelector("#hypTable tbody tr td:nth-child(2)").click()`);
+await sleep(800);
+await expect("clicking a row opens the hypothesis card", `!!document.querySelector("#modalBody .hyp-card") && !document.getElementById("modalBackdrop").classList.contains("hidden")`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
+// Upload is the primary action of step 1 (CLAUDE.md §4.1): visible without clicking anything.
+where = "interaction/upload";
+await evaluate(`location.hash = "#dms"`);
+await sleep(900);
+await evaluate(`window.scrollTo(0, 0)`);
+await expect("drop zone is visible in 1 Collect & Read without clicking", `(() => {
+  const z = document.getElementById("uploadDropZone"); if (!z) return false;
+  const r = z.getBoundingClientRect();
+  return r.height > 120 && r.top >= 0 && r.top < window.innerHeight * 0.6 && !z.closest("details:not([open])") && getComputedStyle(z).visibility !== "hidden";
+})()`);
+await expect("choose-files button is keyboard reachable", `(() => { const b = document.getElementById("chooseFilesBtn"); b.focus(); return document.activeElement === b; })()`);
+await expect("allowed file types are listed next to the drop zone", `/\.bib/.test((document.getElementById("uploadTypesBox") || {}).textContent || "") && /OCR/.test(document.getElementById("uploadTypesBox").textContent)`);
+await expect("privacy level is chosen before upload, private by default", `(document.querySelector('input[name="uploadTlp"]:checked') || {}).value === "TLP:RED"`);
+await expect("document list is visible (not in an accordion)", `(() => { const t = document.getElementById("dmsTable"); return !!t && t.getBoundingClientRect().height > 40 && !t.closest("details:not([open])"); })()`);
+await shot("interaction-upload");
+
+// Whether the app and the local AI are running is visible before uploading.
+await sleep(1200);
+await expect("upload card says the app is connected", `/App: connected/.test(document.getElementById("uploadServerPill").textContent)`);
+await expect("upload card shows the local AI state", `/Local AI: (ready|asleep|off)/.test(document.getElementById("uploadAiPill").textContent)`);
+
+// A lost connection must not end the upload: the row offers "Try again" and the retry works.
+where = "interaction/upload-retry";
+let failUploads = true;
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/ingest\/upload/.test(m.params.request.url)) return;
+  if (failUploads) send("Fetch.failRequest", { requestId: m.params.requestId, errorReason: "ConnectionClosed" });
+  else send("Fetch.continueRequest", { requestId: m.params.requestId });
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/ingest/upload*" }] });
+const injected = await evaluate(`(() => { try {
+  const dt = new DataTransfer();
+  dt.items.add(new File(["# Retry check\\n\\nA short note written by the UI check at " + new Date().toISOString() + "."], "verify-ui-retry-note.md", { type: "text/markdown" }));
+  const input = document.getElementById("multiFileInput");
+  input.files = dt.files;
+  input.dispatchEvent(new Event("change"));
+  return "ok:" + input.files.length;
+} catch (e) { return "error: " + e.message; } })()`);
+if (injected !== "ok:1" && injected !== "ok:0") problems.push(`[interaction] could not hand a test file to the upload: ${injected}`);
+for (let i = 0; i < 40; i++) {
+  if (await evaluate(`!!document.querySelector('#uploadProgressList [data-retry-upload="0"]')`)) break;
+  await sleep(250);
+}
+await expect("a lost connection offers Try again instead of ending the upload", `!!document.querySelector('#uploadProgressList [data-retry-upload="0"]') && !!document.querySelector('#uploadProgressList [data-retry-upload="all"]')`);
+await shot("interaction-upload-retry");
+failUploads = false;
+await evaluate(`document.querySelector('#uploadProgressList [data-retry-upload="0"]').click()`);
+for (let i = 0; i < 40; i++) {
+  if (await evaluate(`!document.getElementById("uploadResultBox").classList.contains("hidden")`)) break;
+  await sleep(250);
+}
+await send("Fetch.disable");
+await expect("Try again adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent) && /1 document added/.test(document.getElementById("uploadResultBox").textContent)`);
+await shot("interaction-upload-retried");
+
+// Every control that waits for an answer shows it (CLAUDE.md §4.9). The answers are held back for
+// 1.5 s; nothing here asks the local AI to generate text or load a model (only status pings).
+where = "interaction/busy-feedback";
+const HOLD_MS = 1500;
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/(system\/check|ollama\/ps|workspace)/.test(m.params.request.url)) return;
+  setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), HOLD_MS);
+});
+// Loading a model is answered here with a canned reply after the hold; the request never reaches the app.
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/ollama\/warmup/.test(m.params.request.url)) return;
+  const body = Buffer.from(JSON.stringify({ ok: true, duration_sec: 1.5, runtime_status: { reachable: true, target_loaded: true, target_model: "qwen4:35b-a3b", loaded: [] } })).toString("base64");
+  setTimeout(() => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }), HOLD_MS);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/system/check*" }, { urlPattern: "*/api/ollama/ps*" }, { urlPattern: "*/api/workspace*" }, { urlPattern: "*/api/ollama/warmup*" }] });
+modelLoadAnsweredHere = true;
+const busyCheck = async (label, clickExpr, idExpr, textRe) => {
+  await evaluate(clickExpr);
+  await sleep(250);
+  const st = await evaluate(`(() => { const el = ${idExpr}; return el ? { busy: el.getAttribute("aria-busy") === "true" && el.classList.contains("is-busy"), text: el.textContent.trim(), spinner: getComputedStyle(el, "::before").animationName } : null; })()`);
+  if (!st || !st.busy || st.spinner !== "ct-spin") problems.push(`[${where}] ${label}: no visible busy state while waiting (${JSON.stringify(st)})`);
+  else if (textRe && !textRe.test(st.text)) problems.push(`[${where}] ${label}: busy label "${st.text}" does not say what it is doing`);
+  return st;
+};
+await evaluate(`location.hash = "#settings"`);
+await sleep(900);
+await busyCheck("Settings → Check connection", `document.getElementById("sysCheckBtn").click()`, `document.getElementById("sysCheckBtn")`, /Checking/);
+await shot("interaction-busy-settings");
+await sleep(HOLD_MS + 1200);
+await expect("Check connection shows a result after the wait", `!/Not checked|Checking/.test(document.getElementById("sysCheckBadge").textContent) && document.getElementById("sysCheckBtn").getAttribute("aria-busy") !== "true"`);
+// Theme: Automatic is offered and follows the system (headless Chrome reports light).
+await expect("the colour menu offers Automatic, Light and Dark", `["auto", "light", "dark"].every((k) => !!document.querySelector('#themeChoice [data-theme-choice="' + k + '"]'))`);
+await expect("there is no separate Load model button next to the Local AI status", `!document.getElementById("ollamaTopWarmupBtn")`);
+// Smart Local AI control: asleep → loads the model (canned reply), otherwise checks the status.
+await evaluate(`(() => { const p = document.getElementById("ollamaRuntimePill"); p.dataset.wasAsleep = /asleep/.test(p.textContent) ? "1" : "0"; })()`);
+await busyCheck("Top bar → Local AI (one smart control)", `document.getElementById("ollamaRuntimePill").click()`, `document.getElementById("ollamaRuntimePill")`, /checking|Loading the model/i);
+await expect("while the model loads, the Ask AI button wakes up too", `document.getElementById("ollamaRuntimePill").dataset.wasAsleep !== "1" || document.getElementById("copilotToggleBtn").dataset.ai === "waking"`);
+await shot("interaction-busy-topbar");
+await sleep(HOLD_MS + 1000);
+await expect("Local AI status pill shows a state again after the check", `/Local AI: (ready|asleep|off)/.test(document.getElementById("ollamaRuntimePill").textContent) && document.getElementById("ollamaRuntimePill").getAttribute("aria-busy") !== "true"`);
+await expect("an asleep model is ready after one click on the Local AI control", `document.getElementById("ollamaRuntimePill").dataset.wasAsleep !== "1" || /Local AI: ready/.test(document.getElementById("ollamaRuntimePill").textContent)`);
+// Ask AI and the Local AI pill show one state (ready · asleep · off), and the assistant always leads to AI settings.
+await expect("the Ask AI button shows the same Local AI state as the top pill", `(() => { const m = (document.getElementById("ollamaRuntimePill").textContent.match(/Local AI: (ready|asleep|off)/) || [])[1]; return !m || document.getElementById("copilotToggleBtn").dataset.ai === m; })()`);
+await evaluate(`document.getElementById("copilotToggleBtn").click()`);
+await sleep(300);
+await expect("the assistant offers AI settings", `document.getElementById("copilotSettingsBtn").offsetParent !== null`);
+await evaluate(`document.getElementById("copilotSettingsBtn").click()`);
+await sleep(500);
+await expect("AI settings opens Settings and closes the assistant", `document.getElementById("view-settings").classList.contains("active") && document.getElementById("copilotDrawer").classList.contains("hidden")`);
+// With the setting on, opening Ask AI wakes a sleeping model by itself (the wake-up gets the canned reply above).
+await evaluate(`localStorage.setItem("ct-ai-autowake", "1"); document.getElementById("copilotToggleBtn").click()`);
+await sleep(HOLD_MS + 600);
+await expect("opening Ask AI does not leave the local AI asleep (auto wake-up on)", `document.getElementById("copilotToggleBtn").dataset.ai !== "asleep"`);
+await sleep(HOLD_MS + 1000);
+await evaluate(`document.getElementById("copilotCloseBtn").click(); localStorage.setItem("ct-ai-autowake", "0")`);
+// Safety net: a button without its own busy code still shows it waits for the server.
+await evaluate(`location.hash = "#linter"`);
+await sleep(900);
+await busyCheck("Check → re-run (safety net)", `document.getElementById("rerunLinterBtn").click()`, `document.getElementById("rerunLinterBtn")`, null);
+await sleep(HOLD_MS + 1200);
+await send("Fetch.disable");
+modelLoadAnsweredHere = false;
+await expect("the safety-net spinner goes away after the answer", `!document.querySelector(".is-busy")`);
+
+// Combine hypotheses into new ones (CT-050). The AI answer is canned and held back 1.5 s: the
+// check never asks a model to generate text.
+where = "interaction/combine";
+await evaluate(`location.hash = "#ach"`);
+await sleep(900);
+await evaluate(`document.getElementById("combineHypothesesBtn").click()`);
+await sleep(500);
+await expect("Combine opens a dialog that lists hypotheses and verified findings", `document.getElementById("modalTitle").textContent === "Combine into a new hypothesis" && document.querySelectorAll("#combineForm input[data-kind='h']").length > 0 && document.querySelectorAll("#combineForm input[data-kind='c']").length > 0`);
+await evaluate(`document.querySelector("#combineForm input[data-kind='h']").click()`);
+await sleep(150);
+await evaluate(`document.getElementById("combineAskBtn").click()`);
+await sleep(200);
+await expect("asking with one item explains that two are needed", `/at least two/.test(document.getElementById("combineResult").textContent)`);
+await evaluate(`document.querySelector("#combineForm input[data-kind='c']").click()`);
+await sleep(150);
+await expect("the dialog says how many are chosen and who reads them", `/2 chosen/.test(document.getElementById("combinePrivacy").textContent) && /AI/.test(document.getElementById("combinePrivacy").textContent)`);
+const baseUrl = BASE.replace(/\/$/, "");
+const currentWs = await (await fetch(`${baseUrl}/api/workspace`)).json();
+const cannedProposal = {
+  id: "P-901", status: "pending", title: "Canned proposal from the UI check", statement: "Two of the chosen items share one cause.",
+  combines: ["H-001", "C-001"], bridging_assumption: "Both depend on the same star.", falsification_criterion: "A second star is ruled out by imaging.",
+  missing_evidence: "Nobody timed both.", cited_claims: ["C-001"], check_notes: [], tlp: "TLP:CLEAR", model: "canned-check", researcher_idea: "",
+};
+const cannedWs = { ...currentWs, hypothesis_proposals: [cannedProposal] };
+const cannedBody = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64");
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/synthesis\//.test(m.params.request.url)) return;
+  const decide = /decide/.test(m.params.request.url);
+  const body = decide
+    ? { proposal: { ...cannedProposal, status: "accepted" }, saved: { id: "H-901", meta: { title: cannedProposal.title } }, workspace: currentWs }
+    : { proposals: [cannedProposal], tlp: "TLP:CLEAR", model: "canned-check", seconds: 1.5, unusable_answer: false, workspace: cannedWs };
+  setTimeout(() => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: cannedBody(body) }), HOLD_MS);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/synthesis/*" }] });
+await busyCheck("Combine → Ask AI for proposals", `document.getElementById("combineAskBtn").click()`, `document.getElementById("combineAskBtn")`, /Asking/);
+await shot("interaction-combine-busy");
+await sleep(HOLD_MS + 1000);
+await expect("proposals appear in the dialog with Accept, Edit first and Reject", `(() => { const c = document.querySelector("#combineResult .proposal-card"); return !!c && !!c.querySelector("[data-proposal-accept]") && !!c.querySelector("[data-proposal-edit]") && !!c.querySelector("[data-proposal-reject]"); })()`);
+await expect("the dialog keeps one primary button", `document.querySelectorAll("#modalBody .btn-primary").length === 1`);
+await expect("proposals also wait in the Hypotheses list, one line each", `!document.getElementById("hypProposals").classList.contains("hidden") && !!document.querySelector('#hypProposals [data-open-proposal="P-901"]') && !document.querySelector("#hypProposals .proposal-card")`);
+await shot("interaction-combine-proposals");
+await evaluate(`document.querySelector("#combineResult [data-proposal-accept]").click()`);
+await sleep(HOLD_MS + 1000);
+await expect("accepting shows the new hypothesis where the user clicked", `/Saved P-901 as/.test(document.getElementById("combineResult").textContent)`);
+await send("Fetch.disable");
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+await evaluate(`document.getElementById("combineHypothesesBtn").click()`);
+await sleep(400);
+await evaluate(`document.querySelectorAll("#combineForm input[data-kind='h']").forEach((i, n) => { if (n < 2) i.click(); })`);
+await evaluate(`document.getElementById("combineOwnBtn").click()`);
+await sleep(700);
+await expect("Write my own opens the editor linked to the picks", `!document.getElementById("hypEditorCard").classList.contains("hidden") && /Combines H-/.test(document.getElementById("hypEditContext").value)`);
+await shot("interaction-combine-own");
+await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
+await sleep(200);
+await expect("no control is left busy after combining", `!document.querySelector(".is-busy")`);
+
+where = "interaction/check-plots";
+await evaluate(`location.hash = "#linter"`);
+await sleep(900);
+await expect("measurement plots have a labelled axis", `document.querySelectorAll("#intervalPlotsContainer .iv-axis span").length >= 3`);
+await shot("interaction-check");
+
+// Layout at common desktop widths with long names (CLAUDE.md §4.4): nothing in the top bars may be
+// pushed off-screen or clipped, and the floating Ask AI button must not cover the footer.
+for (const width of [1280, 1440, 1920]) {
+  where = `layout/${width}`;
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`location.hash = "#dms"`);
+  await sleep(700);
+  await evaluate(`(() => {
+    const sel = document.getElementById("activeSpaceSelect");
+    if (sel && sel.options[0]) sel.options[0].textContent = "Exoplanet S-42 Atmospheric Retrieval and Stellar Activity Cross-Check (Primary)";
+    const pill = document.getElementById("ollamaRuntimePill");
+    if (pill) pill.textContent = "Local AI: not loaded";
+    ["jobsPill", "ollamaTopWarmupBtn"].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.remove("hidden"); });
+  })()`);
+  await sleep(300);
+  const off = await evaluate(`(() => {
+    const vw = document.documentElement.clientWidth, out = [];
+    document.querySelectorAll(".topbar button, .topbar summary, .topbar .badge, .topbar .privacy-chip, .space-context-bar button, .space-context-bar select, .space-context-bar .badge").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || el.closest(".hidden") || el.closest(".topbar-menu-popover")) return;
+      if (r.right > vw + 0.5 || r.left < -0.5) out.push((el.id || el.textContent.trim().slice(0, 30)) + " off-screen");
+      if (el.matches(".badge, button, summary") && el.scrollWidth > el.clientWidth + 1) out.push((el.id || el.textContent.trim().slice(0, 30)) + " clipped");
+    });
+    return out;
+  })()`);
+  for (const o of off || []) problems.push(`[${where}] ${o}`);
+  await overflowCheck();
+  for (const [hash, height] of [["#dms", 900], ["#linter", 1400]]) {
+  // A tall window makes short pages fit without scrolling: the footer then sits right under the content.
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`location.hash = "${hash}"`);
+  await sleep(500);
+  await evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await sleep(300);
+  const covered = await evaluate(`(() => {
+    const fab = document.getElementById("copilotToggleBtn"); if (!fab) return [];
+    const f = fab.getBoundingClientRect(), hits = [];
+    document.querySelectorAll(".app-footer a, .app-footer strong").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width && !(r.right < f.left || r.left > f.right || r.bottom < f.top || r.top > f.bottom)) hits.push(el.textContent.trim());
+    });
+    return hits;
+  })()`);
+  for (const c of covered || []) problems.push(`[${where}${hash}@${height}] Ask AI button covers footer text "${c}"`);
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`window.scrollTo(0, 0)`);
+  await sleep(200);
+  await shot(`layout-${width}`);
+}
+
+ws.close();
+proc.kill();
+console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
+console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
+if (problems.length) {
+  console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));
+  process.exit(1);
+}
+console.log("No console errors, exceptions, HTTP errors or horizontal overflow.");
+process.exit(0);

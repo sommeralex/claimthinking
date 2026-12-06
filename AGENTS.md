@@ -1,7 +1,8 @@
 # Claimthinking — Agent Rules & Engineering Charter
 
 > Applies equally to all AI agents and coding assistants (Antigravity / Gemini, Claude Code, Cursor, Codex, and local models such as `qwen4:35b-a3b`).
-> `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.cursorrules` are kept synchronized as identical copies in the repository root.
+> **This is the one rule file (owner, 2026-12-06).** Codex and Cursor read `AGENTS.md` directly; `CLAUDE.md` (Claude Code) and `GEMINI.md` (Gemini) are short stubs that import it, and `.cursorrules` points to it.
+> Write or change rules only here, never in a stub. References such as "CLAUDE.md §5.8" in code and docs mean the section of this file.
 
 ---
 
@@ -61,6 +62,8 @@
 - `tests/` — Deterministic unit & integration tests (must run offline and pass before commits).
 - `docs/` — English-only architecture, source guide translation, `IDEA_LOG.md`, `FEATURES.md`, and strategy documents.
 - `examples/` — Safe, reproducible sample research vaults (`TLP:CLEAR` / synthetic demo corpus) for onboarding and testing.
+- `.claude/skills/` — Project procedures every agent MUST follow when they apply: `verify-ui` (browser check, §5.3), `tlp-guard` (privacy review of outbound data), `log-feature-idea` (§1.2–1.3 formats), `home-narrative-refresh` (§5.6), `plain-language-pass` (§4 wording), `parallel-sessions` (§5.8). Agents without skill support read the `SKILL.md` files directly.
+- `AGENTS.md` — the only rule file. `CLAUDE.md`, `GEMINI.md` and `.cursorrules` stay stubs of a few lines that import or point to it; `tests/test_sessions.py` fails when a stub grows rules of its own or loses its import.
 - `.gitignore` MUST exclude private PDFs (`*.pdf` inside user vaults), local vector/SQLite indices (`*.db`, `*.sqlite`, `lancedb/`), `.venv/`, and secret files (`.env*`).
 
 ---
@@ -71,6 +74,21 @@
 2. **Progressive Disclosure by Default:** Secondary controls, long explanations (e.g., model limitations, SHACL specs, raw citations, multi-upload panels, audit logs, ecosystem bridges), and detailed metadata MUST reside inside clean collapsible `<details>` accordions, dropdown selectors, modal/drawer inspectors, or `ⓘ` info popovers—never dumped permanently open.
 3. **Scannable Card Budgets:** Keep card headers to a concise title + max 1 short status badge or single-line subtitle. Keep table cells scannable (ID, title, badge), offloading full verbatim quotes and multi-line context into clickable Proof Spotlights.
 4. **Cross-Viewport & Accessibility Discipline:** Ensure ≥ 38 px hit targets, crisp contrast in both Light and Dark themes, zero horizontal overflow, and consistent spacing.
+5. **Maximal Self-Explanation (Hard Rule — Highest UI Priority):** A first-time researcher MUST understand every screen without asking anyone. When in doubt, choose the simpler word, the shorter sentence, and one more explanation.
+   - **Every technical term is clickable:** Terms such as hypothesis, claim, falsification condition, ACH, TLP, digest, context window, frontier/local model, MCP or bridge MUST be marked `<span class="term" data-term="…">` and open a plain-language explanation (glossary in `app.js` `GLOSSARY`). New terms get a glossary entry in the same change.
+   - **Every choice has "learn more":** Each dropdown, radio group, or mode switch whose options are not self-evident MUST offer a collapsible "What is the difference?" / "Learn more" explanation next to it.
+   - **Menu follows the research process:** Navigation is ordered by the workflow, not by technology: 1 Collect & Read → 2 Hypotheses → 3 Evidence Map → 4 Check → 5 Challenge & Team, with two separate areas outside the process: **Settings** for things the researcher sets up or checks (local AI, models, background jobs, editor connection, storage) and **Help** for explanations (glossary, how the steps fit together). **About** (who we are, about this project, roadmap) is reached from the footer, as on most websites (owner decision, 2026-12-06). Menu labels are plain words without symbols ("Help", not "? Help"). Never mix explanations into Settings. New views slot into this order.
+   - **Never use third-party brand names for our own features** (e.g., not "Copilot"); use generic names everyone knows ("AI Assistant", "Ask AI").
+6. **Graphs Are Navigable, Never Decorative (Hard Rule):**
+   - Every node in every graph MUST be clickable (and keyboard-focusable) where it represents something the user can inspect: clicking selects it and highlights the matching list item/card next to the graph; a second click or an explicit button opens its full source (quote, page, hypothesis card).
+   - Every graph MUST carry a visible legend explaining node letters/colors (e.g., "C = Claim: a statement quoted word-for-word from a paper page; H = Hypothesis") and edge colors/styles, using plain words.
+   - The user must always be able to answer from the UI: *What is this node? Where does it come from (document, page, paragraph)? Who created it, when, on what basis? Are there other versions?*
+7. **Hypotheses Are Smart Cards With Provenance:** A hypothesis is shown as one card that carries all its references: statement, author and creation date, last editor and change note, optional author context, falsification condition, quoted evidence (claims with page), document references at document / page / paragraph precision, related hypotheses, and a navigable version history (older/newer). Text shown next to a document reference is read from the archived page at display time — never stored or generated.
+8. **Scroll Stories Are Short and Deterministic:** Each scroll-story step shows one headline and one short sentence; details live in collapsible sections. The sticky stage switches by a fixed geometric rule (the step card's top edge reaching the stage's top edge; last step at page end), never by fuzzy visibility thresholds.
+
+9. **Every Waiting Control Shows That It Works (Hard Rule):** Any button, pill or menu item that starts asynchronous work (a server request, a check, a job, and above all any call to a local or frontier LLM) MUST show visible feedback within 100 ms: a spinner plus a working label ("Checking…", "Asking the model…"), a running seconds counter for anything that can take longer than 2 s, and no second start while it runs (`runBusy()` in `app.js`; a fetch-based safety net marks any other clicked control busy until its answer arrives). The result or error MUST then be shown where the user clicked, not only in a hidden panel. verify-ui delays the local-AI endpoints and fails if the clicked control does not show it is busy.
+
+10. **One Design, Written Down and Measured (Hard Rule):** Every screen of the Studio and of the public website follows [`docs/UI_GUIDELINES.md`](docs/UI_GUIDELINES.md): five font sizes, two corner radii, 38 px controls, labels above fields, one primary button per card or dialog, icon close buttons, plain placeholders. Use the tokens and shared classes (`.field`, `.form-stack`, `.form-actions`, `.icon-btn`, `details.learn-more`), never inline sizes. `design_audit.mjs` (part of verify-ui) measures these rules on the rendered app and on the static demo build, and fails on any violation. A new pattern is added to the guideline and the audit in the same change. **The guidelines serve consistency, not the other way round** (owner, 2026-12-06): they are a living standard. When a screen needs something a rule does not allow (for example icons in buttons), do not quietly work around the rule and do not drop the need either: propose the change, update `docs/UI_GUIDELINES.md` and `design_audit.mjs` together, and then apply the new pattern everywhere on the platform where it fits, so it stays one design.
 
 ---
 
@@ -90,3 +108,17 @@
    - Never allow autonomous chatbot edits or external contributions to rewrite `main` directly.
    - Use scoped branches (`feat/<id>-<slug>`, `fix/<slug>`, `docs/<slug>`, and `ai-draft/<slug>` for assistant-proposed code drafts).
    - Every Pull Request MUST pass automated tests (`unittest`, JS check, TLP hygiene) and human maintainer review before merging into `main` (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+8. **Parallel Sessions Know About Each Other and Merge at the End (owner, 2026-12-06):**
+   - Several agent sessions may work on different topics at the same time. Each one registers before it changes a file: `python3 scripts/sessions.py start --topic "<topic>" --worktree-branch feat/<id>-<slug>` gives it its own worktree under `.claude/worktrees/`, its own branch and its own pair of ports (never 8765, the owner's app). Never share a worktree or a branch with a live session unless the owner agreed (`--share`): one index means one session's staged files block or leak into the other's commit.
+   - `python3 scripts/sessions.py status` shows who works on what, where, on which ports, and what is staged. Check it before touching files another session may be changing, and agree with that session (or ask the owner) first.
+   - When done, commit your own work and run `python3 scripts/sessions.py finish --note "<what was done>"`. The session that finishes last is told so and MUST explicitly propose to the owner to merge all open branches, with the plan the script prints (order, conflicts, uncommitted or staged work, sessions with no sign of life). Nothing is merged, pushed or deployed without the owner's go (§5.5, §5.7).
+   - Procedure: [`.claude/skills/parallel-sessions/SKILL.md`](.claude/skills/parallel-sessions/SKILL.md).
+
+---
+
+## 6. Working With the Owner
+
+1. **Prioritize by impact (owner, 2026-12-06):** Order open work by its impact for researchers, not by the order it was listed or by how easy it is. Impact first means: what researchers most need and cannot get elsewhere (today: working with knowledge offline with AI, and seeing and editing it so that new hypotheses can be derived), then what unblocks testing of that, then the rest. State the order you chose and why in one line.
+2. **Every question comes with proposals (owner, 2026-12-06):** Never ask an open question alone. Give two or three concrete options, mark the recommended one and say why, so the owner can answer with one word.
+3. **No boilerplate promises:** Do not add slogans or standing phrases to the product. A principle goes into public text only when it is a real, checked strength (a USP), and then with the check that proves it.
+4. **Web pages through the owner's browser (owner, 2026-12-06):** When you need to read a web page, use the owner's own Chrome with their profile (e.g., the `chrome-browser` skill or Claude in Chrome), not a plain HTTP fetch: many sites (LinkedIn returned HTTP 999) block automated requests. Because that browser is signed in as the owner, read only: do not sign in, post, send, accept, buy or change settings; open only the pages the task needs; never type private (`TLP:RED`/`TLP:AMBER`) content into a site; do not scrape in bulk (it can get the owner's account restricted). If the browser is not available, say so instead of switching to another way of fetching.

@@ -311,6 +311,553 @@
 
 ---
 
+## 2026-12-05 — Copilot Sessions Review: Stateless Ollama, KV-Cache Prefix, Auto-Compaction & Plain-Language Privacy Labels
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `copilot-sessions`, `context-window`, `auto-compaction`, `kv-cache`, `tlp-firewall`, `ux-copy`
+- **User Prompt / Core Idea:** Asked whether local-model calls (qwen4:35b-a3b) are fire-and-forget or long sessions needing auto-compact, how chats survive page reloads, and pointed out the unexplained "2 Local-Only" label in the menu and on the Home page.
+- **Synthesis & Architectural Implications:**
+  - Ollama `/api/chat` keeps no conversation state; only the KV cache of a loaded model survives between calls (within `keep_alive`). A "session" is therefore our persisted transcript, re-sent every turn. Consequence: the system prompt must stay byte-identical between turns, otherwise the whole prompt is re-prefilled every turn. Per-turn focus (selected paper page, consequence simulation, module symbols) moved from the system prompt into the user turn.
+  - Auto-compaction is needed once history exceeds the `num_ctx` budget; silent sliding-window truncation loses decisions. Older turns are now folded into a running summary by the same local model, with hysteresis (keep ~50% of the budget verbatim) so it does not fire every turn. The summary is labelled AI synthesis, never evidence.
+  - Found and fixed: offline fallback summaries were replayed to the model as if it had said them; warm-up loaded the model with a different `num_ctx` than chat (forcing a reload); non-atomic session writes; `claimthinking export-html` embedded private chat transcripts; a TLP:RED space would send its full grounding to any `OLLAMA_BASE_URL`, including remote hosts.
+  - "2 Local-Only" was a number without a noun and also undercounted (claims were ignored). Replaced with "N private items" plus a breakdown ("1 paper, 1 claim, 1 hypothesis — read only by AI on this computer") from one shared `countPrivateItems()` helper. Replaced other shorthand ("4H / 6P", "Self-Awareness: (5/6 (83%))", "Ask Self-Aware Assistant").
+  - Open risk: grounding includes every claim of the space each turn; this does not scale past a few hundred claims and needs retrieval-based grounding.
+- **Status / Linked Files:** `built_local` + tests: [`sessions.py`](../src/claimthinking/sessions.py), [`server.py`](../src/claimthinking/server.py), [`benchmark.py`](../src/claimthinking/benchmark.py), [`app.js`](../src/claimthinking/viz/ui/app.js), [`test_spaces_consequences_and_copilot.py`](../tests/test_spaces_consequences_and_copilot.py), CT-034 in [`FEATURES.md`](FEATURES.md).
+
+---
+
+## 2026-12-05 — Motto: "Every hypothesis, tested on every page."
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `positioning`, `motto`, `hypothesis-overlay`, `local-first`, `hybrid-ai`, `collaboration`
+- **User Prompt / Core Idea:** The deployed tagline "Proof before fluent guesses" (and the later "Question every claim. Prove what holds.") is proof-only. The platform is equally about working locally / hybrid with local and frontier models, and about laying hypotheses — one's own, collaborators', and the AI's — over a single document and across many documents.
+- **Synthesis & Architectural Implications:**
+  - Headline: **"Every hypothesis, tested on every page."** It names the object (hypotheses, regardless of author), the method (testing, not confirming) and the scope (one page, one paper, a whole library). It deliberately does not carry the local/hybrid message: a headline with four ideas is not remembered.
+  - The local/hybrid and team message moved into the kicker ("Local-first AI · Frontier models when you choose · Built for research teams") and the lead ("Lay your own hypotheses, your collaborators' and the AI's over one paper or a whole library … frontier models join only when you choose").
+  - Rejected: "Every hypothesis. Every page. Your machine." (contradicts optional frontier use and collaboration); "Question every claim. Prove what holds." (claims-only, no hypotheses, no overlay).
+  - The live Vercel demo still shows the old tagline; it changes only on an explicit deployment (§5.5).
+- **Status / Linked Files:** `built_local`: [`index.html`](../src/claimthinking/viz/ui/index.html), [`app.js`](../src/claimthinking/viz/ui/app.js), [`README.md`](../README.md); project skills under `.claude/skills/`.
+
+---
+
+## 2026-12-05 — Large corpora, guest questions, hypothesis provenance, navigable graphs
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `scale`, `digests`, `jobs`, `guest-access`, `hypothesis-spaces`, `provenance`, `graph-ux`, `usability`, `philosophy`, `privacy`
+- **User Prompt / Core Idea:** Handle many large PDFs (summaries with "more detail on pages X–Y", progress bars, searches as background jobs). Let outsiders ask our document base with their own hypotheses, visibly referring to or proposing changes to ours. Projects hold versioned hypothesis spaces with scenarios; several projects merge into a branch without changing the originals; spaces can be shared or fully opened, including to frontier providers. Record the philosophy: AI makes researchers more cautious about publishing early; they reflect in groups first. Graph nodes must be clickable and always explain what they are, where they come from, who created them, when, on what basis, and which versions exist; hypotheses as smart cards with optional author context and references to a document, page or paragraph.
+- **Synthesis & Architectural Implications:**
+  - Scale was the real risk: workspace load took >10 min on a 400-paper synthetic vault because thematic links were rewritten O(n²) on every load. Fixed with incremental indexing, parse cache, lazy page text and top-k links (CT-035). Measured numbers are local runs only (Apple M4 Pro), not benchmarks.
+  - Digests are AI synthesis, never evidence: they only route the search to page ranges; every passage shown is verbatim source text (CT-036).
+  - Guest editing was rejected: guests submit proposals into a quarantine inbox; acceptance creates a new version with attribution. Guest retrieval must be filtered before retrieval, not at display, or answers leak RED documents (docs/HYPOTHESIS_SPACES.md).
+  - Opening a space without a priority record defeats the stated philosophy; timestamps come first (CT-B05).
+  - Document references store a locator, never text. The card reads the text from the archived page, so references cannot carry fabricated quotes. Found while testing: an auto-generated change note named a private document in shareable exports; free text naming a RED document is now withheld. Also found: exports embedded local filesystem paths (user name), and the static demo build lost page text after lazy loading; both fixed (CT-041).
+  - The philosophy is written as a falsifiable hypothesis with its own counter-evidence (open-science mandates), not as a slogan (docs/PHILOSOPHY.md).
+  - Usability became hard rules in the agent charter (§4.5–4.8): clickable terms, "learn more" on every choice, process-ordered menu, navigable graphs with legends, smart cards, short deterministic scroll stories, no third-party brand names ("Copilot" → "AI Assistant").
+- **Status / Linked Files:** `verified` for CT-035–CT-041 (tests + browser check); backlog CT-B01–CT-B13 in [`FEATURES.md`](FEATURES.md); [`PHILOSOPHY.md`](PHILOSOPHY.md); [`HYPOTHESIS_SPACES.md`](HYPOTHESIS_SPACES.md); [`hypothesis_provenance.py`](../src/claimthinking/hypothesis_provenance.py).
+
+---
+
+## 2026-12-05 — Upload first, comparison table follows the tracker, Help apart from Settings, federation instead of P2P
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `upload`, `usability`, `plain-language`, `comparison-table`, `layout`, `collaboration`, `p2p`, `federation`, `privacy`
+- **User Prompt / Core Idea:** Researchers could not find where to upload documents or which file types work; the upload must be the obvious first action with allowed types, privacy level, progress, results and the next step, plus adding a PDF to an existing document. The Collect & Read, Check and Home comparison views looked chaotic (badges floating mid-row, bars without explanation, nothing aligned). The comparison table should show more of what we have, mark firmly planned items as "Next release", and update automatically when features are added. Settings mixed configuration with the glossary. Question: should Claimthinking become an optional peer-to-peer network where instances share projects or invite others to validate hypotheses, while anyone can stay fully private?
+- **Synthesis & Architectural Implications:**
+  - Upload rules live in one module (`uploads.py`); the browser checks the same rules first and a test keeps `accept`, `app.js` and the visible type list in sync. Files go one per request so progress is real; the search index is rebuilt once at the end.
+  - Found a data-loss bug: uploading a file whose name matched an existing citation key overwrote that document and its PDF without notice. Keys are now unique; nothing is ever overwritten.
+  - "Add the PDF" never replaces the archived text: existing quotes were verified against it. The PDF's own text is compared with the quotes to catch a wrong file, as a warning, not a block.
+  - Scanned PDFs are detected (pages with almost no text) and the UI says plainly that there is no OCR. The first draft named macOS Preview as an OCR tool; removed, because it cannot reliably export a searchable PDF.
+  - The comparison table moved from Python into FEATURES.md §7. Release state is derived from feature status; competitor columns stay human judgment, so "automatic" means: status updates itself, and a test forces a decision (row or exemption) for every new feature. Pejorative cells ("Hairball", "Opaque AI") were replaced by neutral wording.
+  - Root cause of floating badges: disclosure summaries used `space-between` with three children (title, badge, arrow). The Check view's "Candidates" tile actually counted info findings; renamed to match what it counts.
+  - Help (glossary, research steps, about) is separated from Settings (things you set up or check); the charter §4.5 was updated accordingly.
+  - The reported top-bar clipping at ~1440 px could not be reproduced with the current code at 1152–1920 px; the bars were made robust anyway (short select options, wrapping actions) and verify-ui now checks them with a long project name. The footer overlap by the Ask AI button was reproduced on short pages and fixed.
+  - P2P recommendation: do not build a peer-to-peer network (discovery, NAT traversal, always-on nodes and sync conflicts add attack surface for little gain). Prefer federation by signed, TLP-filtered challenge bundles with a priority timestamp first and a quarantine inbox on return; transport-agnostic, works offline, and private work simply shares nothing. Identity and sign-in (CT-B14) come first: today the server has no authentication. Honest limit: without the document text a colleague cannot check quotes, only logic and falsification.
+- **Status / Linked Files:** `verified`: CT-042, CT-043, CT-044 in [`FEATURES.md`](FEATURES.md); proposals CT-B14, CT-B15 `planned`; [`uploads.py`](../src/claimthinking/uploads.py), [`project_status.py`](../src/claimthinking/project_status.py), [`test_uploads.py`](../tests/test_uploads.py).
+
+---
+
+## 2026-12-05 — Upload failed with "connection failed": root cause, safe retries, visible app and AI state; formats, API docs, density
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `upload`, `resilience`, `local-ai`, `formats`, `api-docs`, `mcp`, `schema`, `usability`, `density`, `privacy`
+- **User Prompt / Core Idea:** Two PDF uploads ended with "Connection to the local server failed". The researcher suspected the sleeping local model and asked that uploads do not simply end: everything can be tried again, and one sees at once whether the model is active. Questions: why not Word (.doc/.docx) and other open formats? Should we document our API (Swagger), MCP and database schemas, and would Prisma help? The text and information density is still a bit too high (screenshot of 2 Hypotheses).
+- **Synthesis & Architectural Implications:**
+  - Root cause, reproduced with the exact code the researcher's server was started with (commit `9a0abb6`) and the same vault state: both PDFs were read and stored, then the index rebuild crashed on an index file written by newer code (`table embeddings has no column named vector_json`). The handler raised, the server closed the connection without an answer, and the browser could only say "connection failed". The local model was not involved: uploads never call it. The current index code already rebuilds on a schema version change; the lasting fix is that every request now gets an answer (readable 500), plus `GET /api/health`.
+  - A dropped answer leaves it unknown whether the file arrived. Retrying is only safe if the server recognises the same bytes: uploads are now deduplicated by SHA-256 ("already in this project"). The page waits up to 30 s for the app, retries once by itself, then offers "Try again" per file and for all.
+  - The old code had also overwritten the first book with the second (both names truncated to the same ID); the current code already prevents that (CT-042).
+  - Privacy incident, caught before any push: `serve` without `--vault` opens the demo vault inside the repository, so the uploaded book (TLP:RED, copyrighted) landed in `examples/` and was swept into a local commit. It was removed from that commit; the file stays on disk. Now a test fails when documents uploaded into the demo vault are tracked, and tests and verify-ui copy only tracked demo files. Open decision: should `serve` refuse uploads into the demo vault or default to a vault outside the repository?
+  - Formats: nothing technical blocks .docx/.odt/.epub/.html (ZIP + XML or plain markup); what is missing is an honest locator, because Word has no fixed pages. Headings as sections, never invented page numbers (CT-B16).
+  - API/MCP/schema docs: yes, generated from code so they cannot drift (CT-B17). Prisma: no. It is a Node/TypeScript ORM; this is a Python standard-library server whose SQLite files are disposable caches with a schema version, and the Markdown vault is the source of truth. An ORM adds a toolchain and a second schema to keep in sync for no gain.
+  - Density: agreed it is still too high; recorded as CT-B18 with a concrete direction and a measurable check, not fixed in this change.
+- **Status / Linked Files:** CT-042 updated in [`FEATURES.md`](FEATURES.md); CT-B16, CT-B17, CT-B18 `planned`; [`server.py`](../src/claimthinking/server.py), [`uploads.py`](../src/claimthinking/uploads.py), [`test_uploads.py`](../tests/test_uploads.py), [`test_demo_vault_hygiene.py`](../tests/test_demo_vault_hygiene.py), [`demo_vault.py`](../tests/demo_vault.py).
+
+---
+
+## 2026-12-05 — Density is measured, waiting is visible, and the GUI needs a written design guideline
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `usability`, `density`, `layout`, `busy-feedback`, `local-ai`, `design-guideline`, `home-narrative`
+- **User Prompt / Core Idea:** (1) Lower the information density, starting with 2 Hypotheses (one row per hypothesis, details on click, badges only when they carry information, actions in one menu), then Collect & Read and Home, with a measurable check. (2) Home "is not professional": the footer is not at the bottom, elements are not aligned, some are bigger than others for no visible reason. (3) Make it a rule that every button with an asynchronous function shows that it is working, above all for local LLM calls: clicking the local-AI status in the top bar or the checks in Settings gave no visual feedback at all. (4) "It is not lean and clean, it looks carelessly thrown together. Are there no guidelines we can record as a rule?"
+- **Synthesis & Architectural Implications:**
+  - Density is now a number, not an opinion: verify-ui counts visible words above the fold at 1440x900 and fails above 150 (about 40 s of reading at 238 words/min, Brysbaert 2019). Measured on the demo vault: Hypotheses 314 -> 68, Collect & Read 193 -> 125, Home 186 -> 146. Check (179) and Settings (211) still exceed it and carry caps that may only go down. Limitation stated openly: a word count does not judge visual quality; a calm screen can still look careless.
+  - The project's usual privacy level is derived from the hypotheses (most common level) because projects have no stored default; only deviations get a badge and the level is stated once above the list, so private items are never silently hidden. If the owner wants a stored per-project default, that is a model change (space.json), not a UI tweak.
+  - "Include Pending Claims" only filters matrix rows (the ranking already counts approved, verified quotes only), so it moved into Compare (ACH); keeping it in the view toolbar was the cause of the clipping.
+  - Footer root cause: the Ask AI clearance was padding on the page shell after the footer, so every short page ended with 72 px of empty background below the footer. The clearance now sits above the footer.
+  - Home narrative refresh (21 commits since the anchor): kicker removed, lead shortened, number tiles say what each number means, chapter eyebrows in plain words. "Zero hallucinations" was removed as an overclaim: code verifies quotes, but AI synthesis can still be wrong. The local-model tile says "score", not "solved tasks", because the stored value is a score.
+  - Busy feedback is a charter rule (section 4.9) with two layers: `runBusy()` with a working label and seconds counter for slow actions, and a fetch-based safety net that marks any clicked control busy until its request answers. The safety net cannot see requests started after an await, so slow actions must still use `runBusy()` explicitly. Two real bugs were found by the new check: status re-renders wiped the busy state, and the verify-ui upload hook released every intercepted request.
+  - On (4), honestly: the repository has rules for density and self-explanation but no visual design guideline (spacing scale, type scale, control sizes, form and dialog patterns), so every view was styled locally and fixes were per screen. Example from the researcher's screenshot of "New project": one label left of its field and the next above its field, a learn-more link rendered as a full-size box, a full-width primary button, an all-caps section label, and jargon in a placeholder. Decision: write a short, checkable guideline (tokens plus component patterns) and enforce the measurable parts in verify-ui, instead of more per-view patches.
+- **Status / Linked Files:** `verified`: CT-045, CT-046 in [`FEATURES.md`](FEATURES.md); CT-B18 `in_progress`; design guideline next; [`app.js`](../src/claimthinking/viz/ui/app.js), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs), charter section 4.9 in [`CLAUDE.md`](../CLAUDE.md).
+
+---
+
+## 2026-12-05 — The drop zone shows that it absorbs knowledge; Ask AI looks alive
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ui`, `upload`, `motion`, `ask-ai`, `responsive`
+- **User Prompt / Core Idea:** The researcher asked for an effect on the upload drop zone where documents and "knowledge" are pulled in perspective into it, so that the zone says by itself "I absorb knowledge, give me your document"; the Ask AI button should get a nice effect too; both fully responsive.
+- **Synthesis & Architectural Implications:**
+  - The vanishing point is the core above the title: the page layers are 0×0 boxes in the core centre with `perspective`, so `translateZ` alone makes pages shrink into the core. They spiral in from the zone edges (radius in `cqw`, the drop zone is an inline-size container), mostly from the sides because the zone is wide and short.
+  - Calm by default (CLAUDE.md §4.1): a slow stream; a faster stream fades in only on hover or while files are over the zone, the core gulps on drop. Hover never changes a running animation's duration (that jumps); a second, paused layer is shown instead.
+  - Stacking pitfall found while building: transforming the core would give it its own stacking context and lift the pages above the title text, so only its pseudo-elements and icon scale (`scale` property, which also runs alongside the rim's spin).
+  - Ask AI: orbiting conic border via a registered `@property` angle, spark rotating by 90° (four-fold symmetric, so no jump), and a light sweep every 9 s. `::before` is left free because the busy safety net (§4.9) draws its spinner there. The dark theme previously showed white text on `#60a5fa`; a fixed blue→violet fill fixes the contrast.
+  - Not fixed (found during the check): at 375 px the document table in Collect & Read makes the page scroll sideways; verify-ui does not test widths below 1280 px.
+- **Status / Linked Files:** `verified` (verify-ui after the final edit) — [`index.html`](../src/claimthinking/viz/ui/index.html), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`app.js`](../src/claimthinking/viz/ui/app.js), CT-042.
+
+---
+
+## 2026-12-05 — One design for the app and the public website, written down and measured
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `design-guideline`, `design-tokens`, `forms`, `dialogs`, `public-website`, `privacy`, `verification`
+- **User Prompt / Core Idea:** "The guideline should test our whole website right away" and "our website must use the same design layout."
+- **Synthesis & Architectural Implications:**
+  - The guideline ([`UI_GUIDELINES.md`](UI_GUIDELINES.md)) has only rules a browser can measure, plus three questions for the human look at the screenshots. Rules that cannot be measured are written as questions, not as rules, so the audit does not claim to check what it cannot see.
+  - Same design by construction, not by discipline: the public demo is built from the same `index.html`, `styles.css` and `app.js`, and the audit runs on both. A separate marketing site would need its own audit run and should reuse `styles.css`.
+  - Measure first, then fix: the first audit run found 818 distinct violations (mostly font sizes off the scale, labels beside fields, buttons below 38 px through inline overrides). A bulk token normalization fixed most of them; the rest needed pattern changes (form stack, icon close, one primary). Fixing pages one by one, as before, would not have converged.
+  - Two audit bugs found on the way, both of the "false pass" kind: decorative 3D artwork gave timing-dependent results (now exempt as `aria-hidden` decor), and a stopped server produced "all rules hold" with zero views checked (now exit 2). Lesson: every checker must fail when it saw nothing.
+  - Privacy finding while building the website for the audit: the demo build would have published uncommitted uploads from the demo vault and the local `git status` with private file names. Fixed and tested (CT-048). This also bears on the open owner decision whether `serve` should refuse uploads into the demo vault: with the fix the public build is safe either way, but the working copy still mixes demo and private files.
+  - Trade-off accepted: the 24 px minimum for small clickable things follows WCAG 2.2 (2.5.8); the stricter 38 px from the charter applies to buttons and fields only, otherwise inline badges and summaries would have to grow and add visual weight.
+- **Status / Linked Files:** `verified`: CT-047, CT-048 in [`FEATURES.md`](FEATURES.md); [`UI_GUIDELINES.md`](UI_GUIDELINES.md); charter section 4.10 in [`CLAUDE.md`](../CLAUDE.md); [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs); [`build_vercel_demo.py`](../scripts/build_vercel_demo.py).
+
+---
+
+## 2026-12-05 — Owner decisions: guests, cloud hand-off, demo documents, comparison columns
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `decisions`, `guest-access`, `frontier-handoff`, `demo-projects`, `comparison`, `privacy`
+- **User Prompt / Core Idea:** Answers to five open questions. (1) "You can upload anything into the demo folder, right?" (2) Guests need the usual functions, such as signing in as a guest. (3) Handing a project with private items to a cloud model is fine; the user only has to know it and get information when switching. (4) Search for openly licensed documents yourself or write fictional ones. (5) Find fitting products for the comparison yourself; "Next release" rows are public.
+- **Synthesis & Architectural Implications:**
+  - (1) Technically yes, and that is the problem: `serve` started in the repository uses `examples/exoplanet_vault` by default, uploaded PDFs are ignored by Git, but their extracted text (`papers/*.md`) is not, so one `git add -A` publishes the full text of an uploaded book in a public repository. The demo build is safe since CT-048; the repository is not. Recommendation to the owner: start without `--vault` in a personal folder outside the repository and open the example explicitly. Awaiting the owner's choice.
+  - (2) Guest sign-in needs a place where the app is reachable for others; today it listens on this computer only and has no sign-in (CT-B14). The hosting choice (tunnel, lab server, hosted service) is still the owner's, because it decides cost, uptime and where private data lives.
+  - (3) Matches what exists: "Continue in a frontier model" sends nothing by itself; it prepares a prompt, warns when the project has private items and needs a confirmation before copying. The charter (section 2.4) stays as it is: the app itself never sends private (TLP:RED) items to a cloud API. A future direct cloud model in the assistant must therefore leave private items out and say so when the user switches ("3 private items are left out"). If the owner wants the app itself to send private items, that is a charter change and would make the Home claim "never leave this computer" false.
+  - (4) Fictional documents are allowed for the demo projects if they are labelled as fictional; openly licensed ones need license and source. Fictional is the safer default: no license risk, and quotes can be designed to exercise contradictions and unit conflicts.
+  - (5) Added scite and AnythingLLM after a web search, as the closest tools on two of our claims (contrasting citations; local document chat). Fairness: their cells name what they do well ("Contrasting citations", "Local possible") instead of a dash. Not added: Consensus, SciSpace, Undermind (search and summary tools, already represented by Elicit); open ACH tools (Open Synthesis, in maintenance, no AI). More columns would make the table hard to read at 1440 px.
+- **Status / Linked Files:** comparison table in [`FEATURES.md`](FEATURES.md) section 7; CT-B01 and CT-B08 updated; (1) and (2) await the owner.
+
+---
+
+## 2026-12-05 — Three ways to run it: own computer, own server, Vercel
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `deployment`, `vercel`, `docker`, `download`, `privacy`, `defaults`
+- **User Prompt / Core Idea:** Follow the recommendation: documents go into the researcher's own folder, not the example folder in the repository. Support all three ways to run it: "I want the product on Vercel, but it must also be possible to download it and run it locally on a PC or on an own server."
+- **Synthesis & Architectural Implications:**
+  - The three ways differ in what they may hold, not only in where they run. The charter says private (`TLP:RED`) items never leave the researcher's computer, so a shared server and Vercel hold lab, collaborator and public items only. This is stated in [`DEPLOYMENT.md`](DEPLOYMENT.md) and must be visible in the hosted upload page.
+  - Checking the existing setup for these three ways found five real problems, all now fixed and tested: Docker Compose published the studio (no sign-in) and the Qdrant vector store on every network interface; the image copied `examples/` including uncommitted uploads; the Vercel build (changed earlier today to read Git) would have failed on Vercel, which receives no `.git`, and the upload would still have carried the whole working copy; the installable package left out the PDF viewer. Lesson: "works on my machine in the repository" hid every one of them; the download test (clean venv, installed wheel, empty folder) is the check that found the packaging bug.
+  - Vercel now receives a page built on the researcher's computer, never source files. Simpler and safer than teaching Vercel which files are committed.
+  - `serve --host 0.0.0.0` is refused until sign-in exists (CT-B14). Reaching an own server goes through an SSH tunnel meanwhile. Trade-off: less convenient, but an open studio without sign-in would expose everything.
+  - The full hosted app (CT-B19) is a project of its own: online storage (Git repository per project keeps the plain-text principle), accounts and guests, cloud AI only, stateless request handlers.
+- **Status / Linked Files:** CT-049 `verified`; CT-B19, CT-B20 `planned`; CT-B01 updated in [`FEATURES.md`](FEATURES.md); [`DEPLOYMENT.md`](DEPLOYMENT.md); [`cli.py`](../src/claimthinking/cli.py); [`docker-compose.yml`](../docker-compose.yml); [`.vercelignore`](../.vercelignore).
+
+---
+
+## 2026-12-05 — The core is combining hypotheses into new ones; own AI keys; layout that lines up
+
+- **Date:** 2026-12-05
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `positioning`, `hypothesis-synthesis`, `ai-assist`, `api-keys`, `layout`, `design-audit`
+- **User Prompt / Core Idea:** (1) "It is not only about identifying contradicting papers, but about combining hypotheses from papers to derive or propose new hypotheses, isn't it? Exactly here AI should support, or the researcher's impulse." (2) "Besides Ollama, allow setting your own key: as administrator (global) or as user, overriding the global one with an own key." (3) A screenshot of the roadmap screen: "this does not look clean (layout)".
+- **Synthesis & Architectural Implications:**
+  - (1) Correct, and the product under-serves it. Home, the motto and the comparison table speak almost only about checking and contradictions; combining is the creative step those checks are for. Today there is only the `derived_from` field and one reader prompt, no workflow. Plan in CT-B21. The checks stay the guard rail: a combined hypothesis, from a person or from AI, starts `untested` and must pass counter-evidence search and the ACH ranking like any other. AI proposals must name their inputs and the bridging assumption, so the researcher can see why two findings were joined; quotes may only come from existing verified claims. The Home narrative needs a refresh once CT-B21 ships (lead: combine, then test).
+  - (2) Design in CT-B22. Key point: a personal key that stays in the browser and is used per request needs no sign-in and works the same on the own computer, an own server and Vercel. The global key is set by whoever runs the app until CT-B14 adds roles. Privacy does not change with a key: private items are never sent to a cloud model.
+  - (3) The roadmap screen was never checked: the audit only visited views in the main navigation, not the two in the Tools menu. Its tables each computed their own column widths (columns jumped between groups), the base table style aligned cells to the top while some tables overrode it (88 rows misaligned once measured), and feature details opened as browser-default triangles inside cells. Fixed with one rule (cells centered in every table), a shared fixed column grid for repeated tables, details in a dialog, and three new audit rules (row alignment, table columns across groups, disclosure marker), each shown to fail on the old state before the fix. Lesson repeated from earlier today: a check that does not visit a screen cannot vouch for it.
+- **Status / Linked Files:** CT-B21, CT-B22 `planned` and CT-047 updated in [`FEATURES.md`](FEATURES.md); [`UI_GUIDELINES.md`](UI_GUIDELINES.md) section 7; [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs).
+
+---
+
+## 2026-12-06 — Combining built: AI proposes, code checks, the researcher decides; the reader's placement checked
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `hypothesis-synthesis`, `ai-assist`, `zero-trust`, `provenance`, `reader`, `usability`
+- **User Prompt / Core Idea:** "Build it, and check whether we already have a PDF reader with simple but usable functions (placing hypotheses)."
+- **Synthesis & Architectural Implications:**
+  - Combining (CT-050) follows "AI proposes, deterministic code verifies" literally. The model gets only the items the researcher picked plus their idea; its answer must be JSON, and code then removes every item it was not given and every cited finding that is not verified word for word, and marks a missing test or a near-duplicate. The researcher sees what was removed and why. A model that invents an ID gains nothing.
+  - Proposals are files, not chat messages: `proposals/P-xxx.md` with status, model, inputs, the researcher's idea and who decided when. Rejected proposals stay, so the record of what the AI suggested and what the human chose is part of the research folder (PROV-O: generated by, derived from, accepted by).
+  - An accepted proposal is credited to "AI (model)" as author and to the researcher as editor, starts `untested`, and cannot be accepted without a falsification condition. The AI never gets the last word on what counts as a hypothesis.
+  - Privacy sits in one place (`ai_providers.ask_model()`): the strictest level of the inputs decides, and a refused call sends nothing (tested by patching the network call). CT-B22 (own keys) plugs in there, so the rule cannot be forgotten in a new feature.
+  - Trade-off: the checks guarantee that a proposal only rests on verified material, not that it is a good idea. Quality of real local-model proposals was not measured; that needs a small evaluation set (several pick sets, judged by a researcher).
+  - Reader, checked: placement exists only in the text view and per paragraph; there were three loose buttons per paragraph ("+ Attach to hypothesis", "Reference", "Ask AI") whose difference was not clear, and no way to start a new hypothesis from a paragraph. Now one menu per paragraph says what each choice does ("Start a new hypothesis here", "Quote it as evidence…", "Mark as basis of a hypothesis…", "Ask AI about it"). Still missing (CT-B06): markers for hypotheses in the original-PDF view, "new hypothesis" and "mark as basis" from a PDF selection, drag-to-place.
+  - A demo proposal written by hand (labelled so in the file and on the card) lets visitors of the public demo see the feature without an AI, as the owner allowed for fictional demo content if labelled.
+- **Status / Linked Files:** CT-050 in [`FEATURES.md`](FEATURES.md) (replaces CT-B21); CT-B06 updated; [`synthesis.py`](../src/claimthinking/synthesis.py), [`ai_providers.py`](../src/claimthinking/ai_providers.py), [`tests/test_synthesis.py`](../tests/test_synthesis.py).
+
+---
+
+## 2026-12-06 — Documents show what they are; notes on text, PDF passages and image regions; uploads never wait for an AI
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `documents`, `file-types`, `annotations`, `images`, `word`, `graph`, `privacy`, `handoff`, `comparison-table`, `evaluation`
+- **User Prompt / Core Idea:** (1) For the next agent's handoff: "How good real proposals of a local model are was not measured. The checks only ensure that a proposal rests on checked material, not that it is good in substance; that needs a few test cases judged by a researcher. The graph has no edges yet showing which hypotheses a new one was combined from." (2) "The product comparison table should become more detailed." (3) "Which file shows documents in the PDF reader? The graph must already show which document is stored in a node (txt, pdf, md, doc/docx, ...). Images must be allowed and annotatable: not only hypotheses, annotations must be possible too." (4) "Shouldn't an upload check that an AI model is available before it is processed and indexed?"
+- **Synthesis & Architectural Implications:**
+  - (1) Recorded as CT-B24 (evaluation set) and CT-B25 (combined-from edges). The data for the edges already exists (`derived_from`, `toulmin.grounds`), but `derived_from` also marks copies, so a naive edge would mislabel copies as combinations.
+  - (2) Recorded as CT-B23, scope to be confirmed. Risk: the table is public and speaks about other companies' products; more detail without a source and a date makes it less trustworthy, not more. Rule proposed: every competitor cell gets an official source and a checked-on date, otherwise "unclear".
+  - (3) The reader is `openDocumentReaderModal` in `app.js`, using the bundled PDF.js; the server delivers the file at `GET /api/papers/<id>/pdf`. Everything else was shown as extracted text only. Built: one format table (`doc_formats.py`) that uploads, graph, list and reader share (CT-051); Word in sections (a .docx has no fixed pages, so the locator says "section", never an invented page number); images as documents and notes (annotations) on paragraphs, PDF passages, image boxes or whole documents (CT-052). A note is deliberately not a hypothesis and not evidence: it claims nothing and changes no status, so it cannot weaken the falsification-first method. Stored as one Markdown file per note, exported as W3C Web Annotation. Rejected: SVG images (they can carry scripts), legacy .doc (needs LibreOffice; refused with "save as .docx"), notes as graph nodes for now (the graph shows a note count per document instead, to keep it readable).
+  - (3) Found and fixed on the way: uploaded `.md` files were stored as `text/plain` and BibTeX entries as Markdown, so the file type was lost; graph nodes were not reachable with the keyboard (CLAUDE.md 4.6); `.gitignore` covered private PDFs but not uploaded Word files or images; ribbon buttons in the reader were 18 px tall (WCAG 24 px), which the audit had never seen because it opened a document without links. A real bug only the screenshots showed: the image area was wider than the image, so drawn boxes were stored relative to the wrong width; all scripted checks were green at that moment. Third time this week that a green audit hid a visible bug.
+  - (4) No, by design. Upload and indexing are deterministic (text extraction, SHA-256, SQLite FTS5, hash-based related-document links) and must work with the AI asleep or switched off; a pre-check would block uploads for nothing. Only the optional steps after it (summaries, AI proposals, Ask AI) need a model and check its status themselves. Real problem found while checking: with Ollama embeddings switched on and Ollama not answering, related-document links silently fall back to the hash embedder (CT-B26).
+  - (5) Follow-up question: "Why don't I see in Settings which connector (like Ollama) is available and which models it has? Shouldn't the connector be configurable (IP address etc.)?" Both points are right. Status and models appear only after clicking "Check connection"; the address can only be set through `OLLAMA_BASE_URL` before start; its default is repeated in 8 places and "local or not" is decided in two places. Folded into CT-B22 (one "AI connections" card for Ollama and the cloud keys) instead of a separate setting, because both need the same config file, the same privacy check and the same protection against an editable address being misused on a shared server.
+  - (6) "This document always fails when I try it with a3b, why?" Not the model: uploads never call one. The owner's app (port 8765) had been started at 12:35 on 2026-12-05, before the upload fixes of 15:32. The page itself is served fresh from disk, so a new page talked to an old server: no `/api/health` (shown as "not reachable"), no readable error answers, no duplicate detection (the same 636-page PDF was read in full four times, 23:39 to 23:47 UTC, audit log). Remedy: restart the app. Product gap: the page cannot tell an old server from a dead one (CT-B27). Side note, not verified: the loaded qwen4:35b-a3b runner uses a 262,144-token context, while Claimthinking asks for at most 32,768; something else (a terminal `ollama run` or an Ollama setting) loaded it that way, which costs a lot of memory and makes Ollama reload the model when the app asks for a different size.
+  - Not fixed, seen on screenshots: the graph legend covers the label of the lowest node (chen2024); a one-line BibTeX entry (`@article{k, title={...}}` on one line) is not parsed, the parser expects the closing brace on its own line.
+- **Status / Linked Files:** CT-051 and CT-052 in [`FEATURES.md`](FEATURES.md); CT-B16 and CT-B06 updated; CT-B23, CT-B24, CT-B25, CT-B26 `planned`; [`annotations.py`](../src/claimthinking/annotations.py), [`doc_formats.py`](../src/claimthinking/doc_formats.py), [`tests/test_annotations.py`](../tests/test_annotations.py).
+
+---
+
+## 2026-12-06 — The graph shows documents as pages, selection as a halo; 3D and VR only as measured experiments
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `usability`, `didactics`, `3d`, `vr`, `summaries`, `history`
+- **User Prompt / Core Idea:** The owner asked for a graph overhaul: no letters cut off in nodes; a selected node must look highlighted in both themes (the white ring vanished or turned black in dark mode and the node looked smaller); a legend that does not say "PDF Document with its file type", because a document should simply look like a document with a small tag; views centred on documents or on hypotheses; notes on and off; drag, multi-select and grouping; full screen with a small bar; maybe 3D, then VR; summaries as their own step; a document click shows its summary; editing the knowledge base in the graph; subtle animations for direction and strength; an AI agent to discuss and edit the graph by voice. Later the same day: a project history with every step (vertical audit line and a compact snake line, validated own hypotheses marked). The owner asked to challenge the plan from a researcher's and an educator's view and to look for related work.
+- **Synthesis & Architectural Implications:**
+  - Built now (CT-053): page-icon documents with a type tag, measured node sizes, halo selection in the accent colour with fading of unrelated nodes, grey for untested, generated legend below the map that can be hidden, notes as nodes, two arrangements, dragging remembered per project, full screen, second click opens the source, document panel with summary and the hypotheses it serves. The layout now spaces whole boxes (shape plus label); the first attempt only spaced shapes and labels covered other nodes, found on screenshots.
+  - Researcher's view: a summary is a claim about a document, not the document. AI summaries must stay visibly "not checked" until each sentence is matched to a passage, otherwise they get quoted later as if they were the source ("summary laundering"). "Strength" of support must be shown as counts, never as a number we cannot justify. Layout and groups are view state, stored apart from knowledge, and every destructive edit in the graph asks first and can be undone.
+  - Educator's view: building a concept map helps learning more than studying a finished one (Schroeder et al. 2017: g = 0.72 vs 0.43; Nesbit & Adesope 2006: 55 studies, 5,818 participants), which supports editing in the graph. Experienced users benefit less from heavy guidance (expertise reversal), so the legend can be hidden. Asking the AI first weakens the generation effect: the researcher writes their own idea first, then compares. No gamified counts of hypotheses: quantity is not quality.
+  - 3D and VR: VR raised presence but lowered learning and raised cognitive load in a controlled study (Makransky, Terkildsen & Mayer 2019, n = 52). 3D helps path tracing in some studies (Ware & Mitchell 2008) but replications are mixed. Decision: 3D in the browser as a switchable experiment measured against 2D, VR through WebXR rather than a native app, neither as a default without evidence.
+  - Animation: tapered edges show direction better than arrowheads and as well as animated edges (Holten & van Wijk); animation advantages in older studies often came from unequal comparisons (Tversky, Morrison & Betrancourt 2002). Decision: animate only transitions, respect reduced motion, no flowing particles.
+  - Colour is never the only signal: untested also has a dashed ring, refuted a strike line, contradicting links are dashed.
+  - Not fixed: "Documents in the middle" still pulls strongly linked hypotheses to one side; summaries were only checked in their empty state because the demo vault has none.
+- **Status / Linked Files:** `verified` (CT-053) + planned CT-B28 to CT-B34 in [`docs/FEATURES.md`](FEATURES.md); [`app.js`](../src/claimthinking/viz/ui/app.js), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
+## 2026-12-06 — The app says when it runs old code, and restarts only itself
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `dev-experience`, `reliability`, `restart`, `security`
+- **User Prompt / Core Idea:** "We had new code several times while the page was not updated, and a reload did not help. Show on the page whether there is a new commit and, in dev mode only, let me restart from the page. Or give me a command that stops and restarts only this project's instance, not all processes."
+- **Synthesis & Architectural Implications:**
+  - Root cause: the page is served fresh from disk, the Python server keeps its start-time code. Old server plus new page gave misleading errors ("No answer from the app" for a server that answered with 404). The owner's app ran as `PYTHONPATH=src python3 -m claimthinking serve` with the system Python 3.9; the `claimthinking serve` command suggested earlier was wrong for this setup (no such command on the PATH).
+  - Compare file contents, not commits: a commit that only changes docs or the UI needs no restart, and an uncommitted edit does. The commit ids are shown as context only.
+  - The restart endpoint is a new way to affect the machine from a browser, so it is limited to loopback client, loopback Host (against DNS rebinding) and loopback Origin (against other web pages), and to source checkouts. Restarting in place keeps the process id, environment and folder.
+  - The terminal script stops a process only when it listens on the named port and its command line is Claimthinking `serve`; it never matches by name alone, so other instances (test servers on other ports) survive.
+  - Rejected: automatic restart when code changes (a running upload or AI job would be cut off without warning).
+- **Status / Linked Files:** `verified` (CT-054, closes CT-B27); [`devmode.py`](../src/claimthinking/devmode.py), [`restart_app.py`](../scripts/restart_app.py), [`test_devmode.py`](../tests/test_devmode.py).
+
+---
+
+## 2026-12-06 — Automatic theme, the status is the button, About lives in the footer; a project history is planned
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ui`, `navigation`, `theme`, `local-ai`, `history`
+- **User Prompt / Core Idea:** (1) Light/dark should have an automatic mode that follows the browser. (2) "Local AI ready" and a separate "Load model" button should be one smart button that starts loading when the model is not loaded. (3) A "? Help" menu entry is untypical, and reaching "About this project" only through Help is too: put About in the footer, with a short text about Matthias and Alexander and then a section about the project. (4) Explore Graph's "Chronological Story" should also exist as a full history of every step (when which document and hypothesis was added), as a list and as a compact picture: a vertical line that records every action like an audit trail, or a snake line with the most important actions as nodes; own hypotheses that could be validated get a special mark.
+- **Synthesis & Architectural Implications:**
+  - (1)–(3) built as CT-055. The status pill as the control removes a decision ("which of the two buttons?") and keeps one place for feedback. The browser check answers the load request itself, so verifying never loads a model on the researcher's machine.
+  - The About text names only facts in the repository (names, profile links, licence). A biography is the authors' to write; inventing one would be exactly the kind of unverified claim this project exists to prevent.
+  - CLAUDE.md §4.5 said Help covers "about the project"; the owner's decision changes it, in all four synchronized rule files.
+  - (4) planned as CT-B34. It can be built from data that already exists (the DMS audit log and the hypothesis version history), read-only. The snake layout keeps a long history compact; "validated" must mean the hypothesis went through a counter-evidence check and held up (status supported with `counter_evidence_checked`), not merely that it gathered support.
+- **Status / Linked Files:** `verified` (CT-055), `planned` (CT-B34); [`index.html`](../src/claimthinking/viz/ui/index.html), [`app.js`](../src/claimthinking/viz/ui/app.js), [`CLAUDE.md`](../CLAUDE.md).
+
+---
+
+## 2026-12-06 — Owner review of the new graph: one meaning per colour, a neutral legend icon, highlighting that can be cleared, a real PDF in the demo
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `colour`, `legend`, `selection`, `demo-vault`, `pdf`, `review`
+- **User Prompt / Core Idea:** "I am not sure you have covered all my requirements for the graph. (1) You use orange for notes and for contested; that can be confusing. (2) The document symbol shows PDF, but PDF is only one form: the legend should show the document symbol without PDF, and the graph shows each document with its file type. (3) It is unclear why certain things or subgraphs are highlighted, and there is no way to show the graph fully normal, without highlighting. (4) There is still no PDF example; I want a dedicated PDF in the graph to test the PDF integration." Record all open points as a prompt for the next session.
+- **Synthesis & Architectural Implications:**
+  - All four are valid, and the automated checks passed anyway: the checks tested what was built, not what was asked. Lesson: before marking a UI feature verified, review the screenshots against the owner's request item by item.
+  - (3) has a concrete cause: the view selects the first hypothesis whenever nothing is selected, so the graph never shows its neutral state and the fading looks arbitrary. Highlighting must always be explained and reversible.
+  - (1) is wider than one pair: teal concepts sit next to green "supports", and claims share blue with "open" hypotheses. Each colour gets one meaning everywhere; shape or line style carries it as well.
+  - (4) needs a generated, copyright-free PDF with a text layer, so quote verification against PDF text can be tested; tracking it needs a narrow exception to the rule that PDFs in vaults are never committed.
+- **Status / Linked Files:** `planned` (CT-B35), follow-up prompt prepared; [`docs/FEATURES.md`](FEATURES.md), [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
+## 2026-12-06 — The graph as an open module: share the model, not the drawing; guidelines are a living standard
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `open-source`, `interoperability`, `graph`, `strategy`, `design-system`
+- **User Prompt / Core Idea:** (1) Plan how our graph view, for 2D, 3D and VR, and the way it shows and edits knowledge, could be offered as a framework and open-source module for existing document management systems, and whether we should. (2) The design guidelines may change when needed; the point is one consistent standard. "Buttons must not have graphics" is not a fixed truth; when a rule changes, apply the new pattern across the whole platform. (3) Full screen could not be found, and nodes cannot be added in the graph. (4) A browser button to restart the app instance.
+- **Synthesis & Architectural Implications:**
+  - (1) Plan in `docs/GRAPH_MODULE_PLAN.md` (CT-B36). The valuable part is the epistemic model, not rendering: an open format on existing standards, a headless core with undo and a selection that can always be cleared, replaceable renderers, adapters per host. Main risks: freezing an unstable 2D design, maintenance promises, privacy that cannot be enforced inside foreign hosts, and hosts claiming "verified" without checking (answered with verification records instead of flags).
+  - (2) Written into CLAUDE.md §4.10 (all four copies) and `docs/UI_GUIDELINES.md`. The rule that made me strip a symbol from the Full screen button exists because emoji render differently on every system; a shared SVG icon set next to words would be a legitimate rule change, applied everywhere at once.
+  - (3) Full screen existed only as a symbol button using the browser's full-screen API, which headless Chrome refused, which hides dialogs opened from a node, and which the check never clicked. Rebuilt as a labelled button; the map fills the window and zooms to fit. Adding nodes in the graph is still not built (CT-B29); it is now the first item after CT-B35 in the follow-up prompt.
+  - (4) "Restart the app" is now always in the Tools menu in a source checkout, not only in the outdated-code banner.
+- **Status / Linked Files:** `planned` (CT-B36, CT-B29), fixes committed in b3ad3b7; [`GRAPH_MODULE_PLAN.md`](GRAPH_MODULE_PLAN.md), [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
+
+---
+
+## 2026-12-06 — A restart must never guess the research folder
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `restart`, `vault`, `failure-mode`, `dev-tooling`
+- **User Prompt / Core Idea:** After a restart with `scripts/restart_app.py` the app suddenly showed an empty project. The old server had been started without `--vault` when the default was still the example project; the script copied only the explicit options and the app came back with today's default `~/Claimthinking`. Owner: repair the script so it always passes an explicit path and stops when it cannot determine it for sure.
+- **Synthesis & Architectural Implications:**
+  - A default is a property of the code version and environment at start time, not of the command line. Any tool that "starts the same thing again" must record the resolved value, not the arguments that produced it.
+  - The server now writes the absolute vault path into its run file and into its own restart command; the script refuses to stop anything when the folder is unknown or missing. Failing loudly before stopping is cheaper than a silently empty app that makes a researcher think their work is gone.
+  - Starting without `--vault` still opens `~/Claimthinking` (by design: uploads must not land in the Git tree); the script now prints which folder it uses.
+- **Status / Linked Files:** `verified` (CT-054 fix); [`scripts/restart_app.py`](../scripts/restart_app.py), [`devmode.py`](../src/claimthinking/devmode.py), [`test_devmode.py`](../tests/test_devmode.py).
+
+---
+
+## 2026-12-06 — Graph colours, legend density and clearing a highlight: owner decisions
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `colour`, `legend`, `selection`, `icons`, `decision`
+- **User Prompt / Core Idea:** Owner chose violet sticky notes (status colours only for hypotheses and links), three-line labels with the full text on hover and in the panel, and one shared SVG icon set for buttons across the platform (always next to words). On seeing the new legend: "the legend is important, but it looks very overloaded; maybe hide it or show it differently." On the first build: the note boxes looked bold and blurry.
+- **Synthesis & Architectural Implications:**
+  - The legend now lists only what is on the map, in one row; line styles and marks fold out. A legend generated from the visible graph scales with the graph instead of with the feature list.
+  - The blurry note was a CSS inheritance bug: the node group and the note shape shared the class `gn-note`, so the text inherited the shape's outline. Style shapes by element (`path.gn-note`), never by a class the group also carries.
+  - "Blue" for a generic hypothesis in the legend collided with "open"; generic shapes are now drawn as outlines in neutral ink.
+- **Status / Linked Files:** `in_progress` (CT-B35 items 1-3 done); [`app.js`](../src/claimthinking/viz/ui/app.js), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
+## 2026-12-06 — Information density as a measured strength; relations as entities; one knowledge graph behind the picture
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `semantic-zoom`, `density`, `relations`, `knowledge-graph`, `vectors`, `ai-role`, `reader`
+- **User Prompt / Core Idea:** (1) "The graph looks very dense. Shouldn't we allow zoom that shows or hides information by zoom level? Couldn't the right information density be an extremely good quality mark and unique strength of our graph? A live AI could help, optionally." (2) "When I click a node, its links should become wider so I can click the link itself and describe the relation between connected documents as an entity of its own." (3) "How can this graph for human users be kept in the background as one or more knowledge graphs machines work with well: vector database, knowledge graph, NoSQL and so on." (4) In the reader of a 636-page PDF: "what is this supposed to show?" (a wall of 636 page buttons).
+- **Synthesis & Architectural Implications:**
+  - (1) Density can be our strength only if it is measured and checked like the word budget, and only if reducing it never hides counter-evidence: hiding inconvenient links would build confirmation bias into the tool. Rule proposed: contradictions are never hidden, hidden things are always counted, code (not AI) decides what is shown. AI may translate questions into deterministic lenses, caption groups (marked unchecked) or propose unreviewed links.
+  - (2) Relations get stable IDs, a card with their basis (quote and page), and their own Markdown file when described; document-to-document types come from CiTO so they mean the same outside our app.
+  - (3) One typed graph built from the vault, several projections (map, JSON-LD, SQLite, optional RDF store, optional vectors). Rejected for now: a graph database server and a NoSQL store (installation burden, offline promise, a new place for TLP:RED to leak). Vectors carry the privacy level of their text, because text can be partly recovered from embeddings.
+  - (4) A per-page button list does not scale; long documents now get Previous / Next, first, nearby and last pages and a "Go to page" field.
+- **Status / Linked Files:** `planned` (CT-B37, CT-B38, CT-B39), reader pager built; [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md), [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
+## 2026-12-06 — Prioritize by impact; drag hypotheses into documents; Denario and our place in the field
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `strategy`, `positioning`, `denario`, `integrations`, `relations`, `reader`, `working-rules`
+- **User Prompt / Core Idea:** "Continue by priority, and when you ask questions always make proposals." "In a document such as a PDF we cannot simply place hypotheses yet, for example by drag and drop onto the paragraph, the page or the whole document." "I want to avoid standing phrases, but if something makes our USP we can take it up." Relation types: "direction, directed or undirected, then the strength of the relation (strong or weak evidence)"; relations without basis: "yes, those are conjectures". "Prioritize by impact, keep that as a rule. What do researchers need most that does not exist yet? My hypothesis: besides offline work with AI, working with and visualizing knowledge to derive new hypotheses. Check how arXiv 2510.26887 differentiates from us, and with which scientific applications we fit perfectly." Later: "add Denario to our comparison matrix".
+- **Synthesis & Architectural Implications:**
+  - Working rules written into CLAUDE.md §6 (all four copies): impact first, every question with proposals, no slogans.
+  - Denario (Flatiron and others) automates idea → analysis → paper with cloud agents and no knowledge graph; its own paper says a human expert should check its claims. That is our step. We differ on checked quotes, falsification, privacy and the researcher's own evidence as the basis; we fit as the layer before it (checked hypotheses as its input) and after it (checking its drafts). Added as a column to the Home comparison table.
+  - The owner's hypothesis gets a concrete, deterministic mechanism: open triangles (Swanson's ABC model), contradictions and fragile support as candidate sources, before any AI (CT-B40).
+  - Strength of a relation is set by a person with a reason, never computed; line width carries strength, style carries type, colour carries for or against.
+  - Mistake to avoid: after the graph commit the Python tests were not re-run and a DOM-id test failed; it was fixed. Run the full suite after every UI change, not only verify-ui.
+- **Status / Linked Files:** `planned` (CT-B40, CT-B41, CT-B42); [`POSITIONING_AND_INTEGRATIONS.md`](POSITIONING_AND_INTEGRATIONS.md), [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md), [`CLAUDE.md`](../CLAUDE.md).
+
+---
+
+## 2026-12-06 — A comparison grouped by what we stress; "knowledge graph" means different things to different researchers
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `comparison`, `home`, `naming`, `positioning`
+- **User Prompt / Core Idea:** "Should our platform stay fixed in the comparison so you can scroll to see the others and keep an overview on one page?" "Shouldn't a product comparison also include basics (open source, which platforms) and group the compared topics into themes, sorted by priority, starting with what we want to stress, such as how you work with our knowledge graph? Scientists understand 'knowledge graph' differently; maybe call it knowledge map. Do most people understand the technical substrate?"
+- **Synthesis & Architectural Implications:**
+  - The capability and Claimthinking columns stay fixed; the other tools scroll sideways (checked in verify-ui). Rows are grouped by `<!-- usp-group -->` lines in FEATURES.md, in priority order: work with the evidence map, trust every statement, private AI on your computer, library and projects, basics (open source, platforms; plus "works without internet"). Basic rows state facts and need no feature ID.
+  - Naming: "knowledge graph" is ambiguous. In computer science and industry it means the technical data model (entities and typed relations in a database, e.g. Wikidata, Google's Knowledge Graph); in education "concept map" (Novak) is the drawn diagram; in evidence synthesis an "evidence map" is an overview of what research exists on a question. Our human-facing view is a map of documents, quotes, hypotheses and how they support or contradict each other. Working name in the comparison: "evidence map"; "knowledge graph" stays reserved for the machine layer (CT-B39). Final name to be decided by the owner.
+- **Status / Linked Files:** built (comparison), naming `open`; [`FEATURES.md`](FEATURES.md) §7, [`project_status.py`](../src/claimthinking/project_status.py), [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
+## 2026-12-06 — Placing a hypothesis by dragging it: one save path, a checked place, and Undo as a new version
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `reader`, `hypotheses`, `drag-and-drop`, `accessibility`, `provenance`, `undo`
+- **User Prompt / Core Idea:** (from the owner, recorded as CT-B42) "In a document such as a PDF we cannot simply place hypotheses yet, by drag and drop onto the paragraph, the page or the whole document."
+- **Synthesis & Architectural Implications:**
+  - Built as CT-056. Pointer events instead of HTML5 drag and drop: they work with touch and pen, can be simulated in the browser check, and keep one code path for every input device. Every drag has a keyboard equivalent (pick up, Tab, Enter, Esc), because a drag-only feature excludes researchers who cannot use a mouse.
+  - Undo is a second new version that removes exactly the dropped reference, never a rewrite of history. This keeps the hypothesis history honest (it shows that something was placed and taken back) and matches CT-B13 (restoring is a new version).
+  - The server, not the browser, checks the place against the archived document and refuses places that do not exist; a second drop on the same place answers "already" without writing a version. A drop is a frequent, low-effort action, so duplicates must cost nothing.
+  - The menu path and the drag path now share one save function: before, the menu had no busy state and no Undo, which is how two paths to the same action drift apart.
+  - Failure mode found while testing: the browser check first assumed H-001 had no reference on vega2023 p.3 ¶1, but the demo vault already has it; the app answered correctly with "already points". Checks must name their assumptions about demo data, and claim badges and reference badges now have distinct classes.
+- **Status / Linked Files:** `verified` (CT-056); [`app.js`](../src/claimthinking/viz/ui/app.js), [`hypotheses_mgr.py`](../src/claimthinking/hypotheses_mgr.py), [`server.py`](../src/claimthinking/server.py), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
+## 2026-12-06 — The evidence map as a film: lenses, scenarios, a time slider and check workflows; an honest comparison
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `filters`, `scenarios`, `history`, `workflows`, `agents`, `animation`, `comparison`, `positioning`
+- **User Prompt / Core Idea:** (1) "Think about how we should fundamentally work with evidence graphs in a new, more modern way, also thanks to AI: filters, a scenario view, a history view (a time slider to see how the graph developed, perhaps into different branches) and where and how which connection became stronger or weaker over time; animations when hypotheses are being checked by agents and/or people; I send a hypothesis and a workflow starts; perhaps borrow from n8n, for science and simple workflows." (2) "Our comparison table should not only show how great we are, but simply where our focus lies compared with others. Two tables, or a filterable one: strengths of us and of others, and the complete comparison as before?" (3) "Every finished feature in the comparison may be too much; judge semantically which features set us apart; small, extremely useful features others neglect can be exceptions."
+- **Synthesis & Architectural Implications:**
+  - (1) Plan in `docs/EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md` (CT-B43 to CT-B47). The map today is a photograph; the four new questions (lens, what if, how did we get here, who checks what) all need one missing foundation: a complete, ordered event log. Today hypothesis saves, claims and reference drops are not in one log, so a time slider would show holes as if they were history. Build the log first and mark reconstructed history.
+  - Scenarios are the branches. Merging contradicting knowledge is a research decision, not a text merge; persistent branches only if researchers ask after using scenarios.
+  - "Stronger or weaker" mixes two things that must stay apart: strength a person sets with a reason (CT-B38) and weight of evidence code counts. The second is never called strength.
+  - Workflows are the strongest new idea: they turn the falsification rule into a button and leave a record. Borrow from n8n only the chain of steps, templates, inspectable runs, human waits and retry of one step; rules in code (an AI step cannot change a status; privacy per step).
+  - Animation only for active work, always with a text twin.
+  - (2) Recommendation: one table with a view switch (*All · Where we focus · Where others are stronger*), adding rows where others lead. Two tables would duplicate the source and drift apart. Recorded as CT-B48, owner to choose.
+  - (3) The test that every verified feature appears in the comparison or in `usp-exempt` stays: it forces a conscious decision, not a row. CT-056 became half a sentence in an existing row, not a new row.
+- **Status / Linked Files:** `planned` (CT-B43 to CT-B48); [`EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md`](EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md), [`FEATURES.md`](FEATURES.md).
+
+---
+
+## 2026-12-06 — Owner decisions: one switchable comparison, the order of the map plan, "Evidence Map", no embedded RDF store
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `decision`, `comparison`, `naming`, `roadmap`, `knowledge-graph`
+- **User Prompt / Core Idea:** Answers to the four proposals: (1) the comparison gets a view switch (*All · Where we focus · Where others are stronger*), not two tables; (2) order of the map plan: event log → lenses with zoom levels → send a hypothesis (counter-evidence check) → time slider → scenarios; (3) the human-facing map is called **Evidence Map**; "knowledge graph" stays reserved for the machine layer (CT-B39); (4) no embedded RDF store, RDF as export only.
+- **Synthesis & Architectural Implications:**
+  - (3) The UI still says "Explore Graph" and "graph" in many places; the rename to "Evidence Map" is applied in one change across navigation, glossary, Help, Home and the checks, so the platform never uses both words for the same thing.
+  - (2) fixes the order of CT-B44 (part 1) → CT-B43 with CT-B37 → CT-B46/CT-B47 → CT-B44 (part 2) → CT-B45.
+  - (4) keeps the offline, no-server promise; SQLite node/edge tables and a JSON-LD/RDF export serve machines.
+  - "Who we are" (owner, later the same day): Matthias Frenzl is an entrepreneur with a background in physics and research and had the need; Alexander Sommer has a background in application management and builds it. LinkedIn refused automated reading (HTTP 999); the owner then pasted both profiles and asked for a very compact summary that only explains why the platform exists. Used: Matthias, over twenty years of building products and companies, physics studies at TU Wien, the need from his research; Alexander, business informatics at TU Wien, leads application teams, builds software since 2008 including privacy-preserving apps. Employers, certificates and project details stay out. New rule (CLAUDE.md §6.4, all four copies): read web pages through the owner's signed-in Chrome, read-only, because plain fetches get blocked; signed in as the owner means no sign-ins, posts or bulk scraping.
+  - Graph module (`GRAPH_MODULE_PLAN.md` §4), owner chose all recommendations: release only after the 2D map is accepted and a partner is interested; Zotero first; MIT; name `evidence-map`; the two authors maintain it as a preview until 1.0.
+- **Status / Linked Files:** decided; [`FEATURES.md`](FEATURES.md) (CT-B48), [`EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md`](EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md), [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md).
+
+---
+
+## 2026-12-06 — Visual identity & recognition factor: Hypothesis iconography, process-chain marks, and AI vs. human button language
+
+- **Date:** 2026-12-06
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `visual-identity`, `brand`, `hypothesis-icon`, `process-icons`, `ai-buttons`, `ui-guidelines`
+- **User Prompt / Core Idea:** Asked how a hypothesis can be visualized as a picture/graphic, which visual elements can give the platform a high recognition factor (moving beyond a "typical nerd project" look), whether each step in the 5-step process bar (`1 Collect & Read` … `5 Challenge & Team`) should carry its own emblem/icon, whether **"Generate hypotheses" (AI)** vs. **"Add my hypothesis" (human)** should have distinct button designs, and how main sections of the website can be graphically underpinned.
+- **Synthesis & Architectural Implications:**
+  - **Root cause of the "nerd project" feel:** Only the Black Hole logo (`logo.svg`), the Upload vortex (`.dz-core`), and the floating `✦ Ask AI` pill currently carry bespoke visual craft. Everything else uses bare text buttons (`no-emoji-in-controls`) and flat gray boxes, and a Hypothesis on the Evidence Map is just a generic circle while Documents, Claims, and Notes already have distinct silhouettes (folded page, speech bubble, sticky note).
+  - **Cohesive Brand DNA already in place:** Event Horizon / Gravitational Lens (`logo.svg` + `.dz-core`), 4-point Amber/Aurora Discovery Star (`✦` on `.ask-ai-fab` and `logo.svg`), and paper-document geometry (`docIconSvg`, `quoteIconSvg`, `noteIconSvg`).
+  - **Proposed Hypothesis Metaphor (3 options presented, "Testing Prism / Keystone Lens" recommended):** A beveled hexagonal/keystone lens placed *over* document lines, anchored by supporting evidence beams and a bottom Popper falsification counterweight/notch. Works at `16 px` (button/row icon), `36–48 px` (Evidence Map node & Smart Card), and `140 px` (Home Hero & empty states).
+  - **Process-Chain Icons & Shared SVG Set:** Builds directly on `CT-B35` / `UI_GUIDELINES.md` §3 (`words only` was meant against inconsistent OS emojis, not a unified SVG set). Keep `::before` free inside buttons so `runBusy()` spinners work unchanged.
+  - **Epistemic Button Split:** Solid Cobalt (`var(--accent)`) + Testing Prism/Nib for **"Add my hypothesis"** (human epistemic commitment) vs. calm Blue-Violet Aurora border + `✦` Discovery Star (matching `.ask-ai-fab`) for **"Generate with AI"** (tentative AI synthesis checked by code before acceptance), preserving `one-primary` in `design_audit.mjs`.
+  - **Living Guidelines Rule (§4.10):** Any rollout of SVG icons in buttons, `.btn-ai`, or typography accents must update [`UI_GUIDELINES.md`](UI_GUIDELINES.md) and [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs) in the same change and apply across both Studio and Vercel demo.
+- **Status / Linked Files:** `proposal` (awaiting owner choice on visual direction); [`UI_GUIDELINES.md`](UI_GUIDELINES.md), [`logo.svg`](../src/claimthinking/viz/ui/logo.svg), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`index.html`](../src/claimthinking/viz/ui/index.html).
+
+---
+
+## 2026-12-06 — Links you can click: a card for every line, and the map gets its name
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `evidence-map`, `relations`, `accessibility`, `naming`, `provenance`
+- **User Prompt / Core Idea:** CT-B38, first part: links of a selected node become wider and clickable, so a relation can be looked at as a thing of its own; together with the owner's decision to call the human-facing map **Evidence Map**.
+- **Synthesis & Architectural Implications:**
+  - Built as CT-057, read-only and only from data that exists. The card never invents what is not stored: no author or history for a link until relations have their own files (CT-B38 rest), and "No quoted basis recorded yet" where no page shows the link. This keeps the next step honest: the missing fields are visible gaps, not blank placeholders.
+  - Hit lines for the selected node's links sit right after that node in the page order. Tab then moves from the node to its links without making every link of the whole map a Tab stop, which would make keyboard use of a big map unbearable. Trade-off: those invisible lines lie above other nodes and can take a click that lands within 7 px of a line crossing a node; accepted because they exist only for the selected node's links.
+  - A link is as private as the most private thing it joins or rests on. This is the rule the relation files (CT-B38 rest) must keep: a TLP:CLEAR quote linking to a TLP:RED hypothesis is a TLP:RED fact.
+  - Failure mode found while testing: the selected link moves into a layer above the nodes, so a check that looked for "the first matching link" clicked a different one the second time. Checks now target the selected link by its key; links carry stable keys (`type|from|to`).
+  - The rename covered menu, full screen, Help, Home, glossary, comparison row and the rule files in one change. The consequence graph keeps its name: it is a different picture with a different question ("what breaks if this changes"), and calling both "map" would blur that.
+- **Status / Linked Files:** `verified` (CT-057); CT-B38 `in_progress`; [`app.js`](../src/claimthinking/viz/ui/app.js), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs), [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs), [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
+
+---
+
+## 2026-12-06 — Ask AI and the Local AI pill show one state; opening Ask AI wakes the local model, never a cloud one
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ask-ai`, `local-ai`, `ollama`, `ui-consistency`, `tlp`, `verify-ui`
+- **User Prompt / Core Idea:** Shouldn't the Ask AI button and the "awake" Local AI pill be synchronised: when the pill shows "asleep", Ask AI should look asleep too; clicking it could bring the wake-up animation and/or the question which AI should be active, and from there one should always reach the settings. Follow-up: shouldn't Ask AI be smart enough to trigger the wake-up by itself when it is configured (for example Ollama is set up, or a key exists)?
+- **Synthesis & Architectural Implications:**
+  - One status function drives three places (top pill, assistant status row, Ask AI button), so they cannot disagree. The button carries `data-ai` = ready / asleep / off / waking and a short word tag, because a word is clearer to a first-time researcher than a colour change alone (§4.5).
+  - First version deliberately did *not* wake on click: verify-ui and the design audit click Ask AI in every run, and a wake-up loads a 24 GB model. After the owner's follow-up, auto wake-up is on by default but is a visible setting (Settings → 1), and both scripts switch it off; a hard guard in verify-ui now fails any real model-load request. Loading many GB of memory is a real cost on a laptop, so it must stay switchable.
+  - "A key exists" was not turned into an automatic switch: Ask AI has no cloud path today, and switching silently from a sleeping local model to a cloud model would send project text, possibly TLP:RED, off the computer. A cloud fallback belongs to CT-B22 with an explicit TLP gate and the researcher's choice, never an automatic one.
+  - Ollama unloads idle models after a few minutes, so a "ready" seen once goes stale; the status is now refreshed every 60 s while the page is visible and on focus.
+  - Risks found honestly: qwen4:35b-a3b was loaded at about 14:12 while two sessions ran UI checks in parallel against a shared working tree; the cause is not proven (my audit run without the off switch is the likely one). My first throwaway server also failed to bind because another session held its port, so the first checks ran against that session's server; ports are now separate. With the assistant open, Ask AI still covers the drawer's bottom-right corner (pre-existing).
+- **Status / Linked Files:** `verified` (wake-up tested with a canned reply only) — CT-058; [`app.js`](../src/claimthinking/viz/ui/app.js), [`index.html`](../src/claimthinking/viz/ui/index.html), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs), [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs).
+
+---
+
+## 2026-12-06 — A demo PDF that is honest about being made up, and a static demo that says what it cannot show
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `demo-vault`, `pdf`, `reproducibility`, `copyright`, `static-demo`
+- **User Prompt / Core Idea:** CT-B35 item 4: the demo had no PDF, so the PDF reader, the page pager and placing hypotheses in the split view could not be tried. One generated, copyright-free PDF with a text layer and at least 13 pages.
+- **Synthesis & Architectural Implications:**
+  - The PDF is written byte by byte with the standard library (built-in Helvetica, uncompressed streams, an ID derived from the content, no dates). Uncompressed on purpose: zlib output may differ between library versions, and "the same bytes every run" is what lets a test compare the committed file with the script.
+  - The archived text and the PDF come from the same list of paragraphs, and a test checks every paragraph against the PDF's own text layer page by page. So the demo shows the real path (PDF → text → quote check), not a PDF that merely looks right.
+  - Failure mode avoided: the first version of C-009 also contradicted H-002 and silently changed the demo's ranking, which two tests and the demo story rely on. New demo evidence must not rewrite the existing story as a side effect; it supports H-001 only.
+  - The `.gitignore` exception names exactly one file, and a test allows exactly that one PDF in Git, so the private upload lying next to it can never ride along.
+  - The static demo stays one HTML file and shows the page text only. Its reader used to say "no PDF is attached" for such a document, which would have been false; it now says the PDF opens in the app on your own computer.
+- **Status / Linked Files:** CT-B35 item 4 done (CT-B35 stays `in_progress`); [`make_demo_pdf.py`](../scripts/make_demo_pdf.py), [`test_demo_vault_hygiene.py`](../tests/test_demo_vault_hygiene.py), [`test_deployment_safety.py`](../tests/test_deployment_safety.py), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
+## 2026-12-06 — A vault key that always shows offline, protected or online, and never a false "safe"
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `privacy`, `tlp`, `vault`, `status`, `ui`, `icons`
+- **User Prompt / Core Idea:** Add a vault status the researcher always sees: whether they work offline, in a protected area, or online. A small vault key would fit.
+- **Synthesis & Architectural Implications:**
+  - "Online" means four separate things here: where the vault folder lives (own, repository example, cloud-synced), who can reach the app (localhost or network), where AI and lookups send text (local, cloud key, external services), and the public demo. A single icon is only honest if it shows the least safe of the four and lists each one on click.
+  - Biggest risk is false safety: a closed key while the vault sits in iCloud Drive or Dropbox would be worse than no key. "Sealed" therefore needs every check to pass; anything unknown shows "Not checked".
+  - A cloud-synced vault folder is a TLP:RED leak the app cannot see today; detecting it (known sync paths) is the most valuable part of this feature.
+  - The key is the first icon in a control, so the "words only" rule in `docs/UI_GUIDELINES.md` must change together with the audit (owner rule §4.10), with one shared SVG set and the icon next to a word.
+  - Owner decision (2026-12-06): the vault key replaces the private-items chip; the count of private items moves into the key's popover, so the top bar keeps one privacy control. Rejected: two badges side by side (competing signals), and key plus count in the bar (more text in the calmest place of the screen).
+- **Status / Linked Files:** `planned` — CT-B54 (extends CT-B53) in [`FEATURES.md`](FEATURES.md).
+
+---
+
+## 2026-12-06 — Visual identity plan logged (CT-B55) & cohesive subtle intake effect on upload buttons (CT-B56)
+
+- **Date:** 2026-12-06
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `visual-identity`, `upload-buttons`, `micro-animation`, `brand-cohesion`, `features-backlog`
+- **User Prompt / Core Idea:** Requested recording the visual identity plan in the feature tracker (`docs/FEATURES.md`) and extending it so all upload buttons—specifically `"Add your documents"` (`#homeStartBtn`, `#homeLaunchDmsBtn`) alongside `"Choose files…"` (`#chooseFilesBtn`)—share a cohesive visual design with the animated document-intake dropzone (`.dz-core`): scaled down to a very subtle, restrained effect suitable for a smaller button, preserving strong brand recognition without visual clutter.
+- **Synthesis & Architectural Implications:**
+  - Logged as **`CT-B55`** (Visual Identity & Recognition Overhaul) and **`CT-B56`** (Cohesive Document-Intake Design & Subtle Animation Across Upload Buttons) in [`FEATURES.md`](FEATURES.md).
+  - **Design rule for small upload buttons:** The full spiraling paper vortex belongs inside the large `.dropzone`, whereas a `38–42 px` CTA pill (`#homeStartBtn` / `.scrolly-cta-lg`) needs restraint: a compact `18 px` intake-ring + folded-page SVG mark paired with a soft inward ripple / micro-page glide on hover/focus (echoing `.dz-inhale`), zero aggressive spinning at rest, `::before` kept clear for `runBusy()` (§4.9), and `prefers-reduced-motion: reduce` turning off motion cleanly.
+- **Status / Linked Files:** `planned` — **CT-B55**, **CT-B56** in [`FEATURES.md`](FEATURES.md); [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`index.html`](../src/claimthinking/viz/ui/index.html).
+
+---
+
+## 2026-12-06 — Parallel sessions know about each other, and the last one to finish proposes the merge
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `agents`, `parallel-sessions`, `git`, `worktrees`, `merge`, `governance`
+- **User Prompt / Core Idea:** Sessions should work in parallel and bring their work back together at the end, and that must be ensured. Preferred logic: parallel agents working on several topics know about each other, and the agent that finishes last explicitly proposes merging all open branches.
+- **Synthesis & Architectural Implications:**
+  - Today's incidents show what "knowing about each other" has to cover: two sessions in one worktree shared one index (staged files of one blocked or leaked into the other's commit), both picked port 8798 so one session checked the other's server, and a private upload was copied into two scratchpads. A registry therefore records worktree, branch, ports, scratchpad and staged files, not only a topic.
+  - The registry lives in the shared Git directory: every worktree sees it, nothing in it can be committed by accident, and no server or network is needed. One file per session avoids write races between sessions.
+  - "The last one to finish" is only reliable if a crashed session cannot block it forever, and if two sessions finishing at once cannot both miss it. Last sign of life is therefore the latest of heartbeat, commit and file edit (stale after 90 minutes), and `finish` reads the registry again after its own write.
+  - Proposing, not merging: the plan is computed in memory (trial merges, contained branches, uncommitted or staged work), and the owner decides, in line with §5.5 and §5.7. Rejected: an automatic merge by the last session (would merge unreviewed and possibly broken work into `main`), and a lock file or server (more moving parts, fails when a session crashes).
+  - Enforcement is layered: a SessionStart hook shows every new Claude Code session who else is working; the rule (§5.8) and the skill oblige every agent, including Gemini, Cursor and Codex, to register and sign off; the merge plan reads Git itself, so even an unregistered session's branch is not forgotten.
+- **Status / Linked Files:** `verified` — CT-059 in [`FEATURES.md`](FEATURES.md); [`sessions.py`](../scripts/sessions.py), [`parallel-sessions/SKILL.md`](../.claude/skills/parallel-sessions/SKILL.md), [`test_sessions.py`](../tests/test_sessions.py), [`CONTRIBUTING.md`](../CONTRIBUTING.md); CT-B49 updated.
+
+---
+
+## 2026-12-06 — One rule file for every agent: AGENTS.md, imported by the others instead of copied
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `agent-rules`, `agents-md`, `parallel-sessions`, `governance`
+- **User Prompt / Core Idea:** Should we keep copying all rules into every agent's file, or give the others only a reference to one main rule file that they always take into account?
+- **Synthesis & Architectural Implications:**
+  - One main file: `AGENTS.md`, the shared convention that Codex and current Cursor read directly. Claude Code and Gemini get stubs that *import* it (`@AGENTS.md`, `@./AGENTS.md`). An import loads the text at session start, as reliably as a copy, while a plain-text pointer ("read AGENTS.md") only works if the agent obeys it before acting. Pointer alone was rejected for that reason; it stays only as the fallback line in each stub and as `.cursorrules` for older Cursor.
+  - Copies were rejected because every rule change meant four edits, and on 2026-12-06 parallel sessions collided on exactly these files. Rules belong in one place; a test keeps the stubs small and importing.
+  - A global per-tool memory (e.g. Gemini's `~/.gemini/GEMINI.md`) should hold at most a one-line pointer, never rule text: a copy outside the repository cannot be kept current.
+  - Not measured: whether each tool resolves the import (no agent CLI on this Mac). Risk: Antigravity may not support the `@` import in GEMINI.md; the fallback line then has to carry it. Older branches still hold full copies and can bring rule edits back into a stub when merged; the test catches this.
+- **Status / Linked Files:** `built_local` — CT-063; [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`GEMINI.md`](../GEMINI.md), [`.cursorrules`](../.cursorrules), [`tests/test_sessions.py`](../tests/test_sessions.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

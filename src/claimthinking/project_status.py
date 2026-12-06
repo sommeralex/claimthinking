@@ -48,7 +48,7 @@ def parse_features_markdown(features_path: Path) -> List[Dict[str, Any]]:
                 "category": current_category,
                 "feature": parts[1],
                 "modules": [m.strip(" `") for m in parts[2].split(",") if m.strip()],
-                "status": re.sub(r"[*_`]", "", parts[3]).strip().lower(),
+                "status": re.sub(r"[*`]", "", parts[3]).strip().lower(),
                 "notes": parts[4],
             }
         )
@@ -94,50 +94,107 @@ def parse_home_sync_status(features_path: Path, repo_root: Path, threshold: int 
     }
 
 
-def get_competitive_usp_matrix() -> Dict[str, Any]:
-    """Return concise, self-explanatory comparison of Claimthinking vs. research tools."""
+USP_HEADING = "Comparison With Research Tools"
+AVAILABLE_STATUSES = {"verified", "released", "built_local"}
+STATUS_WORDS = {"planned", "in_progress", "built_local", "verified", "released"}
+
+
+def parse_feature_statuses(features_text: str) -> Dict[str, str]:
+    """Map every feature and backlog ID (`CT-012`, `CT-B05`) in FEATURES.md to its status."""
+    statuses: Dict[str, str] = {}
+    for line in features_text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        parts = [re.sub(r"[*`]", "", c).strip() for c in stripped.strip("|").split("|")]
+        if not parts or not re.match(r"^CT-B?\d+$", parts[0]):
+            continue
+        status = next((c.lower() for c in parts[1:] if c.lower() in STATUS_WORDS), "")
+        if status:
+            statuses[parts[0]] = status
+    return statuses
+
+
+def parse_usp_matrix(features_path: Path) -> Dict[str, Any]:
+    """Read the Home comparison table from FEATURES.md and derive each row's release state.
+
+    Rows name the feature IDs they rely on. A row is 'available' when all of them are built
+    (verified / released / built_local); otherwise it is shown as 'next release'. So the table
+    follows the feature tracker automatically. The other tools' columns are human judgment and
+    are maintained by hand in the same table.
+    """
+    empty: Dict[str, Any] = {"columns": [], "rows": [], "exempt": [], "source": "docs/FEATURES.md"}
+    if not features_path.exists():
+        return empty
+    text = features_path.read_text(encoding="utf-8")
+    statuses = parse_feature_statuses(text)
+    m = re.search(r"<!--\s*usp-exempt:([^>]*)-->", text)
+    exempt = re.findall(r"CT-B?\d+", m.group(1)) if m else []
+
+    lines = text.splitlines()
+    try:
+        start = next(i for i, ln in enumerate(lines) if ln.lstrip().startswith("###") and USP_HEADING in ln)
+    except StopIteration:
+        return empty
+    # Rows are grouped by `<!-- usp-group: Name -->` lines placed before them; the groups are
+    # shown in the order they appear, so the table leads with what we want to stress.
+    table = []
+    groups: List[str] = []
+    group = ""
+    for ln in lines[start + 1:]:
+        if ln.lstrip().startswith("###"):
+            break
+        gm = re.match(r"\s*<!--\s*usp-group:\s*(.*?)\s*-->", ln)
+        if gm:
+            group = gm.group(1)
+            if group not in groups:
+                groups.append(group)
+            continue
+        if ln.strip().startswith("|"):
+            table.append([c.strip() for c in ln.strip().strip("|").split("|")] + [group])
+    if len(table) < 3:
+        return empty
+    header = table[0][:-1]
+    columns = header[2:-1]
+    rows: List[Dict[str, Any]] = []
+    for row_cells in table[2:]:
+        cells, row_group = row_cells[:-1], row_cells[-1]
+        if len(cells) != len(header):
+            continue
+        # A "basic" row states plain facts (licence, platforms) and needs no feature behind it.
+        basic = cells[-1].strip().lower() == "basic"
+        ids = re.findall(r"CT-B?\d+", cells[-1])
+        missing = [i for i in ids if i not in statuses]
+        pending = [i for i in ids if statuses.get(i) not in AVAILABLE_STATUSES]
+        rows.append(
+            {
+                "dimension": re.sub(r"[*_`]", "", cells[0]),
+                "feature_detail": cells[1],
+                "values": cells[2:-1],
+                "feature_ids": ids,
+                "unknown_ids": missing,
+                "release": "available" if basic or (ids and not pending) else "next_release",
+                "group": row_group,
+                "basic": basic,
+            }
+        )
     return {
-        "columns": [
-            "Zotero",
-            "Obsidian",
-            "Elicit",
-            "NotebookLM",
-            "PaperQA2",
-            "Claimthinking",
-        ],
-        "rows": [
-            {
-                "dimension": "Keep Unpublished Work Offline",
-                "feature_detail": "Marks sensitive pre-publication papers and hypotheses as Local-Only (TLP:RED) and blocks them from leaving your computer, preventing cloud models or third-party servers from seeing unreleased ideas.",
-                "values": ["Partial", "Plugins", "Cloud", "Cloud", "API", "Offline-Only Mode"],
-            },
-            {
-                "dimension": "Check Quotes Word-for-Word",
-                "feature_detail": "Links every factual claim to an exact paper page and substring verified deterministically (including line-break and encoding repair) so AI hallucinations cannot pass as verified evidence.",
-                "values": ["Manual", "Manual", "Opaque AI", "Link only", "LLM check", "Exact Page Match"],
-            },
-            {
-                "dimension": "Weigh Competing Hypotheses",
-                "feature_detail": "Ranks alternative explanations strictly by fewest contradicting facts rather than confirming hits, enforces a clear falsification criterion (Popper / Toulmin / Heuer ACH), and flags unchallenged ideas.",
-                "values": ["-", "Templates", "-", "Summary", "-", "ACH + Counter-Test"],
-            },
-            {
-                "dimension": "Catch Unit & Error-Bar Conflicts",
-                "feature_detail": "Mathematically converts measurements across units (e.g., 1120 +/- 45 ppm vs. 0.091 +/- 0.0025 %) into canonical SI base units to spot incompatible intervals even when LLMs miss them.",
-                "values": ["-", "-", "-", "-", "-", "Auto Unit Check"],
-            },
-            {
-                "dimension": "Know When Local vs. Cloud AI Suffices",
-                "feature_detail": "Benchmarks free local models (e.g., qwen4:35b-a3b) head-to-head against Frontier models via MCP on real research tasks, advising researchers when free local AI works cleanly vs. when Frontier helps.",
-                "values": ["-", "-", "Fixed Cloud", "Fixed Cloud", "Config", "Task-Based Guide"],
-            },
-            {
-                "dimension": "Jump Graph -> Page & Safe Copilot",
-                "feature_detail": "Click any graph node or claim to jump directly to its archived paper page, reflect on hypotheses with a local Copilot, or save code feature drafts safely on isolated ai-draft/* review branches.",
-                "values": ["Folders", "Hairball", "Tables", "Chat", "CLI", "Page Jump + Copilot"],
-            },
-        ],
+        "columns": columns,
+        "groups": groups,
+        "rows": rows,
+        "exempt": exempt,
+        "source": "docs/FEATURES.md",
+        "available_count": sum(1 for r in rows if r["release"] == "available"),
+        "next_release_count": sum(1 for r in rows if r["release"] == "next_release"),
     }
+
+
+def get_competitive_usp_matrix(features_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Comparison of Claimthinking with research tools, read from docs/FEATURES.md."""
+    if features_path is None:
+        root = find_repo_root(Path(__file__))
+        features_path = (root / "docs" / "FEATURES.md") if root else Path("/nonexistent")
+    return parse_usp_matrix(features_path)
 
 
 def parse_pdf_coverage_markdown(doc_path: Path) -> Dict[str, Any]:
@@ -376,7 +433,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
         "pdf_coverage": parse_pdf_coverage_markdown(root / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md"),
         "updated_guide_pdf": updated_guide_pdf,
         "home_sync_status": parse_home_sync_status(features_path, root),
-        "usp_comparison": get_competitive_usp_matrix(),
+        "usp_comparison": get_competitive_usp_matrix(features_path),
         "ideas": parse_idea_log_headings(root / "docs" / "IDEA_LOG.md"),
         "git": get_git_progress(root),
     }

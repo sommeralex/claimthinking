@@ -6,6 +6,7 @@ from pathlib import Path
 from claimthinking.graph import load_vault
 from claimthinking.linter import export_shacl_shapes_ttl, lint_vault
 from claimthinking.units import analyze_quantity_consistency, to_canonical_interval
+from demo_vault import demo_ignore
 
 
 DEMO_VAULT = Path(__file__).resolve().parents[1] / "examples" / "exoplanet_vault"
@@ -40,7 +41,7 @@ class TestLinterUnitsConstraints(unittest.TestCase):
     def test_tlp_privacy_leak_detected_and_clean_vault_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "vault"
-            shutil.copytree(DEMO_VAULT, vdir)
+            shutil.copytree(DEMO_VAULT, vdir, ignore=demo_ignore)  # skip local caches, sessions and uploads
             # Remove demo faulty claims & mark H-004 counter-checked to verify a clean vault
             (vdir / "claims" / "C-007.md").unlink()
             (vdir / "claims" / "C-005.md").unlink()

@@ -1,0 +1,383 @@
+// Design-guideline audit for the Claimthinking Web Visualization Studio (docs/UI_GUIDELINES.md).
+// Usage: node design_audit.mjs <base-url> <out-dir>
+// Visits every nav view in light and dark theme with all accordions open, plus the menus, dialogs and
+// the assistant drawer, and checks the measurable rules of the guideline on what is actually rendered.
+// Exit code 1 if any rule is broken. Needs Node >= 22 and Chrome/Chromium (same as check_ui.mjs).
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const [BASE, OUT] = process.argv.slice(2);
+if (!BASE || !OUT) {
+  console.error("usage: node design_audit.mjs <base-url> <out-dir>");
+  process.exit(2);
+}
+mkdirSync(OUT, { recursive: true });
+
+function findChrome() {
+  if (process.env.CHROME && existsSync(process.env.CHROME)) return process.env.CHROME;
+  const candidates = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  const pw = join(homedir(), "Library/Caches/ms-playwright");
+  if (existsSync(pw)) {
+    for (const d of readdirSync(pw).filter((x) => x.startsWith("chromium-")).sort().reverse()) {
+      candidates.push(join(pw, d, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"));
+    }
+  }
+  return candidates.find((c) => existsSync(c));
+}
+const chrome = findChrome();
+if (!chrome) {
+  console.error("No Chrome/Chromium found. Set CHROME=/path/to/chrome.");
+  process.exit(2);
+}
+const port = 9300 + Math.floor(Math.random() * 500);
+const profile = mkdtempSync(join(OUT, "profile-"));
+const proc = spawn(chrome, ["--headless=new", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let ws;
+for (let i = 0; i < 60 && !ws; i++) {
+  try {
+    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const page = list.find((t) => t.type === "page");
+    if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
+  } catch {}
+  if (!ws) await sleep(250);
+}
+if (!ws) {
+  console.error("Could not connect to Chrome DevTools.");
+  proc.kill();
+  process.exit(2);
+}
+await new Promise((r) => ws.addEventListener("open", r));
+let seq = 0;
+const pending = new Map();
+ws.addEventListener("message", (event) => {
+  const m = JSON.parse(event.data);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
+});
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    const id = ++seq;
+    pending.set(id, resolve);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+const evaluate = async (expression) =>
+  (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const shot = async (name) => {
+  const r = await send("Page.captureScreenshot", { format: "png" });
+  writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.result.data, "base64"));
+};
+
+// The rules, measured on the rendered page. Keep in step with docs/UI_GUIDELINES.md.
+const AUDIT = String.raw`((scopeSel, where) => {
+  const FONT_SIZES = [12, 13, 14, 16, 20];         // type scale (px); hero text is marked data-ds="hero"
+  const RADII = [0, 8, 12];                        // controls 8, containers 12; pills and circles are fully round
+  const MIN_CONTROL = 38;                          // buttons and form fields (CLAUDE.md section 4.4)
+  const MIN_TARGET = 24;                           // other clickable things (WCAG 2.2, 2.5.8)
+  const JARGON = /\b(corpus|space|TLP|ACH|SHACL|MCP|num_ctx|MoE|VRAM|bridge instance)\b/i;
+  const LEARN_MORE = /what is the difference|learn more|what happens|is ai needed|what do these|why\b.*\?/i;
+  const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+  const out = [];
+  const roots = [...document.querySelectorAll(scopeSel)];
+  const visible = (el) => {
+    if (!el.isConnected || el.closest(".hidden, [hidden], details:not([open]) > :not(summary)")) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    return el.checkVisibility ? el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) : true;
+  };
+  const name = (el) => {
+    const id = el.id ? "#" + el.id : "";
+    const cls = typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+    const txt = (el.getAttribute("aria-label") || el.textContent || el.placeholder || "").trim().replace(/\s+/g, " ").slice(0, 36);
+    return el.tagName.toLowerCase() + id + cls + (txt ? ' "' + txt + '"' : "");
+  };
+  const add = (rule, el, detail) => out.push({ rule, where, el: name(el), detail });
+  const all = roots.flatMap((r) => [r, ...r.querySelectorAll("*")]).filter((el) => !el.closest("svg, .vendor, .pdf-page, .textLayer, canvas"));
+
+  for (const el of all) {
+    if (!visible(el)) continue;
+    const cs = getComputedStyle(el);
+    // Type scale: every element that renders its own text uses one of the five sizes.
+    const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && /[A-Za-z0-9]/.test(n.textContent));
+    if (ownText && !el.closest('[data-ds="hero"]')) {
+      const fs = Math.round(parseFloat(cs.fontSize) * 10) / 10;
+      if (!FONT_SIZES.includes(fs)) add("type-scale", el, fs + "px");
+      if (cs.textTransform === "uppercase") add("no-all-caps", el, "text-transform: uppercase");
+      if (parseFloat(cs.letterSpacing) > 0.5) add("no-wide-tracking", el, cs.letterSpacing);
+    }
+    // Radii: 8 for controls, 12 for containers, fully round for pills and dots. Decorative,
+    // animated artwork (aria-hidden) is neither a control nor a box; its projected size changes per frame.
+    const rad = el.closest('[aria-hidden="true"]') ? 0 : parseFloat(cs.borderTopLeftRadius);
+    const r = el.getBoundingClientRect();
+    const round = rad >= Math.min(r.width, r.height) / 2 - 1;
+    if (rad && !round && cs.display !== "inline" && !RADII.includes(Math.round(rad)) && r.width >= 16 && r.height >= 16) add("radius", el, Math.round(rad) + "px");
+  }
+
+  // Controls: hit targets.
+  for (const root of roots) {
+    root.querySelectorAll(".btn, select, input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]), textarea").forEach((el) => {
+      if (!visible(el)) return;
+      const h = el.getBoundingClientRect().height;
+      if (h < MIN_CONTROL - 0.5) add("control-height", el, Math.round(h) + "px < " + MIN_CONTROL);
+    });
+    root.querySelectorAll("button:not(.btn), [role=button], summary, a[href]").forEach((el) => {
+      if (!visible(el) || getComputedStyle(el).display === "inline" || el.matches(".term")) return; // links and glossary words inside text are exempt (WCAG 2.5.8)
+      const b = el.getBoundingClientRect();
+      if (b.height < MIN_TARGET - 0.5) add("target-size", el, Math.round(b.height) + "px < " + MIN_TARGET);
+    });
+    // Forms: every field has a label; a visible label sits above its field, never beside it.
+    root.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), select, textarea").forEach((el) => {
+      if (!visible(el)) return;
+      const lab = (el.id && document.querySelector('label[for="' + el.id + '"]')) || el.closest("label");
+      const aria = el.getAttribute("aria-label") || el.getAttribute("aria-labelledby");
+      if (!lab && !aria) { add("field-label", el, "no label"); return; }
+      if (lab) {
+        const textNode = [...lab.querySelectorAll("span, strong")].find((s) => !s.contains(el) && s.textContent.trim()) || null;
+        if (textNode && visible(textNode)) {
+          const t = textNode.getBoundingClientRect(), f = el.getBoundingClientRect();
+          if (t.bottom > f.top + 2 && t.right <= f.left + 2 && !el.closest(".toolbar-field")) add("label-above-field", el, 'label "' + textNode.textContent.trim().slice(0, 30) + '" is beside the field');
+        }
+      }
+      // Every field label looks the same: 13 px, semi-bold (the shared .field pattern).
+      const labelText = lab && [...lab.children].find((c) => !c.contains(el) && c.matches("span, strong, legend") && c.textContent.trim());
+      if (labelText && visible(labelText) && !lab.matches(".checkbox-inline, .toolbar-field, .seg-radio")) {
+        const ls = getComputedStyle(labelText);
+        if (Math.round(parseFloat(ls.fontSize)) !== 13 || Number(ls.fontWeight) < 600) add("label-style", el, 'label "' + labelText.textContent.trim().slice(0, 30) + '" is ' + ls.fontSize + "/" + ls.fontWeight);
+      }
+      if (el.placeholder && JARGON.test(el.placeholder)) add("plain-placeholder", el, el.placeholder.slice(0, 50));
+    });
+    // "Learn more" explanations look like links, not like content boxes.
+    root.querySelectorAll("details").forEach((d) => {
+      const s = d.querySelector(":scope > summary");
+      if (!s || !visible(s)) return;
+      if (LEARN_MORE.test(s.textContent) && !d.classList.contains("learn-more")) add("learn-more-style", s, "explanation styled as a box");
+    });
+    // One primary action per card, drawer and dialog.
+    root.querySelectorAll(".card, .modal-dialog, .copilot-drawer, .profile-card").forEach((box) => {
+      if (!visible(box)) return;
+      const own = [...box.querySelectorAll(".btn-primary")].filter((b) => visible(b) && b.closest(".card, .modal-dialog, .copilot-drawer, .profile-card") === box);
+      if (own.length > 1) add("one-primary", box, own.length + " primary buttons: " + own.map((b) => b.textContent.trim().slice(0, 20)).join(" | "));
+    });
+    // Primary buttons have their natural width (no full-width bars) on desktop.
+    root.querySelectorAll(".btn-primary").forEach((b) => {
+      if (!visible(b)) return;
+      const box = b.closest(".modal-dialog, .card, .profile-card") || b.parentElement;
+      const bw = b.getBoundingClientRect().width, cw = box.getBoundingClientRect().width;
+      if (cw > 400 && bw > cw * 0.6) add("button-width", b, Math.round(bw) + "px of " + Math.round(cw) + "px");
+    });
+    // No emoji in headings and buttons (status marks inside result text are fine).
+    root.querySelectorAll("h1, h2, h3, h4, .btn, .sub-tab, .nav-tab, summary").forEach((el) => {
+      if (visible(el) && EMOJI.test(el.textContent)) add("no-emoji-in-controls", el, el.textContent.trim().slice(0, 30));
+    });
+    // Stacked cards keep one gap (16 px).
+    root.querySelectorAll(".card").forEach((c) => {
+      const n = c.nextElementSibling;
+      if (!n || !n.classList.contains("card") || !visible(c) || !visible(n)) return;
+      const a = c.getBoundingClientRect(), b = n.getBoundingClientRect();
+      if (Math.abs(a.left - b.left) > 1) return; // side by side, not stacked
+      const gap = Math.round(b.top - a.bottom);
+      if (gap !== 16) add("card-gap", n, gap + "px instead of 16");
+    });
+  }
+  // Dialog close control: an icon button with a label.
+  if (scopeSel.includes("modal")) {
+    const c = document.getElementById("closeModalBtn");
+    if (c && visible(c) && !(c.getAttribute("aria-label") && c.textContent.trim().length <= 1)) add("dialog-close", c, "close is not an icon button with aria-label");
+  }
+  // Column alignment: wide top-level blocks of a view share their left and right edges.
+  for (const root of roots) {
+    if (!root.matches(".view")) continue;
+    const blocks = [...root.querySelectorAll(":scope > *")].filter((el) => visible(el) && el.getBoundingClientRect().width > root.getBoundingClientRect().width * 0.5);
+    if (blocks.length < 2) continue;
+    const L = Math.round(blocks[0].getBoundingClientRect().left), R = Math.round(blocks[0].getBoundingClientRect().right);
+    // Home is one centered column; every other view spans the full stage width.
+    for (const b of blocks.slice(1)) {
+      const r = b.getBoundingClientRect();
+      if (Math.abs(r.left - L) > 1 || Math.abs(r.right - R) > 1) add("column-alignment", b, Math.round(r.left) + "-" + Math.round(r.right) + " vs " + L + "-" + R);
+    }
+  }
+  // Stacked tables with the same columns line their columns up (one grid, not one per table).
+  for (const root of roots) {
+    const groups = new Map();
+    root.querySelectorAll("table").forEach((t) => {
+      const ths = [...t.querySelectorAll("thead th")];
+      if (ths.length < 2 || !visible(t)) return;
+      const key = Math.round(t.getBoundingClientRect().left) + "|" + ths.map((th) => th.textContent.trim()).join("|");
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(ths.map((th) => Math.round(th.getBoundingClientRect().left)));
+    });
+    for (const [key, lefts] of groups) {
+      if (lefts.length < 2) continue;
+      const first = lefts[0];
+      const off = lefts.find((l) => l.some((x, i) => Math.abs(x - first[i]) > 2));
+      if (off) add("table-columns-align", root, key.split("|").slice(1).join("/") + ": columns at " + off.join(",") + " vs " + first.join(","));
+    }
+  }
+  // Cells of one table row share their middle line: single-line contents are centered at the same height.
+  for (const root of roots) {
+    root.querySelectorAll("tbody tr").forEach((tr) => {
+      if (!visible(tr)) return;
+      const mids = [];
+      tr.querySelectorAll(":scope > td").forEach((td) => {
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+        if (!rects.length) return;
+        const top = Math.min(...rects.map((r) => r.top)), bottom = Math.max(...rects.map((r) => r.bottom));
+        const lh = parseFloat(getComputedStyle(td).lineHeight) || parseFloat(getComputedStyle(td).fontSize) * 1.4;
+        if (bottom - top <= Math.max(lh * 1.6, 40)) mids.push((top + bottom) / 2); // single-line content only
+      });
+      if (mids.length >= 2 && Math.max(...mids) - Math.min(...mids) > 4) add("row-alignment", tr, "cell middles differ by " + Math.round(Math.max(...mids) - Math.min(...mids)) + "px");
+    });
+  }
+  // Disclosures look the same everywhere: no browser-default triangle next to custom markers.
+  for (const root of roots) {
+    root.querySelectorAll("summary").forEach((s) => {
+      if (visible(s) && getComputedStyle(s).display === "list-item") add("disclosure-marker", s, "browser-default triangle");
+    });
+  }
+  return out;
+})`;
+
+const findings = [];
+const notOpened = new Set();
+const run = async (scope, where) => {
+  const res = (await evaluate(`${AUDIT}(${JSON.stringify(scope)}, ${JSON.stringify(where)})`)) || [];
+  findings.push(...res);
+};
+
+await send("Runtime.enable");
+await send("Page.enable");
+await send("Page.navigate", { url: BASE });
+await sleep(4000);
+// The audit opens Ask AI; with auto wake-up on, that would load a sleeping local model (many GB). Never here.
+await evaluate(`localStorage.setItem("ct-ai-autowake", "0")`);
+const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
+// An audit that saw nothing must not pass: no app, no verdict.
+if (views.length < 5) {
+  console.error(`DESIGN AUDIT FAILED: only ${views.length} views found at ${BASE}. Is the app running there?`);
+  process.exit(2);
+}
+for (const theme of ["light", "dark"]) {
+  await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
+  await sleep(400);
+  for (const view of views) {
+    await evaluate(`location.hash = "#${view}"`);
+    await sleep(900);
+    // Every sub-tab of the view, with every accordion open.
+    const tabs = (await evaluate(`[...document.querySelectorAll(".view.active .sub-tab")].map((t, i) => i)`)) || [null];
+    for (const t of tabs.length ? tabs : [null]) {
+      if (t !== null) {
+        await evaluate(`document.querySelectorAll(".view.active .sub-tab")[${t}].click()`);
+        await sleep(500);
+      }
+      await evaluate(`document.querySelectorAll(".view.active details:not(.row-menu)").forEach((d) => (d.open = true))`);
+      await sleep(250);
+      await run(".topbar, .space-context-bar, .view.active, .app-footer", `${theme}/${view}${t !== null ? "/tab" + (t + 1) : ""}`);
+    }
+    if (theme === "light") await shot(`audit-${view}`);
+  }
+  // Forms that only appear on demand: the hypothesis editor.
+  await evaluate(`location.hash = "#ach"`);
+  await sleep(800);
+  await evaluate(`document.querySelector('[data-subpanel="ach-hypotheses"]').click(); document.getElementById("newHypothesisBtn").click(); document.getElementById("hypAddRefBtn").click()`);
+  await sleep(600);
+  await run("#hypEditorCard", `${theme}/hypothesis-editor`);
+  if (theme === "light") {
+    await evaluate(`document.getElementById("hypEditorCard").scrollIntoView()`);
+    await sleep(300);
+    await shot("audit-hypothesis-editor");
+  }
+  await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
+  // Link cards on the Evidence Map (CT-B38): a quote link and a based-on link, in the side panel.
+  for (const [label, pattern] of [["link-card-quote", "^(supports|contradicts)\\|C-"], ["link-card-based-on", "^based_on\\|"]]) {
+    await evaluate(`location.hash = "#constellation"`);
+    await sleep(800);
+    const picked = await evaluate(`(() => { const svg = document.getElementById("constellationSvg"); const g = [...svg.querySelectorAll(".graph-node")].find((x) => x.dataset.nodeId === "H-001"); if (!g) return false; if (!g.classList.contains("is-selected")) g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); const t = [...svg.querySelectorAll(".ge-hit-top")].find((x) => new RegExp(${JSON.stringify(pattern)}).test(x.dataset.edgeKey)); if (!t) return false; t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return !!document.querySelector("#inspectorContent .relation-card"); })()`);
+    await sleep(400);
+    if (!picked) { findings.push({ rule: "link-card", el: label, where: `${theme}/${label}`, detail: "the link card did not open" }); continue; }
+    await run("#inspectorPanel", `${theme}/${label}`);
+    if (theme === "light") await shot(`audit-${label}`);
+    await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  }
+  // Menus, drawer and dialogs.
+  await evaluate(`document.getElementById("topbarMenu").open = true`);
+  await sleep(250);
+  await run(".topbar-menu-popover", `${theme}/tools-menu`);
+  await evaluate(`document.getElementById("topbarMenu").open = false`);
+  await evaluate(`document.getElementById("copilotToggleBtn").click()`);
+  await sleep(1000);
+  await run("#copilotDrawer", `${theme}/assistant`);
+  await evaluate(`document.getElementById("copilotCloseBtn").click()`);
+  const dialogs = [
+    ["new-project", `location.hash = "#dms"; document.getElementById("newSpaceBtn").click()`],
+    ["new-merged-project", `document.getElementById("newSpaceBtn").click(); setTimeout(() => { const k = document.getElementById("newSpaceKind"); k.value = "bridge"; k.dispatchEvent(new Event("change")); }, 200)`],
+    ["about-view", `document.querySelector(".view.active .info-btn").click()`],
+    ["glossary", `document.querySelector("[data-term='tlp']").click()`],
+    ["privacy", `document.getElementById("privacyShieldChip").click()`],
+    ["quick-jump", `document.getElementById("quickJumpBtn").click()`],
+    ["hypothesis-card", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypTable [data-hyp-card]").click(), 600)`],
+    ["reader", `location.hash = "#dms"; setTimeout(() => document.querySelector("#dmsTable [data-open-doc]").click(), 600)`],
+    // The 14-page demo PDF (CT-B35 item 4): Split view with the page pager in the app, page text in the static demo.
+    ["pdf-reader", `location.hash = "#dms"; setTimeout(() => document.querySelector("#dmsTable [data-open-doc='s42_campaign2026']").click(), 600)`],
+    ["image-reader", `location.hash = "#dms"; setTimeout(() => { document.querySelector("#dmsTable [data-open-doc='s42_lightcurve']").click(); setTimeout(() => document.querySelector("#modalBody .note-box[data-note-open]").click(), 400); }, 600)`],
+    ["note-form", `location.hash = "#dms"; setTimeout(() => { document.querySelector("#dmsTable [data-open-doc='vega2023']").click(); setTimeout(() => { const b = document.querySelector("#modalBody [data-note-para]"); if (b) b.click(); }, 400); }, 600)`],
+    ["combine", `location.hash = "#ach"; setTimeout(() => document.getElementById("combineHypothesesBtn").click(), 600)`],
+    ["proposal", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypProposals [data-open-proposal]").click(), 600)`],
+    ["edit-proposal", `location.hash = "#ach"; setTimeout(() => { document.querySelector("#hypProposals [data-open-proposal]").click(); setTimeout(() => document.querySelector("#modalBody [data-proposal-edit]").click(), 300); }, 600)`],
+  ];
+  for (const [label, open] of dialogs) {
+    await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("toastRegion").replaceChildren()`);
+    await evaluate(open);
+    await sleep(1600);
+    // A dialog that did not open was not checked. That is fine only where the app says why
+    // (e.g., the static demo cannot create projects); a silent click is a failure.
+    const state = await evaluate(`({ open: !document.getElementById("modalBackdrop").classList.contains("hidden"),
+      toast: (document.getElementById("toastRegion").textContent || "").trim() })`);
+    if (!state?.open) {
+      if (state?.toast) notOpened.add(`${label} ("${state.toast.slice(0, 70)}")`);
+      else findings.push({ rule: "dialog-opens", where: `${theme}/dialog:${label}`, el: label, detail: "click opened nothing and said nothing" });
+      continue;
+    }
+    await evaluate(`document.querySelectorAll("#modalBody details").forEach((d) => (d.open = true))`);
+    await sleep(200);
+    await run(".modal-dialog", `${theme}/dialog:${label}`);
+    if (theme === "light") await shot(`audit-dialog-${label}`);
+  }
+  await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+}
+ws.close();
+proc.kill();
+
+// Report: one line per rule and element, counted over themes and views.
+const byKey = new Map();
+for (const f of findings) {
+  const k = `${f.rule} | ${f.el} | ${f.detail}`;
+  if (!byKey.has(k)) byKey.set(k, new Set());
+  byKey.get(k).add(f.where.replace(/^(light|dark)\//, ""));
+}
+const byRule = {};
+for (const k of byKey.keys()) {
+  const r = k.split(" | ")[0];
+  byRule[r] = (byRule[r] || 0) + 1;
+}
+writeFileSync(join(OUT, "design-audit.txt"), [...byKey.entries()].map(([k, w]) => `${k} | ${[...w].join(", ")}`).join("\n") + "\n");
+console.log(`Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 13 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
+if (notOpened.size) console.log(`Dialogs not available here, so not checked: ${[...notOpened].join("; ")}`);
+if (byKey.size) {
+  console.log(`GUIDELINE VIOLATIONS (${byKey.size} distinct): ` + Object.entries(byRule).map(([r, n]) => `${r} ${n}`).join(", "));
+  console.log([...byKey.entries()].slice(0, 40).map(([k, w]) => `  ${k} | ${[...w].slice(0, 3).join(", ")}`).join("\n"));
+  process.exit(1);
+}
+console.log("All measurable guideline rules hold.");
+process.exit(0);
