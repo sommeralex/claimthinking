@@ -1,7 +1,8 @@
 # Claimthinking — Agent Rules & Engineering Charter
 
 > Applies equally to all AI agents and coding assistants (Antigravity / Gemini, Claude Code, Cursor, Codex, and local models such as `qwen4:35b-a3b`).
-> `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `.cursorrules` are kept synchronized as identical copies in the repository root.
+> **This is the one rule file (owner, 2026-12-06).** Codex and Cursor read `AGENTS.md` directly; `CLAUDE.md` (Claude Code) and `GEMINI.md` (Gemini) are short stubs that import it, and `.cursorrules` points to it.
+> Write or change rules only here, never in a stub. References such as "CLAUDE.md §5.8" in code and docs mean the section of this file.
 
 ---
 
@@ -62,6 +63,7 @@
 - `docs/` — English-only architecture, source guide translation, `IDEA_LOG.md`, `FEATURES.md`, and strategy documents.
 - `examples/` — Safe, reproducible sample research vaults (`TLP:CLEAR` / synthetic demo corpus) for onboarding and testing.
 - `.claude/skills/` — Project procedures every agent MUST follow when they apply: `verify-ui` (browser check, §5.3), `tlp-guard` (privacy review of outbound data), `log-feature-idea` (§1.2–1.3 formats), `home-narrative-refresh` (§5.6), `plain-language-pass` (§4 wording), `parallel-sessions` (§5.8). Agents without skill support read the `SKILL.md` files directly.
+- `AGENTS.md` — the only rule file. `CLAUDE.md`, `GEMINI.md` and `.cursorrules` stay stubs of a few lines that import or point to it; `tests/test_sessions.py` fails when a stub grows rules of its own or loses its import.
 - `.gitignore` MUST exclude private PDFs (`*.pdf` inside user vaults), local vector/SQLite indices (`*.db`, `*.sqlite`, `lancedb/`), `.venv/`, and secret files (`.env*`).
 
 ---

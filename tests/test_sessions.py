@@ -206,12 +206,35 @@ class WiringTest(unittest.TestCase):
         self.assertTrue(any("scripts/sessions.py" in c and "status --hook" in c for c in commands), commands)
 
     def test_rule_and_skill_name_the_last_finisher_duty(self):
-        rules = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+        rules = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("scripts/sessions.py finish", rules)
         self.assertIn("MUST explicitly propose to the owner to merge all open branches", rules)
-        for twin in ("AGENTS.md", "GEMINI.md", ".cursorrules"):
-            self.assertEqual((REPO_ROOT / twin).read_text(encoding="utf-8"), rules, twin)
         self.assertTrue((REPO_ROOT / ".claude" / "skills" / "parallel-sessions" / "SKILL.md").exists())
+
+
+class OneRuleFileTest(unittest.TestCase):
+    """AGENTS.md is the only rule file (CT-063). The other entry points import or point to it.
+
+    Copies drifted and turned every rule change into four edits that parallel sessions collided on.
+    """
+
+    # file -> the line that makes the agent load AGENTS.md (None: the file can only point to it)
+    STUBS = {"CLAUDE.md": "@AGENTS.md", "GEMINI.md": "@./AGENTS.md", ".cursorrules": None}
+
+    def test_agents_md_holds_the_rules(self):
+        rules = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for section in ("## 1. Language", "## 2. Core Epistemic", "## 4. UI Usability", "## 5. Verification", "## 6. Working With the Owner"):
+            self.assertIn(section, rules)
+
+    def test_every_stub_loads_or_names_agents_md_and_holds_no_rules(self):
+        for name, import_line in self.STUBS.items():
+            text = (REPO_ROOT / name).read_text(encoding="utf-8")
+            lines = [l.strip() for l in text.splitlines() if l.strip()]
+            if import_line:
+                self.assertTrue(import_line in lines, f"{name} must import AGENTS.md on a line of its own ({import_line})")
+            self.assertIn("AGENTS.md", text, name)
+            self.assertLessEqual(len(lines), 8, f"{name} grew rules of its own; write them in AGENTS.md")
+            self.assertFalse([l for l in lines if l.startswith("## ")], f"{name} has rule sections; move them to AGENTS.md")
 
 if __name__ == "__main__":
     unittest.main()

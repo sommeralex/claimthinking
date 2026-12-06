@@ -97,7 +97,7 @@ Claimthinking does **not** proxy or bypass single-user subscription licenses (su
 
 ## Documentation & Governance
 
-- Agent Rules: [`AGENTS.md`](AGENTS.md) (synced with [`CLAUDE.md`](CLAUDE.md), [`GEMINI.md`](GEMINI.md), [`.cursorrules`](.cursorrules))
+- Agent Rules: [`AGENTS.md`](AGENTS.md), one file for every agent ([`CLAUDE.md`](CLAUDE.md) and [`GEMINI.md`](GEMINI.md) import it, [`.cursorrules`](.cursorrules) points to it)
 - Idea & Prompt Log: [`docs/IDEA_LOG.md`](docs/IDEA_LOG.md)
 - Feature Progress Tracker: [`docs/FEATURES.md`](docs/FEATURES.md)
 - English Guide Translation (`paper-bibliothek.pdf`): [`docs/source-guide/research-system-guide.en.md`](docs/source-guide/research-system-guide.en.md)

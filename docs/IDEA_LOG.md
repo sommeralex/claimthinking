@@ -843,6 +843,21 @@
 
 ---
 
+## 2026-12-06 — One rule file for every agent: AGENTS.md, imported by the others instead of copied
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `agent-rules`, `agents-md`, `parallel-sessions`, `governance`
+- **User Prompt / Core Idea:** Should we keep copying all rules into every agent's file, or give the others only a reference to one main rule file that they always take into account?
+- **Synthesis & Architectural Implications:**
+  - One main file: `AGENTS.md`, the shared convention that Codex and current Cursor read directly. Claude Code and Gemini get stubs that *import* it (`@AGENTS.md`, `@./AGENTS.md`). An import loads the text at session start, as reliably as a copy, while a plain-text pointer ("read AGENTS.md") only works if the agent obeys it before acting. Pointer alone was rejected for that reason; it stays only as the fallback line in each stub and as `.cursorrules` for older Cursor.
+  - Copies were rejected because every rule change meant four edits, and on 2026-12-06 parallel sessions collided on exactly these files. Rules belong in one place; a test keeps the stubs small and importing.
+  - A global per-tool memory (e.g. Gemini's `~/.gemini/GEMINI.md`) should hold at most a one-line pointer, never rule text: a copy outside the repository cannot be kept current.
+  - Not measured: whether each tool resolves the import (no agent CLI on this Mac). Risk: Antigravity may not support the `@` import in GEMINI.md; the fallback line then has to carry it. Older branches still hold full copies and can bring rule edits back into a stub when merged; the test catches this.
+- **Status / Linked Files:** `built_local` — CT-063; [`AGENTS.md`](../AGENTS.md), [`CLAUDE.md`](../CLAUDE.md), [`GEMINI.md`](../GEMINI.md), [`.cursorrules`](../.cursorrules), [`tests/test_sessions.py`](../tests/test_sessions.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

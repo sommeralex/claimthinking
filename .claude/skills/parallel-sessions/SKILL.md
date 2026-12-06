@@ -29,7 +29,7 @@ python3 scripts/sessions.py start --topic "CT-B48 comparison view" \
 ## 2. While working
 
 - Run `status` before editing a file another session may be changing (shared docs such as
-  `docs/FEATURES.md`, `docs/IDEA_LOG.md`, the four rule files). Agree with that session first:
+  `docs/FEATURES.md`, `docs/IDEA_LOG.md`, `AGENTS.md`, the one rule file). Agree with that session first:
   claim feature IDs and sections, say which files you touch.
 - Every `status` call also counts as a heartbeat. Commits on your branch and edits in your worktree
   count too. After 90 minutes without any of these a session shows as `stale` (crashed or
