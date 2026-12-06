@@ -805,3 +805,17 @@
   - **Data source:** the ideas are a new Part II-b table in `UPDATED_GUIDE_AND_COMPARISON.md` (wish, what we build, what we do not build, features); an idea's progress is derived from its features, so it cannot drift from `FEATURES.md`. The guide-coverage parser now stops before Part II-b, so later ideas never count as guide items.
 - **Status / Linked Files:** requirements [`TEAM_AI_REQUIREMENTS.md`](TEAM_AI_REQUIREMENTS.md); CT-B65 to CT-B68 `planned`; Project page tab "Additional ideas from Matthias" (`parse_guide_ideas()` in [`project_status.py`](../src/claimthinking/project_status.py), [`app.js`](../src/claimthinking/viz/ui/app.js), [`index.html`](../src/claimthinking/viz/ui/index.html)). Open owner decisions: API keys as a second backend; shared projects at most TLP:AMBER; one lab server or synchronised personal apps.
 
+---
+
+## 2026-12-06 — Owner decisions: team AI backends, privacy scope, one lab server; honest "Runs On"
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `owner-decision`, `team-ai`, `tlp`, `licensing`, `comparison-table`, `docker`, `cross-platform`
+- **User Prompt / Core Idea:** The owner followed all recommendations: (1) official API keys and team plans are allowed next to local models for the shared team AI; (2) shared projects are at most TLP:AMBER; (3) one shared server per lab. And for the comparison table, after asking "isn't everything that runs in Docker automatically compatible with the other platforms?": split "Runs On" into operating systems and installation, with an honest cell for us.
+- **Synthesis & Architectural Implications:**
+  - **Docker is not "runs everywhere".** Images are Linux containers; on Mac and Windows they need Docker Desktop and run in a hidden Linux machine (and larger organisations may need a paid Docker Desktop licence). On a Mac a container cannot use the Apple graphics chip, so local AI inside Docker runs on the processor only, which matters for a local-AI-first product: on a Mac, native Ollama is the right path.
+  - **Our own cell claimed more than we checked:** "Win, Mac, Linux, Docker" was shown as available while CT-014 (`built_local`) says only macOS was tested and the Docker image was never built. Now: Runs On "Mac (tested); Windows and Linux not tested yet", How to Install "pip from GitHub; Docker file not tested yet". Same pattern as CT-B65: a claim on a public page must not outrun the check behind it.
+  - The comparison session (`opus-ct-b48`, working on §7) could not be reached; its branch had not touched the "Runs On" row, so the change was made on `feat/roadmap-and-guide-comparison`. Merging may still conflict if that session edits the row later.
+- **Status / Linked Files:** [`TEAM_AI_REQUIREMENTS.md`](TEAM_AI_REQUIREMENTS.md) §7 decisions; CT-B66, CT-B67 notes; CT-014 gap; [`FEATURES.md`](FEATURES.md) §7 "Runs On" and "How to Install".
+

@@ -27,7 +27,7 @@ itself or a service whose terms allow several users. A personal subscription is 
 |---|---|---|
 | Several people share one personal subscription (Claude Pro / Max, ChatGPT Plus, Gemini Advanced), directly or through a shared virtual machine | **No, also not quietly.** | Consumer plans are licensed to one named person. A shared VM does not change that; it only hides it. This is not a grey zone but a breach of the provider's terms. Providers detect shared accounts and close them, so the researcher loses the account and its history. An open-source project with named authors that ships a feature meant to get around terms takes the legal and reputational risk itself. The code already blocks this mode (`shared_personal_vm_seat` in `collab.py`, CT-013). |
 | Offer the shared AI only with a local model | **Yes, as the default.** | Legally safe and private: the model runs on a computer of the lab. |
-| Also allow official API keys and team or enterprise plans | **Yes, as a second option (owner to confirm).** | Their terms allow serving several users of one organisation; the lab pays per use and each request is attributed to a person (CT-B22 own AI keys, `official_api_key_pool`). It gives frontier quality without sharing a seat. |
+| Also allow official API keys and team or enterprise plans | **Yes, as a second option (owner decision, 2026-12-06).** | Their terms allow serving several users of one organisation; the lab pays per use and each request is attributed to a person (CT-B22 own AI keys, `official_api_key_pool`). It gives frontier quality without sharing a seat. |
 | Frontier quality for one researcher | **Already possible:** | each researcher continues in their **own** subscription through the editor hand-off and "Continue in a frontier model" (CT-018, CT-040). The project context is shared, the seat stays personal. |
 | An agent that reads all messages of a Slack or Discord workspace | **No.** | Colleagues did not agree to have every message processed (GDPR), and Slack and Discord are cloud services: anything the bot posts is stored there. The bot reads only messages addressed to it in channels connected on purpose (see §5). |
 
@@ -49,7 +49,7 @@ every answer is visible to the team and the next question, from anyone, builds o
 1. Sign-in with a named person per researcher (CT-B14). Without it the feature is not offered,
    because a server without sign-in exposes the whole project to the network.
 2. AI backends from an allow-list enforced in code: a model run by the lab (`local_ollama_cluster`),
-   and, if the owner agrees, official API keys or team plans (`official_api_key_pool`). A personal
+   and official API keys or team plans (`official_api_key_pool`, owner decision 2026-12-06). A personal
    subscription cannot be selected for a shared project; the refusal explains why in one sentence.
 3. Every request records who asked, when, which model (tag and digest) and which project items were
    sent (audit ledger, CT-013).
@@ -60,7 +60,7 @@ every answer is visible to the team and the next question, from anyone, builds o
 6. Verified Evidence and AI Synthesis stay separate in every answer; hypotheses the AI proposes
    arrive as candidates that a person approves (CLAUDE.md §2.2).
 
-**Privacy decision needed (owner).** `TLP:RED` must never leave `localhost`. A lab server is not
+**Privacy decision (owner, 2026-12-06: option A).** `TLP:RED` must never leave `localhost`. A lab server is not
 `localhost` for the other researchers. Options:
 
 - **A (recommended):** a shared project is at most `TLP:AMBER` (lab scope, which CLAUDE.md §2.4
@@ -91,7 +91,7 @@ participant that knows the conversation and the project.
    CLAUDE.md §2.1) and carry the project's privacy level. They never leave the lab server.
 5. New messages appear without reloading (server push).
 
-**Architecture decision (owner).**
+**Architecture decision (owner, 2026-12-06: option A).**
 
 - **A (recommended):** one shared server per lab that every researcher's browser connects to. The
   same server as M1. Simple and consistent.
@@ -118,11 +118,12 @@ Optional, after M2. Slack and Discord are cloud services, so:
 1. CT-B14 sign-in and identity (needed by M1 and M2; today the server has no sign-in).
 2. CT-B66 shared AI with a lab-run model, with the privacy decision above.
 3. CT-B67 team chat on the same server.
-4. CT-B22 API keys as the second backend, if the owner agrees.
+4. CT-B22 API keys as the second backend (decided).
 5. CT-B68 Slack / Discord bridge.
 
-## 7. Open questions for the owner and Matthias
+## 7. Decisions (owner, 2026-12-06)
 
-1. Allow official API keys and team plans next to local models (recommended: yes, both legal)?
-2. Shared projects at most `TLP:AMBER` (recommended) or a redefined `TLP:RED`?
-3. One lab server (recommended) or synchronised personal apps?
+1. Official API keys and team plans are allowed next to local models. A shared personal
+   subscription is never offered, also not quietly.
+2. A shared project is at most `TLP:AMBER`; private (`TLP:RED`) work stays with one person.
+3. One shared server per lab; synchronised personal apps are not planned before CT-B15.
