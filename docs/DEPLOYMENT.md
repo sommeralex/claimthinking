@@ -7,6 +7,7 @@ and who else can reach the app.
 |---|---|---|---|
 | Status today | works | works for one person through an SSH tunnel | read-only demo with example data |
 | Where documents live | a folder on your computer | a folder on the server | today: inside the demo page; full version: needs online storage |
+| Database today | SQLite files in the project folder | the same SQLite files on the server's mounted project folder | none |
 | AI | local AI (Ollama) | lab's local AI and, if approved, cloud AI | the public demo has no AI connection |
 | Private items (`TLP:RED`) | yes | **no**: they must not leave the researcher's computer (CLAUDE.md section 2.4) | **no** |
 | Lab items (`TLP:AMBER`) | yes | yes | only with explicit approval |
@@ -28,6 +29,24 @@ with Xcode's Python 3.9) install an empty package named `UNKNOWN`.
 - To look at the example project: `claimthinking --vault <program folder>/examples/exoplanet_vault serve`.
   The app then warns that uploads there sit in the program's Git working tree.
 - The app only listens on `127.0.0.1`, so nobody else on your network can open it.
+
+### Where project data is stored
+
+The project folder is the vault. The standard location is `~/Claimthinking`. An explicit
+`--vault` path or `CLAIMTHINKING_VAULT` can select a different folder.
+
+| What the app stores | Where to find it |
+|---|---|
+| Documents, claims, hypotheses, and concepts | Markdown with YAML metadata in the vault. The files are the source of truth. |
+| Uploaded originals | PDFs in `papers/_pdfs/` and other originals in `papers/_files/`. |
+| Search | The embedded SQLite database `.claimthinking/index.sqlite` stores the full-text search index and search vectors. |
+| Related documents | The related-document job stores similarity vectors in `.claimthinking/vectors.sqlite` and generated links in `.claimthinking/nosql/`. |
+| Chat history, audit records, and editor tasks | Local JSON and JSON Lines files under `.claimthinking/`. |
+
+Python opens the SQLite files directly. The Studio can rebuild the search index and recompute
+related documents from the vault. A backup should include the whole vault, including the hidden
+`.claimthinking/` folder, to preserve state such as chat history and audit records. In the local
+Studio, open **Settings → Where your data is stored → Technical details** to inspect the index paths.
 
 ### Use Ollama from the local Studio
 
@@ -69,6 +88,10 @@ CLAIMTHINKING_VAULT=/srv/claimthinking docker compose up -d --build
   publish only on loopback.
 - The image contains the program only, never the `examples/` folder, so files from the build
   machine cannot travel inside an image.
+- Docker mounts the vault into the app container as `/vault`. SQLite still writes its files in
+  that folder. The optional `with-qdrant` profile starts a separate vector database for
+  experiments. Studio search and the related-document job currently use SQLite even when
+  Qdrant is running.
 - Do not put private (`TLP:RED`) documents on a shared server. Keep them on your own computer.
 
 ## 3. Vercel
@@ -91,11 +114,14 @@ vercel --prod                          # explicit deploy only; never on git push
 
 ### The full app on Vercel (planned, CT-B19)
 
-A hosted version with accounts, guests and saving needs more than a new deploy target:
+A single-user pilot on a private server can use the current app and a persistent mounted vault.
+For a hosted service with accounts, guests and concurrent edits, the proposed setup is:
 
-1. **Storage.** Vercel functions have no lasting disk. The research folder (Markdown files, the
-   source of truth) needs online storage, preferably a Git repository per project so files stay
-   plain text and every change stays traceable.
+1. **Durable data.** Use managed PostgreSQL for sign-in data, project membership, job state, and
+   audit metadata. Neon is one candidate. Keep the research Markdown versioned in a private
+   Git-backed store, and keep uploaded originals in private object storage. Use the database for
+   rebuildable search indexes as needed. Hosting provider selection and the storage integration
+   are still planned.
 2. **Sign-in and guests** (CT-B14, CT-B01): accounts, guest links with read scope per project,
    guest questions land in a quarantine inbox.
 3. **AI.** Hosted inference could use cloud models with server-side credentials and a spending limit

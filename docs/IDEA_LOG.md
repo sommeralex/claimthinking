@@ -887,6 +887,19 @@
 
 ---
 
+## 2026-12-06 — Embedded storage today and durable storage for a hosted Studio
+
+- **Date:** 2026-12-06
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `storage`, `sqlite`, `docker`, `cloud`, `postgresql`, `neon`
+- **User Prompt / Core Idea:** The owner asked which database Claimthinking currently uses, how that differs from a local Docker database, and whether a hosted version should use a service such as Neon.
+- **Synthesis & Architectural Implications:**
+  - The Studio embeds SQLite for search and related-document vectors. The vault is the source of truth. Local chat, audit, and task files require backups alongside the vault. Docker mounts the vault and can start optional Qdrant, but the normal Studio paths still use SQLite.
+  - A private single-user server can reuse the mounted vault. A hosted team service needs durable project access and application state, versioned research text, and private storage for original files. PostgreSQL is a proposed fit for application state, and Neon is a candidate. The public Vercel demo is static.
+- **Status / Linked Files:** CT-B19 remains `planned`. [Deployment](DEPLOYMENT.md) describes the current storage and the proposed hosted setup.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
