@@ -272,15 +272,24 @@ await expect("the graph legend explains documents and notes", `!!document.queryS
 // Graph overhaul (CT-053): nothing cut off inside nodes, legend below the map, halo selection,
 // notes on and off, both arrangements, dragging remembered, second click opens the source.
 where = "interaction/graph";
-await expect("no node id is cut off inside its node", `[...document.querySelectorAll("#constellationSvg .graph-node")].every((g) => { const t = g.querySelector(".gn-id"); if (!t) return true; const shape = g.querySelector(".gn-shape"); const w = shape.tagName === "circle" ? 2 * Number(shape.getAttribute("r")) : Number(shape.getAttribute("width")); return t.getBBox().width <= w - 4; })`);
+await expect("no node id is cut off inside its node", `[...document.querySelectorAll("#constellationSvg .graph-node")].every((g) => { const t = g.querySelector(".gn-id"); if (!t) return true; const shape = g.querySelector(".gn-shape"); const w = shape.getBBox().width; return t.getBBox().width <= w - 4; })`);
+// Owner review 2026-12-06 (CT-B35): the map opens unhighlighted, one colour = one meaning,
+// a neutral document icon in the legend, highlighting explained and always reversible.
+await expect("the graph opens with nothing highlighted", `!document.getElementById("constellationSvg").classList.contains("has-selection") && document.getElementById("graphScopeLine").classList.contains("hidden") && !document.getElementById("inspectorEmpty").classList.contains("hidden")`);
+await expect("the legend shows the document icon without a file-type tag and explains the tag", `(() => { const l = document.getElementById("graphLegend"); return !!l.querySelector(".gn-doc") && !l.querySelector(".gn-doc-tag") && /file type/.test(l.textContent); })()`);
+await expect("notes are violet and nothing else on the map is", `(() => { const fill = (el) => el ? getComputedStyle(el).fill : ""; const note = fill(document.querySelector("#constellationSvg path.gn-note")); const others = [...document.querySelectorAll("#constellationSvg .gn-shape:not(.gn-note)")].map(fill); return /221, 214, 254/.test(note) && !others.some((f) => /221, 214, 254|124, 58, 237|245, 158, 11/.test(f)); })()`);
+await expect("every hypothesis carries a status sign, not colour alone", `[...document.querySelectorAll("#constellationSvg .gn-hypothesis")].every((g) => !!g.querySelector(".gn-mark, .gn-untested, line"))`);
+await expect("the legend is one short row; lines and marks fold out", `(() => { const l = document.getElementById("graphLegend"); const more = l.querySelector("details.legend-more"); return !!more && !more.open && l.querySelectorAll(":scope > .legend-row").length === 1; })()`);
 await expect("the legend sits below the map, not on top of nodes", `(() => { const l = document.getElementById("graphLegend").getBoundingClientRect(), s = document.getElementById("constellationSvg").getBoundingClientRect(); return l.height > 0 && l.top >= s.bottom - 1; })()`);
 await evaluate(`document.getElementById("graphFullscreenBtn").click()`);
 await sleep(500);
+await expect("full screen offers the Show menu and marks the active arrangement", `(() => { const bar = document.querySelector(".graph-fs-bar"); return !!bar.querySelector(".graph-show-menu") && bar.querySelector('[data-fs-arrange="' + (localStorage.getItem("ct-graph-arrange") || "hypotheses") + '"]').getAttribute("aria-pressed") === "true"; })()`);
 await expect("Full screen fills the window with the map, its bar and the legend", `(() => { const r = document.getElementById("graphContainer").getBoundingClientRect(); const bar = document.querySelector(".graph-fs-bar").getBoundingClientRect(); return r.width >= innerWidth - 2 && r.height >= innerHeight - 2 && bar.height > 0 && document.getElementById("constellationSvg").getBoundingClientRect().height > innerHeight * 0.5; })()`);
 await shot("interaction-graph-fullscreen");
 await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
 await sleep(400);
 await expect("Esc leaves full screen", `!document.getElementById("graphContainer").classList.contains("is-expanded")`);
+await expect("the Show menu returns to the toolbar after full screen", `!!document.querySelector(".view-toolbar .graph-show-menu")`);
 await expect("notes are drawn as nodes", `document.querySelectorAll("#constellationSvg .gn-note").length >= 3`);
 await evaluate(`(() => { const t = document.getElementById("showNotesToggle"); t.checked = false; t.dispatchEvent(new Event("change")); })()`);
 await sleep(300);
@@ -313,6 +322,25 @@ await expect("the halo stays visible after switching the theme", `(() => { const
 await shot(`interaction-graph-selected-${await themeNow()}`);
 await evaluate(`(() => { const dark = document.documentElement.getAttribute("data-theme") === "dark"; document.querySelector('#themeChoice [data-theme-choice="' + (dark ? "light" : "dark") + '"]').click(); })()`);
 await sleep(300);
+// Highlight is explained and reversible (CT-B35). Select H-001 again in case the theme switch re-rendered.
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); if (!g.classList.contains("is-selected")) { g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } })()`);
+await sleep(300);
+await expect("a line says why things are faded and offers the whole map", `(() => { const b = document.getElementById("graphScopeLine"); return !b.classList.contains("hidden") && /Highlight/.test(b.textContent) && /H-001/.test(b.textContent) && !!document.getElementById("graphShowAllBtn"); })()`);
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(300);
+await expect("Esc clears the highlight", `!document.getElementById("constellationSvg").classList.contains("has-selection") && document.getElementById("graphScopeLine").classList.contains("hidden")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "H-001"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(300);
+await evaluate(`(() => { const svg = document.getElementById("constellationSvg"); const r = svg.getBoundingClientRect(); let free = null; for (let y = r.top + 8; y < r.bottom - 8 && !free; y += 12) for (let x = r.left + 8; x < r.right - 8; x += 12) { if (document.elementFromPoint(x, y) === svg) { free = [x, y]; break; } } if (!free) return; const o = { bubbles: true, clientX: free[0], clientY: free[1], pointerId: 9, button: 0 }; svg.dispatchEvent(new PointerEvent("pointerdown", o)); svg.dispatchEvent(new PointerEvent("pointerup", o)); })()`);
+await sleep(300);
+await expect("a click on empty space clears the highlight", `!document.getElementById("constellationSvg").classList.contains("has-selection")`);
+await evaluate(`(() => { const s = document.getElementById("focusHypSelect"); s.value = "H-002"; s.dispatchEvent(new Event("change")); })()`);
+await sleep(300);
+await expect("a filter is named as a filter, with one click back", `/Filter/.test(document.getElementById("graphScopeLine").textContent) && !/Highlight/.test(document.getElementById("graphScopeLine").textContent)`);
+await shot("interaction-graph-filtered");
+await evaluate(`document.getElementById("graphShowAllBtn").click()`);
+await sleep(300);
+await expect("Show whole map removes the filter", `document.getElementById("focusHypSelect").value === "ALL" && document.getElementById("graphScopeLine").classList.contains("hidden")`);
 await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "vega2023"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
 await sleep(400);
 await expect("clicking a document shows its summary and the hypotheses it is used for", `/Summary|No summary yet/.test(document.getElementById("inspectorContent").textContent) && !!document.querySelector("#inspectorContent [data-hyp-card]")`);

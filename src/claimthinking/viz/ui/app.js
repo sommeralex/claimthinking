@@ -96,6 +96,17 @@
       + `<path class="gn-doc-fold" d="M${x + w - f},${y} v${f} h${f}" />`
       + (tag ? `<text class="gn-doc-tag" y="4" text-anchor="middle">${esc(tag)}</text>` : "");
   }
+  // A note is a sticky note with its lower right corner turned up (a document has the upper one).
+  function noteIconSvg(w, h, extraCls = "") {
+    const x = -w / 2, y = -h / 2, f = Math.min(7, h / 3);
+    return `<path class="gn-shape gn-note ${extraCls}" d="M${x},${y} h${w} v${h - f} l${-f},${f} h${-(w - f)} z" />`
+      + `<path class="gn-note-fold" d="M${x + w},${y + h - f} h${-f} v${f}" />`;
+  }
+  // A claim is a speech bubble: something a document says, quoted word for word.
+  function quoteIconSvg(w, h, extraCls = "") {
+    const x = -w / 2, y = -h / 2, r = 5;
+    return `<path class="gn-shape gn-quote ${extraCls}" d="M${x + r},${y} h${w - 2 * r} a${r},${r} 0 0 1 ${r},${r} v${h - 2 * r} a${r},${r} 0 0 1 ${-r},${r} h${-(w - 2 * r - 10)} l-6,5 v-5 h-4 a${r},${r} 0 0 1 ${-r},${-r} v${-(h - 2 * r)} a${r},${r} 0 0 1 ${r},${-r} z" />`;
+  }
   const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
 
   const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help", "about"];
@@ -637,12 +648,21 @@
       renderConstellationGraph();
     });
 
+    const markArrange = () => {
+      document.querySelectorAll("#graphArrangeGroup .seg-btn, [data-fs-arrange]").forEach((b) => {
+        const on = (b.dataset.arrange || b.dataset.fsArrange) === state.graphArrange;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+    };
     const setArrange = (mode) => {
       state.graphArrange = mode === "documents" ? "documents" : "hypotheses";
       localStorage.setItem("ct-graph-arrange", state.graphArrange);
       loadPinnedPositions();
+      markArrange();
       renderConstellationGraph();
     };
+    markArrange();
     document.querySelectorAll("#graphArrangeGroup .seg-btn, [data-fs-arrange]").forEach((btn) => {
       btn.addEventListener("click", () => setArrange(btn.dataset.arrange || btn.dataset.fsArrange));
     });
@@ -657,13 +677,17 @@
     // Full screen: the map fills the browser window. Not the browser's own full screen API: it
     // shows only the graph element, so the reader or a hypothesis card opened from a node would
     // stay invisible behind it (and some browsers refuse it).
+    const showMenu = document.querySelector(".graph-show-menu");
+    const showMenuHome = showMenu ? showMenu.parentElement : null;
     const enterGraphFull = () => {
+      if (showMenu) $("graphFsShowSlot").appendChild(showMenu);
       $("graphContainer").classList.add("is-expanded");
       document.body.classList.add("graph-expanded");
       renderConstellationGraph();
       $("graphFullscreenExitBtn").focus();
     };
     const exitGraphFull = () => {
+      if (showMenu && showMenuHome) { showMenu.open = false; showMenuHome.insertBefore(showMenu, showMenuHome.firstChild); }
       $("graphContainer").classList.remove("is-expanded");
       document.body.classList.remove("graph-expanded");
       renderConstellationGraph();
@@ -672,8 +696,12 @@
     $("graphFullscreenBtn").addEventListener("click", enterGraphFull);
     $("graphFullscreenExitBtn").addEventListener("click", exitGraphFull);
     document.addEventListener("keydown", (e) => {
-      // Esc closes an open dialog first; only then it leaves full screen.
-      if (e.key === "Escape" && $("graphContainer").classList.contains("is-expanded") && $("modalBackdrop").classList.contains("hidden")) exitGraphFull();
+      // Esc closes an open dialog first, then clears a highlight, and only then leaves full screen.
+      if (e.key !== "Escape" || !$("modalBackdrop").classList.contains("hidden")) return;
+      if (state.activeView !== "constellation" && !$("graphContainer").classList.contains("is-expanded")) return;
+      if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      if (clearGraphSelection()) return;
+      if ($("graphContainer").classList.contains("is-expanded")) exitGraphFull();
     });
     bindGraphInteractions();
 
@@ -1379,8 +1407,10 @@
     populateHypothesisFilter();
     renderHomeView();
     renderConstellationGraph();
-    if (!state.selectedNodeId && ws.hypotheses.length) selectNode(ws.hypotheses[0].id);
-    else if (state.selectedNodeId) selectNode(state.selectedNodeId);
+    // The map opens unhighlighted; a selection is only kept if it still exists (CT-B35).
+    const allIds = new Set([...(ws.graph.nodes || []).map((n) => n.id), ...(ws.annotations || []).map((a) => a.id)]);
+    if (state.selectedNodeId && allIds.has(state.selectedNodeId)) selectNode(state.selectedNodeId);
+    else state.selectedNodeId = null;
     renderACHView();
     renderLinterView();
     renderBenchmarksView();
@@ -1837,23 +1867,30 @@
   /* =====================================================================
      VIEW 1: CONSTELLATION GRAPH + PROGRESSIVE DISCLOSURE INSPECTOR
      ===================================================================== */
-  // ---- Explore Graph (CT-053). One visual language: documents are pages with a file-type tag,
-  // hypotheses are circles coloured by status, claims are smaller circles, notes are amber tags,
-  // concepts are diamonds. Grey always means "not tested / not reviewed yet".
+  // ---- Explore Graph (CT-053, CT-B35). Every colour has exactly one meaning:
+  // status colours belong to hypotheses and links only (green supported, orange contested,
+  // red refuted or against, blue open, grey not tested / not reviewed yet); violet means a note
+  // you wrote; everything else (documents, claims, concepts, structural links) is neutral ink.
+  // Shape or line style always carries the meaning as well, for colour-blind readers.
+  const GRAPH_INK = "var(--graph-ink)";
+  const GRAPH_NOTE = "var(--graph-note)";
   const GRAPH_EDGE_STYLE = {
-    supports: { color: "#059669", width: 2.2, dash: "", word: "supports" },
-    contradicts: { color: "#dc2626", width: 2.2, dash: "6 4", word: "contradicts" },
-    cites: { color: "#94a3b8", width: 1.4, dash: "", word: "quoted from" },
-    requires: { color: "#6366f1", width: 1.6, dash: "", word: "depends on" },
-    measures: { color: "#0d9488", width: 1.4, dash: "", word: "about a concept" },
-    generalizes: { color: "#0d9488", width: 1.4, dash: "", word: "about a concept" },
-    qualifies: { color: "#0d9488", width: 1.4, dash: "", word: "about a concept" },
-    rebuts: { color: "#dc2626", width: 1.6, dash: "6 4", word: "contradicts" },
-    note_on: { color: "#f59e0b", width: 1.4, dash: "", word: "note on" },
-    concerns: { color: "#f59e0b", width: 1.4, dash: "3 3", word: "note concerns" },
+    supports: { key: "sup", color: "#059669", width: 2.2, dash: "", word: "supports" },
+    contradicts: { key: "con", color: "#dc2626", width: 2.2, dash: "6 4", word: "contradicts" },
+    cites: { key: "cit", color: GRAPH_INK, width: 1.2, dash: "", word: "quoted from" },
+    requires: { key: "req", color: GRAPH_INK, width: 1.8, dash: "8 4", word: "depends on" },
+    measures: { key: "cpt", color: GRAPH_INK, width: 1.2, dash: "6 3 1 3", word: "about a concept" },
+    generalizes: { key: "cpt", color: GRAPH_INK, width: 1.2, dash: "6 3 1 3", word: "about a concept" },
+    qualifies: { key: "cpt", color: GRAPH_INK, width: 1.2, dash: "6 3 1 3", word: "about a concept" },
+    rebuts: { key: "con", color: "#dc2626", width: 1.6, dash: "6 4", word: "contradicts" },
+    note_on: { key: "non", color: GRAPH_NOTE, width: 1.4, dash: "", word: "note on" },
+    concerns: { key: "nco", color: GRAPH_NOTE, width: 1.4, dash: "3 3", word: "note concerns" },
   };
-  const UNREVIEWED_EDGE = { color: "#94a3b8", width: 1.4, dash: "2 4", word: "not reviewed yet" };
+  const UNREVIEWED_EDGE = { key: "unr", color: "#94a3b8", width: 1.4, dash: "2 4", word: "not reviewed yet" };
   const HYP_STATUS_COLOR = { supported: "#059669", contested: "#d97706", refuted: "#dc2626", untested: "#64748b", open: "#2563eb" };
+  const HYP_STATUS_WORD = { supported: "supported", contested: "contested", refuted: "refuted", open: "open", untested: "not tested yet" };
+  // The same status colours as badges everywhere (cards, inspector, matrix).
+  const hypStatusBadgeClass = (st) => ({ supported: "badge-success", contested: "badge-warn", refuted: "badge-danger", open: "badge-info" }[st] || "badge-muted");
 
   let _measureCtx = null;
   function textWidth(text, px, weight = 700) {
@@ -1865,7 +1902,7 @@
   // Size of a node so that its inner text always fits (nothing is cut off inside a node).
   function nodeGeom(n) {
     if (n.type === "hypothesis") return { shape: "circle", r: Math.max(22, textWidth(n.id, 11) / 2 + 9), font: 11 };
-    if (n.type === "claim") return { shape: "circle", r: Math.max(15, textWidth(n.id, 10) / 2 + 6), font: 10 };
+    if (n.type === "claim") return { shape: "quote", w: Math.max(30, textWidth(n.id, 10) + 14), h: 20, font: 10 };
     if (n.type === "paper") {
       const tag = String((n.metadata && n.metadata.format) || "MD");
       return { shape: "doc", w: Math.max(34, Math.round(tag.length * 7 + 14)), h: 42, tag };
@@ -1875,8 +1912,8 @@
   }
   const geomRadius = (g) => (g.shape === "circle" || g.shape === "diamond" ? g.r : Math.max(g.w, g.h) / 2);
 
-  // Labels under a node: at most two lines; longer text ends with "…" and is shown in full in
-  // the tooltip and the side panel.
+  // Labels under a node: up to three lines (owner, 2026-12-06); longer text ends with "…" and is
+  // shown in full on hover and in the side panel.
   function wrapLabel(text, max = 24) {
     const words = String(text || "").split(/\s+/).filter(Boolean);
     const lines = [""];
@@ -1884,8 +1921,8 @@
       const cur = lines[lines.length - 1];
       if (!cur) lines[lines.length - 1] = w;
       else if ((cur + " " + w).length <= max) lines[lines.length - 1] = cur + " " + w;
-      else if (lines.length < 2) lines.push(w);
-      else { lines[1] = (lines[1] + " " + w); break; }
+      else if (lines.length < 3) lines.push(w);
+      else { lines[2] = (lines[2] + " " + w); break; }
     }
     return lines.map((l) => (l.length > max ? l.slice(0, max - 1) + "…" : l)).filter(Boolean);
   }
@@ -2041,19 +2078,28 @@
   }
 
   function nodeFill(n) {
-    if (n.type === "hypothesis") return HYP_STATUS_COLOR[n.status] || "#2563eb";
-    if (n.type === "claim") {
-      if (n.metadata && n.metadata.verified === false && n.status === "approved") return "#dc2626";
-      return n.status === "candidate" ? "#94a3b8" : "#2563eb";
-    }
-    if (n.type === "note") return "#f59e0b";
-    return "#0d9488";
+    if (n.type === "hypothesis") return HYP_STATUS_COLOR[n.status] || HYP_STATUS_COLOR.open;
+    return ""; // claims, notes and concepts are drawn by CSS classes (neutral ink, violet note)
+  }
+  // A claim whose quote was not found on its page: red outline (red = against / failed check).
+  const claimUnverified = (n) => n.type === "claim" && n.metadata && n.metadata.verified === false && n.status === "approved";
+
+  // Small status sign on a hypothesis, so the status never depends on colour alone.
+  function statusMarkSvg(n, g) {
+    const at = `translate(${(g.r * 0.72).toFixed(1)},${(-g.r * 0.72).toFixed(1)})`;
+    const bg = `<circle class="gn-mark-bg" r="7" stroke="${HYP_STATUS_COLOR[n.status] || HYP_STATUS_COLOR.open}" />`;
+    const ink = `stroke="${HYP_STATUS_COLOR[n.status] || HYP_STATUS_COLOR.open}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
+    if (n.status === "supported") return `<g transform="${at}" class="gn-mark">${bg}<path d="M-3.2,0.2 L-1,2.6 L3.4,-2.4" ${ink} /></g>`;
+    if (n.status === "contested") return `<g transform="${at}" class="gn-mark">${bg}<path d="M-3.4,-1.6 h6.8 M-3.4,1.6 h6.8" ${ink} /></g>`;
+    if (n.status === "open") return `<g transform="${at}" class="gn-mark">${bg}<path d="M-2.2,-1.8 a2.3,2.3 0 1 1 2.6,2.2 v1" ${ink} /><circle cy="3.6" r="0.9" fill="${HYP_STATUS_COLOR.open}" /></g>`;
+    return ""; // refuted has its slash, not tested its dashed ring
   }
 
   function nodeShapeSvg(n, g, fill) {
     if (g.shape === "doc") return docIconSvg(g.tag);
-    if (g.shape === "note") return `<rect class="gn-shape" x="${-g.w / 2}" y="${-g.h / 2}" width="${g.w}" height="${g.h}" rx="6" fill="${fill}" />`;
-    if (g.shape === "diamond") return `<polygon class="gn-shape" points="0,${-g.r} ${g.r},0 0,${g.r} ${-g.r},0" fill="${fill}" />`;
+    if (g.shape === "note") return noteIconSvg(g.w, g.h);
+    if (g.shape === "quote") return quoteIconSvg(g.w, g.h, n.status === "candidate" ? "is-candidate" : claimUnverified(n) ? "is-unverified" : "");
+    if (g.shape === "diamond") return `<polygon class="gn-shape gn-concept" points="0,${-g.r} ${g.r},0 0,${g.r} ${-g.r},0" />`;
     return `<circle class="gn-shape" r="${g.r.toFixed(1)}" fill="${fill}" />`;
   }
 
@@ -2063,32 +2109,50 @@
     return `<rect class="gn-halo" x="${-g.w / 2 - pad}" y="${-g.h / 2 - pad}" width="${g.w + 2 * pad}" height="${g.h + 2 * pad}" rx="10" />`;
   }
 
-  function renderGraphLegend() {
+  // Legend (CT-053, CT-B35): generated from what is on the map right now, so it never lists
+  // things you cannot see. One short row; line styles and marks fold out under "Lines and marks".
+  function renderGraphLegend(nodes = [], edges = []) {
     const box = $("graphLegend");
     if (!box) return;
     box.classList.toggle("hidden", !state.showLegend);
     if (!state.showLegend) return;
-    const dot = (fill, r = 7, extra = "") => `<svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="${r}" fill="${fill}" ${extra} /></svg>`;
-    const line = (st) => `<svg width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="${st.color}" stroke-width="${Math.max(2, st.width)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} /></svg>`;
+    const has = (t) => nodes.some((n) => n.type === t);
+    const statuses = ["supported", "contested", "refuted", "open", "untested"].filter((st) => nodes.some((n) => n.type === "hypothesis" && n.status === st));
+    const svgBox = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="${-w / 2} ${-h / 2} ${w} ${h}" aria-hidden="true">${inner}</svg>`;
+    const hypDot = (st) => {
+      let inner = `<circle r="7" fill="${HYP_STATUS_COLOR[st]}" />`;
+      if (st === "refuted") inner += `<line x1="-4.5" y1="4.5" x2="4.5" y2="-4.5" stroke="#fff" stroke-width="2" />`;
+      if (st === "untested") inner = `<circle r="6" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-untested" r="9" />`;
+      return svgBox(26, 26, `<g transform="translate(-2,2) scale(0.8)">${inner}${statusMarkSvg({ status: st }, { r: 7 })}</g>`);
+    };
+    const line = (st) => `<svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line x1="1" y1="5" x2="27" y2="5" style="stroke:${st.color}" stroke-width="${Math.max(2, st.width)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} /></svg>`;
+    const shapes = [
+      has("paper") ? `<span class="leg-item" title="The small tag on each document in the map names its file type: PDF, DOCX, MD, TXT, IMG …">${svgBox(22, 26, `<g transform="scale(0.55)">${docIconSvg("")}</g>`)}<span><span class="term" data-term="document">Document</span> <span class="muted">(tag = file type)</span></span></span>` : "",
+      has("hypothesis") ? `<span class="leg-item">${svgBox(18, 18, `<circle r="7" fill="none" style="stroke:var(--graph-ink)" stroke-width="1.6" />`)}<span class="term" data-term="hypothesis">Hypothesis</span></span>` : "",
+      has("claim") ? `<span class="leg-item">${svgBox(26, 20, `<g transform="scale(0.7)">${quoteIconSvg(30, 18)}</g>`)}<span><span class="term" data-term="claim">Claim</span>: a quote</span></span>` : "",
+      has("note") ? `<span class="leg-item">${svgBox(24, 18, `<g transform="scale(0.8)">${noteIconSvg(24, 16)}</g>`)}<span class="term" data-term="annotation">Note</span></span>` : "",
+      has("concept") ? `<span class="leg-item">${svgBox(16, 16, `<polygon class="gn-concept" points="0,-7 7,0 0,7 -7,0" />`)}Concept</span>` : "",
+    ].join("");
+    const statusItems = statuses.map((st) => `<span class="leg-item">${hypDot(st)}${HYP_STATUS_WORD[st]}</span>`).join("");
+
+    const seen = new Map();
+    edges.forEach((e) => {
+      const st = e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires;
+      if (!seen.has(st.word)) seen.set(st.word, st);
+    });
+    const marks = [
+      nodes.some(claimUnverified) ? `<span class="leg-item">${svgBox(26, 20, `<g transform="scale(0.7)">${quoteIconSvg(30, 18, "is-unverified")}</g>`)}red outline: quote not found on its page</span>` : "",
+      nodes.some((n) => n.tlp === "TLP:RED") ? `<span class="leg-item">${svgBox(20, 20, `<circle r="5" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-private" r="8.5" />`)}red dotted ring: <span class="term" data-term="tlp">private</span>, stays on this computer</span>` : "",
+      `<span class="leg-item">${svgBox(22, 22, `<circle class="gn-legend-halo" r="9" /><circle r="5" fill="${HYP_STATUS_COLOR.open}" />`)}blue halo: what you selected</span>`,
+    ].join("");
     box.innerHTML = `
-      <div class="legend-row"><span class="legend-head">Shapes</span>
-        <span class="leg-item"><svg width="22" height="26" viewBox="-11 -13 22 26" aria-hidden="true"><g transform="scale(0.55)">${docIconSvg("PDF")}</g></svg><span class="term" data-term="document">Document</span></span>
-        <span class="leg-item">${dot("#2563eb", 8)}<span class="term" data-term="hypothesis">Hypothesis</span></span>
-        <span class="leg-item">${dot("#2563eb", 5)}<span><span class="term" data-term="claim">Claim</span>: a quote</span></span>
-        <span class="leg-item"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect x="1" y="1" width="18" height="12" rx="3" fill="#f59e0b" /></svg><span class="term" data-term="annotation">Note</span></span>
-        <span class="leg-item"><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><polygon points="0,-7 7,0 0,7 -7,0" fill="#0d9488" /></svg>Concept</span>
-      </div>
-      <div class="legend-row"><span class="legend-head">Hypothesis</span>
-        <span class="leg-item">${dot(HYP_STATUS_COLOR.supported)}supported</span>
-        <span class="leg-item">${dot(HYP_STATUS_COLOR.contested)}contested</span>
-        <span class="leg-item"><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="7" fill="${HYP_STATUS_COLOR.refuted}" /><line x1="-6" y1="6" x2="6" y2="-6" stroke="#fff" stroke-width="2" /></svg>refuted</span>
-        <span class="leg-item">${dot(HYP_STATUS_COLOR.open)}open</span>
-        <span class="leg-item">${dot(HYP_STATUS_COLOR.untested, 6, 'stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 2"')}grey: not tested yet</span>
-      </div>
-      <div class="legend-row"><span class="legend-head">Links</span>
-        ${["supports", "contradicts", "cites", "requires", "measures", "note_on"].map((t) => `<span class="leg-item">${line(GRAPH_EDGE_STYLE[t])}${GRAPH_EDGE_STYLE[t].word}</span>`).join("")}
-        <span class="leg-item">${line(UNREVIEWED_EDGE)}${UNREVIEWED_EDGE.word}</span>
-      </div>`;
+      <div class="legend-row">${shapes}${statusItems ? `<span class="legend-sep" aria-hidden="true"></span>${statusItems}` : ""}</div>
+      <details class="learn-more legend-more"${state.legendMoreOpen ? " open" : ""}>
+        <summary>Lines and marks</summary>
+        <div class="legend-row">${[...seen.values()].map((st) => `<span class="leg-item">${line(st)}${st.word}</span>`).join("")}</div>
+        <div class="legend-row">${marks}</div>
+      </details>`;
+    box.querySelector(".legend-more").addEventListener("toggle", (ev) => { state.legendMoreOpen = ev.target.open; });
   }
 
   function renderConstellationGraph() {
@@ -2121,8 +2185,8 @@
     if (sel) edges.forEach((e) => { if (e.source === sel) near.add(e.target); if (e.target === sel) near.add(e.source); });
     svg.classList.toggle("has-selection", Boolean(sel));
 
-    const markerColors = [...new Set([...Object.values(GRAPH_EDGE_STYLE), UNREVIEWED_EDGE].map((s) => s.color))];
-    let markup = `<defs>${markerColors.map((c) => `<marker id="ge-arrow-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="${c}" /></marker>`).join("")}</defs>`;
+    const markerStyles = new Map([...Object.values(GRAPH_EDGE_STYLE), UNREVIEWED_EDGE].map((st) => [st.key, st.color]));
+    let markup = `<defs>${[...markerStyles].map(([k, c]) => `<marker id="ge-arrow-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" style="fill:${c}" /></marker>`).join("")}</defs>`;
 
     edges.forEach((e) => {
       const a = state.nodePositions.get(e.source), b = state.nodePositions.get(e.target);
@@ -2132,7 +2196,7 @@
       const ra = geomRadius(geoms.get(e.source) || { shape: "circle", r: 12 }), rb = geomRadius(geoms.get(e.target) || { shape: "circle", r: 12 }) + 5;
       const sx = a.x + (dx / dist) * ra, sy = a.y + (dy / dist) * ra, tx = b.x - (dx / dist) * rb, ty = b.y - (dy / dist) * rb;
       const isNear = sel && near.has(e.source) && near.has(e.target) && (e.source === sel || e.target === sel);
-      markup += `<line class="ge${isNear ? " is-near" : ""}" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${st.color}" stroke-width="${st.width}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} marker-end="url(#ge-arrow-${st.color.slice(1)})"><title>${esc(`${e.source} ${st.word} ${e.target}`)}</title></line>`;
+      markup += `<line class="ge${isNear ? " is-near" : ""}" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" style="stroke:${st.color}" stroke-width="${st.width}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} marker-end="url(#ge-arrow-${st.key})"><title>${esc(`${e.source} ${st.word} ${e.target}`)}</title></line>`;
     });
 
     nodes.forEach((n) => {
@@ -2146,17 +2210,19 @@
       markup += haloSvg(g);
       markup += nodeShapeSvg(n, g, fill);
       if (n.type === "hypothesis" && n.status === "untested") markup += `<circle class="gn-untested" r="${(g.r + 4).toFixed(1)}" />`;
+      if (n.type === "hypothesis") markup += statusMarkSvg(n, g);
       if (n.type === "hypothesis" && n.status === "refuted") markup += `<line x1="${(-g.r * 0.62).toFixed(1)}" y1="${(g.r * 0.62).toFixed(1)}" x2="${(g.r * 0.62).toFixed(1)}" y2="${(-g.r * 0.62).toFixed(1)}" stroke="#ffffff" stroke-width="2" stroke-opacity="0.85" />`;
       if (n.tlp === "TLP:RED") {
         markup += g.shape === "circle" || g.shape === "diamond"
           ? `<circle class="gn-private" r="${(g.r + (n.type === "hypothesis" && n.status === "untested" ? 9 : 5)).toFixed(1)}" />`
           : `<rect class="gn-private" x="${-g.w / 2 - 5}" y="${-g.h / 2 - 5}" width="${g.w + 10}" height="${g.h + 10}" rx="8" />`;
       }
-      if (g.shape === "circle" || g.shape === "note") {
-        const dark = n.type === "note" || (n.type === "claim" && n.status === "candidate");
-        markup += `<text class="gn-id" y="${(g.font * 0.36).toFixed(1)}" font-size="${g.font}" fill="${dark ? "#111827" : "#ffffff"}" text-anchor="middle">${esc(n.id)}</text>`;
+      if (g.shape === "circle") {
+        markup += `<text class="gn-id" y="${(g.font * 0.36).toFixed(1)}" font-size="${g.font}" fill="#ffffff" text-anchor="middle">${esc(n.id)}</text>`;
+      } else if (g.shape === "note" || g.shape === "quote") {
+        markup += `<text class="gn-id ${g.shape === "note" ? "gn-note-id" : "gn-quote-id"}" y="${(g.font * 0.36).toFixed(1)}" font-size="${g.font}" text-anchor="middle">${esc(n.id)}</text>`;
       }
-      if (noteCount && !state.showNotes) markup += `<g transform="translate(${(g.w / 2).toFixed(1)},${(-g.h / 2).toFixed(1)})"><circle r="9" fill="#f59e0b" class="gn-shape" /><text y="3.5" font-size="10" font-weight="700" fill="#111827" text-anchor="middle">${noteCount > 9 ? "9+" : noteCount}</text></g>`;
+      if (noteCount && !state.showNotes) markup += `<g transform="translate(${(g.w / 2).toFixed(1)},${(-g.h / 2).toFixed(1)})"><circle r="9" class="gn-note-count" /><text y="3.5" font-size="10" font-weight="700" class="gn-note-id" text-anchor="middle">${noteCount > 9 ? "9+" : noteCount}</text></g>`;
       const lines = nodeLabelLines(n);
       const top = (g.shape === "circle" || g.shape === "diamond" ? g.r : g.h / 2) + 14;
       lines.forEach((ln, i) => {
@@ -2166,7 +2232,43 @@
     });
 
     svg.innerHTML = markup;
-    renderGraphLegend();
+    renderGraphLegend(nodes, edges);
+    renderGraphScope(sel, near);
+  }
+
+  // One line above the map that says why some things are faded or missing, with one click back
+  // to the full, unhighlighted map (CT-B35). Filters (what is shown) and selection (what is
+  // highlighted) are worded differently so the two are never confused.
+  function renderGraphScope(sel, near) {
+    const box = $("graphScopeLine");
+    if (!box) return;
+    const parts = [];
+    if (state.focusHyp !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.focusHyp)} and the evidence around it are shown.</span>`);
+    if (state.tlpFilter !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.tlpFilter)} items are shown.</span>`);
+    if (sel) parts.push(`<span><strong>Highlight:</strong> ${esc(sel)} and the ${near.size - 1} ${near.size - 1 === 1 ? "item" : "items"} directly linked to it; the rest is faded.</span>`);
+    box.classList.toggle("hidden", !parts.length);
+    if (!parts.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `${parts.join(" ")}<button type="button" class="btn btn-secondary btn-sm" id="graphShowAllBtn">Show whole map</button>`;
+    $("graphShowAllBtn").addEventListener("click", showWholeGraph);
+  }
+
+  function clearGraphSelection() {
+    if (!state.selectedNodeId) return false;
+    state.selectedNodeId = null;
+    $("inspectorContent").classList.add("hidden");
+    $("inspectorContent").innerHTML = "";
+    $("inspectorEmpty").classList.remove("hidden");
+    renderConstellationGraph();
+    return true;
+  }
+
+  function showWholeGraph() {
+    state.focusHyp = "ALL";
+    state.tlpFilter = "ALL";
+    if ($("focusHypSelect")) $("focusHypSelect").value = "ALL";
+    if ($("tlpFilterSelect")) $("tlpFilterSelect").value = "ALL";
+    if (!clearGraphSelection()) renderConstellationGraph();
+    if (state.submode === "timeline") renderTimeline();
   }
 
   // Click selects, drag moves (and remembers the place), Enter or Space selects from the keyboard.
@@ -2179,8 +2281,10 @@
       const m = svg.getScreenCTM();
       return m ? pt.matrixTransform(m.inverse()) : { x: ev.clientX, y: ev.clientY };
     };
+    let emptyDown = null;
     svg.addEventListener("pointerdown", (ev) => {
       const g = ev.target.closest(".graph-node");
+      if (!g && ev.button === 0) { emptyDown = { x: ev.clientX, y: ev.clientY }; return; }
       if (!g || ev.button !== 0) return;
       const p = toSvg(ev), pos = state.nodePositions.get(g.dataset.nodeId);
       if (!pos) return;
@@ -2197,7 +2301,13 @@
       state.pinnedNodes.add(drag.id);
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderConstellationGraph(); });
     });
-    const end = () => {
+    const end = (ev) => {
+      if (emptyDown) {
+        const still = ev && Math.hypot(ev.clientX - emptyDown.x, ev.clientY - emptyDown.y) < 5;
+        emptyDown = null;
+        if (still) clearGraphSelection();
+        return;
+      }
       if (!drag) return;
       const d = drag;
       drag = null;
@@ -2206,7 +2316,7 @@
       else selectNode(d.id);
     };
     svg.addEventListener("pointerup", end);
-    svg.addEventListener("pointercancel", () => { drag = null; });
+    svg.addEventListener("pointercancel", () => { drag = null; emptyDown = null; });
     svg.addEventListener("keydown", (ev) => {
       const g = ev.target.closest && ev.target.closest(".graph-node");
       if (!g || (ev.key !== "Enter" && ev.key !== " ")) return;
@@ -2299,7 +2409,7 @@
     const where = a.region ? "a box on the image" : a.page ? `${fmt ? partWord(fmt) : "page"} ${a.page}${a.paragraph ? `, paragraph ${a.paragraph}` : ""}` : "the whole document";
     return `
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="badge badge-warn"><span class="term" data-term="annotation">Note</span></span>
+        <span class="badge badge-note"><span class="term" data-term="annotation">Note</span></span>
         <span class="badge ${a.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(a.tlp)}</span>
       </div>
       <h3 style="margin:8px 0 4px;">${esc(a.id)} on ${esc(a.source)}</h3>
@@ -2333,7 +2443,7 @@
   function renderHypothesisInspector(hyp) {
     const hood = state.workspace.neighborhoods[hyp.id];
     const t = hyp.toulmin;
-    const statusBadge = hyp.status === "supported" ? "badge-success" : hyp.status === "contested" ? "badge-warn" : hyp.status === "refuted" ? "badge-danger" : "badge-violet";
+    const statusBadge = hypStatusBadgeClass(hyp.status);
     const renderCards = (arr, pol) => arr.length
       ? arr.map((item) => `
           <div class="mini-link-item" data-inspect-claim="${esc(item.claim_id)}">
@@ -2896,7 +3006,7 @@
     }
     const claimById = new Map((ws.claims || []).map((c) => [c.id, c]));
     const paperById = new Map((ws.papers || []).map((p) => [p.id, p]));
-    const stCls = h.status === "supported" ? "badge-success" : h.status === "contested" ? "badge-warn" : h.status === "refuted" ? "badge-danger" : "badge-violet";
+    const stCls = hypStatusBadgeClass(h.status);
     const claimRow = (cid, pol) => {
       const c = claimById.get(cid);
       const paper = c ? paperById.get(c.source) : null;
@@ -3370,7 +3480,7 @@
       ? `${fullHyps.length} hypothes${fullHyps.length === 1 ? "is" : "es"}. Click one to see everything about it. Who may read them: <span class="term" data-term="tlp" role="button" tabindex="0">${esc(TLP_PLAIN[defaultTlp] || defaultTlp)}</span>${Object.keys(tlpCount).length > 1 ? ", unless marked" : ""}.`
       : "";
     const stBadge = (st) => {
-      const cls = st === "supported" ? "badge-success" : st === "contested" ? "badge-warn" : st === "refuted" ? "badge-danger" : "badge-violet";
+      const cls = hypStatusBadgeClass(st);
       return `<span class="badge ${cls}">${esc(st)}</span>`;
     };
     const rowHtml = (h) => {
@@ -4918,7 +5028,7 @@
 
     // Hypotheses that point at this document, page or paragraph (W3C-style locators, see hypothesis_provenance.py)
     const refsHere = (ws.hypotheses || []).flatMap((h) => (h.source_refs || []).filter((r) => r.paper_id === paper.id).map((r) => ({ h, r })));
-    const refBadge = ({ h, r }) => `<span class="badge badge-violet" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
+    const refBadge = ({ h, r }) => `<span class="badge badge-muted" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
     const docLevelRefs = refsHere.filter(({ r }) => !r.page || (r.page === curPgObj.page && !r.paragraph));
     const noteChip = (a) => `<button type="button" class="note-chip" data-note-open="${esc(a.id)}" title="${esc(a.note.slice(0, 160))}">Note ${esc(a.id)}</button>`;
     // Notes on the whole document, or on this page/section without a paragraph.
@@ -5265,7 +5375,7 @@
         <div class="muted">${esc(where)} · ${esc(a.updated_by || a.created_by)}${when ? ` · ${esc(when)}` : ""}${a.tlp !== paper.tlp ? ` · ${esc(TLP_PLAIN[a.tlp] || a.tlp)}` : ""}</div>
         ${a.exact ? `<div class="quote-box">“${esc(a.exact)}”${a.quote_found === false ? ` <span class="badge badge-warn" title="This passage was not found word for word in the archived text of this ${esc(part)}">not found in the text</span>` : ""}</div>` : ""}
         <div class="note-text" data-note-text>${esc(a.note)}</div>
-        ${a.links.length ? `<div>Concerns ${a.links.map((h) => `<span class="badge badge-violet" data-hyp-card="${esc(h)}" style="cursor:pointer;">${esc(h)}</span>`).join(" ")}</div>` : ""}
+        ${a.links.length ? `<div>Concerns ${a.links.map((h) => `<span class="badge badge-muted" data-hyp-card="${esc(h)}" style="cursor:pointer;">${esc(h)}</span>`).join(" ")}</div>` : ""}
         ${canWrite ? `<div class="form-actions"><button type="button" class="btn btn-ghost" data-note-delete>Remove</button><button type="button" class="btn btn-secondary" data-note-edit>Change the text</button></div>` : ""}`;
       panel.classList.remove("hidden");
       panel.scrollIntoView({ behavior: "smooth", block: "nearest" });

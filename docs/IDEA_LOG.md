@@ -625,6 +625,20 @@
 
 ---
 
+## 2026-12-06 — Graph colours, legend density and clearing a highlight: owner decisions
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `colour`, `legend`, `selection`, `icons`, `decision`
+- **User Prompt / Core Idea:** Owner chose violet sticky notes (status colours only for hypotheses and links), three-line labels with the full text on hover and in the panel, and one shared SVG icon set for buttons across the platform (always next to words). On seeing the new legend: "the legend is important, but it looks very overloaded; maybe hide it or show it differently." On the first build: the note boxes looked bold and blurry.
+- **Synthesis & Architectural Implications:**
+  - The legend now lists only what is on the map, in one row; line styles and marks fold out. A legend generated from the visible graph scales with the graph instead of with the feature list.
+  - The blurry note was a CSS inheritance bug: the node group and the note shape shared the class `gn-note`, so the text inherited the shape's outline. Style shapes by element (`path.gn-note`), never by a class the group also carries.
+  - "Blue" for a generic hypothesis in the legend collided with "open"; generic shapes are now drawn as outlines in neutral ink.
+- **Status / Linked Files:** `in_progress` (CT-B35 items 1-3 done); [`app.js`](../src/claimthinking/viz/ui/app.js), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

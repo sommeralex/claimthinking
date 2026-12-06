@@ -266,17 +266,21 @@
             <button class="info-btn" data-info-key="constellation" aria-label="About Evidence Graph">i</button>
           </div>
         </div>
-        <p class="view-subtitle">Click a node to see where it comes from. Drag it to move it.</p>
+        <p class="view-subtitle">Click a node to see where it comes from, click it again to open the source. Drag it to move it. Click empty space or press Esc to see the whole map again.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
             <div id="graphContainer" class="graph-container">
               <div class="graph-fs-bar">
                 <span class="graph-fs-title">Explore Graph</span>
-                <button class="btn btn-secondary btn-sm" data-fs-arrange="hypotheses">Hypotheses in the middle</button>
-                <button class="btn btn-secondary btn-sm" data-fs-arrange="documents">Documents in the middle</button>
+                <div class="segmented" role="group" aria-label="What sits in the middle of the map">
+                  <button class="seg-btn" data-fs-arrange="hypotheses">Hypotheses in the middle</button>
+                  <button class="seg-btn" data-fs-arrange="documents">Documents in the middle</button>
+                </div>
+                <span id="graphFsShowSlot" class="graph-fs-slot"></span>
                 <button class="icon-btn" id="graphFullscreenExitBtn" aria-label="Leave full screen" title="Leave full screen">✕</button>
               </div>
+              <div class="graph-scope hidden" id="graphScopeLine" role="status" aria-live="polite"></div>
               <svg id="constellationSvg" width="100%" aria-label="Map of documents, quotes, hypotheses and notes"></svg>
               <div class="graph-legend" id="graphLegend"></div>
             </div>
@@ -285,8 +289,8 @@
 
           <aside class="inspector-panel" id="inspectorPanel">
             <div class="inspector-empty" id="inspectorEmpty">
-              <h3>Select a Node</h3>
-              <p>Click any hypothesis, claim, paper, or concept to inspect its Toulmin tree and source proof.</p>
+              <h3>Nothing selected</h3>
+              <p>Click a document, hypothesis, quote or note on the map to see what it is, where it comes from and what it is linked to.</p>
             </div>
             <div id="inspectorContent" class="hidden"></div>
           </aside>
