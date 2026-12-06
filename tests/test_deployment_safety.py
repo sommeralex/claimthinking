@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from claimthinking import cli
+from scripts import build_vercel_demo
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -145,6 +146,52 @@ class VercelUploadTest(unittest.TestCase):
         self.assertFalse(cfg["git"]["deploymentEnabled"])
         self.assertNotIn("build_vercel_demo.py", cfg["buildCommand"].split("||")[0])
         self.assertEqual(cfg["outputDirectory"], "dist-vercel")
+
+
+class VercelVaultSnapshotTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.dest = Path(scratch.name) / "snapshot"
+        self.repo = Path(scratch.name) / "repo"
+        self.repo.mkdir()
+        self.vault = self.repo / build_vercel_demo.DEMO_VAULT
+        self.vault.mkdir(parents=True)
+        self.git("init", "-q")
+        patch = mock.patch.object(build_vercel_demo, "ROOT", self.repo)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=self.repo, check=True)
+
+    def commit_vault(self):
+        self.git("add", "--", build_vercel_demo.DEMO_VAULT)
+        self.git("-c", "user.name=Demo test", "-c", "user.email=demo@example.invalid", "commit", "-qm", "Demo")
+
+    def test_reads_only_committed_bytes_even_after_staging_changes(self):
+        paper = self.vault / "example.md"
+        paper.write_text("Committed example", encoding="utf-8")
+        self.commit_vault()
+        paper.write_text("Staged private edit", encoding="utf-8")
+        (self.vault / "staged.md").write_text("Staged private document", encoding="utf-8")
+        self.git("add", "--", build_vercel_demo.DEMO_VAULT)
+        paper.write_text("Unstaged private edit", encoding="utf-8")
+        (self.vault / "untracked.md").write_text("Untracked private document", encoding="utf-8")
+
+        snapshot = build_vercel_demo.copy_committed_vault(self.dest)
+
+        self.assertEqual([path.name for path in snapshot.iterdir()], ["example.md"])
+        self.assertEqual((snapshot / "example.md").read_text(encoding="utf-8"), "Committed example")
+
+    def test_refuses_a_committed_symlink(self):
+        private_file = self.repo / "private.txt"
+        private_file.write_text("Private text outside the demo vault", encoding="utf-8")
+        (self.vault / "link.md").symlink_to(private_file)
+        self.commit_vault()
+
+        with self.assertRaisesRegex(SystemExit, "regular files only"):
+            build_vercel_demo.copy_committed_vault(self.dest)
 
 
 if __name__ == "__main__":

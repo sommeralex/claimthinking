@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from .ollama_http import ollama_request
 from .utils import normalize_for_quote_match
 
 try:
@@ -415,7 +416,7 @@ def run_single_benchmark_case(
     eval_count = 0
     eval_dur = 0
 
-    with requests.post(f"{endpoint}/api/chat", json=payload, stream=True, timeout=timeout_s) as resp:
+    with ollama_request(requests, "POST", endpoint, "/api/chat", json=payload, stream=True, timeout=timeout_s) as resp:
         resp.raise_for_status()
         for raw_line in resp.iter_lines(decode_unicode=True):
             if cancel_event is not None and cancel_event.is_set():
@@ -492,7 +493,7 @@ def run_live_ollama_benchmark(
                 {"role": "user", "content": case.prompt},
             ],
         }
-        resp = requests.post(f"{endpoint}/api/chat", json=payload, timeout=timeout_s)
+        resp = ollama_request(requests, "POST", endpoint, "/api/chat", json=payload, timeout=timeout_s)
         resp.raise_for_status()
         data = resp.json()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -801,7 +802,7 @@ def list_ollama_models(base_url: Optional[str] = None) -> List[Dict[str, Any]]:
         return []
     endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
     try:
-        resp = requests.get(f"{endpoint}/api/tags", timeout=3)
+        resp = ollama_request(requests, "GET", endpoint, "/api/tags", timeout=3)
         resp.raise_for_status()
         models = resp.json().get("models") or []
         return [
@@ -841,7 +842,7 @@ def get_ollama_model_context_info(
 
     if target not in _MODEL_CTX_CACHE and requests is not None:
         try:
-            resp = requests.post(f"{endpoint}/api/show", json={"name": target}, timeout=2)
+            resp = ollama_request(requests, "POST", endpoint, "/api/show", json={"name": target}, timeout=2)
             resp.raise_for_status()
             data = resp.json() or {}
             mi = data.get("model_info") or {}
@@ -883,7 +884,7 @@ def get_ollama_runtime_status(
     endpoint = (base_url or os.environ.get("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/")
     running: List[Dict[str, Any]] = []
     try:
-        ps_resp = requests.get(f"{endpoint}/api/ps", timeout=2)
+        ps_resp = ollama_request(requests, "GET", endpoint, "/api/ps", timeout=2)
         ps_resp.raise_for_status()
         for m in ps_resp.json().get("models") or []:
             running.append(
@@ -941,8 +942,8 @@ def warmup_ollama_model(
     # the weights on the first real chat call and waste the warm-up.
     ctx_info = get_ollama_model_context_info(model=target, base_url=endpoint)
     t0 = time.perf_counter()
-    resp = requests.post(
-        f"{endpoint}/api/chat",
+    resp = ollama_request(
+        requests, "POST", endpoint, "/api/chat",
         json={
             "model": target,
             "messages": [],

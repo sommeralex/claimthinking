@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .ollama_http import accepts_local_key, current_key, ollama_request, set_local_key
 from .agents import (
     build_model_self_awareness,
     create_safe_feature_branch_proposal,
@@ -119,7 +120,7 @@ _BENCH_CANCEL_LOCK = threading.Lock()
 _BENCH_CANCEL_EVENTS: Dict[str, threading.Event] = {}
 
 
-def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
+def _build_benchmarks_payload(vault_dir: Path, *, include_installed_models: bool) -> Dict[str, Any]:
     saved_runs = merge_saved_benchmarks(
         vault_dir / "benchmarks",
         vault_dir / ".claimthinking" / "benchmarks",
@@ -132,7 +133,7 @@ def _build_benchmarks_payload(vault_dir: Path) -> Dict[str, Any]:
         ],
         "reference_profiles": ref_profiles,
         "saved_local_runs": saved_runs,
-        "ollama_models": list_ollama_models(),
+        "ollama_models": list_ollama_models() if include_installed_models else [],
         "frontier_prompt": generate_frontier_benchmark_prompt(),
         "researcher_guide": get_researcher_decision_guide(saved_runs),
         "self_awareness": build_model_self_awareness("qwen4:35b-a3b", saved_runs, ref_profiles, TLPLevel.CLEAR),
@@ -160,13 +161,15 @@ def build_workspace_payload(
     """Assemble the full deterministic workspace state JSON for the active Project Space.
 
     `include_copilot_sessions=False` marks an export that leaves this machine (HTML snapshot,
-    static demo): local filesystem paths are then removed everywhere in the payload.
+    static demo): this skips machine-specific AI and runtime checks and removes local paths.
     """
     payload = _assemble_workspace_payload(
         vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
     )
     if not include_copilot_sessions:
-        _strip_local_paths(payload, [str(Path(vault_dir).resolve()), str(Path(__file__).resolve().parents[2])])
+        vault_path = Path(vault_dir)
+        roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]
+        _strip_local_paths(payload, roots)
     return payload
 
 
@@ -427,7 +430,7 @@ def _assemble_workspace_payload(
         "vault_root": "" if is_export else str(vault_dir),
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
-        "ollama_status": get_ollama_runtime_status(model="qwen4:35b-a3b"),
+        "ollama_status": {} if is_export else get_ollama_runtime_status(model="qwen4:35b-a3b"),
         # Chat transcripts are private working notes: never embed them in exported HTML snapshots.
         "copilot_sessions": (
             list_sessions(space_dir, space_id=active_space["id"])
@@ -452,8 +455,8 @@ def _assemble_workspace_payload(
             "ris": export_ris(papers_list),
         },
         "radar": radar,
-        "benchmarks": _build_benchmarks_payload(vault_dir),
-        "runtime_env": detect_runtime_environment(),
+        "benchmarks": _build_benchmarks_payload(vault_dir, include_installed_models=not is_export),
+        "runtime_env": {} if is_export else detect_runtime_environment(),
         "collab_audit": load_agent_audit(vault_dir, limit=40),
         "whiteboard": load_whiteboard_notes(vault_dir),
         "store_capabilities": get_store_capabilities(space_dir),
@@ -719,7 +722,7 @@ _LOCAL_OLLAMA_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 
 def _ping_ollama(endpoint: str) -> bool:
     try:
-        return requests.get(f"{endpoint}/api/version", timeout=2).ok  # type: ignore[union-attr]
+        return ollama_request(requests, "GET", endpoint, "/api/version", timeout=2).ok  # type: ignore[union-attr]
     except Exception:
         return False
 
@@ -771,6 +774,48 @@ def make_handler(vault_dir: Path):
         def _send_json(self, code: int, data: Any) -> None:
             raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self._send_bytes(code, raw, "application/json; charset=utf-8")
+
+        def _can_set_ollama_key(self, endpoint: str) -> bool:
+            local_addresses = {"127.0.0.1", "::1"}
+            host = self.headers.get("Host", "")
+            return (
+                self.client_address[0] in local_addresses
+                and self.server.server_address[0] in local_addresses
+                and bool(host)
+                and accepts_local_key(f"http://{host}")
+                and accepts_local_key(endpoint)
+            )
+
+        def _configure_ollama_key(self, body: Any) -> None:
+            endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+            allowed_origin = f"http://{self.headers.get('Host', '')}"
+            if not self._can_set_ollama_key(endpoint) or self.headers.get("Origin") != allowed_origin:
+                self._send_json(403, {"error": "Open the local Studio with Ollama configured on this computer."})
+                return
+            if isinstance(body, dict) and body.get("remove") is True:
+                set_local_key(endpoint, "")
+                self._send_json(200, {"configured": False})
+                return
+            key = body.get("key") if isinstance(body, dict) else None
+            if not isinstance(key, str) or not 1 <= len(key) <= 4096 or not all(33 <= ord(c) <= 126 for c in key):
+                self._send_json(400, {"error": "Enter a valid access key."})
+                return
+            if requests is None:
+                self._send_json(503, {"error": "Install Claimthinking with its connection dependencies."})
+                return
+            try:
+                response = ollama_request(requests, "GET", endpoint, "/api/tags", key=key, timeout=3)
+                if response.status_code in {401, 403}:
+                    self._send_json(401, {"error": "The local Ollama service rejected this access key."})
+                    return
+                response.raise_for_status()
+                if not isinstance(response.json().get("models"), list):
+                    raise ValueError("Invalid Ollama model list")
+            except (ValueError, AttributeError, requests.exceptions.RequestException):
+                self._send_json(502, {"error": "The local Ollama service did not return a model list. Check the address and try again."})
+                return
+            set_local_key(endpoint, key)
+            self._send_json(200, {"configured": True})
 
         def _refresh_after_ingest(self, space_id: str) -> Dict[str, Any]:
             """Update the search index and related-document links after new documents arrived."""
@@ -953,6 +998,8 @@ def make_handler(vault_dir: Path):
                 out: Dict[str, Any] = {
                     "ollama_endpoint": endpoint,
                     "endpoint_is_local": _is_local_endpoint(endpoint),
+                    "local_key_allowed": self._can_set_ollama_key(endpoint),
+                    "local_key_configured": bool(current_key(endpoint)),
                     "python_requests": requests is not None,
                 }
                 t0 = time.perf_counter()
@@ -964,8 +1011,8 @@ def make_handler(vault_dir: Path):
                     target = model or str(models[0]["name"])
                     t1 = time.perf_counter()
                     try:
-                        r = requests.post(
-                            f"{endpoint}/api/chat",
+                        r = ollama_request(
+                            requests, "POST", endpoint, "/api/chat",
                             json={"model": target, "stream": False, "think": False, "options": {"num_predict": 12},
                                   "messages": [{"role": "user", "content": "Reply with exactly: Hello World"}]},
                             timeout=120,
@@ -1166,6 +1213,10 @@ def make_handler(vault_dir: Path):
                 body = json.loads(raw_body.decode("utf-8"))
             except json.JSONDecodeError:
                 self._send_json(400, {"error": "Invalid JSON body"})
+                return
+
+            if parsed.path == "/api/system/ollama-key":
+                self._configure_ollama_key(body)
                 return
 
             if parsed.path == "/api/dev/restart":
@@ -1942,8 +1993,8 @@ def make_handler(vault_dir: Path):
                     return
                 endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 try:
-                    resp = requests.post(
-                        f"{endpoint}/api/chat",
+                    resp = ollama_request(
+                        requests, "POST", endpoint, "/api/chat",
                         json={
                             "model": model,
                             "stream": False,
@@ -2116,8 +2167,8 @@ def make_handler(vault_dir: Path):
                     to_fold = [t for idx, t in eligible_history(prior_messages, compacted_upto) if idx < keep_from]
                     if to_fold:
                         try:
-                            c_resp = requests.post(
-                                f"{endpoint}/api/chat",
+                            c_resp = ollama_request(
+                                requests, "POST", endpoint, "/api/chat",
                                 json={
                                     "model": model,
                                     "stream": False,
@@ -2158,8 +2209,8 @@ def make_handler(vault_dir: Path):
                 if may_call_model:
                     t0 = time.perf_counter()
                     try:
-                        resp = requests.post(
-                            f"{endpoint}/api/chat",
+                        resp = ollama_request(
+                            requests, "POST", endpoint, "/api/chat",
                             json={
                                 "model": model,
                                 "stream": False,

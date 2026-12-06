@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .ollama_http import ollama_request
 from .models import ApprovalStatus, Claim, PaperDocument, VerificationStatus
 from .utils import normalize_for_quote_match
 
@@ -97,8 +98,8 @@ class OllamaEmbedder:
     def embed(self, text: str) -> List[float]:
         if requests is None:
             raise RuntimeError("requests package required for OllamaEmbedder.")
-        resp = requests.post(
-            f"{self.base_url}/api/embeddings",
+        resp = ollama_request(
+            requests, "POST", self.base_url, "/api/embeddings",
             json={"model": self._raw_model, "prompt": text},
             timeout=15,
         )

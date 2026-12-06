@@ -63,6 +63,9 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] one-primary** A card, dialog or drawer has at most one primary (blue) button: the
   action the user most likely wants. Everything else is secondary or ghost.
 - **[audit] button-width** A primary button keeps its natural width. No full-width bars on desktop.
+- **[audit] metric-drill-down** A dashboard metric that summarizes a list is a native button with
+  an accessible label and an `aria-controls` link to the panel. Selecting it shows the entries
+  behind the number. Topic progress shows written status counts alongside the color bar.
 - **[audit] no-emoji-in-controls** Headings, buttons, tabs and summaries carry plain words
   (optionally paired with a shared `<svg class="ui-icon" aria-hidden="true">` icon). Emoji are
   never allowed in controls. Status marks (✓, ✗) inside result text are fine.

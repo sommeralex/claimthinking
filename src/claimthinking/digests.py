@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .models import PaperDocument
+from .ollama_http import ollama_request
 from .utils import dump_frontmatter, parse_frontmatter
 
 try:
@@ -165,8 +166,8 @@ def build_llm_digest(
         "do not invent results; say 'unclear' if unsure)\n\n"
         f"TITLE: {paper.title}\n{condensed}"
     )
-    resp = requests.post(
-        f"{endpoint.rstrip('/')}/api/chat",
+    resp = ollama_request(
+        requests, "POST", endpoint, "/api/chat",
         json={
             "model": model,
             "stream": False,

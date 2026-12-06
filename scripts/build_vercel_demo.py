@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,29 +18,34 @@ from claimthinking.viz.exporter import render_standalone_html  # noqa: E402
 DEMO_VAULT = "examples/exoplanet_vault"
 
 
-def copy_tracked_vault(dest: Path) -> Path:
-    """Copy only the Git-tracked files of the demo vault.
-
-    The working copy may hold private or copyrighted uploads that were never committed; a public
-    demo must never contain them, so the build reads the tracked files only.
-    """
-    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, capture_output=True, text=True)
-    if inside.returncode != 0 or inside.stdout.strip() != "true":
+def copy_committed_vault(dest: Path) -> Path:
+    """Materialize the example vault from Git blobs at HEAD."""
+    snapshot = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--full-tree", "HEAD", "--", DEMO_VAULT],
+        cwd=ROOT, capture_output=True,
+    )
+    if snapshot.returncode != 0:
         raise SystemExit(
             "Build the demo from a Git checkout: only committed files may go into the public demo, "
             "and without Git they cannot be told apart from private uploads. Deploy the result as a "
             "prebuilt page (docs/DEPLOYMENT.md)."
         )
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", DEMO_VAULT], cwd=ROOT, check=True, capture_output=True
-    ).stdout.decode("utf-8")
-    files = [f for f in listed.split("\0") if f]
-    if not files:
-        raise SystemExit(f"No tracked files under {DEMO_VAULT}; refusing to build an empty demo.")
-    for rel in files:
+    entries = snapshot.stdout.rstrip(b"\0").split(b"\0") if snapshot.stdout else []
+    if not entries:
+        raise SystemExit(f"No committed files under {DEMO_VAULT}; refusing to build an empty demo.")
+    for entry in entries:
+        metadata, raw_path = entry.split(b"\t", 1)
+        mode, _, object_id = metadata.split()
+        rel = os.fsdecode(raw_path)
+        if mode not in (b"100644", b"100755"):
+            raise SystemExit(f"The demo vault must contain regular files only: {rel}")
+        contents = subprocess.run(
+            ["git", "cat-file", "blob", object_id.decode("ascii")],
+            cwd=ROOT, check=True, capture_output=True,
+        ).stdout
         target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / rel, target)
+        target.write_bytes(contents)
     return dest / DEMO_VAULT
 
 
@@ -49,7 +53,7 @@ def main() -> int:
     out_dir = Path(os.environ.get("CLAIMTHINKING_DEMO_OUT", ROOT / "dist-vercel"))
     out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        return build(copy_tracked_vault(Path(tmp)), out_dir)
+        return build(copy_committed_vault(Path(tmp)), out_dir)
 
 
 def build(vault_dir: Path, out_dir: Path) -> int:
@@ -64,6 +68,7 @@ def build(vault_dir: Path, out_dir: Path) -> int:
     )
     # Strip host-specific filesystem path before publishing public static demo
     payload["vault_root"] = "examples/exoplanet_vault (Public Static Demo)"
+    payload["is_public_demo"] = True
     if isinstance(payload.get("project_status"), dict):
         payload["project_status"]["repo_root"] = "github.com/sommeralex/claimthinking"
         # The local working tree is not public: uncommitted file names (private uploads) and
