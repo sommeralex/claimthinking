@@ -39,6 +39,15 @@ class DemoVaultHygieneTests(unittest.TestCase):
             "Remove them from git (git rm --cached <file>); they may be private or copyrighted.",
         )
 
+    def test_only_known_original_files_are_in_git(self):
+        """Stored originals (images, Word files) belong to a known demo document too."""
+        files = tracked_files(DEMO_PAPERS + "/_files")
+        if files is None:
+            self.skipTest("git is not available")
+        stems = {Path(n).stem for n in KNOWN_DEMO_PAPERS}
+        unexpected = sorted(f for f in files if Path(f).stem not in stems)
+        self.assertEqual(unexpected, [], f"Uploaded originals are staged or committed: {unexpected}.")
+
     def test_no_uploaded_documents_are_in_git(self):
         files = tracked_files(DEMO_PAPERS)
         if files is None:

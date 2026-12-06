@@ -70,8 +70,23 @@ def text_pdf(lines) -> bytes:
 class UploadRuleTests(unittest.TestCase):
     def test_unsupported_empty_fake_and_oversize_files_are_rejected(self):
         with self.assertRaises(UploadRejected) as ctx:
-            check_upload("thesis.docx", b"PK\x03\x04")
+            check_upload("thesis.doc", b"\xd0\xcf\x11\xe0")
         self.assertEqual((ctx.exception.code, ctx.exception.http_status), ("unsupported_type", 415))
+        self.assertIn("save it as .docx", str(ctx.exception))  # old Word: says what to do
+        with self.assertRaises(UploadRejected) as ctx:
+            check_upload("figure.svg", b"<svg onload='alert(1)'/>")
+        self.assertIn("scripts", str(ctx.exception))  # SVG can carry scripts
+        with self.assertRaises(UploadRejected) as ctx:
+            check_upload("fake.docx", b"hello")
+        self.assertEqual(ctx.exception.code, "not_a_docx")
+        with self.assertRaises(UploadRejected) as ctx:
+            check_upload("renamed.png", b"GIF89a...")
+        self.assertEqual((ctx.exception.code, ctx.exception.http_status), ("not_an_image", 415))
+        with self.assertRaises(UploadRejected) as ctx:
+            check_upload("renamed.webp", b"RIFF\x00\x00\x00\x00WAVE")
+        self.assertEqual(ctx.exception.code, "not_an_image")
+        self.assertEqual(check_upload("Photo.JPG", b"\xff\xd8\xff\xe0rest"), ".jpg")
+        self.assertEqual(check_upload("plot.webp", b"RIFF\x10\x00\x00\x00WEBPVP8 "), ".webp")
         with self.assertRaises(UploadRejected) as ctx:
             check_upload("notes", b"hello")
         self.assertEqual(ctx.exception.code, "unsupported_type")
@@ -136,10 +151,10 @@ class UploadHttpTests(unittest.TestCase):
 
     def test_rejected_types_get_a_clear_message_and_write_nothing(self):
         before = sorted(p.name for p in (self.root / "papers").glob("*.md"))
-        status, res = self.post("/api/ingest/upload", {"files": [self.file("thesis.docx", b"PK\x03\x04data")]})
+        status, res = self.post("/api/ingest/upload", {"files": [self.file("thesis.odt", b"PK\x03\x04data")]})
         self.assertEqual(status, 415)
         self.assertEqual(res["results"][0]["status"], "rejected")
-        self.assertIn(".docx files are not supported", res["results"][0]["error"])
+        self.assertIn(".odt files are not supported", res["results"][0]["error"])
         status, res = self.post("/api/ingest/upload", {"files": [self.file("fake.pdf", b"not a pdf at all")]})
         self.assertEqual(status, 415)
         self.assertIn("not a PDF", res["error"])

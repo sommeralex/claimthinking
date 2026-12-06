@@ -56,6 +56,8 @@ from .dms import (
     parse_bibtex_entries,
     parse_tlp,
 )
+from .annotations import create_annotation, delete_annotation, load_annotations, update_annotation
+from .doc_formats import describe_document_format
 from .graph import ResearchVault, load_vault
 from .hypothesis_provenance import list_versions, resolve_source_refs
 from .hypotheses_mgr import (
@@ -140,6 +142,10 @@ def _scrub_private_ids(text: str, private_ids: List[str]) -> str:
     if text and any(pid and pid in text for pid in private_ids):
         return "(withheld: mentions a private document)"
     return text
+
+
+# Largest image embedded in exports that have no server (static demo, HTML snapshot).
+MAX_INLINE_IMAGE_BYTES = 3 * 1024 * 1024
 
 
 def build_workspace_payload(
@@ -303,6 +309,20 @@ def _assemble_workspace_payload(
             if has_pdf
             else ""
         )
+        doc_format = describe_document_format(p.source_format, has_pdf)
+        has_original = bool(p.original_path and Path(p.original_path).is_file())
+        original_url = (
+            f"/api/papers/{urllib.parse.quote(p.id, safe='')}/original?space={urllib.parse.quote(active_space['id'], safe='')}"
+            if has_original
+            else ""
+        )
+        # Exports without a server (static demo, HTML snapshot) carry small images inline, so a
+        # note on an image region can still be shown there.
+        original_data_url = ""
+        if has_original and include_page_text and doc_format["kind"] == "image":
+            raw_img = Path(p.original_path).read_bytes()
+            if len(raw_img) <= MAX_INLINE_IMAGE_BYTES:
+                original_data_url = f"data:{doc_format['mime']};base64,{base64.b64encode(raw_img).decode('ascii')}"
         hyp_links: List[Dict[str, Any]] = []
         seen_links = set()
         for c in sorted(vault.claims.values(), key=lambda x: x.id):
@@ -368,6 +388,9 @@ def _assemble_workspace_payload(
                 "sha256": p.sha256,
                 "has_pdf": has_pdf,
                 "pdf_url": pdf_url,
+                "format": doc_format,
+                "original_url": original_url,
+                "original_data_url": original_data_url,
                 "hypothesis_links": hyp_links,
                 "origin_project": p.origin_project or active_space["id"],
                 # Full page text of every paper made the payload grow with the corpus (hundreds of MB
@@ -420,6 +443,8 @@ def _assemble_workspace_payload(
         "thematic_links": load_thematic_links(vault),
         # Pending AI proposals for new hypotheses (CT-050); decided ones stay in the folder only.
         "hypothesis_proposals": load_proposals(space_dir, status="pending", exclude_tlp_red=exclude_tlp_red),
+        # Notes on documents (CT-052). Notes on documents left out of this payload go with them.
+        "annotations": load_annotations(space_dir, exclude_tlp_red=exclude_tlp_red, paper_ids=set(vault.papers)),
         "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
         "mcp_inbox": list_inbox_tasks(vault_dir),
         "project_status": get_project_status_payload(vault_dir),
@@ -819,6 +844,34 @@ def make_handler(vault_dir: Path):
                     p_file.read_bytes(),
                     "application/pdf",
                     {"Content-Disposition": f'inline; filename="{re.sub(r"[^a-zA-Z0-9_-]", "_", pid)}.pdf"'},
+                )
+                return
+
+            if path.startswith("/api/papers/") and path.endswith("/original"):
+                pid = urllib.parse.unquote(path[len("/api/papers/") : -len("/original")]).strip("/")
+                space_id = (qs.get("space") or ["default"])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                paper = vault.papers.get(pid)
+                if paper is None or not paper.original_path or not Path(paper.original_path).is_file():
+                    self._send_json(404, {"error": f"No stored original file for '{pid}'."})
+                    return
+                fmt = describe_document_format(paper.source_format, False)
+                safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", pid) + Path(paper.original_path).suffix
+                # Images open in the page; anything else (Word) downloads, never rendered here.
+                disposition = "inline" if fmt["kind"] == "image" else "attachment"
+                self._send_bytes(
+                    200,
+                    Path(paper.original_path).read_bytes(),
+                    fmt["mime"],
+                    {
+                        "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+                        "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": "default-src 'none'; img-src 'self'; sandbox",
+                    },
                 )
                 return
 
@@ -1454,6 +1507,46 @@ def make_handler(vault_dir: Path):
                 })
                 return
 
+            if parsed.path in ("/api/annotations/create", "/api/annotations/update", "/api/annotations/delete"):
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "researcher")
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    if parsed.path.endswith("/create"):
+                        ann = create_annotation(
+                            space_dir,
+                            vault,
+                            source=str(body.get("source") or ""),
+                            note=str(body.get("note") or ""),
+                            page=body.get("page"),
+                            paragraph=body.get("paragraph"),
+                            exact=str(body.get("exact") or ""),
+                            region=str(body.get("region") or ""),
+                            links=body.get("links") if isinstance(body.get("links"), list) else [],
+                            tlp=body.get("tlp"),
+                            researcher=user,
+                        )
+                    elif parsed.path.endswith("/update"):
+                        ann = update_annotation(
+                            space_dir,
+                            vault,
+                            str(body.get("id") or ""),
+                            note=body.get("note") if isinstance(body.get("note"), str) else None,
+                            links=body.get("links") if isinstance(body.get("links"), list) else None,
+                            researcher=user,
+                        )
+                    else:
+                        delete_annotation(space_dir, str(body.get("id") or ""), researcher=user)
+                        ann = {"id": str(body.get("id") or ""), "deleted": True}
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                    return
+                except (TypeError, ValueError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, {"annotation": ann, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                return
+
             if parsed.path == "/api/hypotheses/add_ref":
                 space_id = str(body.get("space_id") or "default")
                 user = str(body.get("researcher") or "")
@@ -1531,6 +1624,7 @@ def make_handler(vault_dir: Path):
                                         doi=str(ent.get("doi") or ""),
                                         tlp=tlp_lvl,
                                         abstract=str(ent.get("abstract") or ""),
+                                        source_format="application/x-bibtex",
                                     )
                                     ingested_ids.append(doc.id)
                                     results.append({"filename": fname, **describe_ingested(doc, suffix, wanted if ck != wanted else None)})

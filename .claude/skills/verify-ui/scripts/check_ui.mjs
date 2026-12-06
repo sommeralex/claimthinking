@@ -265,6 +265,47 @@ await shot("interaction-reader-new-hypothesis");
 await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+// File types and notes (CT-051, CT-052): the graph says what is stored, notes work on text and images.
+where = "interaction/file-types";
+await evaluate(`location.hash = "#constellation"`);
+await sleep(1200);
+await expect("every graph node can be reached with the keyboard", `(() => { const n = document.querySelectorAll("#constellationSvg .graph-node"); return n.length > 0 && [...n].every((g) => g.getAttribute("tabindex") === "0" && g.getAttribute("aria-label")); })()`);
+await expect("document nodes show their file type (image = IMG, Markdown = MD)", `(() => { const tag = (id) => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === id); return g ? g.querySelector("text").textContent : ""; }; return tag("s42_lightcurve") === "IMG" && tag("vega2023") === "MD"; })()`);
+await expect("the graph legend explains file types and notes", `!!document.querySelector(".graph-legend [data-term='docformat']") && !!document.querySelector(".graph-legend [data-term='annotation']")`);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "s42_lightcurve"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
+await expect("Enter on a focused node selects it and lists its notes", `/IMG/.test(document.getElementById("inspectorContent").textContent) && document.querySelectorAll("#inspectorContent .note-list li").length >= 2`);
+await shot("interaction-graph-file-types");
+where = "interaction/image-notes";
+await evaluate(`document.querySelector("#inspectorContent [data-open-doc]").click()`);
+await sleep(1500);
+await expect("an image document opens as an image with its note boxes", `(() => { const img = document.querySelector("#modalBody .image-stage img"); return !!img && img.complete && img.naturalWidth > 0 && document.querySelectorAll("#modalBody .note-box").length >= 1; })()`);
+await evaluate(`(() => { const o = document.querySelector("#modalBody [data-image-overlay]"); const r = o.getBoundingClientRect(); const ev = (type, fx, fy) => o.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 7, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy })); ev("pointerdown", 0.05, 0.05); ev("pointermove", 0.2, 0.25); ev("pointerup", 0.2, 0.25); })()`);
+await sleep(400);
+await expect("dragging a box on the image opens the note form for that region", `(() => { const b = document.querySelector("#modalBody [data-note-form-box]"); return !!b && !b.classList.contains("hidden") && /box you drew/.test(b.textContent) && !!document.querySelector("#modalBody .note-box.is-pending"); })()`);
+await shot("interaction-image-note-form");
+await evaluate(`document.querySelector("#modalBody .note-box[data-note-open]").click()`);
+await sleep(400);
+await expect("clicking a box shows its note", `(() => { const p = document.querySelector("#modalBody [data-note-panel]"); return !!p && !p.classList.contains("hidden") && /flat bottom/.test(p.textContent); })()`);
+await overflowCheck();
+await shot("interaction-image-note");
+where = "interaction/text-notes";
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); location.hash = "#dms"`);
+await sleep(900);
+await evaluate(`document.querySelector("#dmsTable [data-open-doc='vega2023']").click()`);
+await sleep(1200);
+await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody [data-doc-pg]")].find((x) => x.dataset.docPg === "3"); if (b) b.click(); })()`);
+await sleep(1200);
+await expect("a note on a paragraph shows next to that paragraph", `!!document.querySelector("#modalBody [data-para-idx='0'] [data-note-open='A-003']")`);
+await evaluate(`document.querySelector("#modalBody details.para-menu").open = true`);
+await sleep(200);
+await expect("the paragraph menu offers Add a note", `/Add a note/.test(document.querySelector("#modalBody details.para-menu[open]").textContent)`);
+await evaluate(`document.querySelector("#modalBody details.para-menu[open] [data-note-para]").click()`);
+await sleep(400);
+await expect("Add a note opens the note form for that paragraph", `(() => { const b = document.querySelector("#modalBody [data-note-form-box]"); return !!b && !b.classList.contains("hidden") && /paragraph 1/.test(b.textContent); })()`);
+await shot("interaction-text-note-form");
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+
 // 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
 where = "interaction/hypothesis-list";
 await evaluate(`location.hash = "#ach"`);

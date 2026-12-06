@@ -85,6 +85,31 @@ class ContainerConfigTest(unittest.TestCase):
             self.assertIn(pattern, ignored)
 
 
+class GitignoreOriginalsTest(unittest.TestCase):
+    """Uploaded originals (PDF, Word, images) may be private and must never be committed (CLAUDE.md 3)."""
+
+    def test_uploaded_originals_are_ignored_but_the_demo_figure_is_not(self):
+        rules = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        files = {
+            "myvault/papers/_pdfs/secret.pdf": True,
+            "myvault/papers/_files/thesis.docx": True,
+            "myvault/papers/_files/photo.jpg": True,
+            "examples/exoplanet_vault/papers/_files/upload.png": True,
+            "notes/draft.docx": True,
+            "examples/exoplanet_vault/papers/_files/s42_lightcurve.png": False,
+            "examples/exoplanet_vault/annotations/A-001.md": False,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            (Path(tmp) / ".gitignore").write_text(rules, encoding="utf-8")
+            for rel in files:
+                (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / rel).write_text("x", encoding="utf-8")
+            for rel, should_ignore in files.items():
+                ignored = subprocess.run(["git", "check-ignore", "-q", rel], cwd=tmp).returncode == 0
+                self.assertEqual(ignored, should_ignore, rel)
+
+
 class VercelUploadTest(unittest.TestCase):
     """.vercelignore follows .gitignore syntax, so Git itself decides what would be uploaded."""
 

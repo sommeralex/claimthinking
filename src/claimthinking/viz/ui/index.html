@@ -228,7 +228,7 @@
             <button class="info-btn" data-info-key="constellation" aria-label="About Evidence Graph">i</button>
           </div>
         </div>
-        <p class="view-subtitle">Switch between <strong>Network Map</strong> (who supports or contradicts what) and <strong>Chronological Story</strong> (how evidence evolved over time). Click any node to read its source PDF page.</p>
+        <p class="view-subtitle">Switch between <strong>Network Map</strong> (who supports or contradicts what) and <strong>Chronological Story</strong> (how evidence evolved over time). Click any node to see where it comes from.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
@@ -239,7 +239,8 @@
                 <span class="leg-item"><span class="swatch sw-hyp-contested"></span>Contested</span>
                 <span class="leg-item"><span class="swatch sw-hyp-untested"></span>Untested</span>
                 <span class="leg-item"><span class="swatch sw-claim"></span>Claim</span>
-                <span class="leg-item"><span class="swatch sw-paper"></span>Paper</span>
+                <span class="leg-item"><span class="swatch sw-paper">PDF</span>Document with its <span class="term" data-term="docformat">file type</span></span>
+                <span class="leg-item"><span class="swatch sw-notes">2</span><span class="term" data-term="annotation">Notes</span> on it</span>
                 <span class="leg-item"><span class="swatch sw-edge-contra"></span>Contradicts</span>
               </div>
             </div>
@@ -577,25 +578,29 @@
               <div class="dropzone-title">Drop documents here or choose files</div>
               <div class="dropzone-sub muted" id="uploadEmptyHint">Several files at once are fine. Up to 100 MB per file.</div>
               <button type="button" class="btn btn-primary" id="chooseFilesBtn">Choose files…</button>
-              <input type="file" id="multiFileInput" multiple accept=".pdf,.tex,.md,.txt,.bib" class="visually-hidden" tabindex="-1" aria-hidden="true" />
+              <input type="file" id="multiFileInput" multiple accept=".pdf,.docx,.tex,.md,.txt,.bib,.png,.jpg,.jpeg,.webp" class="visually-hidden" tabindex="-1" aria-hidden="true" />
             </div>
             <div class="upload-types" id="uploadTypesBox">
               <div class="section-label" style="margin-top:0;">What you can add</div>
               <ul class="type-list type-list-compact">
                 <li><strong>PDF</strong> <span class="muted">.pdf</span></li>
+                <li><strong>Word</strong> <span class="muted">.docx</span></li>
                 <li><strong>LaTeX</strong> <span class="muted">.tex</span></li>
                 <li><strong>Markdown, plain text</strong> <span class="muted">.md .txt</span></li>
                 <li><strong><span class="term" data-term="bibtex">BibTeX</span></strong> <span class="muted">.bib</span> · references only, no full text</li>
+                <li><strong>Images</strong> <span class="muted">.png .jpg .jpeg .webp</span> · for <span class="term" data-term="annotation">notes</span></li>
               </ul>
               <details class="learn-more">
                 <summary>What happens to each type?</summary>
                 <dl class="type-details">
                   <dt>PDF</dt><dd>Text is read page by page; the original is kept so you can view it in the reader. Scanned PDFs without a text layer give no text: there is no <span class="term" data-term="ocr">text recognition (OCR)</span> yet. You will get a warning.</dd>
+                  <dt>Word</dt><dd>Text is split into sections at its headings; the original file is kept. Word has no fixed pages, so places are given as section numbers. Old .doc files: save them as .docx first.</dd>
                   <dt>LaTeX</dt><dd>Each section becomes one page.</dd>
                   <dt>Markdown, plain text</dt><dd>The whole file becomes one page.</dd>
                   <dt>BibTeX</dt><dd>Only references and abstracts, no full text. Add the PDFs to read and quote them.</dd>
+                  <dt>Images</dt><dd>Kept as they are. They have no text to quote: draw a box on the image in the reader to add a note.</dd>
                 </dl>
-                <p class="muted" style="margin:0;">Other file types (images, …) are refused with a message.</p>
+                <p class="muted" style="margin:0;">Other file types (old .doc, SVG, …) are refused with a message.</p>
               </details>
             <fieldset class="privacy-choice" id="uploadPrivacyChoice">
               <legend>Who may read the new documents? <span class="muted">(<span class="term" data-term="tlp">privacy level</span>)</span></legend>

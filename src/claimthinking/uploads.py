@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from .dms import _append_dms_audit, extract_pdf_pages
+from .doc_formats import IMAGE_SIGNATURES, IMAGE_SUFFIXES
 from .models import PageText
 from .utils import dump_frontmatter, normalize_for_quote_match, parse_frontmatter, sha256_bytes
 
@@ -25,6 +26,11 @@ ALLOWED_UPLOAD_TYPES: Dict[str, Dict[str, str]] = {
         "becomes": "Text is read page by page; the original PDF is kept for the reader. "
         "Scanned PDFs without a text layer give no text (no text recognition / OCR).",
     },
+    ".docx": {
+        "label": "Word",
+        "becomes": "Text is split into sections at its headings; the original file is kept. "
+        "Word has no fixed pages, so places are given as section numbers.",
+    },
     ".tex": {"label": "LaTeX", "becomes": "Each \\section becomes one page."},
     ".md": {"label": "Markdown", "becomes": "The whole file becomes one page."},
     ".txt": {"label": "Plain text", "becomes": "The whole file becomes one page."},
@@ -32,6 +38,16 @@ ALLOWED_UPLOAD_TYPES: Dict[str, Dict[str, str]] = {
         "label": "BibTeX",
         "becomes": "Only references and abstracts are imported, no full text.",
     },
+    ".png": {"label": "Image", "becomes": "Kept as it is. Draw a box on it in the reader to add a note."},
+    ".jpg": {"label": "Image", "becomes": "Kept as it is. Draw a box on it in the reader to add a note."},
+    ".jpeg": {"label": "Image", "becomes": "Kept as it is. Draw a box on it in the reader to add a note."},
+    ".webp": {"label": "Image", "becomes": "Kept as it is. Draw a box on it in the reader to add a note."},
+}
+
+# Refused with a specific hint instead of the generic "not supported".
+REFUSED_WITH_HINT: Dict[str, str] = {
+    ".doc": "old Word files (.doc) cannot be read. Open it in Word or LibreOffice and save it as .docx.",
+    ".svg": "SVG images can contain scripts and are not accepted. Export it as PNG.",
 }
 
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -57,6 +73,8 @@ def _human_size(n: int) -> str:
 def check_upload(filename: str, data: bytes) -> str:
     """Return the normalized suffix of an accepted file, or raise UploadRejected."""
     suffix = Path(filename or "").suffix.lower()
+    if suffix in REFUSED_WITH_HINT:
+        raise UploadRejected("unsupported_type", f"'{filename}' was not added: {REFUSED_WITH_HINT[suffix]}", 415)
     if suffix not in ALLOWED_UPLOAD_TYPES:
         allowed = ", ".join(sorted(ALLOWED_UPLOAD_TYPES))
         shown = suffix or "no file extension"
@@ -78,6 +96,18 @@ def check_upload(filename: str, data: bytes) -> str:
         raise UploadRejected(
             "not_a_pdf",
             f"'{filename}' was not added: it is named .pdf but is not a PDF file.",
+            415,
+        )
+    if suffix in IMAGE_SIGNATURES and not IMAGE_SIGNATURES[suffix](data):
+        raise UploadRejected(
+            "not_an_image",
+            f"'{filename}' was not added: it is named {suffix} but is not a {suffix[1:].upper()} image.",
+            415,
+        )
+    if suffix == ".docx" and not data.startswith(b"PK\x03\x04"):
+        raise UploadRejected(
+            "not_a_docx",
+            f"'{filename}' was not added: it is named .docx but is not a Word document.",
             415,
         )
     return suffix
@@ -148,6 +178,8 @@ def attach_pdf_to_paper(
     raw = paper_file.read_text(encoding="utf-8", errors="replace")
     meta, body = parse_frontmatter(raw)
     paper_id = str(meta.get("id") or paper_file.stem)
+    if str(meta.get("source_format") or "").startswith("image/"):
+        raise UploadRejected("image_document", f"'{paper_id}' is an image; a PDF cannot be added to it.", 400)
     pdfs_dir = papers_dir / "_pdfs"
     target = pdfs_dir / f"{paper_id}.pdf"
     existing_rel = str(meta.get("pdf_file") or "")
@@ -268,6 +300,8 @@ def describe_ingested(doc: Any, suffix: str, renamed_from: Optional[str] = None)
         w = text_layer_warning(pages)
         if w:
             warnings.append(w)
+    elif suffix in IMAGE_SUFFIXES:
+        warnings.append("An image has no text to quote. Open it in the reader and draw a box on it to add a note.")
     elif not any((p.text or "").strip() for p in pages):
         warnings.append("The file contains no text.")
     if suffix == ".bib":

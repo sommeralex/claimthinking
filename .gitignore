@@ -13,6 +13,10 @@ venv/
 vault/pdfs/
 **/*.pdf
 !docs/assets/*.pdf
+# Stored originals of uploaded Word files and images (CT-051/052) may be private, like PDFs.
+**/*.docx
+**/papers/_files/*
+!examples/exoplanet_vault/papers/_files/s42_lightcurve.png
 *.db
 *.sqlite
 *.sqlite3

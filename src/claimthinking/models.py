@@ -144,6 +144,10 @@ class PaperDocument:
     raw_markdown: str = ""
     file_path: str = ""
     pdf_path: str = ""
+    # MIME type of the file the text came from (see doc_formats.py) and, for images and Word
+    # files, the stored original next to the Markdown record.
+    source_format: str = ""
+    original_path: str = ""
     origin_project: str = ""
     provenance: ProvenanceRecord = field(default_factory=ProvenanceRecord)
 

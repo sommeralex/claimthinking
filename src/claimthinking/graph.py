@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .dms import load_paper_markdown, parse_tlp
+from .doc_formats import describe_document_format
 from .models import (
     ApprovalStatus,
     Claim,
@@ -543,7 +544,13 @@ def _build_graph_topology(vault: ResearchVault) -> None:
             status="archived",
             tlp=p.tlp.value,
             year=p.year,
-            metadata={"title": p.title, "authors": p.authors, "doi": p.doi},
+            metadata={
+                "title": p.title,
+                "authors": p.authors,
+                "doi": p.doi,
+                # Short file type shown on the node (PDF, DOCX, MD, TXT, TEX, BIB, IMG), CT-051.
+                "format": describe_document_format(p.source_format, bool(p.pdf_path))["tag"],
+            },
         )
 
     for c in vault.claims.values():

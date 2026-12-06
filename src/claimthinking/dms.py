@@ -14,10 +14,13 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .doc_formats import FORMATS_BY_SUFFIX, IMAGE_SUFFIXES
 from .models import DMSMetadata, PageText, PaperDocument, ProvenanceRecord, TLPLevel
 from .utils import dump_frontmatter, parse_frontmatter, repair_mojibake, sha256_bytes, sha256_text
 
@@ -66,6 +69,56 @@ def extract_latex_sections(tex_path: Path) -> List[PageText]:
     for idx, chunk in enumerate([c.strip() for c in chunks if c.strip()], start=1):
         pages.append(PageText(page=idx, text=chunk))
     return pages or [PageText(page=1, text=no_comments)]
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+# Style IDs of headings differ by Word's language ("Heading1", German "berschrift1", French
+# "Titre1", Italian "Titolo1", Spanish "Ttulo1"); an outline level marks a heading in any language.
+_HEADING_STYLE = re.compile(r"^(heading|berschrift|titre|titolo|ttulo|title|kop)\s*\d*$", re.I)
+MAX_DOCX_XML_BYTES = 60 * 1024 * 1024
+
+
+def extract_docx_sections(docx_path: Path) -> List[PageText]:
+    """Split a Word (.docx) file into sections at its headings, paragraphs kept apart.
+
+    Word files have no fixed pages (the page count depends on fonts and printer), so the
+    locator is a section number, never a fake page number. Standard library only: a .docx is
+    a ZIP archive with XML inside.
+    """
+    with zipfile.ZipFile(docx_path) as zf:
+        try:
+            info = zf.getinfo("word/document.xml")
+        except KeyError as exc:
+            raise ValueError("This is not a Word document (word/document.xml is missing).") from exc
+        if info.file_size > MAX_DOCX_XML_BYTES:
+            raise ValueError("The Word document's text is too large to read safely.")
+        root = ET.fromstring(zf.read(info))
+    body = root.find(f"{_W}body")
+    if body is None:
+        return []
+    sections: List[List[str]] = [[]]
+    for para in body.iter(f"{_W}p"):
+        parts: List[str] = []
+        for node in para.iter():
+            if node.tag == f"{_W}t" and node.text:
+                parts.append(node.text)
+            elif node.tag == f"{_W}tab":
+                parts.append("\t")
+            elif node.tag in (f"{_W}br", f"{_W}cr"):
+                parts.append("\n")
+        text = repair_mojibake("".join(parts)).strip()
+        if not text:
+            continue
+        ppr = para.find(f"{_W}pPr")
+        style = ppr.find(f"{_W}pStyle") if ppr is not None else None
+        style_id = style.get(f"{_W}val", "") if style is not None else ""
+        is_heading = bool(_HEADING_STYLE.match(style_id)) or (
+            ppr is not None and ppr.find(f"{_W}outlineLvl") is not None
+        )
+        if is_heading and any(sections[-1]):
+            sections.append([])
+        sections[-1].append(text)
+    return [PageText(page=i, text="\n\n".join(chunk)) for i, chunk in enumerate((c for c in sections if c), start=1)]
 
 
 def parse_bibtex_entries(bibtex_text: str) -> List[Dict[str, Any]]:
@@ -213,29 +266,41 @@ def ingest_document_to_vault(
     tlp: TLPLevel = TLPLevel.CLEAR,
     abstract: str = "",
     tags: Optional[List[str]] = None,
+    source_format: str = "",
 ) -> PaperDocument:
-    """Ingest a SIP (PDF, LaTeX, or text pages) into an OAIS-style AIP Markdown file."""
+    """Ingest a SIP (PDF, Word, LaTeX, image or text pages) into an OAIS-style AIP Markdown file.
+
+    `source_format` names the format when only pages are given (e.g. a BibTeX entry); with a
+    `source_path` the file's suffix decides.
+    """
     extracted_pages: List[PageText] = list(pages or [])
     raw_sha = ""
-    source_format = "markdown"
+    source_format = source_format or "text/markdown"
 
+    original_rel = ""
     if source_path is not None:
         source_path = Path(source_path)
         raw_sha = sha256_bytes(source_path.read_bytes())
         suffix = source_path.suffix.lower()
+        fmt = FORMATS_BY_SUFFIX.get(suffix)
+        source_format = fmt.mime if fmt else "text/plain"
         if suffix == ".pdf":
             extracted_pages = extract_pdf_pages(source_path)
-            source_format = "application/pdf"
             pdfs_dir = vault_dir / "papers" / "_pdfs"
             pdfs_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_path, pdfs_dir / f"{citation_key}.pdf")
         elif suffix == ".tex":
             extracted_pages = extract_latex_sections(source_path)
-            source_format = "application/x-latex"
+        elif suffix == ".docx" or suffix in IMAGE_SUFFIXES:
+            # Images have no text to quote; they are read through notes on regions (CT-052).
+            extracted_pages = extract_docx_sections(source_path) if suffix == ".docx" else []
+            files_dir = vault_dir / "papers" / "_files"
+            files_dir.mkdir(parents=True, exist_ok=True)
+            original_rel = f"_files/{citation_key}{'.jpg' if suffix == '.jpeg' else suffix}"
+            shutil.copy2(source_path, vault_dir / "papers" / original_rel)
         else:
             txt = repair_mojibake(source_path.read_text(encoding="utf-8", errors="replace"))
             extracted_pages = [PageText(page=1, text=txt)]
-            source_format = "text/plain"
 
     combined_text = "\n\n".join(p.text for p in extracted_pages)
     if not raw_sha:
@@ -261,6 +326,8 @@ def ingest_document_to_vault(
     }
     if source_format == "application/pdf":
         meta["pdf_file"] = f"_pdfs/{citation_key}.pdf"
+    if original_rel:
+        meta["original_file"] = original_rel
 
     body_parts = [f"# {meta['title']}\n"]
     if abstract:
@@ -299,6 +366,12 @@ def load_paper_markdown(path: Path) -> PaperDocument:
     cand_pdf = (path.parent / raw_pdf_rel).resolve()
     if path.parent.resolve() in cand_pdf.parents and cand_pdf.exists() and cand_pdf.is_file():
         pdf_path_str = str(cand_pdf)
+    original_path_str = ""
+    raw_orig_rel = str(meta.get("original_file") or "")
+    if raw_orig_rel:
+        cand_orig = (path.parent / raw_orig_rel).resolve()
+        if path.parent.resolve() in cand_orig.parents and cand_orig.is_file():
+            original_path_str = str(cand_orig)
     return PaperDocument(
         id=cid,
         title=str(meta.get("title") or cid),
@@ -316,6 +389,8 @@ def load_paper_markdown(path: Path) -> PaperDocument:
         raw_markdown=raw,
         file_path=str(path),
         pdf_path=pdf_path_str,
+        source_format=str(meta.get("source_format") or ""),
+        original_path=original_path_str,
         provenance=ProvenanceRecord(
             was_derived_from=str(meta.get("doi") or meta.get("arxiv_id") or path.name),
             source_sha256=sha,

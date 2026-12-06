@@ -144,7 +144,7 @@ node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8799/ "$
 ```
 
 The audit visits every view (also those only reachable from the Tools menu) in light and dark theme, every sub-tab with all accordions open, the
-Tools menu, the assistant drawer, the hypothesis editor and eleven dialogs. It writes
+Tools menu, the assistant drawer, the hypothesis editor and thirteen dialogs. It writes
 `design-audit.txt` and exits 1 on any violation, or 2 if it cannot find the app. A dialog that does
 not open is a violation (`dialog-opens`) unless the app shows a notice saying why; such dialogs are
 listed as "not checked", never counted as passed.

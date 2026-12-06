@@ -411,7 +411,11 @@ input::placeholder, textarea::placeholder {
 .sw-hyp-contested { background: var(--warn); }
 .sw-hyp-untested { background: var(--violet); }
 .sw-claim { background: var(--accent); }
-.sw-paper { background: #64748b; border-radius: 2px; }
+.sw-paper { width: auto; height: auto; padding: 0 4px; background: #475569; border-radius: 0; color: #ffffff; font-size: var(--fs-1); font-weight: 700; line-height: 16px; }
+.sw-notes { width: 16px; height: 16px; background: #f59e0b; color: #111827; font-size: var(--fs-1); font-weight: 700; line-height: 16px; text-align: center; }
+.graph-node:focus { outline: none; }
+.graph-node:focus-visible > :first-child { stroke: var(--accent); stroke-width: 4px; }
+.badge-format { background: var(--bg-sunken); color: var(--ink-2); font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: 0.02em; }
 .sw-edge-contra { width: 14px; height: 3px; border-radius: 2px; background: var(--bad); }
 
 .timeline-container {
@@ -1557,6 +1561,8 @@ details.scrolly-nerdy-toggle > summary {
   border: 1px solid var(--border);
   margin-bottom: 10px;
 }
+/* The ribbon's hypothesis badges are buttons: they need a 24 px target (WCAG 2.5.8). */
+.reader-hyp-ribbon button.badge { min-height: 24px; display: inline-flex; align-items: center; }
 .reader-hyp-row {
   display: flex;
   align-items: center;
@@ -2345,3 +2351,60 @@ h4 { font-size: var(--fs-3); }
 .proposal-rows .link-title .mono { color: var(--muted); margin-right: var(--space-1); }
 .pick-row { flex: none; }
 .row-menu-popover.is-floating { position: fixed; right: auto; bottom: auto; z-index: 1200; }
+
+/* ---- Notes (annotations) on documents and the image reader, CT-052 ---- */
+.note-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid #f59e0b;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--ink);
+  font-size: var(--fs-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+.note-chip:hover, .note-chip:focus-visible { background: rgba(245, 158, 11, 0.24); }
+.note-form-box, .note-panel { margin-top: var(--space-2); border-left: 4px solid #f59e0b; display: flex; flex-direction: column; gap: var(--space-2); }
+.note-form-box.hidden, .note-panel.hidden { display: none; }
+.note-form-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.note-text { white-space: pre-wrap; font-size: var(--fs-3); }
+.note-list { margin: 0 0 var(--space-2); padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-2); }
+.selection-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--r-control); background: var(--bg-surface); }
+.selection-bar.hidden { display: none; }
+.selection-bar [data-selection-preview] { flex: 1 1 220px; font-size: var(--fs-2); }
+
+.image-reader { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-4); align-items: start; }
+@media (max-width: 900px) { .image-reader { grid-template-columns: minmax(0, 1fr); } }
+.image-stage { position: relative; display: block; width: fit-content; justify-self: start; max-width: 100%; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; background: var(--bg-sunken); line-height: 0; }
+.image-stage img { display: block; max-width: 100%; max-height: 70vh; height: auto; user-select: none; -webkit-user-drag: none; }
+.image-overlay { position: absolute; inset: 0; }
+.image-stage.can-draw .image-overlay { cursor: crosshair; touch-action: none; }
+.note-box {
+  position: absolute;
+  border: 2px solid #f59e0b;
+  border-radius: 0;
+  background: rgba(245, 158, 11, 0.12);
+  padding: 0;
+  cursor: pointer;
+  line-height: 1;
+}
+.note-box:hover, .note-box:focus-visible, .note-box.is-active { background: rgba(245, 158, 11, 0.28); outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-box.is-drawing { border-style: dashed; pointer-events: none; }
+.note-box-num {
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--space-1);
+  background: #f59e0b;
+  color: #111827;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+.image-notes { display: flex; flex-direction: column; gap: var(--space-2); }

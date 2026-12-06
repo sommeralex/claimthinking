@@ -68,6 +68,23 @@
       .replace(/"/g, "&quot;");
   }
 
+  // File type of a document (doc_formats.py on the server). Documents from older payloads carry
+  // no format: they are Markdown records, or PDFs when the original PDF is stored.
+  function docFormat(p) {
+    if (p && p.format && p.format.tag) return p.format;
+    return p && p.has_pdf
+      ? { tag: "PDF", label: "PDF", unit: "page", kind: "text" }
+      : { tag: "MD", label: "Markdown", unit: "page", kind: "text" };
+  }
+  // What the numbered parts of a document are called: only PDFs (and one-page notes) have pages.
+  const partWord = (fmt, n = 1) => (fmt.unit === "section" ? (n === 1 ? "section" : "sections") : n === 1 ? "page" : "pages");
+  const partShort = (fmt) => (fmt.unit === "section" ? "§" : "p.");
+  const formatBadge = (p) => {
+    const f = docFormat(p);
+    return `<span class="badge badge-format" title="File type: ${esc(f.label)}">${esc(f.tag)}</span>`;
+  };
+  const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
+
   const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help"];
 
   // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
@@ -87,6 +104,8 @@
     frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
+    annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
+    docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document in the graph, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
     maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
     searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
@@ -1825,18 +1844,41 @@
       const p = state.nodePositions.get(n.id), fill = nodeColor(n), selected = n.id === state.selectedNodeId;
       const ring = selected ? `stroke="#111827" stroke-width="3"` : `stroke="#ffffff" stroke-width="2"`;
       const radius = n.type === "hypothesis" ? 22 : n.type === "claim" ? 14 : 12;
-      markup += `<g class="graph-node" data-node-id="${esc(n.id)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" style="cursor:pointer;">`;
-      if (n.type === "paper") markup += `<rect x="-13" y="-13" width="26" height="26" rx="5" fill="${fill}" ${ring} />`;
+      const fmtTag = n.type === "paper" ? String((n.metadata && n.metadata.format) || "MD") : "";
+      const noteCount = n.type === "paper" ? notesFor(n.id).length : 0;
+      const kindWord = { hypothesis: "Hypothesis", claim: "Claim", paper: `Document, ${fmtTag}`, concept: "Concept" }[n.type] || n.type;
+      markup += `<g class="graph-node" data-node-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(`${kindWord}: ${n.id}, ${n.label}${noteCount ? `, ${noteCount} notes` : ""}`)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" style="cursor:pointer;">`;
+      if (n.type === "paper") {
+        // A document is a file chip whose text says what is stored: PDF, DOCX, MD, TXT, TEX, BIB, IMG.
+        markup += `<rect x="-19" y="-12" width="38" height="24" rx="5" fill="${fill}" ${ring} />`;
+        markup += `<text y="4" font-size="10" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(fmtTag)}</text>`;
+        if (noteCount) markup += `<g transform="translate(19,-12)"><circle r="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5" /><text y="3.5" font-size="9" font-weight="700" fill="#111827" text-anchor="middle">${noteCount > 9 ? "9+" : noteCount}</text></g>`;
+      }
       else if (n.type === "concept") markup += `<polygon points="0,-16 16,0 0,16 -16,0" fill="${fill}" ${ring} />`;
       else markup += `<circle r="${radius}" fill="${fill}" ${ring} />`;
-      if (n.tlp === "TLP:RED") markup += `<circle r="${radius + 5}" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2" />`;
-      markup += `<text y="4" font-size="${n.type === "hypothesis" ? 11 : 9}" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(n.id.slice(0, 6))}</text>`;
+      if (n.tlp === "TLP:RED") {
+        markup += n.type === "paper"
+          ? `<rect x="-24" y="-17" width="48" height="34" rx="8" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2" />`
+          : `<circle r="${radius + 5}" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2" />`;
+      }
+      if (n.type !== "paper") markup += `<text y="4" font-size="${n.type === "hypothesis" ? 11 : 9}" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(n.id.slice(0, 6))}</text>`;
       const shortLbl = n.label.length > 26 ? n.label.slice(0, 24) + "…" : n.label;
       markup += `<text y="${radius + 14}" font-size="11" font-weight="${n.type === "hypothesis" ? 700 : 500}" fill="currentColor" text-anchor="middle">${esc(shortLbl)}</text></g>`;
     });
 
     svg.innerHTML = markup;
-    svg.querySelectorAll(".graph-node").forEach((el) => el.addEventListener("click", () => selectNode(el.dataset.nodeId)));
+    svg.querySelectorAll(".graph-node").forEach((el) => {
+      el.addEventListener("click", () => selectNode(el.dataset.nodeId));
+      // Keyboard: Tab reaches every node, Enter or Space selects it (CLAUDE.md 4.6).
+      el.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        const id = el.dataset.nodeId;
+        selectNode(id);
+        const again = [...svg.querySelectorAll(".graph-node")].find((g) => g.dataset.nodeId === id);
+        if (again) again.focus();
+      });
+    });
   }
 
   function selectNode(nodeId) {
@@ -1890,7 +1932,7 @@
 
     box.querySelectorAll("[data-open-doc]").forEach((el) => {
       el.addEventListener("click", () => {
-        openDocumentReaderModal(el.dataset.openDoc, Number(el.dataset.docPage || 1), el.dataset.docQuote || "");
+        openDocumentReaderModal(el.dataset.openDoc, Number(el.dataset.docPage || 1), el.dataset.docQuote || "", el.dataset.docNote ? { openNote: el.dataset.docNote } : {});
       });
     });
     box.querySelectorAll("[data-reflect-type]").forEach((el) => {
@@ -1985,16 +2027,23 @@
   function renderPaperInspector(p) {
     return `
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="badge badge-muted">OAIS AIP</span>
+        ${formatBadge(p)}
         <span class="badge ${p.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(p.tlp)}</span>
       </div>
       <h3 style="margin:8px 0 4px;">${esc(p.title)}</h3>
       <div class="muted">${esc(p.authors.join(", "))} (${esc(p.year)})</div>
       <p style="font-size:13px;">${esc(p.abstract)}</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;">
-        <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(p.id)}" data-doc-page="1">Open Document Reader →</button>
+        <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(p.id)}" data-doc-page="1">Open in the reader →</button>
         <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="paper" data-reflect-id="${esc(p.id)}" data-reflect-page="1">Generate Hypotheses (Local AI)</button>
       </div>
+      ${(() => {
+        const notes = notesFor(p.id);
+        if (!notes.length) return "";
+        const fmt = docFormat(p);
+        return `<div class="section-label">${notes.length} <span class="term" data-term="annotation">note${notes.length === 1 ? "" : "s"}</span></div>
+          <ul class="note-list">${notes.slice(0, 6).map((a) => `<li><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" data-doc-page="${a.page || 1}" data-doc-note="${esc(a.id)}">${esc(a.id)}</button> <span class="muted">${a.region ? "box on the image" : a.page ? `${partShort(fmt)}${a.page}${a.paragraph ? ` ¶${a.paragraph}` : ""}` : "whole document"}</span> · ${esc(a.note.slice(0, 90))}${a.note.length > 90 ? "…" : ""}</li>`).join("")}</ul>`;
+      })()}
       <details class="disclosure">
         <summary><span>Archived Pages &amp; SHA-256 Fixity</span><span class="badge badge-muted">${p.page_count ?? p.pages.length}p</span></summary>
         <div class="mono" style="margin-bottom:8px;">SHA-256: ${esc(p.sha256.slice(0, 24))}…</div>
@@ -3408,8 +3457,8 @@
      Rules mirror src/claimthinking/uploads.py; tests/test_uploads.py keeps them in sync.
      ===================================================================== */
   const UPLOAD_RULES = {
-    allowed: [".pdf", ".tex", ".md", ".txt", ".bib"],
-    labels: { ".pdf": "PDF", ".tex": "LaTeX", ".md": "Markdown", ".txt": "Plain text", ".bib": "BibTeX" },
+    allowed: [".pdf", ".docx", ".tex", ".md", ".txt", ".bib", ".png", ".jpg", ".jpeg", ".webp"],
+    labels: { ".pdf": "PDF", ".docx": "Word", ".tex": "LaTeX", ".md": "Markdown", ".txt": "Plain text", ".bib": "BibTeX", ".png": "Image", ".jpg": "Image", ".jpeg": "Image", ".webp": "Image" },
     maxBytes: 100 * 1024 * 1024,
   };
   const TLP_PLAIN = { "TLP:RED": "Private", "TLP:AMBER": "My lab", "TLP:GREEN": "Collaborators", "TLP:CLEAR": "Public" };
@@ -3787,21 +3836,21 @@
     const row = (p) => {
       const own = !p.origin_project || p.origin_project === activeId;
       const noText = p.pages_without_text || 0;
-      const pdfCell = p.has_pdf
-        ? `<span class="badge badge-success" title="The original PDF is stored and shown in the reader">PDF</span>`
-        : state.isSnapshot || !own
-          ? `<span class="muted" title="${own ? "Only the extracted text is stored" : "Belongs to another project; add the PDF there"}">Text only</span>`
-          : `<button type="button" class="btn btn-ghost btn-sm" data-attach-pdf="${esc(p.id)}" title="Add the PDF for this document. Its text and quotes stay unchanged.">+ Add PDF</button>`;
+      const fmt = docFormat(p);
+      // "+ Add PDF" only where a PDF can still help: text records without one, not images or Word files.
+      const canAddPdf = !p.has_pdf && fmt.unit === "page" && fmt.kind !== "image" && own && !state.isSnapshot;
+      const pdfCell = `${formatBadge(p)}${canAddPdf ? ` <button type="button" class="btn btn-ghost btn-sm" data-attach-pdf="${esc(p.id)}" title="Add the PDF for this document. Its text and quotes stay unchanged.">+ Add PDF</button>` : ""}`;
+      const partsCell = fmt.kind === "image" ? `<span class="muted" title="An image has no text pages">–</span>` : `${esc(p.page_count ?? 0)}${fmt.unit === "section" ? ` <span class="muted">${partWord(fmt, p.page_count)}</span>` : ""}`;
       return `<tr>
         <td><button type="button" class="link-btn" data-open-doc="${esc(p.id)}" title="SHA-256 ${esc(String(p.sha256 || "").slice(0, 16))}…">${esc(p.title)}</button><div class="muted mono" style="font-size:12px;">${esc(p.id)}${own ? "" : ` · from ${esc(p.origin_project)}`}</div></td>
         <td class="mono">${p.year ? esc(p.year) : "–"}</td>
         <td><span class="badge ${p.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}" title="${esc(p.tlp)}">${esc(TLP_PLAIN[p.tlp] || p.tlp)}</span></td>
-        <td class="num">${esc(p.page_count ?? 0)}${noText ? ` <span class="badge badge-warn" title="Pages without a text layer (scans or images) cannot be searched or quoted">${noText} without text</span>` : ""}</td>
+        <td class="num">${partsCell}${noText && fmt.kind !== "image" ? ` <span class="badge badge-warn" title="Pages without a text layer (scans or images) cannot be searched or quoted">${noText} without text</span>` : ""}</td>
         <td>${pdfCell}</td>
         <td class="num"><button type="button" class="btn btn-secondary btn-sm" data-open-doc="${esc(p.id)}">Open</button></td>
       </tr>`;
     };
-    $("dmsTable").innerHTML = `<thead><tr><th>Document</th><th>Year</th><th>Who may read it</th><th class="num">Pages</th><th>Original</th><th class="num"><span class="visually-hidden">Open</span></th></tr></thead><tbody>${papers.slice(0, limit).map(row).join("")}</tbody>`;
+    $("dmsTable").innerHTML = `<thead><tr><th>Document</th><th>Year</th><th>Who may read it</th><th class="num">Pages</th><th><span class="term" data-term="docformat">File type</span></th><th class="num"><span class="visually-hidden">Open</span></th></tr></thead><tbody>${papers.slice(0, limit).map(row).join("")}</tbody>`;
     $("dmsTableMore").innerHTML = papers.length > limit ? `<button type="button" class="btn btn-ghost btn-sm" data-show-all-docs>Show all ${papers.length} documents</button>` : "";
     const moreBtn = $("dmsTableMore").querySelector("[data-show-all-docs]");
     if (moreBtn) moreBtn.addEventListener("click", () => { state.showAllDocs = true; renderDMSView(); });
@@ -4343,9 +4392,17 @@
 
     const pages = paper.pages || [];
     const curPgObj = pages.find((pg) => pg.page === activePage) || pages[0] || { page: 1, text: "No text extracted." };
+    const fmt = docFormat(paper);
+    const isImage = fmt.kind === "image";
+    // Live app: the stored original from the server. Static demo and snapshots: embedded copy.
+    const imgSrc = isImage ? (state.isSnapshot ? paper.original_data_url : paper.original_url || paper.original_data_url) || "" : "";
+    const PART = fmt.unit === "section" ? "Section" : "Page";
+    const part = PART.toLowerCase();
+    const docNotes = notesFor(paper.id);
+    const canWrite = !state.isSnapshot;
     const hasPdf = Boolean(paper.has_pdf && paper.pdf_url && !state.isSnapshot);
-    const canAttachPdf = !hasPdf && !state.isSnapshot && (!paper.origin_project || paper.origin_project === (state.activeSpaceId || "default"));
-    const readerMode = opts.mode || (hasPdf ? "split" : "passages");
+    const canAttachPdf = !hasPdf && !isImage && fmt.unit === "page" && !state.isSnapshot && (!paper.origin_project || paper.origin_project === (state.activeSpaceId || "default"));
+    const readerMode = isImage ? "image" : opts.mode || (hasPdf ? "split" : "passages");
     const pdfScale = Number(opts.scale || 1.15);
     const focusHyp = opts.focusHypothesis || "ALL";
 
@@ -4400,9 +4457,13 @@
     const refsHere = (ws.hypotheses || []).flatMap((h) => (h.source_refs || []).filter((r) => r.paper_id === paper.id).map((r) => ({ h, r })));
     const refBadge = ({ h, r }) => `<span class="badge badge-violet" data-hyp-card="${esc(h.id)}" style="cursor:pointer;" title="${esc(h.title)}${r.note ? ` — ${esc(r.note)}` : ""}">📌 ${esc(h.id)}</span>`;
     const docLevelRefs = refsHere.filter(({ r }) => !r.page || (r.page === curPgObj.page && !r.paragraph));
+    const noteChip = (a) => `<button type="button" class="note-chip" data-note-open="${esc(a.id)}" title="${esc(a.note.slice(0, 160))}">Note ${esc(a.id)}</button>`;
+    // Notes on the whole document, or on this page/section without a paragraph.
+    const looseNotes = docNotes.filter((a) => !a.region && (a.page === null || (a.page === curPgObj.page && !a.paragraph)));
     const passagesHtml = paragraphs.map((pText, pIdx) => {
       const { html, matchedClaims } = highlightParagraphHtml(pText, extraSearchClaims);
       const paraRefs = refsHere.filter(({ r }) => r.page === curPgObj.page && r.paragraph === pIdx + 1);
+      const paraNotes = docNotes.filter((a) => a.page === curPgObj.page && a.paragraph === pIdx + 1);
       const isFocused = highlightQuote && pText.toLowerCase().includes(highlightQuote.slice(0, 28).toLowerCase());
       const hasSup = matchedClaims.some((c) => (c.supports || []).length > 0);
       const hasCon = matchedClaims.some((c) => (c.contradicts || []).length > 0);
@@ -4420,12 +4481,13 @@
 
       return `
         <div class="${cardCls}" data-para-idx="${pIdx}" ${isFocused ? 'data-para-focused="1"' : ""}>
-          <span class="para-num" title="Paragraph ${pIdx + 1} on page ${curPgObj.page}. Hypotheses can point exactly here.">¶${pIdx + 1}</span>
+          <span class="para-num" title="Paragraph ${pIdx + 1} in ${part} ${curPgObj.page}. Hypotheses and notes can point exactly here.">¶${pIdx + 1}</span>
           <div style="white-space:pre-wrap;">${html}</div>
           <div class="reader-passage-footer">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
               ${paraRefs.map(refBadge).join(" ")}
-              ${badgeLinks || (paraRefs.length ? "" : `<span class="muted" style="font-size:12px;">No hypothesis points here yet</span>`)}
+              ${paraNotes.map(noteChip).join(" ")}
+              ${badgeLinks || (paraRefs.length || paraNotes.length ? "" : `<span class="muted" style="font-size:12px;">No hypothesis points here yet</span>`)}
             </div>
             ${state.isSnapshot
               ? `<button type="button" class="btn btn-ghost btn-sm" data-para-copilot="${pIdx}">Ask AI</button>`
@@ -4435,6 +4497,7 @@
                     <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-new-hyp-para="${pIdx}" title="Open the hypothesis editor with this paragraph as its first source">Start a new hypothesis here</button>
                     <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-pin-para="${pIdx}" title="Save a word-for-word quote from this paragraph as evidence for or against a hypothesis">Quote it as evidence…</button>
                     <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-ref-para="${pIdx}" title="Note that a hypothesis is based on this paragraph, page or document (no quote needed)">Mark as basis of a hypothesis…</button>
+                    <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-note-para="${pIdx}" title="Write down what you noticed here. A note is not evidence and changes no hypothesis.">Add a note…</button>
                     <button type="button" class="btn btn-ghost btn-sm menu-item-btn" data-para-copilot="${pIdx}">Ask AI about it</button>
                   </div>
                 </details>`}
@@ -4446,11 +4509,11 @@
     const pinFormHtml = `
       <div class="profile-card hidden" data-pin-form-box style="margin-top:8px;border-left:4px solid var(--accent);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong>Anchor Passage to Claim / Hypothesis (Page ${curPgObj.page})</strong>
+          <strong>Anchor Passage to Claim / Hypothesis (${PART} ${curPgObj.page})</strong>
           <button type="button" class="btn btn-ghost btn-sm" data-pin-cancel>Cancel</button>
         </div>
         <form data-pin-form style="display:flex;flex-direction:column;gap:6px;">
-          <textarea name="quote" rows="2" placeholder="Verbatim quote on page ${curPgObj.page}…" required></textarea>
+          <textarea name="quote" rows="2" placeholder="Verbatim quote on ${part} ${curPgObj.page}…" required></textarea>
           <input type="text" name="statement" placeholder="Concise claim summary / scientific takeaway…" required />
           <div class="two-col-grid">
             <select name="hypothesis_id">${hypOpts}</select>
@@ -4465,6 +4528,49 @@
       </div>
     `;
 
+    const hypLinkOpts = `<option value="">No, just a note</option>` + (ws.hypotheses || []).filter((h) => !h.readonly_ref).map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("");
+    const noteFormHtml = canWrite ? `
+      <div class="profile-card hidden note-form-box" data-note-form-box>
+        <div class="note-form-head"><strong>Add a note</strong><button type="button" class="icon-btn" data-note-cancel aria-label="Close" title="Close">×</button></div>
+        <form data-note-form class="form-stack">
+          <div class="muted" data-note-target></div>
+          <label class="field"><span>Note</span><textarea name="note" rows="3" maxlength="5000" required placeholder="e.g., The y-axis is logarithmic, so the dip is smaller than it looks."></textarea></label>
+          <label class="field"><span>Does it concern a hypothesis? <span class="muted">(optional)</span></span><select name="link">${hypLinkOpts}</select></label>
+          <div class="form-actions"><button type="button" class="btn btn-ghost" data-note-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save note</button></div>
+        </form>
+      </div>` : "";
+    const notePanelHtml = `<div class="profile-card hidden note-panel" data-note-panel aria-live="polite"></div>`;
+    const selectionBarHtml = canWrite ? `
+      <div class="selection-bar hidden" data-selection-bar>
+        <span class="muted" data-selection-preview></span>
+        <button type="button" class="btn btn-secondary btn-sm" data-sel-quote>Quote it as evidence…</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sel-note>Add a note…</button>
+      </div>` : "";
+    const imagePaneHtml = isImage ? `
+      <div class="image-reader">
+        ${imgSrc
+          ? `<div class="image-stage${canWrite ? " can-draw" : ""}" data-image-stage>
+              <img src="${esc(imgSrc)}" alt="${esc(paper.title)}" draggable="false" />
+              <div class="image-overlay" data-image-overlay>
+                ${docNotes.filter((a) => a.region).map((a) => {
+                  const m = /^xywh=percent:([0-9.]+),([0-9.]+),([0-9.]+),([0-9.]+)$/.exec(a.region);
+                  if (!m) return "";
+                  return `<button type="button" class="note-box" data-note-open="${esc(a.id)}" style="left:${m[1]}%;top:${m[2]}%;width:${m[3]}%;height:${m[4]}%;" aria-label="Note ${esc(a.id)}: ${esc(a.note.slice(0, 80))}"><span class="note-box-num">${docNotes.indexOf(a) + 1}</span></button>`;
+                }).join("")}
+              </div>
+            </div>`
+          : `<div class="profile-card">This image is not part of this export. Open the project in the app to see it.</div>`}
+        <div class="image-notes">
+          <div class="section-label" style="margin-top:0;">Notes on this image (${docNotes.length})</div>
+          ${docNotes.length
+            ? `<ol class="note-list">${docNotes.map((a) => `<li><button type="button" class="link-btn" data-note-open="${esc(a.id)}">${esc(a.id)}</button> <span class="muted">${a.region ? "box" : "whole image"}</span> · ${esc(a.note.slice(0, 120))}${a.note.length > 120 ? "…" : ""}</li>`).join("")}</ol>`
+            : `<p class="muted">No notes yet.${canWrite ? " Drag a box on the image to add one." : ""}</p>`}
+          ${canWrite ? `<button type="button" class="btn btn-secondary btn-sm" data-note-whole>Add a note to the whole image…</button>` : ""}
+          ${notePanelHtml}
+          ${noteFormHtml}
+        </div>
+      </div>` : "";
+
     const pdfPaneHtml = `
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
@@ -4477,15 +4583,19 @@
           </div>
         </div>
         <div class="pdf-viewer-shell" data-pdf-stage></div>
-        <div class="muted" style="font-size:12px;margin-top:4px;">Tip: Highlight any phrase on the PDF to pin it as a verified claim or hypothesis.</div>
+        ${selectionBarHtml}
+        <div class="muted" style="font-size:12px;margin-top:4px;">Tip: mark a passage in the PDF to quote it as evidence or to add a note.</div>
       </div>`;
 
-    const bodyLayoutHtml =
-      readerMode === "split" && hasPdf
-        ? `<div class="reader-split">${pdfPaneHtml}<div><div class="section-label" style="margin-top:0;">Paragraphs &amp; Hypothesis Links (Page ${curPgObj.page})</div><div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}</div></div>`
+    const notesStripHtml = looseNotes.length ? `<div class="reader-help"><strong>Notes on this ${looseNotes.some((a) => a.page === null) ? "document" : part}:</strong> ${looseNotes.map(noteChip).join(" ")}</div>` : "";
+    const sideForms = isImage ? "" : `${notePanelHtml}${noteFormHtml}`;
+    const bodyLayoutHtml = isImage
+      ? imagePaneHtml
+      : readerMode === "split" && hasPdf
+        ? `<div class="reader-split">${pdfPaneHtml}<div><div class="section-label" style="margin-top:0;">Paragraphs &amp; Hypothesis Links (${PART} ${curPgObj.page})</div><div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}</div></div>`
         : readerMode === "pdf" && hasPdf
-          ? `${pdfPaneHtml}${pinFormHtml}`
-          : `<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}`;
+          ? `${pdfPaneHtml}${pinFormHtml}${sideForms}`
+          : `<div class="reader-passages-pane">${passagesHtml}</div>${pinFormHtml}${sideForms}`;
 
     const modeButtons = hasPdf
       ? `<div class="segmented" data-reader-modes>
@@ -4493,40 +4603,46 @@
            <button type="button" class="seg-btn${readerMode === "pdf" ? " active" : ""}" data-rmode="pdf">Original PDF (PDF.js)</button>
            <button type="button" class="seg-btn${readerMode === "passages" ? " active" : ""}" data-rmode="passages">Annotated Passages</button>
          </div>`
-      : `<span class="badge badge-muted" title="No PDF file is attached to this document, only its extracted text.">Text only</span>${canAttachPdf ? ` <button type="button" class="btn btn-secondary btn-sm" data-reader-attach-pdf="${esc(paper.id)}">+ Add the PDF for this document</button>` : ""}`;
-    const readerHelpHtml = hasPdf
+      : canAttachPdf ? `<button type="button" class="btn btn-secondary btn-sm" data-reader-attach-pdf="${esc(paper.id)}">+ Add the PDF for this document</button>` : "";
+    const readerHelpHtml = isImage
+      ? `<div class="reader-help"><strong>An image has no text to quote.</strong> ${canWrite ? "Drag a box on the image to write a <span class=\"term\" data-term=\"annotation\">note</span> about that region, or add a note to the whole image. A note can name the hypothesis it concerns." : "Click a box to read its note."}</div>`
+      : fmt.unit === "section"
+        ? `<div class="reader-help"><strong>This ${esc(fmt.label)} has no fixed pages,</strong> so it is split into sections at its headings and places are given as section numbers (§). <em>Use this paragraph</em> starts a hypothesis, quotes it as evidence, marks it as a basis or adds a note.</div>`
+        : hasPdf
       ? `<div class="reader-help"><strong>Link this document to a hypothesis:</strong> select text in the PDF to quote it as evidence, or switch to the text view and use <em>Use this paragraph</em> to start a new hypothesis, quote it, or mark it as a basis.</div>`
       : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. <em>Use this paragraph</em> next to each paragraph starts a new hypothesis there, saves a word-for-word quote as evidence, or marks the paragraph, page or document as a basis. ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
 
     openModal(
-      `Document Reader — ${paper.id} · page ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} pages with text)` : ""}`,
+      isImage ? `Document Reader — ${paper.id} · image` : `Document Reader — ${paper.id} · ${part} ${curPgObj.page}${pages.length > 1 ? ` (${pages.length} ${partWord(fmt, pages.length)}${fmt.unit === "page" ? " with text" : ""})` : ""}`,
       `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="badge ${paper.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(paper.tlp)}</span>
-            ${hasPdf ? `<span class="badge badge-success">PDF Archived</span>` : ""}
+            ${formatBadge(paper)}
+            ${!isImage && paper.original_url && fmt.tag === "DOCX" && canWrite ? `<a class="link-btn" href="${esc(paper.original_url)}" download>Download the Word file</a>` : ""}
             <span class="muted" style="font-size:12px;">${esc((paper.authors || []).join(", "))} (${esc(paper.year)})</span>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <select data-reader-hyp-filter aria-label="Filter highlighted hypothesis" style="padding:3px 8px;font-size:12px;">
+            ${isImage ? "" : `<select data-reader-hyp-filter aria-label="Filter highlighted hypothesis" style="padding:3px 8px;font-size:12px;">
               <option value="ALL">Highlight: All Hypotheses (${allLinkedHypIds.length})</option>
               ${allLinkedHypIds.map((hid) => `<option value="${esc(hid)}" ${focusHyp === hid ? "selected" : ""}>Focus: ${esc(hid)}</option>`).join("")}
-            </select>
+            </select>`}
             ${modeButtons}
           </div>
         </div>
         <h3 style="margin:0 0 8px;">${esc(paper.title)}</h3>
-        ${originRibbonHtml}
-        <div class="reader-toolbar">
+        ${isImage ? "" : originRibbonHtml}
+        ${isImage ? "" : `<div class="reader-toolbar">
           <div class="doc-page-pills" style="margin:0;">
-            ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">Page ${pg.page}</button>`).join("")}
+            ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">${PART} ${pg.page}</button>`).join("")}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Reflect Page ${curPgObj.page} (AI)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Reflect ${PART} ${curPgObj.page} (AI)</button>
             <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Hypothesis Matrix →</button>
           </div>
-        </div>
+        </div>`}
         ${readerHelpHtml}
+        ${isImage ? "" : notesStripHtml}
         ${docLevelRefs.length ? `<div class="reader-help"><strong>Hypotheses based on this ${docLevelRefs.some(({ r }) => !r.page) ? "document" : "page"}:</strong> ${docLevelRefs.map(refBadge).join(" ")}</div>` : ""}
         ${bodyLayoutHtml}
       `,
@@ -4543,10 +4659,203 @@
       box.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
 
+    // ---- Notes (CT-052): one form for paragraph, passage, image box and whole document.
+    const reopenReader = () => openDocumentReaderModal(paper.id, curPgObj.page, "", { ...opts, mode: readerMode === "image" ? undefined : readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+    let pendingNote = null;
+    const describeNoteTarget = (t) => {
+      if (t.region) return "A note on the box you drew.";
+      if (isImage) return "A note on the whole image.";
+      const where = t.page ? `${part} ${t.page}${t.paragraph ? `, paragraph ${t.paragraph}` : ""}` : "the whole document";
+      return t.exact ? `A note on the passage “${t.exact.slice(0, 120)}${t.exact.length > 120 ? "…" : ""}” (${where}).` : `A note on ${where}.`;
+    };
+    const openNoteForm = (target) => {
+      const box = mb.querySelector("[data-note-form-box]");
+      if (!box) return;
+      pendingNote = target;
+      mb.querySelector("[data-note-panel]")?.classList.add("hidden");
+      box.querySelector("[data-note-target]").textContent = describeNoteTarget(target);
+      box.classList.remove("hidden");
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      box.querySelector("textarea").focus();
+    };
+    const closeNoteForm = () => {
+      const box = mb.querySelector("[data-note-form-box]");
+      if (box) box.classList.add("hidden");
+      mb.querySelector("[data-drawing-box]")?.remove();
+      pendingNote = null;
+    };
+    mb.querySelectorAll("[data-note-cancel]").forEach((b) => b.addEventListener("click", closeNoteForm));
+    const noteForm = mb.querySelector("[data-note-form]");
+    if (noteForm) {
+      noteForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (!pendingNote) return;
+        const fd = new FormData(noteForm);
+        const submitBtn = noteForm.querySelector("button[type=submit]");
+        await runBusy(submitBtn, "Saving…", async () => {
+          try {
+            const res = await apiPost("/api/annotations/create", {
+              space_id: state.activeSpaceId || "default",
+              source: paper.id,
+              ...pendingNote,
+              note: String(fd.get("note") || ""),
+              links: fd.get("link") ? [String(fd.get("link"))] : [],
+              researcher: $("activeUserInput").value.trim() || "researcher",
+            });
+            state.workspace = res.workspace;
+            renderAll();
+            const a = res.annotation;
+            showToast(a.exact && a.quote_found === false
+              ? `Saved ${a.id}. The marked passage was not found word for word in the archived text; the note shows this.`
+              : `Saved ${a.id}.`, a.exact && a.quote_found === false ? "warn" : "success");
+            reopenReader();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+      });
+    }
+    // Text marked inside a paragraph is remembered, so "Add a note…" can point at that passage.
+    let lastParaSelection = null;
+    mb.querySelectorAll(".reader-passage-card").forEach((cardEl) => cardEl.addEventListener("mouseup", () => {
+      const txt = (window.getSelection() ? window.getSelection().toString() : "").trim();
+      lastParaSelection = txt.length >= 3 ? { idx: Number(cardEl.dataset.paraIdx), text: txt } : null;
+    }));
+    mb.querySelectorAll("[data-note-para]").forEach((btn) => btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.notePara || 0);
+      const exact = lastParaSelection && lastParaSelection.idx === idx ? lastParaSelection.text : "";
+      openNoteForm({ page: curPgObj.page, paragraph: idx + 1, exact });
+    }));
+    mb.querySelectorAll("[data-note-whole]").forEach((btn) => btn.addEventListener("click", () => openNoteForm({})));
+
+    // A passage marked in the PDF: quote it as evidence or write a note about it.
+    let pendingSelection = "";
+    const selBar = mb.querySelector("[data-selection-bar]");
+    const showSelectionChoice = (text) => {
+      if (!selBar) return;
+      pendingSelection = text;
+      selBar.querySelector("[data-selection-preview]").textContent = `Marked: “${text.slice(0, 80)}${text.length > 80 ? "…" : ""}”`;
+      selBar.classList.remove("hidden");
+    };
+    if (selBar) {
+      selBar.querySelector("[data-sel-quote]").addEventListener("click", () => { selBar.classList.add("hidden"); openPinWithText(pendingSelection); });
+      selBar.querySelector("[data-sel-note]").addEventListener("click", () => { selBar.classList.add("hidden"); openNoteForm({ page: curPgObj.page, exact: pendingSelection }); });
+    }
+
+    // Draw a box on an image: press, drag, release. Coordinates are stored in percent of the
+    // image, so the box stays in place at any zoom or window size.
+    const overlay = mb.querySelector("[data-image-overlay]");
+    if (overlay && canWrite) {
+      let start = null, boxEl = null;
+      const pct = (ev) => {
+        const r = overlay.getBoundingClientRect();
+        return { x: Math.max(0, Math.min(100, ((ev.clientX - r.left) / r.width) * 100)), y: Math.max(0, Math.min(100, ((ev.clientY - r.top) / r.height) * 100)) };
+      };
+      const rectOf = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+      overlay.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0 || ev.target.closest(".note-box")) return;
+        ev.preventDefault();
+        closeNoteForm();
+        start = pct(ev);
+        boxEl = document.createElement("div");
+        boxEl.className = "note-box is-drawing";
+        boxEl.dataset.drawingBox = "1";
+        overlay.appendChild(boxEl);
+        try { overlay.setPointerCapture(ev.pointerId); } catch (_) { /* synthetic or finished pointer */ }
+      });
+      overlay.addEventListener("pointermove", (ev) => {
+        if (!start || !boxEl) return;
+        const r = rectOf(start, pct(ev));
+        Object.assign(boxEl.style, { left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` });
+      });
+      const finish = (ev) => {
+        if (!start || !boxEl) return;
+        const r = rectOf(start, pct(ev));
+        start = null;
+        if (r.w < 1 || r.h < 1) {
+          boxEl.remove();
+          boxEl = null;
+          showToast("Drag a larger box to mark a region.", "info");
+          return;
+        }
+        const f = (v) => Math.round(v * 100) / 100;
+        const keep = boxEl;
+        boxEl = null;
+        openNoteForm({ region: `xywh=percent:${f(r.x)},${f(r.y)},${f(r.w)},${f(r.h)}` });
+        keep.classList.add("is-pending"); // stays visible until the note is saved or cancelled
+      };
+      overlay.addEventListener("pointerup", finish);
+      overlay.addEventListener("pointercancel", () => { start = null; boxEl?.remove(); boxEl = null; });
+    }
+
+    // Read, change or remove one note.
+    const showNote = (id) => {
+      const a = docNotes.find((x) => x.id === id);
+      const panel = mb.querySelector("[data-note-panel]");
+      if (!a || !panel) return;
+      closeNoteForm();
+      mb.querySelectorAll(".note-box").forEach((b) => b.classList.toggle("is-active", b.dataset.noteOpen === id));
+      const where = a.region ? "box on the image" : a.page === null ? (isImage ? "whole image" : "whole document") : `${PART} ${a.page}${a.paragraph ? `, paragraph ${a.paragraph}` : ""}`;
+      const when = (a.updated_at || a.created_at || "").slice(0, 10);
+      panel.innerHTML = `
+        <div class="note-form-head"><strong>Note ${esc(a.id)}</strong><button type="button" class="icon-btn" data-note-panel-close aria-label="Close" title="Close">×</button></div>
+        <div class="muted">${esc(where)} · ${esc(a.updated_by || a.created_by)}${when ? ` · ${esc(when)}` : ""}${a.tlp !== paper.tlp ? ` · ${esc(TLP_PLAIN[a.tlp] || a.tlp)}` : ""}</div>
+        ${a.exact ? `<div class="quote-box">“${esc(a.exact)}”${a.quote_found === false ? ` <span class="badge badge-warn" title="This passage was not found word for word in the archived text of this ${esc(part)}">not found in the text</span>` : ""}</div>` : ""}
+        <div class="note-text" data-note-text>${esc(a.note)}</div>
+        ${a.links.length ? `<div>Concerns ${a.links.map((h) => `<span class="badge badge-violet" data-hyp-card="${esc(h)}" style="cursor:pointer;">${esc(h)}</span>`).join(" ")}</div>` : ""}
+        ${canWrite ? `<div class="form-actions"><button type="button" class="btn btn-ghost" data-note-delete>Remove</button><button type="button" class="btn btn-secondary" data-note-edit>Change the text</button></div>` : ""}`;
+      panel.classList.remove("hidden");
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      panel.querySelector("[data-note-panel-close]").addEventListener("click", () => {
+        panel.classList.add("hidden");
+        mb.querySelectorAll(".note-box.is-active").forEach((b) => b.classList.remove("is-active"));
+      });
+      const del = panel.querySelector("[data-note-delete]");
+      if (del) del.addEventListener("click", async () => {
+        if (!window.confirm(`Remove note ${a.id}? Its file is deleted; Git keeps the old version.`)) return;
+        await runBusy(del, "Removing…", async () => {
+          try {
+            const res = await apiPost("/api/annotations/delete", { space_id: state.activeSpaceId || "default", id: a.id, researcher: $("activeUserInput").value.trim() || "researcher" });
+            state.workspace = res.workspace;
+            renderAll();
+            showToast(`Removed ${a.id}.`, "success");
+            reopenReader();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+      });
+      const edit = panel.querySelector("[data-note-edit]");
+      if (edit) edit.addEventListener("click", () => {
+        const holder = panel.querySelector("[data-note-text]");
+        holder.innerHTML = `<form class="form-stack" data-note-edit-form><label class="field"><span>Note</span><textarea rows="3" maxlength="5000" required>${esc(a.note)}</textarea></label><div class="form-actions"><button type="button" class="btn btn-ghost" data-edit-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save the change</button></div></form>`;
+        edit.closest(".form-actions").classList.add("hidden");
+        const f = holder.querySelector("form");
+        f.querySelector("textarea").focus();
+        f.querySelector("[data-edit-cancel]").addEventListener("click", () => showNote(a.id));
+        f.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          await runBusy(f.querySelector("button[type=submit]"), "Saving…", async () => {
+            try {
+              const res = await apiPost("/api/annotations/update", { space_id: state.activeSpaceId || "default", id: a.id, note: f.querySelector("textarea").value, researcher: $("activeUserInput").value.trim() || "researcher" });
+              state.workspace = res.workspace;
+              renderAll();
+              showToast(`Changed ${a.id}.`, "success");
+              reopenReader();
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          });
+        });
+      });
+    };
+    mb.querySelectorAll("[data-note-open]").forEach((b) => b.addEventListener("click", () => showNote(b.dataset.noteOpen)));
+    if (opts.openNote) showNote(opts.openNote);
+
     if (hasPdf && (readerMode === "split" || readerMode === "pdf")) {
       const stageHost = mb.querySelector("[data-pdf-stage]");
       if (stageHost) {
-        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => openPinWithText(selQuote));
+        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => showSelectionChoice(selQuote));
       }
       mb.querySelectorAll("[data-pdf-zoom]").forEach((zb) => {
         zb.addEventListener("click", () => {
