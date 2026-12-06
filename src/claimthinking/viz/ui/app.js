@@ -6,7 +6,7 @@
     home:
       "Self-updating scrollytelling overview generated directly from docs/FEATURES.md, live benchmarks, storage metrics, and Git history.",
     constellation:
-      "Interactive epistemic graph linking papers, verified verbatim claims, concepts, and hypotheses. Click any node to open its Toulmin argument structure and source proof.",
+      "The Evidence Map shows your documents, quotes, hypotheses and notes, and the links between them. Click a shape or a line to see where it comes from and who recorded it; click it again to open the page that justifies it.",
     ach: [
       "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
       "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
@@ -31,6 +31,8 @@
     workspace: null,
     activeSpaceId: "default",
     selectedNodeId: null,
+    selectedEdgeKey: null, // a selected link (CT-B38); a node and a link are never selected together
+    graphEdges: [],
     activeView: "home",
     homeChapter: 0,
     homeObserver: null,
@@ -129,14 +131,16 @@
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
     annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
-    document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "In the graph a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
-    docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document in the graph, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
+    document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
+    docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
     maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
     searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
     shacl: ["Rules for the knowledge graph (SHACL)", "Machine-checkable rules every claim and hypothesis must follow.", "SHACL is a W3C standard for checking linked data, for example 'every hypothesis needs a falsification condition' or 'every claim needs a page'. The Check step runs these rules without AI."],
     hypstatus: ["Status of a hypothesis", "Where a hypothesis stands right now.", "untested = nobody has searched for counter-evidence yet. open = being worked on. supported = evidence speaks for it and none against. contested = quotes speak for and against it. refuted = its falsification condition was met. The status never becomes 'strong' without a search for counter-evidence."],
     contradiction: ["Quotes against", "How many quoted statements from papers speak against a hypothesis.", "Only quotes that were found word-for-word on their page count. In the comparison (ACH), contradictions weigh more than support: one solid contradiction can rule an idea out, while support is easy to find for almost anything."],
+    evidencemap: ["Evidence Map", "A picture of your documents, quotes, hypotheses and notes and how they are linked.", "Step 3. Each shape is something you can click: a document, a quote (claim), a hypothesis or a note. Each line is a link: a quote supports or contradicts a hypothesis, a hypothesis is based on a page, a note is about a document. Click a shape or a line to see where it comes from; click it again to open the page. The map is for people; the machine-readable form behind it is called the knowledge graph."],
+    relation: ["Link (relation)", "A line on the Evidence Map that joins two items, for example a quote that contradicts a hypothesis.", "Click a line to see its card: what kind of link it is, which two items it joins, the quote and page that justify it, whether a researcher has reviewed it and how private it is. Click it again to open that page. A link that no page shows says so."],
     job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
   };
 
@@ -439,7 +443,7 @@
       ["home", "Home · What this platform does"],
       ["dms", "1 Collect & Read · Add PDFs, open documents, search"],
       ["ach", "2 Hypotheses · Write, change and compare"],
-      ["constellation", "3 Explore Graph · Navigate documents by hypothesis"],
+      ["constellation", "3 Evidence Map · See how documents, quotes and hypotheses link"],
       ["linter", "4 Check · Quotes, falsification conditions, units"],
       ["radar", "5 Challenge & Team · Colleagues, tasks, next steps"],
       ["settings", "Settings · Local AI, models, jobs, editor, storage"],
@@ -528,7 +532,7 @@
            <li><strong>TLP:CLEAR:</strong> Public literature eligible for Frontier escalation &amp; MCP benchmarking.</li>
          </ul>
          <div class="toolbar-group" style="margin-top:10px;">
-           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="filter-red">Filter Graph to TLP:RED</button>
+           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="filter-red">Show only TLP:RED on the map</button>
            <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="open-linter">Check Linter Privacy Rules</button>
          </div>`
       );
@@ -1515,16 +1519,16 @@
       {
         idx: 3,
         category: gStudio.cat || "Visualization Studio & Teamwork",
-        eyebrow: "04 · Graphs you can click",
+        eyebrow: "04 · A map you can click",
         pillText: "Page jump + AI",
         pillKind: "badge-info",
         headline: "Jump from connections directly into your papers.",
-        pitch: "Click any circle to see where it comes from: document, page and paragraph.",
+        pitch: "Click any shape or line to see where it comes from: document, page and paragraph.",
         techLabel: `What is built (${gStudio.features.length})`,
         features: gStudio.features,
         verifiedCount: gStudio.verifiedCount,
         targetView: "constellation",
-        ctaLabel: "3 Explore Graph →",
+        ctaLabel: "3 Evidence Map →",
         stageKind: "graph",
       },
       {
@@ -1906,7 +1910,7 @@
   /* =====================================================================
      VIEW 1: CONSTELLATION GRAPH + PROGRESSIVE DISCLOSURE INSPECTOR
      ===================================================================== */
-  // ---- Explore Graph (CT-053, CT-B35). Every colour has exactly one meaning:
+  // ---- Evidence Map (CT-053, CT-B35, CT-B38). Every colour has exactly one meaning:
   // status colours belong to hypotheses and links only (green supported, orange contested,
   // red refuted or against, blue open, grey not tested / not reviewed yet); violet means a note
   // you wrote; everything else (documents, claims, concepts, structural links) is neutral ink.
@@ -2038,6 +2042,14 @@
       visibleIds = new Set(visibleNodes.map((n) => n.id));
       visibleEdges = visibleEdges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target));
     }
+    // Every link gets a stable key, so it can be selected like a node (CT-B38).
+    const seenKeys = new Map();
+    visibleEdges = visibleEdges.map((e) => {
+      const base = `${e.type}|${e.source}|${e.target}`;
+      const n = (seenKeys.get(base) || 0) + 1;
+      seenKeys.set(base, n);
+      return { ...e, key: n > 1 ? `${base}|${n}` : base };
+    });
     return { nodes: visibleNodes, edges: visibleEdges };
   }
 
@@ -2199,6 +2211,7 @@
       <div class="legend-row">${shapes}${statusItems ? `<span class="legend-sep" aria-hidden="true"></span>${statusItems}` : ""}</div>
       <details class="learn-more legend-more"${state.legendMoreOpen ? " open" : ""}>
         <summary>Lines and marks</summary>
+        <p class="muted legend-hint">Click a <span class="term" data-term="relation">line</span> to see what justifies it; click it again to open that page.</p>
         <div class="legend-row">${[...seen.values()].map((st) => `<span class="leg-item">${line(st)}${st.word}</span>`).join("")}</div>
         <div class="legend-row">${marks}</div>
       </details>`;
@@ -2229,24 +2242,38 @@
       svg.setAttribute("viewBox", `${(x0 - pad).toFixed(0)} ${(y0 - pad).toFixed(0)} ${(x1 - x0 + 2 * pad).toFixed(0)} ${(y1 - y0 + 2 * pad).toFixed(0)}`);
     }
 
-    // Selection: the chosen node and its direct neighbours stay bright, the rest steps back.
-    const sel = nodes.some((n) => n.id === state.selectedNodeId) ? state.selectedNodeId : null;
-    const near = new Set(sel ? [sel] : []);
+    // Selection: the chosen node (or link) and what it touches stay bright, the rest steps back.
+    const selEdge = state.selectedEdgeKey ? edges.find((e) => e.key === state.selectedEdgeKey) || null : null;
+    const sel = !selEdge && nodes.some((n) => n.id === state.selectedNodeId) ? state.selectedNodeId : null;
+    const near = new Set(sel ? [sel] : selEdge ? [selEdge.source, selEdge.target] : []);
     if (sel) edges.forEach((e) => { if (e.source === sel) near.add(e.target); if (e.target === sel) near.add(e.source); });
-    svg.classList.toggle("has-selection", Boolean(sel));
+    svg.classList.toggle("has-selection", Boolean(sel || selEdge));
 
     const markerStyles = new Map([...Object.values(GRAPH_EDGE_STYLE), UNREVIEWED_EDGE].map((st) => [st.key, st.color]));
     let markup = `<defs>${[...markerStyles].map(([k, c]) => `<marker id="ge-arrow-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" style="fill:${c}" /></marker>`).join("")}</defs>`;
 
+    // Links (CT-B38): a wide invisible hit line under each visible line, so a link can be
+    // clicked without precision. Links of the selected node, and the selected link, get their
+    // hit line in a layer above the nodes: they become keyboard reachable (Tab after the node).
+    let topHits = "";
     edges.forEach((e) => {
       const a = state.nodePositions.get(e.source), b = state.nodePositions.get(e.target);
       if (!a || !b) return;
-      const st = e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires;
+      const st = edgeStyle(e);
       const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
       const ra = geomRadius(geoms.get(e.source) || { shape: "circle", r: 12 }), rb = geomRadius(geoms.get(e.target) || { shape: "circle", r: 12 }) + 5;
       const sx = a.x + (dx / dist) * ra, sy = a.y + (dy / dist) * ra, tx = b.x - (dx / dist) * rb, ty = b.y - (dy / dist) * rb;
-      const isNear = sel && near.has(e.source) && near.has(e.target) && (e.source === sel || e.target === sel);
-      markup += `<line class="ge${isNear ? " is-near" : ""}" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" style="stroke:${st.color}" stroke-width="${st.width}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} ${st.cap ? `stroke-linecap="${st.cap}"` : ""} marker-end="url(#ge-arrow-${st.key})"><title>${esc(`${e.source} ${st.word} ${e.target}`)}</title></line>`;
+      const isSelEdge = selEdge && e.key === selEdge.key;
+      const isNear = isSelEdge || (sel && (e.source === sel || e.target === sel));
+      const coords = `x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}"`;
+      const words = edgeHoverText(e);
+      const hit = (top) => `<line class="ge-hit${top ? " ge-hit-top" : ""}" data-edge-key="${esc(e.key)}" ${coords}${top ? ` tabindex="0" role="button" aria-pressed="${Boolean(isSelEdge)}" aria-label="${esc(`Link: ${words}`)}"` : ""}><title>${esc(words)}</title></line>`;
+      markup += `<g class="graph-edge${isNear ? " is-near" : ""}${isSelEdge ? " is-selected" : ""}" data-edge-key="${esc(e.key)}">`;
+      if (isSelEdge) markup += `<line class="ge-halo" ${coords} />`;
+      markup += `<line class="ge${isNear ? " is-near" : ""}" ${coords} style="stroke:${st.color}" stroke-width="${(st.width + (isNear ? 1.2 : 0)).toFixed(1)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} ${st.cap ? `stroke-linecap="${st.cap}"` : ""} marker-end="url(#ge-arrow-${st.key})" />`;
+      if (isNear) topHits += hit(true);
+      else markup += hit(false);
+      markup += `</g>`;
     });
 
     nodes.forEach((n) => {
@@ -2279,23 +2306,176 @@
         markup += `<text class="gn-label" y="${(top + i * 13).toFixed(1)}" text-anchor="middle">${esc(ln)}</text>`;
       });
       markup += `</g>`;
+      // The selected node's links follow it directly, so Tab moves from the node to its links.
+      if (n.id === sel && topHits) { markup += `<g class="ge-hit-layer">${topHits}</g>`; topHits = ""; }
     });
+    if (topHits) markup += `<g class="ge-hit-layer">${topHits}</g>`;
 
     svg.innerHTML = markup;
+    state.graphEdges = edges;
     renderGraphLegend(nodes, edges);
-    renderGraphScope(sel, near);
+    renderGraphScope(sel, near, selEdge);
+  }
+
+  /* ---------------- Links as things of their own (CT-B38, first part) ----------------
+     A link can be selected like a node. Its card is read-only and built only from data that
+     exists: the claim that carries a quote link, the hypothesis references with the text read
+     from the archived page, the note, or the hypothesis file for depends-on / conflicts-with. */
+  const edgeStyle = (e) => (e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires);
+  const TLP_RANK = { "TLP:CLEAR": 0, "TLP:GREEN": 1, "TLP:AMBER": 2, "TLP:RED": 3 };
+  // A link is as private as the most private thing it joins or rests on.
+  const TLP_WORDS = { "TLP:CLEAR": "published, may be shared", "TLP:GREEN": "for collaborators", "TLP:AMBER": "for your lab only", "TLP:RED": "private, stays on this computer" };
+
+  // Everything the card needs about one link, gathered in one place.
+  const _wsIndex = new WeakMap();
+  function wsIndex(ws) {
+    // One lookup table per workspace load, so a big map does not search lists for every link.
+    if (!_wsIndex.has(ws)) {
+      const by = (list) => new Map((list || []).map((x) => [x.id, x]));
+      _wsIndex.set(ws, { nodes: by(ws.graph && ws.graph.nodes), claims: by(ws.claims), notes: by(ws.annotations), hyps: by(ws.hypotheses) });
+    }
+    return _wsIndex.get(ws);
+  }
+  function edgeFacts(e) {
+    const ix = wsIndex(state.workspace || {});
+    const nodeOf = (id) => ix.nodes.get(id) || ix.notes.get(id) || { id };
+    const claim = ix.claims.get(e.source);
+    const note = ix.notes.get(e.source);
+    const hyp = ix.hyps.get(e.source);
+    const facts = { from: nodeOf(e.source), to: nodeOf(e.target), claim: null, note: null, refs: [], hyp: null, field: "" };
+    if (claim && ["supports", "contradicts", "cites", "requires", "measures", "rebuts"].includes(e.type)) facts.claim = claim;
+    else if (note && (e.type === "note_on" || e.type === "concerns")) facts.note = note;
+    else if (hyp && e.type === "based_on") { facts.hyp = hyp; facts.refs = (hyp.source_refs || []).filter((r) => r.paper_id === e.target); }
+    else if (hyp && (e.type === "requires" || e.type === "contradicts")) { facts.hyp = hyp; facts.field = e.type === "requires" ? "Depends on" : "Conflicts with"; }
+    const tlps = [facts.from.tlp, facts.to.tlp, facts.claim && facts.claim.tlp, facts.note && facts.note.tlp].filter(Boolean);
+    facts.tlp = tlps.sort((x, y) => (TLP_RANK[y] || 0) - (TLP_RANK[x] || 0))[0] || "TLP:CLEAR";
+    return facts;
+  }
+
+  function edgeHoverText(e) {
+    const f = edgeFacts(e);
+    const base = `${e.source} ${edgeStyle(e).word} ${e.target}`;
+    if (f.claim) return `${base} · ${f.claim.source}, page ${f.claim.page || 1}`;
+    if (f.refs.length) return `${base} · ${f.refs.map(refLocatorText).join("; ")}`;
+    if (f.note && f.note.page) return `${base} · page ${f.note.page}`;
+    return base;
+  }
+
+  // Plain words for what a link type means.
+  const EDGE_MEANING = {
+    supports: "The quote speaks for the hypothesis.",
+    contradicts: "One speaks against the other.",
+    rebuts: "One speaks against the other.",
+    cites: "The quote was copied word for word from this document.",
+    requires: "The first only holds if the second holds.",
+    measures: "The quote is about this concept.",
+    generalizes: "The concept groups this item.",
+    qualifies: "The concept limits this item.",
+    note_on: "A note you wrote on this document.",
+    concerns: "The note is about this hypothesis.",
+    based_on: "The hypothesis points at places in this document.",
+  };
+
+  function relationCardHtml(e) {
+    const f = edgeFacts(e);
+    const st = edgeStyle(e);
+    const ws = state.workspace || {};
+    const paperTitle = (id) => { const p = (ws.papers || []).find((x) => x.id === id); return p ? p.title : id; };
+    const typeCls = e.status === "candidate" ? "badge-muted" : e.type === "supports" ? "badge-success" : e.type === "contradicts" || e.type === "rebuts" ? "badge-danger" : "badge-muted";
+    const end = (n) => `<button type="button" class="link-btn" data-select-node="${esc(n.id)}">${esc(n.id)}</button> <span class="muted">${esc(n.type === "paper" ? paperTitle(n.id) : n.label || n.note || n.title || "")}</span>`;
+
+    let basis, opener = "", reviewed, recorded;
+    if (f.claim) {
+      const c = f.claim;
+      basis = `<div class="quote-box ${c.verified ? "" : "quote-bad"}">${esc(c.quote || "")}</div>
+        <div class="muted">${esc(paperTitle(c.source))}, page ${esc(c.page || 1)} · ${c.verified ? "quote found word for word on this page" : "quote not found on this page"}</div>`;
+      opener = `<button type="button" class="btn btn-primary btn-sm" data-edge-open>Open the page →</button>`;
+      reviewed = c.status === "approved" ? "Yes, a researcher accepted this quote." : c.status === "rejected" ? "Rejected by a researcher." : "Not yet: the quote was found by the AI and nobody has reviewed it.";
+      recorded = `the claim <button type="button" class="link-btn" data-select-node="${esc(c.id)}">${esc(c.id)}</button>`;
+    } else if (f.refs.length) {
+      basis = f.refs.map((r) => `<div class="hc-ref">
+          <span class="badge badge-info">${esc(refLocatorText(r))}</span>
+          <div class="hc-ref-body">${r.note ? `${esc(r.note)}` : ""}
+            ${r.excerpt ? `<div class="hc-excerpt">${esc(r.excerpt)}<span class="muted"> (text from the archived page)</span></div>` : ""}
+            ${!r.found ? `<div class="muted">This document is not in the project (anymore).</div>` : r.locator_valid === false ? `<div class="muted">This page or paragraph does not exist in the archived text.</div>` : ""}
+          </div>
+        </div>`).join("");
+      opener = `<button type="button" class="btn btn-primary btn-sm" data-edge-open>Open the page →</button>`;
+      reviewed = "Yes: a person placed this reference.";
+      recorded = `the hypothesis <button type="button" class="link-btn" data-hyp-card="${esc(f.hyp.id)}">${esc(f.hyp.id)}</button> (its document references)`;
+    } else if (f.note) {
+      const a = f.note;
+      basis = `<p style="margin:0;">${esc(a.note)}</p>${a.exact ? `<div class="quote-box">${esc(a.exact)}</div>` : ""}`;
+      opener = `<button type="button" class="btn btn-primary btn-sm" data-edge-open>Show it in the document →</button>`;
+      reviewed = `Written by ${esc(a.researcher || a.created_by || "unknown")}${a.created_at ? `, ${esc(String(a.created_at).slice(0, 10))}` : ""}. A note is not evidence.`;
+      recorded = `the note <button type="button" class="link-btn" data-select-node="${esc(a.id)}">${esc(a.id)}</button>`;
+    } else {
+      basis = `<p class="muted" style="margin:0;">No quoted basis recorded yet. Nothing on a page shows this link.</p>`;
+      reviewed = f.hyp ? `Written by ${esc(f.hyp.author || "unknown")} in the hypothesis.` : "Written in the concept file.";
+      recorded = f.hyp ? `the hypothesis <button type="button" class="link-btn" data-hyp-card="${esc(f.hyp.id)}">${esc(f.hyp.id)}</button> (field “${esc(f.field)}”)` : `the concept ${esc(e.source)}`;
+    }
+    const others = (state.graphEdges || []).filter((x) => x.key !== e.key && ((x.source === e.source && x.target === e.target) || (x.source === e.target && x.target === e.source)));
+    return `
+      <div class="relation-card" data-relation-key="${esc(e.key)}">
+        <span class="badge ${typeCls}"><span class="term" data-term="relation">Link</span>: ${esc(st.word)}</span>
+        <h3 style="margin:8px 0 4px;">${esc(e.source)} ${esc(st.word)} ${esc(e.target)}</h3>
+        <p class="muted" style="margin:0 0 8px;">${esc(EDGE_MEANING[e.type] || "")}</p>
+        <dl class="fact-list">
+          <dt>From</dt><dd>${end(f.from)}</dd>
+          <dt>To</dt><dd>${end(f.to)}</dd>
+          <dt>Reviewed</dt><dd>${reviewed}</dd>
+          <dt>Recorded in</dt><dd>${recorded}</dd>
+          <dt><span class="term" data-term="tlp">Privacy</span></dt><dd>${esc(f.tlp)} · ${esc(TLP_WORDS[f.tlp] || "")}</dd>
+        </dl>
+        <div class="section-label">Basis</div>
+        ${basis}
+        ${others.length ? `<div class="section-label">Other links between these two</div><div>${others.map((x) => `<button type="button" class="chip-link" data-select-edge="${esc(x.key)}">${esc(edgeStyle(x).word)}</button>`).join(" ")}</div>` : ""}
+        ${opener ? `<div style="margin-top:12px;">${opener}</div><p class="muted" style="margin:6px 0 0;">Or click the link again.</p>` : ""}
+      </div>`;
+  }
+
+  function selectEdge(key, { refocus = false } = {}) {
+    const e = (state.graphEdges || []).find((x) => x.key === key);
+    if (!e) return;
+    state.selectedEdgeKey = key;
+    state.selectedNodeId = null;
+    renderConstellationGraph();
+    $("inspectorEmpty").classList.add("hidden");
+    const box = $("inspectorContent");
+    box.classList.remove("hidden");
+    box.innerHTML = relationCardHtml(e);
+    box.querySelectorAll("[data-select-node]").forEach((el) => el.addEventListener("click", () => selectNode(el.dataset.selectNode)));
+    box.querySelectorAll("[data-select-edge]").forEach((el) => el.addEventListener("click", () => selectEdge(el.dataset.selectEdge)));
+    const open = box.querySelector("[data-edge-open]");
+    if (open) open.addEventListener("click", () => openEdgeSource(key));
+    if (refocus) {
+      const again = [...$("constellationSvg").querySelectorAll(".ge-hit-top")].find((x) => x.dataset.edgeKey === key);
+      if (again) again.focus();
+    }
+  }
+
+  // Second click on a selected link: open the page that justifies it.
+  function openEdgeSource(key) {
+    const e = (state.graphEdges || []).find((x) => x.key === key);
+    if (!e) return;
+    const f = edgeFacts(e);
+    if (f.claim) { openDocumentReaderModal(f.claim.source, Number(f.claim.page || 1), f.claim.quote || ""); return; }
+    if (f.refs.length) { openDocumentReaderModal(e.target, Number(f.refs[0].page || 1), "", { focusHypothesis: e.source }); return; }
+    if (f.note) { openDocumentReaderModal(f.note.source, f.note.page || 1, "", { openNote: f.note.id }); return; }
+    showToast(`No page justifies “${e.source} ${edgeStyle(e).word} ${e.target}” yet: it was written without a quote.`, "info");
   }
 
   // One line above the map that says why some things are faded or missing, with one click back
   // to the full, unhighlighted map (CT-B35). Filters (what is shown) and selection (what is
   // highlighted) are worded differently so the two are never confused.
-  function renderGraphScope(sel, near) {
+  function renderGraphScope(sel, near, selEdge = null) {
     const box = $("graphScopeLine");
     if (!box) return;
     const parts = [];
     if (state.focusHyp !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.focusHyp)} and the evidence around it are shown.</span>`);
     if (state.tlpFilter !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.tlpFilter)} items are shown.</span>`);
     if (sel) parts.push(`<span><strong>Highlight:</strong> ${esc(sel)} and the ${near.size - 1} ${near.size - 1 === 1 ? "item" : "items"} directly linked to it; the rest is faded.</span>`);
+    if (selEdge) parts.push(`<span><strong>Highlight:</strong> the link “${esc(selEdge.source)} ${esc(edgeStyle(selEdge).word)} ${esc(selEdge.target)}” and its two ends; the rest is faded.</span>`);
     box.classList.toggle("hidden", !parts.length);
     if (!parts.length) { box.innerHTML = ""; return; }
     box.innerHTML = `${parts.join(" ")}<button type="button" class="btn btn-secondary btn-sm" id="graphShowAllBtn">Show whole map</button>`;
@@ -2303,8 +2483,9 @@
   }
 
   function clearGraphSelection() {
-    if (!state.selectedNodeId) return false;
+    if (!state.selectedNodeId && !state.selectedEdgeKey) return false;
     state.selectedNodeId = null;
+    state.selectedEdgeKey = null;
     $("inspectorContent").classList.add("hidden");
     $("inspectorContent").innerHTML = "";
     $("inspectorEmpty").classList.remove("hidden");
@@ -2331,9 +2512,11 @@
       const m = svg.getScreenCTM();
       return m ? pt.matrixTransform(m.inverse()) : { x: ev.clientX, y: ev.clientY };
     };
-    let emptyDown = null;
+    let emptyDown = null, edgeDown = null;
     svg.addEventListener("pointerdown", (ev) => {
       const g = ev.target.closest(".graph-node");
+      const link = !g && ev.target.closest("[data-edge-key]");
+      if (link && ev.button === 0) { edgeDown = { key: link.dataset.edgeKey, x: ev.clientX, y: ev.clientY }; return; }
       if (!g && ev.button === 0) { emptyDown = { x: ev.clientX, y: ev.clientY }; return; }
       if (!g || ev.button !== 0) return;
       const p = toSvg(ev), pos = state.nodePositions.get(g.dataset.nodeId);
@@ -2352,6 +2535,14 @@
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderConstellationGraph(); });
     });
     const end = (ev) => {
+      if (edgeDown) {
+        const d = edgeDown;
+        edgeDown = null;
+        if (!ev || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) >= 5) return;
+        if (d.key === state.selectedEdgeKey) openEdgeSource(d.key);
+        else selectEdge(d.key);
+        return;
+      }
       if (emptyDown) {
         const still = ev && Math.hypot(ev.clientX - emptyDown.x, ev.clientY - emptyDown.y) < 5;
         emptyDown = null;
@@ -2366,8 +2557,15 @@
       else selectNode(d.id);
     };
     svg.addEventListener("pointerup", end);
-    svg.addEventListener("pointercancel", () => { drag = null; emptyDown = null; });
+    svg.addEventListener("pointercancel", () => { drag = null; emptyDown = null; edgeDown = null; });
     svg.addEventListener("keydown", (ev) => {
+      const link = ev.target.closest && ev.target.closest(".ge-hit-top");
+      if (link && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        if (link.dataset.edgeKey === state.selectedEdgeKey) openEdgeSource(link.dataset.edgeKey);
+        else selectEdge(link.dataset.edgeKey, { refocus: true });
+        return;
+      }
       const g = ev.target.closest && ev.target.closest(".graph-node");
       if (!g || (ev.key !== "Enter" && ev.key !== " ")) return;
       ev.preventDefault();
@@ -2381,6 +2579,7 @@
 
   function selectNode(nodeId) {
     state.selectedNodeId = nodeId;
+    state.selectedEdgeKey = null;
     renderConstellationGraph();
     const ws = state.workspace;
     const hyp = ws.hypotheses.find((h) => h.id === nodeId);

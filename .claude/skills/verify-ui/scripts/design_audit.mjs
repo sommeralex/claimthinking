@@ -297,6 +297,17 @@ for (const theme of ["light", "dark"]) {
     await shot("audit-hypothesis-editor");
   }
   await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
+  // Link cards on the Evidence Map (CT-B38): a quote link and a based-on link, in the side panel.
+  for (const [label, pattern] of [["link-card-quote", "^(supports|contradicts)\\|C-"], ["link-card-based-on", "^based_on\\|"]]) {
+    await evaluate(`location.hash = "#constellation"`);
+    await sleep(800);
+    const picked = await evaluate(`(() => { const svg = document.getElementById("constellationSvg"); const g = [...svg.querySelectorAll(".graph-node")].find((x) => x.dataset.nodeId === "H-001"); if (!g) return false; if (!g.classList.contains("is-selected")) g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); const t = [...svg.querySelectorAll(".ge-hit-top")].find((x) => new RegExp(${JSON.stringify(pattern)}).test(x.dataset.edgeKey)); if (!t) return false; t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return !!document.querySelector("#inspectorContent .relation-card"); })()`);
+    await sleep(400);
+    if (!picked) { findings.push({ rule: "link-card", el: label, where: `${theme}/${label}`, detail: "the link card did not open" }); continue; }
+    await run("#inspectorPanel", `${theme}/${label}`);
+    if (theme === "light") await shot(`audit-${label}`);
+    await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  }
   // Menus, drawer and dialogs.
   await evaluate(`document.getElementById("topbarMenu").open = true`);
   await sleep(250);

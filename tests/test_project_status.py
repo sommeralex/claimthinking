@@ -107,7 +107,7 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertIn('id="copilotDrawer"', html)
         self.assertIn('id="copilotToggleBtn"', html)
         self.assertIn('id="topbarMenu"', html)
-        self.assertIn("Explore Graph", html)
+        self.assertIn("Evidence Map", html)
         self.assertIn("Collect &amp; Read", html)
         self.assertIn('id="view-settings"', html)
         self.assertIn("1. Which Model When?", html)

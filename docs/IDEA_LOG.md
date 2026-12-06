@@ -733,6 +733,22 @@
 
 ---
 
+## 2026-12-06 — Links you can click: a card for every line, and the map gets its name
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `evidence-map`, `relations`, `accessibility`, `naming`, `provenance`
+- **User Prompt / Core Idea:** CT-B38, first part: links of a selected node become wider and clickable, so a relation can be looked at as a thing of its own; together with the owner's decision to call the human-facing map **Evidence Map**.
+- **Synthesis & Architectural Implications:**
+  - Built as CT-057, read-only and only from data that exists. The card never invents what is not stored: no author or history for a link until relations have their own files (CT-B38 rest), and "No quoted basis recorded yet" where no page shows the link. This keeps the next step honest: the missing fields are visible gaps, not blank placeholders.
+  - Hit lines for the selected node's links sit right after that node in the page order. Tab then moves from the node to its links without making every link of the whole map a Tab stop, which would make keyboard use of a big map unbearable. Trade-off: those invisible lines lie above other nodes and can take a click that lands within 7 px of a line crossing a node; accepted because they exist only for the selected node's links.
+  - A link is as private as the most private thing it joins or rests on. This is the rule the relation files (CT-B38 rest) must keep: a TLP:CLEAR quote linking to a TLP:RED hypothesis is a TLP:RED fact.
+  - Failure mode found while testing: the selected link moves into a layer above the nodes, so a check that looked for "the first matching link" clicked a different one the second time. Checks now target the selected link by its key; links carry stable keys (`type|from|to`).
+  - The rename covered menu, full screen, Help, Home, glossary, comparison row and the rule files in one change. The consequence graph keeps its name: it is a different picture with a different question ("what breaks if this changes"), and calling both "map" would blur that.
+- **Status / Linked Files:** `verified` (CT-057); CT-B38 `in_progress`; [`app.js`](../src/claimthinking/viz/ui/app.js), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs), [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs), [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

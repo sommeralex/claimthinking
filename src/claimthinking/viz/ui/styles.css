@@ -414,6 +414,7 @@ input::placeholder, textarea::placeholder {
 .legend-sep { width: 1px; align-self: stretch; background: var(--border); }
 .graph-legend details.legend-more { margin-top: 0; }
 .graph-legend details.legend-more > .legend-row { margin-top: 6px; }
+.graph-legend .legend-hint { margin: 6px 0 0; font-size: var(--fs-1); }
 .legend-head { font-weight: 700; color: var(--ink); min-width: 52px; }
 .leg-item { display: inline-flex; align-items: center; gap: 5px; }
 .leg-item svg { flex: none; }
@@ -450,9 +451,22 @@ path.gn-note { fill: #ddd6fe; stroke: #4c1d95; stroke-width: 1.4; }
 #constellationSvg .graph-node, #constellationSvg .ge { transition: opacity 0.18s ease; }
 #constellationSvg.has-selection .graph-node:not(.is-near) { opacity: 0.3; }
 #constellationSvg.has-selection .ge:not(.is-near) { opacity: 0.12; }
+#constellationSvg.has-selection .graph-edge.is-near .ge { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   #constellationSvg .graph-node, #constellationSvg .ge { transition: none; }
 }
+
+/* Links you can click (CT-B38): a wide invisible hit line under each visible line; the links of
+   the selected node get wider; the selected link carries the same blue halo as a selected node. */
+.ge-hit { stroke: transparent; stroke-width: 14; fill: none; cursor: pointer; pointer-events: stroke; }
+.ge-hit:focus { outline: none; }
+.ge-hit-top:focus-visible { stroke: var(--accent); stroke-opacity: 0.35; stroke-dasharray: 4 3; }
+.ge-halo { stroke: var(--accent); stroke-opacity: 0.28; stroke-width: 12; stroke-linecap: round; pointer-events: none; }
+.graph-edge .ge { pointer-events: none; }
+.graph-edge:hover .ge { filter: drop-shadow(0 0 2px var(--accent)); }
+.fact-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 0 0 10px; font-size: var(--fs-2); }
+.fact-list dt { color: var(--muted); }
+.fact-list dd { margin: 0; }
 
 /* "Show…" menu in the graph toolbar. */
 .graph-show-menu { position: relative; }

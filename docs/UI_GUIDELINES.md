@@ -123,6 +123,10 @@ Use the shared pattern. Do not build your own:
   `.grid-table` with a `<colgroup>` of fixed widths, so their columns line up down the page.
 - **[audit] disclosure-marker** No browser-default triangle: every `summary` uses the shared
   disclosure style.
+- Facts about one item (from, to, who recorded it, where, privacy) are a `dl.fact-list`: label in
+  muted text on the left, value on the right, `--fs-2`, no table and no badge per fact. Used by the
+  link card on the Evidence Map (CT-B38); the design audit opens a quote link card and a based-on
+  link card in both themes.
 - Show a badge only when it differs from the default. For example, the privacy badge appears only
   when an item is not at the project's most common level.
 

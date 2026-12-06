@@ -37,7 +37,7 @@
         <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" title="What this platform does and why">Home</button>
         <button class="nav-tab" data-view="dms" role="tab" aria-selected="false" title="Step 1: add PDFs, open and read documents, search your whole library"><span class="nav-step">1</span>Collect &amp; Read</button>
         <button class="nav-tab" data-view="ach" role="tab" aria-selected="false" title="Step 2: write, change and compare your hypotheses"><span class="nav-step">2</span>Hypotheses</button>
-        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false" title="Step 3: navigate your documents through the hypothesis graph"><span class="nav-step">3</span>Explore Graph</button>
+        <button class="nav-tab" data-view="constellation" role="tab" aria-selected="false" title="Step 3: see how your documents, quotes, hypotheses and notes are linked"><span class="nav-step">3</span>Evidence Map</button>
         <button class="nav-tab" data-view="linter" role="tab" aria-selected="false" title="Step 4: automatic checks of quotes, falsification conditions and units">
           <span class="nav-step">4</span>Check <span class="nav-pill" id="linterBadge">0</span>
         </button>
@@ -144,7 +144,7 @@
           </p>
           <div class="scrolly-cta-row">
             <button type="button" class="btn btn-primary scrolly-cta-lg" id="homeStartBtn">Add your documents</button>
-            <button type="button" class="btn btn-secondary scrolly-cta-lg" id="homeExploreStudioBtn">See the example graph</button>
+            <button type="button" class="btn btn-secondary scrolly-cta-lg" id="homeExploreStudioBtn">See the example map</button>
             <a class="btn btn-ghost scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Overview (PDF)</a>
           </div>
           <div class="scrolly-metrics-row" id="homeLiveMetrics"></div>
@@ -264,16 +264,16 @@
             </details>
             <button class="btn btn-secondary btn-sm" id="resetLayoutBtn" title="Forget where you dragged nodes and arrange them again">Re-arrange</button>
             <button class="btn btn-secondary btn-sm" id="graphFullscreenBtn" title="Show the map on the whole screen (Esc to leave)">Full screen</button>
-            <button class="info-btn" data-info-key="constellation" aria-label="About Evidence Graph">i</button>
+            <button class="info-btn" data-info-key="constellation" aria-label="About the Evidence Map">i</button>
           </div>
         </div>
-        <p class="view-subtitle">Click a node to see where it comes from, click it again to open the source. Drag it to move it. Click empty space or press Esc to see the whole map again.</p>
+        <p class="view-subtitle">Click a shape or a line to see where it comes from, click it again to open the page. Drag a shape to move it. Click empty space or press Esc to see the whole map again.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
             <div id="graphContainer" class="graph-container">
               <div class="graph-fs-bar">
-                <span class="graph-fs-title">Explore Graph</span>
+                <span class="graph-fs-title">Evidence Map</span>
                 <div class="segmented" role="group" aria-label="What sits in the middle of the map">
                   <button class="seg-btn" data-fs-arrange="hypotheses">Hypotheses in the middle</button>
                   <button class="seg-btn" data-fs-arrange="documents">Documents in the middle</button>
@@ -1032,7 +1032,7 @@
             <ol class="help-steps">
               <li><button type="button" class="link-btn" data-goto-view="dms">1 Collect &amp; Read</button> Add documents, search them, open them and link paragraphs to hypotheses.</li>
               <li><button type="button" class="link-btn" data-goto-view="ach">2 Hypotheses</button> Write hypotheses with a condition that would prove them wrong, and compare them.</li>
-              <li><button type="button" class="link-btn" data-goto-view="constellation">3 Explore Graph</button> See how documents, quotes and hypotheses connect.</li>
+              <li><button type="button" class="link-btn" data-goto-view="constellation">3 Evidence Map</button> See how documents, quotes and hypotheses connect.</li>
               <li><button type="button" class="link-btn" data-goto-view="linter">4 Check</button> Code checks quotes, numbers and rules, without AI.</li>
               <li><button type="button" class="link-btn" data-goto-view="radar">5 Challenge &amp; Team</button> Let others challenge your hypotheses and plan next steps.</li>
             </ol>
