@@ -13,10 +13,9 @@ measures the rendered page keeps it from coming back.
 
 A living standard, not a fixed law (owner, 2026-12-06): the point is that the platform is
 consistent. When a screen needs a pattern these rules do not allow, change the rule here and in
-the audit in the same change, then use the new pattern everywhere it fits. Example under
-discussion: "words only" in buttons (§ no-emoji-in-controls) exists because emoji render
-differently on every system; icons from one shared SVG set next to a word would be a valid
-change of this rule, applied to the whole platform at once.
+the audit in the same change, then use the new pattern everywhere it fits. Controls may carry
+icons from the platform's single shared 1.6 px stroke SVG set (`ui-icon`) paired with plain
+words; system emojis remain forbidden (`§ no-emoji-in-controls`).
 
 ## 1. Tokens: the only allowed values
 
@@ -33,6 +32,8 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 | `--r-box` | 12 px | cards, dialogs, drawers, popovers |
 | `--control-h` | 38 px | minimum height of buttons and fields |
 | `--space-1 … --space-7` | 4 · 8 · 12 · 16 · 24 · 32 · 48 px | all gaps and padding |
+| `--serif` | Georgia, "Times New Roman", serif | verbatim page excerpts (`.hc-excerpt`) and Home Hero accent only |
+| `--dot-grid` | `rgba(...)` optical dot plate | subtle 16 px coordinate grid on hero & visual stage backgrounds |
 
 - **[audit] type-scale** Text renders in one of the five sizes. Only the Home headline is exempt
   and marked `data-ds="hero"`.
@@ -62,8 +63,24 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] one-primary** A card, dialog or drawer has at most one primary (blue) button: the
   action the user most likely wants. Everything else is secondary or ghost.
 - **[audit] button-width** A primary button keeps its natural width. No full-width bars on desktop.
-- **[audit] no-emoji-in-controls** Headings, buttons, tabs and summaries carry words only.
-  Status marks (✓, ✗) inside result text are fine.
+- **[audit] no-emoji-in-controls** Headings, buttons, tabs and summaries carry plain words
+  (optionally paired with a shared `<svg class="ui-icon" aria-hidden="true">` icon). Emoji are
+  never allowed in controls. Status marks (✓, ✗) inside result text are fine.
+- **[audit] icon-aria-hidden** Every `<svg class="ui-icon">` inside a button, tab, summary or
+  heading carries `aria-hidden="true"` so screen readers read only the label, and lives in its own
+  element so `::before` stays free for the busy spinner (`runBusy()`).
+- **Shared button archetypes** Keep human, AI and verification actions visually distinct:
+  `.btn-primary` for the single primary human-authored action per card/dialog (e.g., *Add my hypothesis*);
+  `.btn-ai` for AI-assisted proposal actions (calm violet-tinted border + 4-point Discovery Star SVG,
+  hover shimmer only; combined as `.btn-primary.btn-ai` when AI generation is the main submit of a
+  dialog); `.btn-verify` for deterministic code checks (emerald-tinted border + shield SVG);
+  `.btn-upload-intake` for document-intake actions (*Add your documents*, *Choose files…*) using a
+  20 px miniature intake ring + page icon (`.upload-intake-emblem`, disabled under
+  `prefers-reduced-motion: reduce`).
+- **Accessible status graphics (WCAG 1.4.1)** The Evidence Balance (Waage) icon in 16 px controls
+  is monochrome (`currentColor`). Larger 4-state Balances on cards, ranking tiles and Home Hero
+  always encode state by physical tilt, weight size and shape marks (`?`, `✓`, `=`, `✕`) so
+  meaning holds in greyscale without relying on colour alone.
 - Labels are verbs that say what happens: "Create and open", "Check again", "Queue task". Avoid
   "Submit", "OK" and "Go".
 - **Waiting [verify-ui]** Every control that starts asynchronous work shows a spinner and a working

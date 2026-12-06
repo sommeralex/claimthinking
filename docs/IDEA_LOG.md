@@ -858,6 +858,20 @@
 
 ---
 
+## 2026-12-06 — Evidence Balance (Waage) chosen over Prism; shape-first accessibility; Upload Option A chosen
+
+- **Date:** 2026-12-06
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `visual-identity`, `evidence-balance`, `accessibility`, `wcag`, `upload-buttons`, `decision`
+- **User Prompt / Core Idea:** Rejected the Prism metaphor ("not understandable at all") and chose the **Balance / Fulcrum (Waage)** ("most understandable; legal association is fine"). Pointed out a physical contradiction in the first draft (the smaller green circle sat lower than the larger red circle) and proposed expanding the Balance for refuted hypotheses so the heavy contradicting weight rests down onto the triangle fulcrum. Asked whether symbols should be static or interactive/data-driven, and flagged the accessibility risk if icons rely on red/green dots. Confirmed **Option A (Micro-Intake Core)** for upload buttons (`CT-B56`) and asked which remaining design choices actually need owner input.
+- **Synthesis & Architectural Implications:**
+  - **Balance physics & accessibility solve two problems at once:** Because heavier weights tip downward (`Supported` → left `+` pan heavier & lower with `✓`; `Refuted` → heavy `✕` block resting down onto the triangle base; `Contested` → level tension with `=`; `Untested` → flat dashed beam with `?`), **tilt angle + block size + symbol (`✓ / = / ? / ✕`) communicate status without relying on colour** (WCAG 1.4.1).
+  - **Clean static vs. interactive split:** `16 px` buttons and navigation use a single-colour (`currentColor`) static balance silhouette (never shrinking red/green dots into unreadable pixels). Larger Hypothesis Cards, ACH Ranking tiles, and Home Hero use the data-driven 4-state Balance. Map nodes in *3 Evidence Map* already have shape marks (`statusMarkSvg`: `✓`, `=`, `?`, slash, dashed ring) from CT-B35 and can either keep those crisp ID-sized circles or adopt a mini balance indicator.
+  - **Upload buttons (`CT-B56`):** Locked in Option A (*Micro-Intake Core* with gentle inward ripple).
+- **Status / Linked Files:** `planned` — **CT-B55**, **CT-B56** updated in [`FEATURES.md`](FEATURES.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

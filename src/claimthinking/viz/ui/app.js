@@ -10,7 +10,7 @@
     ach: [
       "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
       "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
-      "Combine into new: pick two or more hypotheses or verified findings and, if you like, add your own idea. The AI proposes new hypotheses that connect them; the app checks each proposal without AI (only your items, only verified quotes, a test that could prove it wrong) and you accept, edit or reject it. Accepted proposals start as untested.",
+      "Generate hypotheses (combine & propose): pick two or more hypotheses or verified findings and, if you like, add your own idea. The AI proposes new hypotheses that connect them; the app checks each proposal without AI (only your items, only verified quotes, a test that could prove it wrong) and you accept, edit or reject it. Accepted proposals start as untested.",
       "Compare (ACH) follows Richards Heuer's Analysis of Competing Hypotheses: hypotheses are ranked by fewest contradictions, not by most support, because supporting evidence is easy to find for almost any idea. Untick a row there to see what happens without that piece of evidence.",
     ],
     linter:
@@ -89,6 +89,64 @@
     const f = docFormat(p);
     return `<span class="badge badge-format" title="File type: ${esc(f.label)}">${esc(f.tag)}</span>`;
   };
+  // Shared 1.6 px stroke SVG icon registry (docs/UI_GUIDELINES.md). Always aria-hidden="true" inside controls.
+  const UI_ICON_BODY = {
+    balance: `<path d="M6.8 15 L9 9.8 L11.2 15 Z"/><path d="M2.5 11.2 L15.5 6.8"/><circle cx="4.2" cy="7.8" r="1.7" fill="currentColor" stroke="none"/>`,
+    ai_spark: `<path d="M9 1.5 L10.3 6.2 L15 7.5 L10.3 8.8 L9 13.5 L7.7 8.8 L3 7.5 L7.7 6.2 Z" fill="currentColor" stroke="none"/><path d="M14.5 11 L15.1 13.1 L17.2 13.7 L15.1 14.3 L14.5 16.4 L13.9 14.3 L11.8 13.7 L13.9 13.1 Z" fill="currentColor" stroke="none" opacity="0.78"/>`,
+    pen: `<path d="M12.5 2.8 L15.2 5.5 L6.8 13.9 L3.2 14.8 L4.1 11.2 Z"/>`,
+    shield_check: `<path d="M9 2 L14.5 4.3 V8.8 C14.5 12.2 12.1 14.6 9 15.6 C5.9 14.6 3.5 12.2 3.5 8.8 V4.3 Z"/><path d="M6.5 8.9 L8.3 10.7 L11.7 7.1"/>`,
+  };
+  function uiIconSvg(name, extraCls = "", size = 16) {
+    const body = UI_ICON_BODY[name];
+    if (!body) return "";
+    const isFill = name === "ai_spark";
+    return `<svg class="ui-icon ${extraCls}" viewBox="0 0 18 18" width="${size}" height="${size}" ${isFill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">${body}</svg>`;
+  }
+
+  // Physically accurate, colour-independent 4-state Evidence Balance (CT-B55, WCAG 1.4.1):
+  // heavier evidence tips down; refuted hypotheses rest a heavy contradiction block on the triangle base.
+  function balanceVisualSvg(status, opts = {}) {
+    const st = String(status || "open").toLowerCase();
+    const w = opts.width || (opts.compact ? 40 : 108);
+    const h = opts.height || (opts.compact ? 30 : 80);
+    const label = opts.ariaLabel || `Evidence balance: ${st}`;
+    const hidden = opts.ariaHidden ? 'aria-hidden="true"' : `role="img" aria-label="${esc(label)}"`;
+    let inner = "";
+    if (st === "supported") {
+      inner = `<path d="M46 72 L55 48 L64 72 Z" fill="var(--bg-surface)" stroke="var(--good)" stroke-width="2.2" stroke-linejoin="round"/>
+        <line x1="20" y1="57" x2="90" y2="37" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="27" cy="43" r="10.5" fill="var(--good)"/>
+        <path d="M23 43.2 L25.8 46 L31.2 40.2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="84" cy="27" r="5.5" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="2 2"/>`;
+    } else if (st === "refuted") {
+      inner = `<line x1="16" y1="72" x2="98" y2="72" stroke="var(--border)" stroke-width="1.5"/>
+        <path d="M46 72 L55 48 L64 72 Z" fill="var(--bg-surface)" stroke="var(--bad)" stroke-width="2.2" stroke-linejoin="round"/>
+        <line x1="20" y1="28" x2="92" y2="68" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="24" cy="19" r="6" fill="var(--good-soft)" stroke="var(--good)" stroke-width="1.8"/>
+        <rect x="65" y="43" width="26" height="26" rx="5" fill="var(--bad)"/>
+        <path d="M73 51 L83 61 M83 51 L73 61" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>`;
+    } else if (st === "contested") {
+      inner = `<path d="M46 72 L55 48 L64 72 Z" fill="var(--bg-surface)" stroke="var(--warn)" stroke-width="2.2" stroke-linejoin="round"/>
+        <line x1="20" y1="43" x2="90" y2="51" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="26" cy="32" r="7.5" fill="var(--good-soft)" stroke="var(--good)" stroke-width="2"/>
+        <path d="M23 32 H29 M26 29 V35" stroke="var(--good)" stroke-width="1.8" stroke-linecap="round"/>
+        <rect x="74" y="31" width="18" height="14" rx="3" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="2"/>
+        <path d="M79 38 H87" stroke="var(--warn)" stroke-width="2" stroke-linecap="round"/>`;
+    } else if (st === "untested") {
+      inner = `<path d="M46 72 L55 48 L64 72 Z" fill="var(--bg-surface)" stroke="var(--muted)" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="20" y1="46" x2="90" y2="46" stroke="var(--muted)" stroke-width="2.4" stroke-dasharray="5 3" stroke-linecap="round"/>
+        <circle cx="26" cy="34" r="6.5" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 2"/>
+        <circle cx="84" cy="34" r="6.5" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 2"/>
+        <text x="55" y="24" text-anchor="middle" font-size="13" font-weight="700" fill="var(--muted)">?</text>`;
+    } else {
+      inner = `<path d="M46 72 L55 48 L64 72 Z" fill="var(--bg-surface)" stroke="var(--accent)" stroke-width="2.1" stroke-linejoin="round"/>
+        <line x1="20" y1="46" x2="90" y2="46" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="26" cy="34" r="7" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+        <circle cx="84" cy="34" r="7" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>`;
+    }
+    return `<svg viewBox="0 0 110 80" width="${w}" height="${h}" ${hidden}>${inner}</svg>`;
+  }
+
   // A document is drawn as a page with a folded corner; the small tag names its file type.
   // Centered on (0,0); width 34, height 42 unless a wider tag needs more room.
   function docIconSvg(tag, extraCls = "") {
@@ -1675,8 +1733,11 @@
           <div class="profiles-stack" style="margin-top:8px;">
             ${hyps.map((h, i) => `
               <div class="profile-card">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                  <strong>${esc(h.title || h.id)}</strong>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div class="ach-rank-main">
+                    <span class="ach-rank-balance">${balanceVisualSvg(h.status || (i === 0 ? "supported" : "contested"), { compact: true, ariaHidden: true })}</span>
+                    <strong>${esc(h.title || h.id)}</strong>
+                  </div>
                   <span class="badge ${i === 0 ? "badge-success" : "badge-warn"}">${i === 0 ? "Fewest Conflicts" : "Needs Testing"}</span>
                 </div>
                 <div class="muted" style="font-size:12px;margin-top:3px;">Requires a concrete observation that could disprove it before counting as strong.</div>
@@ -2803,7 +2864,7 @@
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <button type="button" class="btn btn-secondary btn-sm" data-hyp-card="${esc(hyp.id)}">Open full card</button>
         <button type="button" class="btn btn-primary btn-sm" data-edit-hyp="${esc(hyp.id)}">Edit / Consequence Check →</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">Reflect / Challenge (Local AI)</button>
+        <button type="button" class="btn btn-ai btn-sm" data-reflect-type="hypothesis" data-reflect-id="${esc(hyp.id)}">${uiIconSvg("ai_spark", "ui-icon-ai", 15)}<span>Reflect / Challenge (Local AI)</span></button>
       </div>
       ${!hyp.counter_evidence_checked ? `<div class="quote-box quote-bad"><strong>UNTESTED:</strong> No counter-evidence check yet.</div>` : ""}
 
@@ -3374,13 +3435,20 @@
 
     openModal(`${h.id} · ${h.title}`, `
       <div class="hyp-card">
-        <div class="hc-badges">
-          <span class="badge ${stCls}">${esc(h.status)}</span>
-          <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}"><span class="term" data-term="tlp">${esc(h.tlp)}</span></span>
-          <span class="badge badge-muted">version ${esc(h.version || 1)}</span>
-          ${h.competing_group ? `<span class="badge badge-info">competes in “${esc(h.competing_group)}”</span>` : ""}
+        <div class="hyp-card-top">
+          <div class="hyp-card-top-text">
+            <div class="hc-badges">
+              <span class="badge ${stCls}">${esc(h.status)}</span>
+              <span class="badge ${h.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}"><span class="term" data-term="tlp">${esc(h.tlp)}</span></span>
+              <span class="badge badge-muted">version ${esc(h.version || 1)}</span>
+              ${h.competing_group ? `<span class="badge badge-info">competes in “${esc(h.competing_group)}”</span>` : ""}
+            </div>
+            <p class="hc-statement">${esc(h.statement)}</p>
+          </div>
+          <div class="hyp-card-balance" title="Evidence balance: ${esc(h.status)}">
+            ${balanceVisualSvg(h.status, { width: 102, height: 74, ariaHidden: true })}
+          </div>
         </div>
-        <p class="hc-statement">${esc(h.statement)}</p>
         <div class="hc-provenance">
           <div><span class="muted">Created by</span> <strong>${esc(h.author || "unknown")}</strong> · ${h.created_at ? fmtDate(h.created_at) : "before history tracking"}</div>
           ${h.updated_at || h.last_edited_by ? `<div><span class="muted">Last change</span> <strong>${esc(h.last_edited_by || h.author || "unknown")}</strong> · ${fmtDate(h.updated_at)}${h.change_note ? ` — “${esc(h.change_note)}”` : ""}</div>` : ""}
@@ -3402,7 +3470,7 @@
         <div class="toolbar-group hc-actions">
           <button type="button" class="btn btn-primary btn-sm" data-hc-edit="${esc(h.id)}">${isOwn ? "Edit" : "Clone into this project"}</button>
           <button type="button" class="btn btn-secondary btn-sm" data-hc-conseq="${esc(h.id)}">What depends on it?</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-hc-ai="${esc(h.id)}">Ask AI about it</button>
+          <button type="button" class="btn btn-ai btn-sm" data-hc-ai="${esc(h.id)}">${uiIconSvg("ai_spark", "ui-icon-ai", 15)}<span>Ask AI about it</span></button>
         </div>
       </div>`, true);
 
@@ -3561,8 +3629,8 @@
         <div id="combineResult" aria-live="polite"></div>
         <div class="form-actions">
           <button type="button" class="btn btn-ghost btn-sm" id="combineCancelBtn">Cancel</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="combineOwnBtn">Write my own</button>
-          <button type="submit" class="btn btn-primary btn-sm" id="combineAskBtn">Ask AI for proposals</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="combineOwnBtn">${uiIconSvg("pen", "", 15)}<span>Write my own</span></button>
+          <button type="submit" class="btn btn-primary btn-ai btn-sm" id="combineAskBtn">${uiIconSvg("ai_spark", "ui-icon-ai", 15)}<span>Generate AI proposals</span></button>
         </div>
       </form>`, false, "form");
     const form = inModal("combineForm");
@@ -3789,9 +3857,14 @@
       ? ranked.map((h, idx) => {
           const c = liveCounts[h.id];
           const cls = c.contradictions > minContra ? "eliminated" : idx === 0 ? "leading" : "";
+          const fullHyp = (ws.hypotheses || []).find((x) => x.id === h.id);
+          const balState = (fullHyp && fullHyp.status) || (c.contradictions > minContra ? "refuted" : c.contradictions > 0 ? "contested" : c.supports > 0 ? "supported" : "open");
           return `
             <div class="ach-rank-card ${cls}" data-hyp-card="${esc(h.id)}" role="button" tabindex="0" title="Open the full card">
-              <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+              <div class="ach-rank-main">
+                <span class="ach-rank-balance">${balanceVisualSvg(balState, { compact: true, ariaHidden: true })}</span>
+                <strong>${esc(h.id)} · ${esc(h.title)}</strong>
+              </div>
               <span class="badge ${c.contradictions === 0 ? "badge-success" : "badge-danger"}" title="${c.contradictions} verified quote(s) speak against it">${againstLabel(c.contradictions)}</span>
             </div>`;
         }).join("")
@@ -3848,7 +3921,7 @@
           <th class="num"><span class="term" data-term="contradiction" role="button" tabindex="0">Quotes against</span></th>
           <th class="num"><span class="visually-hidden">Actions</span></th>
         </tr></thead><tbody>${fullHyps.map(rowHtml).join("")}</tbody></table>`
-      : `<div class="profile-card"><div class="muted">This project has no hypotheses yet. Click <strong>+ New Hypothesis</strong> to write your first testable idea.</div></div>`;
+      : `<div class="profile-card empty-state-box">${balanceVisualSvg("untested", { width: 92, height: 68, ariaHidden: true })}<div class="muted">This project has no hypotheses yet. Click <strong>Add my hypothesis</strong> to write your first testable idea, or <strong>Generate hypotheses</strong> to ask AI.</div></div>`;
 
     const list = $("hypothesesOverviewList");
     const closeMenus = () => list.querySelectorAll("details.row-menu[open]").forEach((d) => (d.open = false));
@@ -4016,7 +4089,7 @@
             <div class="finding-foot">${open}<span class="muted mono" style="font-size:12px;">Rule: ${esc(i.code)}</span></div>
           </details>`;
         }).join("")
-      : `<p class="muted">No findings in this filter.</p>`;
+      : `<div class="empty-state-box">${uiIconSvg("shield_check", "view-heading-icon", 30)}<div class="muted">No findings in this filter.</div></div>`;
     $("linterIssuesList").querySelectorAll("[data-open-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.openClaim)));
   }
 
