@@ -1820,11 +1820,15 @@
       const cell = (v) => (v === "-" ? `<td class="usp-cell usp-none" aria-label="not offered">–</td>` : `<td class="usp-cell">${esc(v)}</td>`);
       $("homeComparisonTable").innerHTML = `
         <thead><tr><th class="usp-dim usp-stick-1">What you can do <span class="muted" style="font-weight:400;">(click a row for details)</span></th><th class="usp-cell usp-ours usp-stick-2">Claimthinking</th>${others.map((c) => `<th class="usp-cell">${esc(c)}</th>`).join("")}</tr></thead>
-        <tbody>${(usp.rows || []).map((row) => {
+        <tbody>${(usp.rows || []).map((row, idx, all) => {
+          // A heading row starts each group (shown in the order docs/FEATURES.md gives).
+          const groupHead = row.group && (idx === 0 || all[idx - 1].group !== row.group)
+            ? `<tr class="usp-group-row"><th scope="rowgroup" colspan="2" class="usp-stick-1 usp-group-name">${esc(row.group)}</th><td colspan="${others.length}" class="usp-group-fill"></td></tr>`
+            : "";
           const vals = row.values || [];
           const ours = vals[vals.length - 1] || "";
           const next = row.release === "next_release";
-          return `
+          return `${groupHead}
           <tr class="${next ? "usp-next" : ""}">
             <td class="usp-dim usp-stick-1">
               <details class="usp-details">

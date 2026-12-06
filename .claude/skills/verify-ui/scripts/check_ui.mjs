@@ -229,6 +229,7 @@ await evaluate(`location.hash = "#home"`);
 await sleep(800);
 await evaluate(`document.getElementById("homeComparisonTable").scrollIntoView({ block: "center" })`);
 await sleep(300);
+await expect("the comparison is grouped and leads with working on the map", `(() => { const g = [...document.querySelectorAll("#homeComparisonTable .usp-group-name")].map((x) => x.textContent); return g.length >= 4 && /map/i.test(g[0]) && g[g.length - 1] === "Basics"; })()`);
 await expect("Claimthinking is the second column of the comparison", `(() => { const th = document.querySelectorAll("#homeComparisonTable thead th"); return th.length > 3 && /Claimthinking/.test(th[1].textContent); })()`);
 await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = "640px"; sc.scrollLeft = 10000; sc.dispatchEvent(new Event("scroll")); })()`);
 await sleep(300);

@@ -670,6 +670,19 @@
 
 ---
 
+## 2026-12-06 — A comparison grouped by what we stress; "knowledge graph" means different things to different researchers
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `comparison`, `home`, `naming`, `positioning`
+- **User Prompt / Core Idea:** "Should our platform stay fixed in the comparison so you can scroll to see the others and keep an overview on one page?" "Shouldn't a product comparison also include basics (open source, which platforms) and group the compared topics into themes, sorted by priority, starting with what we want to stress, such as how you work with our knowledge graph? Scientists understand 'knowledge graph' differently; maybe call it knowledge map. Do most people understand the technical substrate?"
+- **Synthesis & Architectural Implications:**
+  - The capability and Claimthinking columns stay fixed; the other tools scroll sideways (checked in verify-ui). Rows are grouped by `<!-- usp-group -->` lines in FEATURES.md, in priority order: work with the evidence map, trust every statement, private AI on your computer, library and projects, basics (open source, platforms; plus "works without internet"). Basic rows state facts and need no feature ID.
+  - Naming: "knowledge graph" is ambiguous. In computer science and industry it means the technical data model (entities and typed relations in a database, e.g. Wikidata, Google's Knowledge Graph); in education "concept map" (Novak) is the drawn diagram; in evidence synthesis an "evidence map" is an overview of what research exists on a question. Our human-facing view is a map of documents, quotes, hypotheses and how they support or contradict each other. Working name in the comparison: "evidence map"; "knowledge graph" stays reserved for the machine layer (CT-B39). Final name to be decided by the owner.
+- **Status / Linked Files:** built (comparison), naming `open`; [`FEATURES.md`](FEATURES.md) §7, [`project_status.py`](../src/claimthinking/project_status.py), [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

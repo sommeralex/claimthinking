@@ -1447,6 +1447,9 @@ button.privacy-chip:hover {
 .usp-scroll-hint { display: none; margin: 0 0 6px; font-size: var(--fs-1); color: var(--muted); text-align: right; }
 .usp-section:has(.usp-scroll.can-scroll:not(.at-end)) .usp-scroll-hint { display: block; }
 @media (max-width: 720px) { .usp-section { --usp-dim-w: 150px; } }
+/* Group headings in the comparison: the name stays in place while the rest scrolls. */
+.usp-table tr.usp-group-row th, .usp-table tr.usp-group-row td { background: var(--bg-sunken); border-bottom: 1px solid var(--border); padding-top: 14px; }
+.usp-table .usp-group-name { width: auto; max-width: none; min-width: 0; font-size: var(--fs-2); font-weight: 700; color: var(--ink); text-transform: none; }
 details.scrolly-nerdy-toggle {
   margin-top: 2px;
   padding: 6px 10px;

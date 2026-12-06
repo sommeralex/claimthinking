@@ -52,7 +52,15 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         usp = parse_usp_matrix(features_md)
         statuses = parse_feature_statuses(features_md.read_text(encoding="utf-8"))
         self.assertEqual(usp["columns"][-1], "Claimthinking")
+        # Rows are grouped; the groups keep the order of docs/FEATURES.md and every row has one.
+        self.assertGreaterEqual(len(usp["groups"]), 4)
+        self.assertEqual(usp["groups"][-1], "Basics")
+        self.assertTrue(all(r["group"] in usp["groups"] for r in usp["rows"]))
+        basics = [r for r in usp["rows"] if r["group"] == "Basics"]
+        self.assertTrue(basics and all(r["basic"] and r["release"] == "available" and not r["feature_ids"] for r in basics))
         for row in usp["rows"]:
+            if row["basic"]:
+                continue  # plain facts (licence, platforms, offline use) rest on no feature
             self.assertTrue(row["feature_ids"], f"Row without feature IDs: {row['dimension']}")
             self.assertEqual(row["unknown_ids"], [], f"Row names unknown features: {row['dimension']}")
             self.assertEqual(len(row["values"]), len(usp["columns"]))

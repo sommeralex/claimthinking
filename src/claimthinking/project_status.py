@@ -136,20 +136,33 @@ def parse_usp_matrix(features_path: Path) -> Dict[str, Any]:
         start = next(i for i, ln in enumerate(lines) if ln.lstrip().startswith("###") and USP_HEADING in ln)
     except StopIteration:
         return empty
+    # Rows are grouped by `<!-- usp-group: Name -->` lines placed before them; the groups are
+    # shown in the order they appear, so the table leads with what we want to stress.
     table = []
+    groups: List[str] = []
+    group = ""
     for ln in lines[start + 1:]:
         if ln.lstrip().startswith("###"):
             break
+        gm = re.match(r"\s*<!--\s*usp-group:\s*(.*?)\s*-->", ln)
+        if gm:
+            group = gm.group(1)
+            if group not in groups:
+                groups.append(group)
+            continue
         if ln.strip().startswith("|"):
-            table.append([c.strip() for c in ln.strip().strip("|").split("|")])
+            table.append([c.strip() for c in ln.strip().strip("|").split("|")] + [group])
     if len(table) < 3:
         return empty
-    header = table[0]
+    header = table[0][:-1]
     columns = header[2:-1]
     rows: List[Dict[str, Any]] = []
-    for cells in table[2:]:
+    for row_cells in table[2:]:
+        cells, row_group = row_cells[:-1], row_cells[-1]
         if len(cells) != len(header):
             continue
+        # A "basic" row states plain facts (licence, platforms) and needs no feature behind it.
+        basic = cells[-1].strip().lower() == "basic"
         ids = re.findall(r"CT-B?\d+", cells[-1])
         missing = [i for i in ids if i not in statuses]
         pending = [i for i in ids if statuses.get(i) not in AVAILABLE_STATUSES]
@@ -160,11 +173,14 @@ def parse_usp_matrix(features_path: Path) -> Dict[str, Any]:
                 "values": cells[2:-1],
                 "feature_ids": ids,
                 "unknown_ids": missing,
-                "release": "available" if ids and not pending else "next_release",
+                "release": "available" if basic or (ids and not pending) else "next_release",
+                "group": row_group,
+                "basic": basic,
             }
         )
     return {
         "columns": columns,
+        "groups": groups,
         "rows": rows,
         "exempt": exempt,
         "source": "docs/FEATURES.md",
