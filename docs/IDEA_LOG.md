@@ -596,6 +596,21 @@
 
 ---
 
+## 2026-12-06 — The graph as an open module: share the model, not the drawing; guidelines are a living standard
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `open-source`, `interoperability`, `graph`, `strategy`, `design-system`
+- **User Prompt / Core Idea:** (1) Plan how our graph view, for 2D, 3D and VR, and the way it shows and edits knowledge, could be offered as a framework and open-source module for existing document management systems, and whether we should. (2) The design guidelines may change when needed; the point is one consistent standard. "Buttons must not have graphics" is not a fixed truth; when a rule changes, apply the new pattern across the whole platform. (3) Full screen could not be found, and nodes cannot be added in the graph. (4) A browser button to restart the app instance.
+- **Synthesis & Architectural Implications:**
+  - (1) Plan in `docs/GRAPH_MODULE_PLAN.md` (CT-B36). The valuable part is the epistemic model, not rendering: an open format on existing standards, a headless core with undo and a selection that can always be cleared, replaceable renderers, adapters per host. Main risks: freezing an unstable 2D design, maintenance promises, privacy that cannot be enforced inside foreign hosts, and hosts claiming "verified" without checking (answered with verification records instead of flags).
+  - (2) Written into CLAUDE.md §4.10 (all four copies) and `docs/UI_GUIDELINES.md`. The rule that made me strip a symbol from the Full screen button exists because emoji render differently on every system; a shared SVG icon set next to words would be a legitimate rule change, applied everywhere at once.
+  - (3) Full screen existed only as a symbol button using the browser's full-screen API, which headless Chrome refused, which hides dialogs opened from a node, and which the check never clicked. Rebuilt as a labelled button; the map fills the window and zooms to fit. Adding nodes in the graph is still not built (CT-B29); it is now the first item after CT-B35 in the follow-up prompt.
+  - (4) "Restart the app" is now always in the Tools menu in a source checkout, not only in the outdated-code banner.
+- **Status / Linked Files:** `planned` (CT-B36, CT-B29), fixes committed in b3ad3b7; [`GRAPH_MODULE_PLAN.md`](GRAPH_MODULE_PLAN.md), [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
