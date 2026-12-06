@@ -14,6 +14,7 @@ from claimthinking.project_status import (
     get_project_status_payload,
     parse_feature_rows,
     parse_feature_statuses,
+    parse_guide_ideas,
     parse_pdf_coverage_markdown,
     parse_usp_matrix,
 )
@@ -105,6 +106,23 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         cmp = build_guide_comparison(rows, cov)
         self.assertEqual(cmp["new_counts"]["total"], sum(cmp["new_counts"][s] for s in ("done", "in_progress", "backlog")))
         self.assertGreater(cmp["not_counted_project_items"], 0)
+
+    def test_ideas_from_matthias_are_requirements_with_real_features(self):
+        """Part II-b: every later idea names existing features and says what we do not build."""
+        rows = parse_feature_rows(REPO_ROOT / "docs" / "FEATURES.md")
+        ideas = parse_guide_ideas(REPO_ROOT / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md", rows)
+        self.assertEqual([i["ref"] for i in ideas], ["M1", "M2", "M3"])
+        known = {r["id"] for r in rows}
+        for idea in ideas:
+            self.assertTrue(idea["features"], idea["ref"])
+            self.assertTrue(all(f["id"] in known for f in idea["features"]), idea["ref"])
+            self.assertTrue(idea["wish"] and idea["build"] and idea["not_build"], idea["ref"])
+        # The shared AI never shares a personal subscription; the code keeps blocking that mode.
+        from claimthinking.collab import check_access_mode_policy
+        self.assertFalse(check_access_mode_policy("shared_personal_vm_seat")["allowed"])
+        # Later ideas are not counted as items of the original guide.
+        cov = parse_pdf_coverage_markdown(REPO_ROOT / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md")
+        self.assertFalse(any(it["ref"].startswith("M") for it in cov["items"]))
 
     def test_comparison_table_follows_feature_tracker(self):
         """Home comparison rows are bound to feature IDs; a new feature cannot be forgotten."""

@@ -23,7 +23,7 @@
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
     project: [
       "What is built, what is still missing, and what changed recently.",
-      "Still to build lists every planned feature by topic or as one list, most important first. Built shows what exists. Original guide vs. today compares Matthias Frenzl's first guide with the platform. Git changes and the idea log show recent progress. Everything is read live from docs/FEATURES.md and the repository, so collaborators can check exactly what is built, tested and committed.",
+      "Still to build lists every planned feature by topic or as one list, most important first. Built shows what exists. Original guide vs. today compares Matthias Frenzl's first guide with the platform, and Additional ideas from Matthias lists what he asked for since, as requirements. Git changes and the idea log show recent progress. Everything is read live from docs/FEATURES.md and the repository, so collaborators can check exactly what is built, tested and committed.",
     ],
   };
 
@@ -4966,6 +4966,22 @@
     }).join("");
   }
 
+  /* ---------------- Additional ideas from Matthias (CT-B66 to CT-B68) ---------------- */
+  function renderGuideIdeas(ideas) {
+    state.ideaIndex = new Map(ideas.map((i) => [i.ref, i]));
+    $("guideIdeasTable").innerHTML = `
+      <colgroup><col style="width:72px" /><col /><col style="width:240px" /><col style="width:128px" /></colgroup>
+      <thead><tr><th>Ref</th><th>Idea</th><th>Carried by</th><th>Progress</th></tr></thead>
+      <tbody>${ideas.length ? ideas.map((i) => `
+        <tr>
+          <td class="mono">${esc(i.ref)}</td>
+          <td><button type="button" class="link-title" data-idea-ref="${esc(i.ref)}">${esc(i.idea)}</button></td>
+          <td>${(i.features || []).map((f) => `<button type="button" class="link-btn mono" data-feature-id="${esc(f.id)}">${esc(f.id)}</button>`).join(" · ")}</td>
+          <td><span class="badge ${ROADMAP_STATE[i.state].badge}">${ROADMAP_STATE[i.state].word}</span></td>
+        </tr>`).join("") : `<tr><td colspan="4" class="muted">No additional ideas recorded yet.</td></tr>`}
+      </tbody>`;
+  }
+
   /* ---------------- Original guide vs. today (CT-062) ----------------
      Two bars on one scale: one block per entry, so the lengths can be compared honestly. */
   function renderGuideComparison(cmp) {
@@ -5032,6 +5048,7 @@
     `;
     renderRoadmap();
     renderGuideComparison(ps.guide_comparison || {});
+    renderGuideIdeas(ps.guide_ideas || []);
 
     const catSelect = $("featureCategoryFilter");
     const prevCat = state.featureCategoryFilter;
@@ -6645,6 +6662,20 @@
         <p><span class="badge ${ROADMAP_STATE[f.state || "backlog"].badge}">${esc(ROADMAP_STATE[f.state || "backlog"].word)}</span>${f.priority ? ` <span class="badge badge-muted">Priority: ${esc(PRIORITY_WORD[f.priority] || f.priority)}</span>` : ""} <span class="muted">${esc(f.theme || f.category || "")}</span></p>
         <p>${esc(f.notes || "")}</p>
         ${(f.modules || []).length ? `<div class="section-label">Where in the code</div><p class="mono">${esc(f.modules.join(", "))}</p>` : ""}`);
+      return;
+    }
+    const idea = e.target.closest("[data-idea-ref]");
+    if (idea && state.ideaIndex) {
+      const it = state.ideaIndex.get(idea.dataset.ideaRef);
+      if (!it) return;
+      const clean = (s) => esc(String(s || "").replace(/`/g, ""));
+      openModal(`${it.ref} · ${it.idea}`, `
+        <p><span class="badge ${ROADMAP_STATE[it.state].badge}">${ROADMAP_STATE[it.state].word}</span></p>
+        <div class="section-label">What Matthias wants</div><p>${clean(it.wish)}</p>
+        <div class="section-label">What we build</div><p>${clean(it.build)}</p>
+        <div class="section-label">What we do not build, and why</div><p>${clean(it.not_build)}</p>
+        <div class="section-label">Carried by</div>
+        <p>${(it.features || []).map((f) => `<button type="button" class="link-btn mono" data-feature-id="${esc(f.id)}">${esc(f.id)}</button> <span class="muted">${esc(f.feature)}</span>`).join("<br />")}</p>`);
       return;
     }
     const pdf = e.target.closest("[data-pdf-ref]");

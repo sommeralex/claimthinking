@@ -328,11 +328,11 @@ def parse_pdf_coverage_markdown(doc_path: Path) -> Dict[str, Any]:
     themes: List[str] = []
     for line in text.splitlines():
         stripped = line.strip()
-        if stripped.startswith("## Part II"):
+        if in_part_ii and stripped.startswith("## "):
+            break  # Part II-b (later ideas) and Part III are not guide items
+        if stripped.startswith("## Part II ") or stripped == "## Part II":
             in_part_ii = True
             continue
-        if in_part_ii and stripped.startswith("## Part III"):
-            break
         if not in_part_ii or not stripped.startswith("|"):
             continue
         parts = [p.strip() for p in stripped.strip("|").split("|")]
@@ -362,6 +362,56 @@ def parse_pdf_coverage_markdown(doc_path: Path) -> Dict[str, Any]:
         if it["status"] in counts:
             counts[it["status"]] += 1
     return {"items": items, "counts": counts, "themes": themes}
+
+
+def parse_guide_ideas(doc_path: Path, rows: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Ideas Matthias added after the guide (Part II-b), each with the features that carry it.
+
+    An idea's progress is read from its features in `docs/FEATURES.md`: done when all are done,
+    in progress when any is started or done, otherwise planned.
+    """
+    if not doc_path.exists():
+        return []
+    by_id = {r["id"]: r for r in (rows or [])}
+    header: List[str] = []
+    ideas: List[Dict[str, Any]] = []
+    in_part = False
+    for line in doc_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## Part II-b"):
+            in_part = True
+            continue
+        if in_part and stripped.startswith("## "):
+            break
+        if not in_part or not stripped.startswith("|"):
+            continue
+        parts = [p.strip() for p in stripped.strip("|").split("|")]
+        if parts and parts[0] == "Ref":
+            header = [p.lower() for p in parts]
+            continue
+        ref = re.sub(r"[*_`]", "", parts[0]).strip()
+        if not re.match(r"^M\d+$", ref) or len(parts) != len(header):
+            continue
+        cell = dict(zip(header, parts))
+        fids = re.findall(r"CT-B?\d+", cell.get("features", ""))
+        feats = [
+            {"id": f, "feature": by_id[f]["feature"] if f in by_id else "", "state": by_id[f]["state"] if f in by_id else "backlog"}
+            for f in fids
+        ]
+        states = {f["state"] for f in feats}
+        state = "done" if feats and states == {"done"} else "in_progress" if states & {"in_progress", "done"} else "backlog"
+        ideas.append(
+            {
+                "ref": ref,
+                "idea": cell.get("idea", ""),
+                "wish": cell.get("matthias's wish", ""),
+                "build": cell.get("what we build", ""),
+                "not_build": cell.get("what we do not build", ""),
+                "features": feats,
+                "state": state,
+            }
+        )
+    return ideas
 
 
 def parse_idea_log_headings(idea_path: Path) -> List[Dict[str, str]]:
@@ -506,6 +556,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
             "pdf_coverage": {"items": [], "counts": {"implemented": 0, "partial": 0, "missing": 0, "not_planned": 0, "total": 0}, "themes": []},
             "roadmap": build_roadmap([]),
             "guide_comparison": build_guide_comparison([], {}),
+            "guide_ideas": [],
             "updated_guide_pdf": {
                 "available": False,
                 "filename": "claimthinking-updated-guide-en.pdf",
@@ -556,6 +607,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
         "pdf_coverage": pdf_coverage,
         "roadmap": build_roadmap(all_rows),
         "guide_comparison": build_guide_comparison(all_rows, pdf_coverage),
+        "guide_ideas": parse_guide_ideas(root / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md", all_rows),
         "updated_guide_pdf": updated_guide_pdf,
         "home_sync_status": parse_home_sync_status(features_path, root),
         "usp_comparison": get_competitive_usp_matrix(features_path),

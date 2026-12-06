@@ -911,7 +911,8 @@
             <button class="sub-tab active" data-subpanel="proj-roadmap">1. Still to build</button>
             <button class="sub-tab" data-subpanel="proj-features">2. Built</button>
             <button class="sub-tab" data-subpanel="proj-pdf">3. Original guide vs. today</button>
-            <button class="sub-tab" data-subpanel="proj-git">4. Git changes &amp; idea log</button>
+            <button class="sub-tab" data-subpanel="proj-ideas">4. Additional ideas from Matthias</button>
+            <button class="sub-tab" data-subpanel="proj-git">5. Git changes &amp; idea log</button>
           </div>
 
           <div class="sub-panel active" id="proj-roadmap">
@@ -992,6 +993,17 @@
             <div class="table-scroll mt-md">
               <table class="data-table grid-table" id="pdfCoverageTable"></table>
             </div>
+          </div>
+
+          <div class="sub-panel" id="proj-ideas">
+            <p class="muted">Ideas Matthias Frenzl added after his guide. Each one is written as a requirement, including what we deliberately do not build. Its progress is the progress of the features that carry it. Click an idea for the details.</p>
+            <div class="table-scroll mt-md">
+              <table class="data-table grid-table" id="guideIdeasTable"></table>
+            </div>
+            <details class="learn-more">
+              <summary>Why not share one AI subscription?</summary>
+              <p class="muted">Personal plans of cloud AI services are licensed to one person; sharing one, also through a shared virtual machine, breaks their terms, and providers close such accounts. The team version shares the <em>context</em> instead: one AI that the lab runs itself (or a service whose terms allow several users) knows what the team found and said, and every researcher can still use their own personal subscription for themselves. Full requirements: <code>docs/TEAM_AI_REQUIREMENTS.md</code>.</p>
+            </details>
           </div>
 
           <div class="sub-panel" id="proj-git">

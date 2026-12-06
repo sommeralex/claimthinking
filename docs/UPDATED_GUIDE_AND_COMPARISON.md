@@ -50,6 +50,18 @@ The last column names the Claimthinking features (`docs/FEATURES.md`) that carry
 
 ---
 
+## Part II-b · Additional Ideas From Matthias Frenzl (After the Guide)
+
+Ideas Matthias added after the original guide, recorded on 2026-12-06 from the owner's description, challenged and written as requirements in [`TEAM_AI_REQUIREMENTS.md`](TEAM_AI_REQUIREMENTS.md). The Project page shows them under "Additional ideas from Matthias" (`parse_guide_ideas()`); their progress is the progress of the features in the last column.
+
+| Ref | Idea | Matthias's Wish | What We Build | What We Do Not Build | Features |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **M1** | One shared AI for a research team | Several researchers work with the same AI instance, ideally on one cloud subscription; it keeps the current context and shares it with everyone who signs in to continue, also at the same time. | Share the context, not the seat: signed-in researchers on one project use one AI run by the lab (a local model; official API keys or team plans if the owner agrees). Each request is attributed to a person, the AI only sees what the asker may see, simultaneous questions queue visibly. | One personal subscription shared by several people, directly or through a virtual machine: the provider's terms forbid it, accounts get closed, and the project would carry the risk. Frontier quality stays available through each researcher's own subscription (editor hand-off). | CT-B14, CT-B66, CT-B22 |
+| **M2** | Team chat with the AI inside the platform | Researchers on different computers chat about the same project, and the AI knows the conversation. | A chat per project on the lab's shared server; the AI answers when addressed, with checked quotes; a message can become a note or a hypothesis candidate; messages are stored as plain text in the project and never leave the lab server. | An AI that answers every message (cost, noise, and researchers should think first). Synchronised personal apps come later (CT-B15). | CT-B14, CT-B67 |
+| **M3** | An agent in Slack or Discord | An agent in Slack or Discord that follows the researchers' conversation. | Optional bridge after M2: the bot reads only messages addressed to it in connected channels and sends only published (TLP:CLEAR) content to these cloud services. | A bot that reads the whole workspace: colleagues did not agree to it (GDPR), and Slack and Discord store everything on their servers. | CT-B68 |
+
+---
+
 ## Part III · Updated System Guide (Claimthinking v0.2 Architecture & Usage)
 
 ### 1. From Personal Script to Collaborative, Privacy-First Workbench
