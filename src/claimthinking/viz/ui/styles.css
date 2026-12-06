@@ -1526,6 +1526,11 @@ details.scrolly-nerdy-toggle > summary {
 .copilot-msg.assistant.is-offline {
   border-left: 3px dashed var(--warn);
 }
+.doc-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.doc-page-gap { color: var(--muted); padding: 0 2px; }
+.doc-page-jump { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2); color: var(--ink-2); }
+.doc-page-input { width: 84px; min-height: var(--control-h); }
+.doc-page-count { font-size: var(--fs-2); }
 .doc-page-pills {
   display: flex;
   gap: 6px;

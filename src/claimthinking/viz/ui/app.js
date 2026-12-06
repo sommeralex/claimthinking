@@ -4950,6 +4950,29 @@
     }
   }
 
+  // Page choice in the reader. A short document shows one button per page; a long one (a book
+  // with hundreds of pages) shows Previous / Next, the first, nearby and last pages, and a field to
+  // jump to any page, instead of a wall of buttons (owner, 2026-12-06).
+  function readerPagerHtml(pages, cur, PART) {
+    const pill = (n) => `<button type="button" class="doc-page-pill${n === cur ? " active" : ""}" data-doc-pg="${n}"${n === cur ? ' aria-current="page"' : ""}>${PART} ${n}</button>`;
+    if (pages.length <= 12) return `<div class="doc-page-pills" style="margin:0;">${pages.map((pg) => pill(pg.page)).join("")}</div>`;
+    const nums = pages.map((pg) => pg.page);
+    const i = Math.max(0, nums.indexOf(cur));
+    const show = [...new Set([0, i - 2, i - 1, i, i + 1, i + 2, nums.length - 1])].filter((k) => k >= 0 && k < nums.length).sort((a, b) => a - b);
+    let items = "", last = -1;
+    show.forEach((k) => { if (last >= 0 && k > last + 1) items += `<span class="doc-page-gap" aria-hidden="true">…</span>`; items += pill(nums[k]); last = k; });
+    const prev = i > 0 ? nums[i - 1] : null, next = i < nums.length - 1 ? nums[i + 1] : null;
+    return `<nav class="doc-pager" aria-label="${PART}s">
+        <button type="button" class="btn btn-secondary btn-sm"${prev === null ? " disabled" : ` data-doc-pg="${prev}"`}>Previous</button>
+        <div class="doc-page-pills" style="margin:0;">${items}</div>
+        <button type="button" class="btn btn-secondary btn-sm"${next === null ? " disabled" : ` data-doc-pg="${next}"`}>Next</button>
+        <label class="doc-page-jump"><span>Go to ${PART.toLowerCase()}</span>
+          <input type="number" class="doc-page-input" min="${nums[0]}" max="${nums[nums.length - 1]}" value="${cur}" aria-label="Go to ${PART.toLowerCase()} (${nums[0]} to ${nums[nums.length - 1]})" />
+        </label>
+        <span class="muted doc-page-count">of ${nums[nums.length - 1]}</span>
+      </nav>`;
+  }
+
   async function openDocumentReaderModal(paperId, activePage = 1, highlightQuote = "", opts = {}) {
     const ws = state.workspace || { papers: [], claims: [], hypotheses: [] };
     const paper = (ws.papers || []).find((p) => p.id === paperId);
@@ -5206,9 +5229,7 @@
         <h3 style="margin:0 0 8px;">${esc(paper.title)}</h3>
         ${isImage ? "" : originRibbonHtml}
         ${isImage ? "" : `<div class="reader-toolbar">
-          <div class="doc-page-pills" style="margin:0;">
-            ${pages.map((pg) => `<button type="button" class="doc-page-pill${pg.page === curPgObj.page ? " active" : ""}" data-doc-pg="${pg.page}">${PART} ${pg.page}</button>`).join("")}
-          </div>
+          ${readerPagerHtml(pages, curPgObj.page, PART)}
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary btn-sm" data-doc-copilot="reflect">Reflect ${PART} ${curPgObj.page} (AI)</button>
             <button type="button" class="btn btn-secondary btn-sm" data-doc-ach="1">Hypothesis Matrix →</button>
@@ -5469,6 +5490,19 @@
     mb.querySelectorAll("[data-doc-pg]").forEach((btn) => {
       btn.addEventListener("click", () => openDocumentReaderModal(paper.id, Number(btn.dataset.docPg || 1), "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp }));
     });
+    const pageInput = mb.querySelector(".doc-page-input");
+    if (pageInput) {
+      const go = () => {
+        const want = Number(pageInput.value);
+        if (!Number.isFinite(want)) return;
+        // Pages without text are not in the list: go to the nearest page that has text.
+        const target = pages.reduce((best, pg) => (Math.abs(pg.page - want) < Math.abs(best - want) ? pg.page : best), pages[0].page);
+        if (target !== curPgObj.page) openDocumentReaderModal(paper.id, target, "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+        else pageInput.value = String(target);
+      };
+      pageInput.addEventListener("change", go);
+      pageInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+    }
     mb.querySelectorAll("[data-doc-jump-claim]").forEach((btn) => {
       btn.addEventListener("click", () => openClaimProofModal(btn.dataset.docJumpClaim));
     });

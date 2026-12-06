@@ -639,6 +639,21 @@
 
 ---
 
+## 2026-12-06 — Information density as a measured strength; relations as entities; one knowledge graph behind the picture
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `semantic-zoom`, `density`, `relations`, `knowledge-graph`, `vectors`, `ai-role`, `reader`
+- **User Prompt / Core Idea:** (1) "The graph looks very dense. Shouldn't we allow zoom that shows or hides information by zoom level? Couldn't the right information density be an extremely good quality mark and unique strength of our graph? A live AI could help, optionally." (2) "When I click a node, its links should become wider so I can click the link itself and describe the relation between connected documents as an entity of its own." (3) "How can this graph for human users be kept in the background as one or more knowledge graphs machines work with well: vector database, knowledge graph, NoSQL and so on." (4) In the reader of a 636-page PDF: "what is this supposed to show?" (a wall of 636 page buttons).
+- **Synthesis & Architectural Implications:**
+  - (1) Density can be our strength only if it is measured and checked like the word budget, and only if reducing it never hides counter-evidence: hiding inconvenient links would build confirmation bias into the tool. Rule proposed: contradictions are never hidden, hidden things are always counted, code (not AI) decides what is shown. AI may translate questions into deterministic lenses, caption groups (marked unchecked) or propose unreviewed links.
+  - (2) Relations get stable IDs, a card with their basis (quote and page), and their own Markdown file when described; document-to-document types come from CiTO so they mean the same outside our app.
+  - (3) One typed graph built from the vault, several projections (map, JSON-LD, SQLite, optional RDF store, optional vectors). Rejected for now: a graph database server and a NoSQL store (installation burden, offline promise, a new place for TLP:RED to leak). Vectors carry the privacy level of their text, because text can be partly recovered from embeddings.
+  - (4) A per-page button list does not scale; long documents now get Previous / Next, first, nearby and last pages and a "Go to page" field.
+- **Status / Linked Files:** `planned` (CT-B37, CT-B38, CT-B39), reader pager built; [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md), [`app.js`](../src/claimthinking/viz/ui/app.js).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

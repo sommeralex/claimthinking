@@ -27,6 +27,8 @@ That model, plus a way to see and edit it, is the module. The rendering is a rep
 
 **Recommendation:** yes, in stages, with a clear trigger for going public: one real external system that wants to use it, and the 2D graph accepted by the owner.
 
+Information density, relations as their own items and the knowledge graph behind the picture are planned in [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md) (CT-B37 to CT-B39); the module's core (§2.2) should carry the zoom levels and the relation model from the start.
+
 ## 2. What the module consists of
 
 ```
