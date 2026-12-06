@@ -792,7 +792,7 @@
   - Biggest risk is false safety: a closed key while the vault sits in iCloud Drive or Dropbox would be worse than no key. "Sealed" therefore needs every check to pass; anything unknown shows "Not checked".
   - A cloud-synced vault folder is a TLP:RED leak the app cannot see today; detecting it (known sync paths) is the most valuable part of this feature.
   - The key is the first icon in a control, so the "words only" rule in `docs/UI_GUIDELINES.md` must change together with the audit (owner rule §4.10), with one shared SVG set and the icon next to a word.
-  - Open owner decision: merge the existing private-items chip into the key's popover (one privacy control in the top bar), or keep both.
+  - Owner decision (2026-12-06): the vault key replaces the private-items chip; the count of private items moves into the key's popover, so the top bar keeps one privacy control. Rejected: two badges side by side (competing signals), and key plus count in the bar (more text in the calmest place of the screen).
 - **Status / Linked Files:** `planned` — CT-B54 (extends CT-B53) in [`FEATURES.md`](FEATURES.md).
 
 ---
