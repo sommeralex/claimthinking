@@ -611,6 +611,20 @@
 
 ---
 
+## 2026-12-06 — A restart must never guess the research folder
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `restart`, `vault`, `failure-mode`, `dev-tooling`
+- **User Prompt / Core Idea:** After a restart with `scripts/restart_app.py` the app suddenly showed an empty project. The old server had been started without `--vault` when the default was still the example project; the script copied only the explicit options and the app came back with today's default `~/Claimthinking`. Owner: repair the script so it always passes an explicit path and stops when it cannot determine it for sure.
+- **Synthesis & Architectural Implications:**
+  - A default is a property of the code version and environment at start time, not of the command line. Any tool that "starts the same thing again" must record the resolved value, not the arguments that produced it.
+  - The server now writes the absolute vault path into its run file and into its own restart command; the script refuses to stop anything when the folder is unknown or missing. Failing loudly before stopping is cheaper than a silently empty app that makes a researcher think their work is gone.
+  - Starting without `--vault` still opens `~/Claimthinking` (by design: uploads must not land in the Git tree); the script now prints which folder it uses.
+- **Status / Linked Files:** `verified` (CT-054 fix); [`scripts/restart_app.py`](../scripts/restart_app.py), [`devmode.py`](../src/claimthinking/devmode.py), [`test_devmode.py`](../tests/test_devmode.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

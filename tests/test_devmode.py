@@ -158,6 +158,79 @@ class RestartScriptTests(unittest.TestCase):
             ["--vault", "/new", "serve", "--port", "1"],
         )
 
+    # The 2026-12-05 incident: an app started without --vault under an older default was restarted
+    # into the new, empty default folder without any warning.
+    def _run(self, argv, command, record=None, cwd="/somewhere"):
+        with mock.patch.object(self.mod, "listening_pid", return_value=4242), \
+             mock.patch.object(self.mod, "process_command", return_value=command), \
+             mock.patch.object(self.mod, "read_run_file", return_value=record), \
+             mock.patch.object(self.mod, "process_cwd", return_value=cwd), \
+             mock.patch.object(self.mod, "stop", return_value=True) as stop, \
+             mock.patch.object(self.mod.os, "chdir"), \
+             mock.patch.object(self.mod.os, "execve") as execve:
+            code = self.mod.main(argv)
+        return code, stop, execve
+
+    def test_app_started_without_vault_is_not_restarted_into_a_guessed_folder(self):
+        code, stop, execve = self._run(["--port", "8765"], "/usr/bin/Python -m claimthinking serve --port 8765")
+        self.assertEqual(code, 1)
+        stop.assert_not_called()
+        execve.assert_not_called()
+
+    def test_stop_alone_does_not_need_the_folder(self):
+        code, stop, execve = self._run(["--port", "8765", "--stop"], "/usr/bin/Python -m claimthinking serve --port 8765")
+        self.assertEqual(code, 0)
+        stop.assert_called_once()
+        execve.assert_not_called()
+
+    def test_relative_vault_from_the_process_list_becomes_absolute(self):
+        code, _, execve = self._run(
+            ["--port", "8765"],
+            "/usr/bin/Python -m claimthinking --vault examples/exoplanet_vault serve --port 8765",
+            cwd=str(REPO_ROOT),
+        )
+        self.assertEqual(code, 0)
+        cmd = execve.call_args[0][1]
+        self.assertEqual(cmd[cmd.index("--vault") + 1], str(DEMO_VAULT.resolve()))
+        self.assertEqual(cmd.count("--vault"), 1)
+
+    def test_vault_named_in_the_run_file_wins(self):
+        record = {"argv": ["/usr/bin/python3", "-m", "claimthinking", "serve", "--port", "8765"],
+                  "cwd": "/elsewhere", "vault": str(DEMO_VAULT.resolve())}
+        code, _, execve = self._run(["--port", "8765"], "/usr/bin/Python -m claimthinking serve --port 8765", record)
+        self.assertEqual(code, 0)
+        cmd = execve.call_args[0][1]
+        self.assertEqual(cmd[cmd.index("--vault") + 1], str(DEMO_VAULT.resolve()))
+
+    def test_missing_folder_stops_nothing(self):
+        code, stop, execve = self._run(
+            ["--port", "8765"], "/usr/bin/Python -m claimthinking --vault /no/such/vault serve --port 8765"
+        )
+        self.assertEqual(code, 1)
+        stop.assert_not_called()
+        execve.assert_not_called()
+
+
+class PinnedVaultTests(unittest.TestCase):
+    def test_restart_command_names_the_served_folder_absolutely(self):
+        cmd = devmode.restart_argv(
+            ["/repo/src/claimthinking/__main__.py", "--vault", "old", "serve", "--port", "8765"],
+            "/usr/bin/python3", vault=DEMO_VAULT,
+        )
+        self.assertEqual(cmd[:5], ["/usr/bin/python3", "-m", "claimthinking", "--vault", str(DEMO_VAULT.resolve())])
+        self.assertEqual(cmd[5:], ["serve", "--port", "8765"])
+
+    def test_restart_command_adds_the_folder_when_it_was_left_out(self):
+        cmd = devmode.restart_argv(["/venv/bin/claimthinking", "serve"], "/venv/bin/python", vault=DEMO_VAULT)
+        self.assertEqual(cmd, ["/venv/bin/python", "/venv/bin/claimthinking", "--vault", str(DEMO_VAULT.resolve()), "serve"])
+
+    def test_run_file_records_the_served_folder(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(devmode, "RUN_DIR", Path(tmp)):
+            path = devmode.write_run_file("127.0.0.1", 59999, DEMO_VAULT)
+            data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["vault"], str(DEMO_VAULT.resolve()))
+        self.assertIn(str(DEMO_VAULT.resolve()), data["argv"])
+
 
 if __name__ == "__main__":
     unittest.main()

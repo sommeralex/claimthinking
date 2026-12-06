@@ -1180,7 +1180,7 @@ def make_handler(vault_dir: Path):
                     self._send_json(403, {"error": "Restarting from the page is only available when the app runs from its source folder. Stop it in the terminal (Ctrl+C) and start it again."})
                     return
                 self._send_json(202, {"restarting": True, "started_at": _CODE_WATCH.started_at})
-                devmode.schedule_restart()
+                devmode.schedule_restart(vault=vault_dir)
                 return
 
             if parsed.path == "/api/jobs":
@@ -2295,7 +2295,7 @@ def make_handler(vault_dir: Path):
 def serve_vault(vault_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
     """Start the local HTTP Visualization Studio server."""
     server = ThreadingHTTPServer((host, port), make_handler(Path(vault_dir)))
-    devmode.write_run_file(host, port)
+    devmode.write_run_file(host, port, Path(vault_dir))
     print(f"Claimthinking Visualization Studio serving vault '{vault_dir}' at http://{host}:{port}")
     commit = _CODE_WATCH.loaded_commit
     if devmode.repo_root() is not None:

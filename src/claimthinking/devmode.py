@@ -131,24 +131,53 @@ def restart_allowed(pkg_dir: Path = PKG_DIR) -> bool:
     return repo_root(pkg_dir) is not None and os.environ.get(RESTART_ENV, "1") != "0"
 
 
-def restart_argv(argv: Optional[List[str]] = None, executable: Optional[str] = None) -> List[str]:
+def restart_argv(
+    argv: Optional[List[str]] = None, executable: Optional[str] = None, vault: Optional[Path] = None
+) -> List[str]:
     """The command line that starts this server again.
 
     `python -m claimthinking serve ...` leaves `.../claimthinking/__main__.py` in argv[0];
     running that file directly would break the package imports, so `-m claimthinking` is used.
+    With `vault`, the folder this server actually serves is written in as an absolute `--vault`:
+    an app started without `--vault` got the default of the code and environment it started with,
+    and a restart with newer code or another environment must not silently open another folder.
     """
     argv = list(sys.argv if argv is None else argv)
     executable = executable or sys.executable
     first = argv[0] if argv else ""
     if first.endswith("__main__.py") and Path(first).parent.name == "claimthinking":
-        return [executable, "-m", "claimthinking", *argv[1:]]
-    if first.endswith(".py") or Path(first).name == "claimthinking":
-        return [executable, *argv]
-    return [executable, "-m", "claimthinking", *argv[1:]]
+        cmd = [executable, "-m", "claimthinking", *argv[1:]]
+    elif first.endswith(".py") or Path(first).name == "claimthinking":
+        cmd = [executable, *argv]
+    else:
+        cmd = [executable, "-m", "claimthinking", *argv[1:]]
+    return pin_vault(cmd, vault) if vault is not None else cmd
 
 
-def schedule_restart(delay: float = 0.4) -> None:
-    """Replace this process with a fresh one after the current answer has been sent."""
+def pin_vault(cmd: List[str], vault: Path) -> List[str]:
+    """`cmd` with exactly one `--vault <absolute path>`, placed before the subcommand."""
+    head_len = 3 if len(cmd) > 2 and cmd[1] == "-m" else 2
+    head, rest = cmd[:head_len], cmd[head_len:]
+    kept: List[str] = []
+    skip = False
+    for tok in rest:
+        if skip:
+            skip = False
+            continue
+        if tok == "--vault":
+            skip = True
+            continue
+        if tok.startswith("--vault="):
+            continue
+        kept.append(tok)
+    return [*head, "--vault", str(Path(vault).expanduser().resolve()), *kept]
+
+
+def schedule_restart(delay: float = 0.4, vault: Optional[Path] = None) -> None:
+    """Replace this process with a fresh one after the current answer has been sent.
+
+    Pass the served vault so the new process opens the same folder (see `restart_argv`).
+    """
 
     def _go() -> None:
         time.sleep(delay)
@@ -157,7 +186,7 @@ def schedule_restart(delay: float = 0.4) -> None:
             sys.stderr.flush()
         except Exception:  # noqa: BLE001 - nothing to flush is fine
             pass
-        cmd = restart_argv()
+        cmd = restart_argv(vault=vault)
         print(f"\nRestarting Claimthinking with the code on disk: {' '.join(cmd)}", flush=True)
         os.execv(cmd[0], cmd)
 
@@ -168,10 +197,11 @@ def run_file(port: int) -> Path:
     return RUN_DIR / f"port-{int(port)}.json"
 
 
-def write_run_file(host: str, port: int) -> Optional[Path]:
+def write_run_file(host: str, port: int, vault: Optional[Path] = None) -> Optional[Path]:
     """Record how this server was started, so `scripts/restart_app.py` can start it again exactly.
 
-    Holds only the command line, folder and process id, never research content.
+    Holds only the command line, the served vault's path, folder and process id, never research
+    content. The command line carries the vault as an absolute `--vault` (see `restart_argv`).
     """
     path = run_file(port)
     try:
@@ -180,7 +210,8 @@ def write_run_file(host: str, port: int) -> Optional[Path]:
             "pid": os.getpid(),
             "host": host,
             "port": int(port),
-            "argv": restart_argv(),
+            "argv": restart_argv(vault=vault),
+            "vault": str(Path(vault).expanduser().resolve()) if vault is not None else None,
             "cwd": os.getcwd(),
             "pythonpath": os.environ.get("PYTHONPATH", ""),
             "started_at": datetime.now(timezone.utc).isoformat(),
