@@ -1,8 +1,9 @@
 """The demo vault in git holds only fictional, hand-written demo documents (CLAUDE.md §3).
 
-`claimthinking serve` without --vault opens examples/exoplanet_vault, so documents a researcher
-uploads there land inside the repository. They must never be committed: they may be private
-(TLP:RED) or copyrighted. This test fails when such a document is staged or committed.
+`claimthinking serve` without --vault opens the researcher's own folder (~/Claimthinking or
+CLAIMTHINKING_VAULT), but `--vault examples/exoplanet_vault` opens the example project, and
+documents uploaded there then land inside the repository. They must never be committed: they may
+be private (TLP:RED) or copyrighted. This test fails when such a document is staged or committed.
 """
 
 import subprocess

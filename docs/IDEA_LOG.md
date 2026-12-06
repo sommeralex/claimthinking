@@ -781,6 +781,22 @@
 
 ---
 
+## 2026-12-06 — A vault key that always shows offline, protected or online, and never a false "safe"
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `privacy`, `tlp`, `vault`, `status`, `ui`, `icons`
+- **User Prompt / Core Idea:** Add a vault status the researcher always sees: whether they work offline, in a protected area, or online. A small vault key would fit.
+- **Synthesis & Architectural Implications:**
+  - "Online" means four separate things here: where the vault folder lives (own, repository example, cloud-synced), who can reach the app (localhost or network), where AI and lookups send text (local, cloud key, external services), and the public demo. A single icon is only honest if it shows the least safe of the four and lists each one on click.
+  - Biggest risk is false safety: a closed key while the vault sits in iCloud Drive or Dropbox would be worse than no key. "Sealed" therefore needs every check to pass; anything unknown shows "Not checked".
+  - A cloud-synced vault folder is a TLP:RED leak the app cannot see today; detecting it (known sync paths) is the most valuable part of this feature.
+  - The key is the first icon in a control, so the "words only" rule in `docs/UI_GUIDELINES.md` must change together with the audit (owner rule §4.10), with one shared SVG set and the icon next to a word.
+  - Open owner decision: merge the existing private-items chip into the key's popover (one privacy control in the top bar), or keep both.
+- **Status / Linked Files:** `planned` — CT-B54 (extends CT-B53) in [`FEATURES.md`](FEATURES.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
