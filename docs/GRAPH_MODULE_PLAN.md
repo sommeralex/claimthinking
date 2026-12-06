@@ -95,6 +95,8 @@ TypeScript without DOM access, so it runs in a browser, in Node and inside host 
 
 ## 4. Decisions needed from the owner
 
+**Decided by the owner on 2026-12-06 (all recommended options):** (1) yes, no public release before the 2D map is accepted and one partner system is interested; (2) Zotero first; (3) MIT, as for the whole repository; (4) the module is called `evidence-map` (availability on npm and GitHub to be checked before the first publication); (5) the two authors maintain it, marked as a preview without guarantees until 1.0. The questions as they were asked:
+
 1. Is the trigger right: no public release before 2D is accepted and one partner system is interested?
 2. Which partner system first: Zotero, Obsidian, Paperless-ngx, Nextcloud, or one your lab or Matthias's network already uses?
 3. Licence: MIT as today, or Apache-2.0 for the module (adds an explicit patent grant, which some institutions require)?

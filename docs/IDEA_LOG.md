@@ -717,6 +717,22 @@
 
 ---
 
+## 2026-12-06 — Owner decisions: one switchable comparison, the order of the map plan, "Evidence Map", no embedded RDF store
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `decision`, `comparison`, `naming`, `roadmap`, `knowledge-graph`
+- **User Prompt / Core Idea:** Answers to the four proposals: (1) the comparison gets a view switch (*All · Where we focus · Where others are stronger*), not two tables; (2) order of the map plan: event log → lenses with zoom levels → send a hypothesis (counter-evidence check) → time slider → scenarios; (3) the human-facing map is called **Evidence Map**; "knowledge graph" stays reserved for the machine layer (CT-B39); (4) no embedded RDF store, RDF as export only.
+- **Synthesis & Architectural Implications:**
+  - (3) The UI still says "Explore Graph" and "graph" in many places; the rename to "Evidence Map" is applied in one change across navigation, glossary, Help, Home and the checks, so the platform never uses both words for the same thing.
+  - (2) fixes the order of CT-B44 (part 1) → CT-B43 with CT-B37 → CT-B46/CT-B47 → CT-B44 (part 2) → CT-B45.
+  - (4) keeps the offline, no-server promise; SQLite node/edge tables and a JSON-LD/RDF export serve machines.
+  - "Who we are" (owner, later the same day): Matthias Frenzl is an entrepreneur with a background in physics and research and had the need; Alexander Sommer has a background in application management and builds it. LinkedIn refused automated reading (HTTP 999); the owner then pasted both profiles and asked for a very compact summary that only explains why the platform exists. Used: Matthias, over twenty years of building products and companies, physics studies at TU Wien, the need from his research; Alexander, business informatics at TU Wien, leads application teams, builds software since 2008 including privacy-preserving apps. Employers, certificates and project details stay out. New rule (CLAUDE.md §6.4, all four copies): read web pages through the owner's signed-in Chrome, read-only, because plain fetches get blocked; signed in as the owner means no sign-ins, posts or bulk scraping.
+  - Graph module (`GRAPH_MODULE_PLAN.md` §4), owner chose all recommendations: release only after the 2D map is accepted and a partner is interested; Zotero first; MIT; name `evidence-map`; the two authors maintain it as a preview until 1.0.
+- **Status / Linked Files:** decided; [`FEATURES.md`](FEATURES.md) (CT-B48), [`EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md`](EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md), [`GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md`](GRAPH_DENSITY_AND_KNOWLEDGE_PLAN.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
