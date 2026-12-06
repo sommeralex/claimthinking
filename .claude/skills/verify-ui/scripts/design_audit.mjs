@@ -179,6 +179,10 @@ const AUDIT = String.raw`((scopeSel, where) => {
     root.querySelectorAll("h1, h2, h3, h4, .btn, .sub-tab, .nav-tab, summary").forEach((el) => {
       if (visible(el) && EMOJI.test(el.textContent)) add("no-emoji-in-controls", el, el.textContent.trim().slice(0, 30));
     });
+    // Shared SVG icons inside controls stay decorative so screen readers read only the label.
+    root.querySelectorAll("h1 svg.ui-icon, h2 svg.ui-icon, h3 svg.ui-icon, h4 svg.ui-icon, .btn svg.ui-icon, .nav-tab svg.ui-icon, .sub-tab svg.ui-icon, summary svg.ui-icon").forEach((svg) => {
+      if (visible(svg) && svg.getAttribute("aria-hidden") !== "true") add("icon-aria-hidden", svg.parentElement || svg, "ui-icon missing aria-hidden=\"true\"");
+    });
     // Stacked cards keep one gap (16 px).
     root.querySelectorAll(".card").forEach((c) => {
       const n = c.nextElementSibling;
