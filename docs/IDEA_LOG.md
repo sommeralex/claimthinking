@@ -733,6 +733,23 @@
 
 ---
 
+## 2026-12-06 — Visual identity & recognition factor: Hypothesis iconography, process-chain marks, and AI vs. human button language
+
+- **Date:** 2026-12-06
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `visual-identity`, `brand`, `hypothesis-icon`, `process-icons`, `ai-buttons`, `ui-guidelines`
+- **User Prompt / Core Idea:** Asked how a hypothesis can be visualized as a picture/graphic, which visual elements can give the platform a high recognition factor (moving beyond a "typical nerd project" look), whether each step in the 5-step process bar (`1 Collect & Read` … `5 Challenge & Team`) should carry its own emblem/icon, whether **"Generate hypotheses" (AI)** vs. **"Add my hypothesis" (human)** should have distinct button designs, and how main sections of the website can be graphically underpinned.
+- **Synthesis & Architectural Implications:**
+  - **Root cause of the "nerd project" feel:** Only the Black Hole logo (`logo.svg`), the Upload vortex (`.dz-core`), and the floating `✦ Ask AI` pill currently carry bespoke visual craft. Everything else uses bare text buttons (`no-emoji-in-controls`) and flat gray boxes, and a Hypothesis on the Evidence Map is just a generic circle while Documents, Claims, and Notes already have distinct silhouettes (folded page, speech bubble, sticky note).
+  - **Cohesive Brand DNA already in place:** Event Horizon / Gravitational Lens (`logo.svg` + `.dz-core`), 4-point Amber/Aurora Discovery Star (`✦` on `.ask-ai-fab` and `logo.svg`), and paper-document geometry (`docIconSvg`, `quoteIconSvg`, `noteIconSvg`).
+  - **Proposed Hypothesis Metaphor (3 options presented, "Testing Prism / Keystone Lens" recommended):** A beveled hexagonal/keystone lens placed *over* document lines, anchored by supporting evidence beams and a bottom Popper falsification counterweight/notch. Works at `16 px` (button/row icon), `36–48 px` (Evidence Map node & Smart Card), and `140 px` (Home Hero & empty states).
+  - **Process-Chain Icons & Shared SVG Set:** Builds directly on `CT-B35` / `UI_GUIDELINES.md` §3 (`words only` was meant against inconsistent OS emojis, not a unified SVG set). Keep `::before` free inside buttons so `runBusy()` spinners work unchanged.
+  - **Epistemic Button Split:** Solid Cobalt (`var(--accent)`) + Testing Prism/Nib for **"Add my hypothesis"** (human epistemic commitment) vs. calm Blue-Violet Aurora border + `✦` Discovery Star (matching `.ask-ai-fab`) for **"Generate with AI"** (tentative AI synthesis checked by code before acceptance), preserving `one-primary` in `design_audit.mjs`.
+  - **Living Guidelines Rule (§4.10):** Any rollout of SVG icons in buttons, `.btn-ai`, or typography accents must update [`UI_GUIDELINES.md`](UI_GUIDELINES.md) and [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs) in the same change and apply across both Studio and Vercel demo.
+- **Status / Linked Files:** `proposal` (awaiting owner choice on visual direction); [`UI_GUIDELINES.md`](UI_GUIDELINES.md), [`logo.svg`](../src/claimthinking/viz/ui/logo.svg), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`index.html`](../src/claimthinking/viz/ui/index.html).
+
+---
+
 ## 2026-12-06 — Links you can click: a card for every line, and the map gets its name
 
 - **Date:** 2026-12-06
@@ -794,6 +811,19 @@
   - The key is the first icon in a control, so the "words only" rule in `docs/UI_GUIDELINES.md` must change together with the audit (owner rule §4.10), with one shared SVG set and the icon next to a word.
   - Owner decision (2026-12-06): the vault key replaces the private-items chip; the count of private items moves into the key's popover, so the top bar keeps one privacy control. Rejected: two badges side by side (competing signals), and key plus count in the bar (more text in the calmest place of the screen).
 - **Status / Linked Files:** `planned` — CT-B54 (extends CT-B53) in [`FEATURES.md`](FEATURES.md).
+
+---
+
+## 2026-12-06 — Visual identity plan logged (CT-B55) & cohesive subtle intake effect on upload buttons (CT-B56)
+
+- **Date:** 2026-12-06
+- **Active Model:** Gemini 4 Hydrogen
+- **Topic / Tags:** `visual-identity`, `upload-buttons`, `micro-animation`, `brand-cohesion`, `features-backlog`
+- **User Prompt / Core Idea:** Requested recording the visual identity plan in the feature tracker (`docs/FEATURES.md`) and extending it so all upload buttons—specifically `"Add your documents"` (`#homeStartBtn`, `#homeLaunchDmsBtn`) alongside `"Choose files…"` (`#chooseFilesBtn`)—share a cohesive visual design with the animated document-intake dropzone (`.dz-core`): scaled down to a very subtle, restrained effect suitable for a smaller button, preserving strong brand recognition without visual clutter.
+- **Synthesis & Architectural Implications:**
+  - Logged as **`CT-B55`** (Visual Identity & Recognition Overhaul) and **`CT-B56`** (Cohesive Document-Intake Design & Subtle Animation Across Upload Buttons) in [`FEATURES.md`](FEATURES.md).
+  - **Design rule for small upload buttons:** The full spiraling paper vortex belongs inside the large `.dropzone`, whereas a `38–42 px` CTA pill (`#homeStartBtn` / `.scrolly-cta-lg`) needs restraint: a compact `18 px` intake-ring + folded-page SVG mark paired with a soft inward ripple / micro-page glide on hover/focus (echoing `.dz-inhale`), zero aggressive spinning at rest, `::before` kept clear for `runBusy()` (§4.9), and `prefers-reduced-motion: reduce` turning off motion cleanly.
+- **Status / Linked Files:** `planned` — **CT-B55**, **CT-B56** in [`FEATURES.md`](FEATURES.md); [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`index.html`](../src/claimthinking/viz/ui/index.html).
 
 ---
 
