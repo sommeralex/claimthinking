@@ -699,6 +699,24 @@
 
 ---
 
+## 2026-12-06 — The evidence map as a film: lenses, scenarios, a time slider and check workflows; an honest comparison
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `filters`, `scenarios`, `history`, `workflows`, `agents`, `animation`, `comparison`, `positioning`
+- **User Prompt / Core Idea:** (1) "Think about how we should fundamentally work with evidence graphs in a new, more modern way, also thanks to AI: filters, a scenario view, a history view (a time slider to see how the graph developed, perhaps into different branches) and where and how which connection became stronger or weaker over time; animations when hypotheses are being checked by agents and/or people; I send a hypothesis and a workflow starts; perhaps borrow from n8n, for science and simple workflows." (2) "Our comparison table should not only show how great we are, but simply where our focus lies compared with others. Two tables, or a filterable one: strengths of us and of others, and the complete comparison as before?" (3) "Every finished feature in the comparison may be too much; judge semantically which features set us apart; small, extremely useful features others neglect can be exceptions."
+- **Synthesis & Architectural Implications:**
+  - (1) Plan in `docs/EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md` (CT-B43 to CT-B47). The map today is a photograph; the four new questions (lens, what if, how did we get here, who checks what) all need one missing foundation: a complete, ordered event log. Today hypothesis saves, claims and reference drops are not in one log, so a time slider would show holes as if they were history. Build the log first and mark reconstructed history.
+  - Scenarios are the branches. Merging contradicting knowledge is a research decision, not a text merge; persistent branches only if researchers ask after using scenarios.
+  - "Stronger or weaker" mixes two things that must stay apart: strength a person sets with a reason (CT-B38) and weight of evidence code counts. The second is never called strength.
+  - Workflows are the strongest new idea: they turn the falsification rule into a button and leave a record. Borrow from n8n only the chain of steps, templates, inspectable runs, human waits and retry of one step; rules in code (an AI step cannot change a status; privacy per step).
+  - Animation only for active work, always with a text twin.
+  - (2) Recommendation: one table with a view switch (*All · Where we focus · Where others are stronger*), adding rows where others lead. Two tables would duplicate the source and drift apart. Recorded as CT-B48, owner to choose.
+  - (3) The test that every verified feature appears in the comparison or in `usp-exempt` stays: it forces a conscious decision, not a row. CT-056 became half a sentence in an existing row, not a new row.
+- **Status / Linked Files:** `planned` (CT-B43 to CT-B48); [`EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md`](EVIDENCE_MAP_WORKFLOWS_AND_TIME_PLAN.md), [`FEATURES.md`](FEATURES.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
