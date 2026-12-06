@@ -2652,3 +2652,40 @@ h4 { font-size: var(--fs-3); }
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
 }
 .toast-has-action { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+/* =====================================================================
+   Roadmap and "Original guide vs. today" (Project page, CT-061 / CT-062)
+   ===================================================================== */
+.roadmap-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.roadmap-controls .field { min-width: 200px; }
+.roadmap-controls .badge { margin-bottom: var(--space-2); }
+.roadmap-summary { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; font-weight: 400; }
+.progress-strip { display: inline-flex; width: 96px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--bg-sunken); border: 1px solid var(--border); }
+.progress-strip .ps-done { background: var(--good); }
+.progress-strip .ps-prog { background: var(--accent); }
+.prio-tag { font-size: var(--fs-2); font-weight: 600; color: var(--muted); }
+.prio-tag.prio-p1 { color: var(--accent); }
+
+.compare-chart { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-3); }
+.cc-row { display: flex; flex-direction: column; gap: var(--space-2); }
+.cc-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-3); }
+.cc-bar { display: flex; height: 22px; border-radius: 999px; overflow: hidden; background: var(--bg-sunken); border: 1px solid var(--border); }
+.cc-seg { display: block; height: 100%; }
+.cc-seg + .cc-seg { box-shadow: inset 2px 0 0 var(--bg-surface); }
+.cc-done { background: var(--good); }
+.cc-partial { background: var(--warn); }
+.cc-prog { background: var(--accent); }
+.cc-open { background: var(--muted); opacity: 0.45; }
+.cc-skip { background: repeating-linear-gradient(135deg, var(--muted) 0 3px, transparent 3px 7px); opacity: 0.6; }
+.cc-keys { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--fs-2); color: var(--ink-2); }
+.cc-key { display: inline-flex; align-items: center; gap: var(--space-1); }
+.cc-dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; }
+.compare-themes { display: flex; flex-direction: column; gap: var(--space-2); max-width: 720px; }
+.ct-row { display: grid; grid-template-columns: 176px 1fr 40px; align-items: center; gap: var(--space-2); font-size: var(--fs-2); }
+.ct-track { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--bg-sunken); }
+.ct-num { text-align: right; font-weight: 600; }
+@media (max-width: 640px) {
+  .roadmap-controls .field { min-width: 100%; }
+  .roadmap-summary .progress-strip { display: none; }
+  .ct-row { grid-template-columns: 120px 1fr 32px; }
+}

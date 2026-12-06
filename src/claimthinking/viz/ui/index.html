@@ -900,17 +900,6 @@
               <button class="info-btn" data-info-key="project" aria-label="About Roadmap and Status">i</button>
             </div>
           </div>
-          <div class="toolbar-group">
-            <select id="featureCategoryFilter" aria-label="Filter by thematic area">
-              <option value="ALL">All Thematic Areas</option>
-            </select>
-            <select id="featureStatusFilter" aria-label="Filter feature status">
-              <option value="ALL">All Statuses</option>
-              <option value="verified">Verified Only</option>
-              <option value="built_local">Built Local Only</option>
-              <option value="in_progress">In Progress</option>
-            </select>
-          </div>
         </div>
 
         <div id="projectMetaStrip" class="project-meta-strip"></div>
@@ -919,40 +908,89 @@
 
         <div class="card mt-md">
           <div class="sub-tabs" id="projectSubTabs">
-            <button class="sub-tab active" data-subpanel="proj-features" title="Capabilities organized by research domain">1. Built Features by Topic</button>
-            <button class="sub-tab" data-subpanel="proj-pdf" title="Line-by-line check against paper-bibliothek.pdf">2. Original PDF Checklist</button>
-            <button class="sub-tab" data-subpanel="proj-git" title="Git commits and captured design decisions">3. Git Changes &amp; Idea Log</button>
+            <button class="sub-tab active" data-subpanel="proj-roadmap">1. Still to build</button>
+            <button class="sub-tab" data-subpanel="proj-features">2. Built</button>
+            <button class="sub-tab" data-subpanel="proj-pdf">3. Original guide vs. today</button>
+            <button class="sub-tab" data-subpanel="proj-git">4. Git changes &amp; idea log</button>
           </div>
 
-          <div class="sub-panel active" id="proj-features">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <span class="muted">Features by topic. Click one for details.</span>
+          <div class="sub-panel active" id="proj-roadmap">
+            <div class="roadmap-controls">
+              <label class="field"><span>Show</span>
+                <select id="roadmapLayout">
+                  <option value="theme">Grouped by topic</option>
+                  <option value="list">One list, most important first</option>
+                </select>
+              </label>
+              <label class="field"><span>Priority</span>
+                <select id="roadmapPriority">
+                  <option value="ALL">All priorities</option>
+                  <option value="P1">Next</option>
+                  <option value="P2">Soon</option>
+                  <option value="P3">Later</option>
+                </select>
+              </label>
+              <label class="field"><span>Progress</span>
+                <select id="roadmapState">
+                  <option value="open">Not done yet</option>
+                  <option value="in_progress">In progress</option>
+                  <option value="backlog">Planned, not started</option>
+                  <option value="done">Done</option>
+                  <option value="ALL">Everything</option>
+                </select>
+              </label>
+              <span class="badge badge-info" id="roadmapCountBadge">0</span>
+            </div>
+            <details class="learn-more">
+              <summary>What do Next, Soon and Later mean?</summary>
+              <p class="muted">The order follows what researchers need most: first working with their own knowledge offline with AI, and seeing and editing it so that new hypotheses can be found; then what makes testing possible; then the rest. <strong>Next</strong> is what we build now, <strong>Soon</strong> comes after that, <strong>Later</strong> waits until the basics are solid. Priorities and topics are written in <code>docs/FEATURES.md</code>, and this page reads them from there.</p>
+            </details>
+            <div id="roadmapList" class="profiles-stack mt-md"></div>
+          </div>
+
+          <div class="sub-panel" id="proj-features">
+            <div class="roadmap-controls">
+              <label class="field"><span>Topic</span>
+                <select id="featureCategoryFilter">
+                  <option value="ALL">All topics</option>
+                </select>
+              </label>
+              <label class="field"><span>Status</span>
+                <select id="featureStatusFilter">
+                  <option value="ALL">All statuses</option>
+                  <option value="verified">Verified only</option>
+                  <option value="built_local">Built, not yet verified</option>
+                  <option value="in_progress">In progress</option>
+                </select>
+              </label>
               <span class="badge badge-info" id="featureCountBadge">0</span>
             </div>
-            <div id="featuresGroupedList" class="profiles-stack"></div>
+            <div id="featuresGroupedList" class="profiles-stack mt-md"></div>
           </div>
 
           <div class="sub-panel" id="proj-pdf">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
-              <div class="toolbar-group">
-                <select id="pdfStatusFilter" aria-label="Filter original PDF requirement status">
-                  <option value="ALL">All Original PDF Items</option>
-                  <option value="implemented">Implemented Only</option>
-                  <option value="partial">Partial / Pure-Python Fallback</option>
-                  <option value="missing">Missing / Deferred</option>
+            <p class="muted">Matthias Frenzl's guide (<code>paper-bibliothek.pdf</code>) described the system this project grew from. The upper bar shows how much of it the platform covers today; the lower bar shows what was added beyond it. Both bars use the same scale: one block is one entry.</p>
+            <div id="guideCompareChart" class="compare-chart"></div>
+            <details class="learn-more">
+              <summary>How is this counted?</summary>
+              <p class="muted">Each item of the guide names the features that carry it (last column of Part II in <code>docs/UPDATED_GUIDE_AND_COMPARISON.md</code>). Every other feature in <code>docs/FEATURES.md</code> counts as added. Entries about this project's own website and documents are left out, because they are not part of the research platform. A guide item is often larger than one feature entry, so the two bars show amount of work listed, not equal-sized pieces.</p>
+            </details>
+            <div class="section-label mt-md">Built beyond the guide, by topic</div>
+            <div id="guideCompareThemes" class="compare-themes"></div>
+            <div class="roadmap-controls mt-md">
+              <label class="field"><span>Guide items</span>
+                <select id="pdfStatusFilter">
+                  <option value="ALL">All items of the guide</option>
+                  <option value="implemented">Done</option>
+                  <option value="partial">Partly done</option>
+                  <option value="missing">Not built yet</option>
+                  <option value="not_planned">Left out on purpose</option>
                 </select>
-                <span class="badge badge-info" id="pdfCoverageBadge">0 / 0</span>
-              </div>
-              <details class="disclosure" style="margin:0;flex:1;min-width:260px;">
-                <summary><span>Mutual Alignment Summary: Matthias (PDF) ↔ Alexander</span></summary>
-                <p class="muted" style="margin:4px 0;">
-                  <strong>Agreed Core:</strong> Plain-text Git source of truth, rebuildable indices, mandatory quote proof, counter-evidence / ACH Matrix, Popper falsification, and deterministic Knowledge Linter.<br />
-                  <strong>Added by Claimthinking:</strong> Local MoE execution (<code>qwen4:35b-a3b</code>) + live Frontier MCP self-benchmarks, FIRST <code>TLP:RED</code> anti-scooping firewall, Hybrid MCP subscription handoff, <code>SQLiteVectorStore</code> / <code>JsonFileNoSQLStore</code> / Qdrant, and 7-view Studio UX. See the downloadable PDF link above for the full bilingual brief.
-                </p>
-              </details>
+              </label>
+              <span class="badge badge-info" id="pdfCoverageBadge">0 / 0</span>
             </div>
-            <div class="table-scroll" style="max-height:460px;overflow-y:auto;">
-              <table class="data-table" id="pdfCoverageTable"></table>
+            <div class="table-scroll mt-md">
+              <table class="data-table grid-table" id="pdfCoverageTable"></table>
             </div>
           </div>
 

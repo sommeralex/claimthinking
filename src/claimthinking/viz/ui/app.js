@@ -23,7 +23,7 @@
       "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
     project: [
       "What is built, what is still missing, and what changed recently.",
-      "Built features by topic come from the project's feature list; the PDF checklist compares the original project guide with what exists; Git changes and the idea log show recent progress. Everything is read live from the repository, so collaborators can check exactly what is implemented, tested and committed.",
+      "Still to build lists every planned feature by topic or as one list, most important first. Built shows what exists. Original guide vs. today compares Matthias Frenzl's first guide with the platform. Git changes and the idea log show recent progress. Everything is read live from docs/FEATURES.md and the repository, so collaborators can check exactly what is built, tested and committed.",
     ],
   };
 
@@ -46,6 +46,9 @@
     featureFilter: "ALL",
     featureCategoryFilter: "ALL",
     pdfStatusFilter: "ALL",
+    roadmapLayout: "theme",
+    roadmapPriority: "ALL",
+    roadmapState: "open",
     nodePositions: new Map(),
     pinnedNodes: null,
     graphArrange: localStorage.getItem("ct-graph-arrange") === "documents" ? "documents" : "hypotheses",
@@ -759,6 +762,13 @@
     $("pdfStatusFilter").addEventListener("change", (e) => {
       state.pdfStatusFilter = e.target.value;
       renderProjectView();
+    });
+
+    [["roadmapLayout", "roadmapLayout"], ["roadmapPriority", "roadmapPriority"], ["roadmapState", "roadmapState"]].forEach(([id, key]) => {
+      $(id).addEventListener("change", (e) => {
+        state[key] = e.target.value;
+        renderRoadmap();
+      });
     });
 
     $("profileDetailSelect").addEventListener("change", () => {
@@ -4884,6 +4894,109 @@
   /* =====================================================================
      VIEW 7: PROJECT PROGRESS, PDF COVERAGE & GIT HISTORY
      ===================================================================== */
+  /* ---------------- Roadmap: planned features by topic or as one list (CT-061) ---------------- */
+  const ROADMAP_STATE = {
+    done: { word: "Done", badge: "badge-success" },
+    in_progress: { word: "In progress", badge: "badge-info" },
+    backlog: { word: "Planned", badge: "badge-muted" },
+  };
+  const PRIORITY_WORD = { P1: "Next", P2: "Soon", P3: "Later" };
+  const GUIDE_STATUS = {
+    implemented: { word: "Done", badge: "badge-success" },
+    partial: { word: "Partly done", badge: "badge-warn" },
+    missing: { word: "Not built yet", badge: "badge-muted" },
+    not_planned: { word: "Left out on purpose", badge: "badge-muted" },
+  };
+  // Most important first: priority, then work already started, then the order in FEATURES.md.
+  const roadmapSort = (a, b) =>
+    ((a.priority || "P9").localeCompare(b.priority || "P9")) ||
+    (["in_progress", "backlog", "done"].indexOf(a.state) - ["in_progress", "backlog", "done"].indexOf(b.state)) ||
+    (a.order - b.order);
+
+  function renderRoadmap() {
+    const ps = state.workspace.project_status || {};
+    const rm = ps.roadmap || { items: [], themes: [] };
+    ["roadmapLayout", "roadmapPriority", "roadmapState"].forEach((id) => { if ($(id).value !== state[id]) $(id).value = state[id]; });
+    const stateOk = (i) => state.roadmapState === "ALL" || (state.roadmapState === "open" ? i.state !== "done" : i.state === state.roadmapState);
+    const prioOk = (i) => state.roadmapPriority === "ALL" || i.priority === state.roadmapPriority;
+    const items = (rm.items || []).filter((i) => stateOk(i) && prioOk(i)).sort(roadmapSort);
+    $("roadmapCountBadge").textContent = `${items.length} ${items.length === 1 ? "feature" : "features"}`;
+    const prioCell = (i) => i.priority ? `<span class="prio-tag prio-${esc(i.priority.toLowerCase())}">${esc(PRIORITY_WORD[i.priority] || i.priority)}</span>` : `<span class="muted">–</span>`;
+    const stateCell = (i) => `<span class="badge ${ROADMAP_STATE[i.state].badge}">${ROADMAP_STATE[i.state].word}</span>`;
+    const titleCell = (i) => `<button type="button" class="link-title" data-feature-id="${esc(i.id)}">${esc(i.feature)}</button>`;
+    if (!items.length) {
+      $("roadmapList").innerHTML = `<p class="muted">Nothing matches these choices.</p>`;
+      return;
+    }
+    if (state.roadmapLayout === "list") {
+      $("roadmapList").innerHTML = `
+        <div class="table-scroll">
+          <table class="data-table grid-table">
+            <colgroup><col style="width:96px" /><col /><col style="width:176px" /><col style="width:96px" /><col style="width:128px" /></colgroup>
+            <thead><tr><th>ID</th><th>Feature</th><th>Topic</th><th>Priority</th><th>Progress</th></tr></thead>
+            <tbody>${items.map((i) => `<tr><td class="mono">${esc(i.id)}</td><td>${titleCell(i)}</td><td class="muted">${esc(i.theme)}</td><td>${prioCell(i)}</td><td>${stateCell(i)}</td></tr>`).join("")}</tbody>
+          </table>
+        </div>`;
+      return;
+    }
+    const filtered = state.roadmapState !== "open" || state.roadmapPriority !== "ALL";
+    $("roadmapList").innerHTML = (rm.themes || []).map((theme, idx) => {
+      const rows = items.filter((i) => i.theme === theme);
+      if (!rows.length) return "";
+      const all = (rm.items || []).filter((i) => i.theme === theme);
+      const n = (s) => all.filter((i) => i.state === s).length;
+      const done = n("done"), prog = n("in_progress"), plan = n("backlog"), total = all.length || 1;
+      const bar = `<span class="progress-strip" role="img" aria-label="${esc(`${done} done, ${prog} in progress, ${plan} planned`)}">
+          <span class="ps-done" style="width:${(done / total) * 100}%"></span><span class="ps-prog" style="width:${(prog / total) * 100}%"></span>
+        </span>`;
+      return `
+        <details class="disclosure"${idx === 0 || filtered ? " open" : ""}>
+          <summary>
+            <span><strong>${esc(theme)}</strong></span>
+            <span class="roadmap-summary">${bar}<span class="muted">${done} done · ${prog} in progress · ${plan} planned</span></span>
+          </summary>
+          <div class="table-scroll" style="margin-top:8px;">
+            <table class="data-table grid-table">
+              <colgroup><col style="width:96px" /><col /><col style="width:96px" /><col style="width:128px" /></colgroup>
+              <thead><tr><th>ID</th><th>Feature</th><th>Priority</th><th>Progress</th></tr></thead>
+              <tbody>${rows.map((i) => `<tr><td class="mono">${esc(i.id)}</td><td>${titleCell(i)}</td><td>${prioCell(i)}</td><td>${stateCell(i)}</td></tr>`).join("")}</tbody>
+            </table>
+          </div>
+        </details>`;
+    }).join("");
+  }
+
+  /* ---------------- Original guide vs. today (CT-062) ----------------
+     Two bars on one scale: one block per entry, so the lengths can be compared honestly. */
+  function renderGuideComparison(cmp) {
+    const g = cmp.guide_counts || {}, nw = cmp.new_counts || {};
+    const max = Math.max(g.total || 0, nw.total || 0, 1);
+    const seg = (n, cls, word) => n ? `<span class="cc-seg ${cls}" style="width:${(n / max) * 100}%" title="${esc(`${n} ${word}`)}"></span>` : "";
+    const key = (n, cls, word) => `<span class="cc-key"><span class="cc-dot ${cls}"></span>${n} ${esc(word)}</span>`;
+    const row = (title, total, segs, keys) => `
+      <div class="cc-row">
+        <div class="cc-head"><strong>${esc(title)}</strong><span class="muted">${total} entries</span></div>
+        <div class="cc-bar" role="img" aria-label="${esc(`${title}: ${keys.map((k) => `${k[0]} ${k[2]}`).join(", ")}`)}">${segs.map((s) => seg(...s)).join("")}</div>
+        <div class="cc-keys">${keys.map((k) => key(...k)).join("")}</div>
+      </div>`;
+    const guideKeys = [[g.implemented || 0, "cc-done", "done"], [g.partial || 0, "cc-partial", "partly done"], [g.missing || 0, "cc-open", "not built yet"], [g.not_planned || 0, "cc-skip", "left out on purpose"]];
+    const newKeys = [[nw.done || 0, "cc-done", "done"], [nw.in_progress || 0, "cc-prog", "in progress"], [nw.backlog || 0, "cc-open", "planned"]];
+    $("guideCompareChart").innerHTML =
+      row("From the original guide", g.total || 0, guideKeys, guideKeys) +
+      row("Added beyond the guide", nw.total || 0, newKeys, newKeys) +
+      (cmp.not_counted_project_items ? `<p class="muted">Not counted: ${cmp.not_counted_project_items} entries about this project's website and documents.</p>` : "");
+    const themes = cmp.new_done_by_theme || [];
+    const tmax = Math.max(1, ...themes.map((t) => t.count));
+    $("guideCompareThemes").innerHTML = themes.length
+      ? themes.map((t) => `
+          <div class="ct-row">
+            <span class="ct-label">${esc(t.theme)}</span>
+            <span class="ct-track"><span class="cc-seg cc-done" style="width:${(t.count / tmax) * 100}%"></span></span>
+            <span class="ct-num">${t.count}</span>
+          </div>`).join("")
+      : `<p class="muted">No features beyond the guide are built yet.</p>`;
+  }
+
   function renderProjectView() {
     const ps = state.workspace.project_status || { features: [], categories: [], counts: {}, pdf_coverage: { items: [], counts: {} }, ideas: [], git: { available: false, commits: [] } };
     const counts = ps.counts || {}, git = ps.git || {};
@@ -4909,12 +5022,16 @@
         </div>
       `;
     }
+    const rm = ps.roadmap || { items: [] };
+    const rmCount = (s) => (rm.items || []).filter((i) => i.state === s).length;
     $("projectKpiGrid").innerHTML = `
-      <div class="kpi-card"><div class="kpi-lbl">Verified Features</div><div class="kpi-val" style="color:var(--good)">${counts.verified || 0}</div><div class="muted">${(ps.categories || []).length} themes</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">PDF Implemented</div><div class="kpi-val" style="color:var(--good)">${pdfCounts.implemented || 0}/${pdfCounts.total || 0}</div><div class="muted">from paper-bibliothek.pdf</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">PDF Partial / Missing</div><div class="kpi-val" style="color:var(--warn)">${(pdfCounts.partial || 0)} partial · ${(pdfCounts.missing || 0)} missing</div></div>
-      <div class="kpi-card"><div class="kpi-lbl">Git Commits (${esc(git.branch || "main")})</div><div class="kpi-val">${(git.commits || []).length}</div><div class="muted">Ahead: ${git.ahead || 0}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Done</div><div class="kpi-val" style="color:var(--good)">${rmCount("done")}</div><div class="muted">features built</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">In progress</div><div class="kpi-val" style="color:var(--accent)">${rmCount("in_progress")}</div><div class="muted">being built now</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Planned</div><div class="kpi-val">${rmCount("backlog")}</div><div class="muted">${(rm.items || []).filter((i) => i.state === "backlog" && i.priority === "P1").length} of them next</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Original guide</div><div class="kpi-val" style="color:var(--good)">${pdfCounts.implemented || 0} of ${pdfCounts.total || 0}</div><div class="muted">done, ${pdfCounts.partial || 0} partly</div></div>
     `;
+    renderRoadmap();
+    renderGuideComparison(ps.guide_comparison || {});
 
     const catSelect = $("featureCategoryFilter");
     const prevCat = state.featureCategoryFilter;
@@ -4938,7 +5055,7 @@
       byCat.get(cat).push(f);
     });
     const catEntries = Array.from(byCat.entries());
-    state.featureIndex = new Map((ps.features || []).map((f) => [f.id, f]));
+    state.featureIndex = new Map([...(rm.items || []), ...(ps.features || [])].map((f) => [f.id, f]));
     $("featuresGroupedList").innerHTML = catEntries.length
       ? catEntries.map(([cat, rows], idx) => {
           const verN = rows.filter((r) => r.status === "verified").length;
@@ -4971,17 +5088,17 @@
     $("pdfCoverageBadge").textContent = `${pdfItems.length} / ${pdfCounts.total || (pdfCov.items || []).length}`;
     state.pdfIndex = new Map((pdfCov.items || []).map((it) => [String(it.ref), it]));
     $("pdfCoverageTable").innerHTML = `
-      <colgroup><col style="width:112px" /><col /><col style="width:200px" /><col style="width:136px" /></colgroup>
-      <thead><tr><th>Ref</th><th>Original PDF Requirement</th><th>Theme</th><th>Status</th></tr></thead>
+      <colgroup><col style="width:88px" /><col /><col style="width:200px" /><col style="width:168px" /></colgroup>
+      <thead><tr><th>Item</th><th>What the guide asked for</th><th>Topic in the guide</th><th>Status</th></tr></thead>
       <tbody>
         ${pdfItems.map((it) => {
-          const cls = it.status === "implemented" ? "badge-success" : it.status === "partial" ? "badge-warn" : "badge-danger";
+          const g = GUIDE_STATUS[it.status] || { word: it.status, badge: "badge-muted" };
           return `
             <tr>
               <td class="mono">${esc(it.ref)}</td>
-              <td><button type="button" class="link-title" data-pdf-ref="${esc(it.ref)}">${esc(it.requirement)}</button></td>
+              <td><button type="button" class="link-title" data-pdf-ref="${esc(it.ref)}">${esc(String(it.requirement || "").replace(/`/g, ""))}</button></td>
               <td><span class="badge badge-muted">${esc(it.theme)}</span></td>
-              <td><span class="badge ${cls}">${esc(it.status)}</span></td>
+              <td><span class="badge ${g.badge}">${esc(g.word)}</span></td>
             </tr>`;
         }).join("")}
       </tbody>
@@ -6525,7 +6642,7 @@
       const f = state.featureIndex.get(feat.dataset.featureId);
       if (!f) return;
       openModal(`${f.id} · ${f.feature}`, `
-        <p><span class="badge ${f.status === "verified" ? "badge-success" : "badge-warn"}">${esc(f.status)}</span> <span class="muted">${esc(f.category || "")}</span></p>
+        <p><span class="badge ${ROADMAP_STATE[f.state || "backlog"].badge}">${esc(ROADMAP_STATE[f.state || "backlog"].word)}</span>${f.priority ? ` <span class="badge badge-muted">Priority: ${esc(PRIORITY_WORD[f.priority] || f.priority)}</span>` : ""} <span class="muted">${esc(f.theme || f.category || "")}</span></p>
         <p>${esc(f.notes || "")}</p>
         ${(f.modules || []).length ? `<div class="section-label">Where in the code</div><p class="mono">${esc(f.modules.join(", "))}</p>` : ""}`);
       return;
@@ -6534,9 +6651,10 @@
     if (pdf && state.pdfIndex) {
       const it = state.pdfIndex.get(pdf.dataset.pdfRef);
       if (!it) return;
-      openModal(`${it.ref} · ${it.requirement}`, `
-        <p><span class="badge badge-muted">${esc(it.theme || "")}</span> <span class="badge">${esc(it.status || "")}</span></p>
-        <p>${esc(it.detail || "")}</p>`);
+      openModal(`${it.ref} · ${String(it.requirement || "").replace(/`/g, "")}`, `
+        <p><span class="badge badge-muted">${esc(it.theme || "")}</span> <span class="badge ${(GUIDE_STATUS[it.status] || {}).badge || "badge-muted"}">${esc((GUIDE_STATUS[it.status] || {}).word || it.status || "")}</span></p>
+        <p>${esc(it.detail || "")}</p>
+        ${(it.features || []).length ? `<div class="section-label">Carried by</div><p>${it.features.map((fid) => `<button type="button" class="link-btn mono" data-feature-id="${esc(fid)}">${esc(fid)}</button>`).join(" · ")}</p>` : ""}`);
     }
   });
 

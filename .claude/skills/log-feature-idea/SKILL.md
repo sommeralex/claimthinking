@@ -26,7 +26,9 @@ Rules: English only, even if the conversation was in German. Record what was rej
 
 ## FEATURES.md row
 
-One row per capability: `| **CT-xxx** | Name | module paths | status | what it does. Verify: <command>. Open gaps: <...> |`
+One row per capability: `| **CT-xxx** | Name | Theme | module paths | status | what it does. Verify: <command>. Open gaps: <...> |`
+
+Backlog row (§6): `| **CT-Bxx** | Task | Theme | P1/P2/P3 | status | why / notes |`. Theme is one of `ROADMAP_THEMES` in `src/claimthinking/project_status.py`; priority follows impact for researchers (CLAUDE.md §6.1): `P1` Next, `P2` Soon, `P3` Later, `-` once done. The Project page roadmap reads both, and `tests/test_project_status.py` fails on a row without a known theme or an open row without a priority.
 
 - New ID = highest existing `CT-` number + 1 (`grep -o 'CT-[0-9]*' docs/FEATURES.md | sort -t- -k2 -n | tail -1`).
 - Status ladder: `planned` → `in_progress` → `built_local` → `verified` → `released`.
