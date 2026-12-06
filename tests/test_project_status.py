@@ -6,7 +6,18 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
 
-from claimthinking.project_status import get_project_status_payload, parse_feature_statuses, parse_usp_matrix
+import tempfile
+
+from claimthinking.project_status import (
+    ROADMAP_THEMES,
+    build_guide_comparison,
+    get_project_status_payload,
+    parse_feature_rows,
+    parse_feature_statuses,
+    parse_guide_ideas,
+    parse_pdf_coverage_markdown,
+    parse_usp_matrix,
+)
 from claimthinking.server import make_handler
 
 
@@ -45,6 +56,73 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertTrue((REPO_ROOT / "CONTRIBUTING.md").exists())
         self.assertTrue((REPO_ROOT / ".github" / "pull_request_template.md").exists())
         self.assertTrue((REPO_ROOT / ".github" / "workflows" / "ci.yml").exists())
+
+    def test_roadmap_every_feature_has_a_topic_and_every_open_one_a_priority(self):
+        """CT-061: the Project page groups by topic and sorts by priority, both read from FEATURES.md."""
+        rows = parse_feature_rows(REPO_ROOT / "docs" / "FEATURES.md")
+        self.assertGreater(sum(1 for r in rows if r["backlog"]), 40)
+        no_theme = [r["id"] for r in rows if r["theme"] not in ROADMAP_THEMES]
+        self.assertEqual(no_theme, [], "Give these rows a Theme from ROADMAP_THEMES in docs/FEATURES.md")
+        unrated = [r["id"] for r in rows if r["backlog"] and r["state"] != "done" and not r["built_as"] and not r["priority"]]
+        self.assertEqual(unrated, [], "Give these open backlog rows a Priority (P1, P2 or P3)")
+        ids = [r["id"] for r in rows]
+        self.assertEqual(len(ids), len(set(ids)), "Feature IDs must be unique")
+        ps = get_project_status_payload(DEMO_VAULT)
+        rm = ps["roadmap"]
+        self.assertEqual(rm["themes"][:3], ["Collect & Read", "Hypotheses", "Evidence Map"])
+        # Backlog rows that only say "built as CT-0xx" are not counted twice.
+        self.assertNotIn("CT-B27", {i["id"] for i in rm["items"]})
+        self.assertTrue(any(i["priority"] == "P1" for i in rm["items"]))
+
+    def test_roadmap_reads_rows_written_before_the_theme_column(self):
+        """Rows added by older tools without Theme / Priority still parse (and then fail the check above)."""
+        md = (
+            "### 6. Open Tasks & Backlog\n\n"
+            "| ID | Task | Theme | Priority | Status | Why / Notes |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            "| **CT-B90** | New style | Evidence Map | P1 | `planned` | Notes. |\n"
+            "| **CT-B91** | Old style | `in_progress` | Notes without theme. |\n"
+            "| **CT-B92** | Was built | Hypotheses | - | `verified` | Built and verified as **CT-056**. |\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "FEATURES.md"
+            path.write_text(md, encoding="utf-8")
+            rows = {r["id"]: r for r in parse_feature_rows(path)}
+        self.assertEqual((rows["CT-B90"]["theme"], rows["CT-B90"]["priority"], rows["CT-B90"]["state"]), ("Evidence Map", "P1", "backlog"))
+        self.assertEqual((rows["CT-B91"]["theme"], rows["CT-B91"]["status"], rows["CT-B91"]["state"]), ("", "in_progress", "in_progress"))
+        self.assertEqual(rows["CT-B92"]["built_as"], "CT-056")
+
+    def test_guide_comparison_names_real_features(self):
+        """CT-062: guide items name the features that carry them; the rest counts as added."""
+        cov = parse_pdf_coverage_markdown(REPO_ROOT / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md")
+        rows = parse_feature_rows(REPO_ROOT / "docs" / "FEATURES.md")
+        known = {r["id"] for r in rows}
+        named = {fid for it in cov["items"] for fid in it["features"]}
+        self.assertEqual(sorted(named - known), [], "Guide table names features missing from FEATURES.md")
+        by_ref = {it["ref"]: it for it in cov["items"]}
+        # Honest status (2026-12-06): search by meaning is not switched on, Bayesian comparison is left out on purpose.
+        self.assertEqual(by_ref["F1.1"]["status"], "partial")
+        self.assertEqual(by_ref["F2.3"]["status"], "not_planned")
+        self.assertEqual(sum(cov["counts"][s] for s in ("implemented", "partial", "missing", "not_planned")), cov["counts"]["total"])
+        cmp = build_guide_comparison(rows, cov)
+        self.assertEqual(cmp["new_counts"]["total"], sum(cmp["new_counts"][s] for s in ("done", "in_progress", "backlog")))
+        self.assertGreater(cmp["not_counted_project_items"], 0)
+
+    def test_ideas_from_matthias_are_requirements_with_real_features(self):
+        """Part II-b: every later idea names existing features and says what we do not build."""
+        rows = parse_feature_rows(REPO_ROOT / "docs" / "FEATURES.md")
+        ideas = parse_guide_ideas(REPO_ROOT / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md", rows)
+        self.assertEqual([i["ref"] for i in ideas], ["M1", "M2", "M3"])
+        known = {r["id"] for r in rows}
+        for idea in ideas:
+            self.assertTrue(idea["features"], idea["ref"])
+            self.assertTrue(all(f["id"] in known for f in idea["features"]), idea["ref"])
+            self.assertTrue(idea["wish"] and idea["build"] and idea["not_build"], idea["ref"])
+        # The shared AI never shares a personal subscription; the code keeps blocking that mode.
+        from claimthinking.collab import check_access_mode_policy
+        self.assertFalse(check_access_mode_policy("shared_personal_vm_seat")["allowed"])
+        # Later ideas are not counted as items of the original guide.
+        cov = parse_pdf_coverage_markdown(REPO_ROOT / "docs" / "UPDATED_GUIDE_AND_COMPARISON.md")
+        self.assertFalse(any(it["ref"].startswith("M") for it in cov["items"]))
 
     def test_comparison_table_follows_feature_tracker(self):
         """Home comparison rows are bound to feature IDs; a new feature cannot be forgotten."""
