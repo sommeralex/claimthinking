@@ -209,40 +209,58 @@
         <div class="view-toolbar">
           <div class="toolbar-group">
             <div class="segmented" id="graphSubmodeGroup">
-              <button class="seg-btn active" data-submode="graph" title="Visual connections between papers, quotes, and hypotheses">Network Map</button>
-              <button class="seg-btn" data-submode="timeline" title="Year-by-year discovery sequence">Chronological Story</button>
+              <button class="seg-btn active" data-submode="graph" title="Who supports or contradicts what">Network Map</button>
+              <button class="seg-btn" data-submode="timeline" title="How the evidence grew year by year">Chronological Story</button>
+            </div>
+            <div class="segmented" id="graphArrangeGroup" role="group" aria-label="What sits in the middle of the map">
+              <button class="seg-btn" data-arrange="hypotheses" title="Hypotheses in the middle, the documents that back them around them">Hypotheses in the middle</button>
+              <button class="seg-btn" data-arrange="documents" title="Documents in the middle, with their hypotheses and notes around them">Documents in the middle</button>
             </div>
             <select id="focusHypSelect" aria-label="Focus Hypothesis"></select>
-            <select id="tlpFilterSelect" aria-label="Confidentiality filter">
-              <option value="ALL">All Confidentiality Levels</option>
-              <option value="TLP:RED">TLP:RED (Local Private Only)</option>
-              <option value="TLP:CLEAR">TLP:CLEAR (Public Literature)</option>
-            </select>
-            <label class="checkbox-inline" title="Show unapproved AI-suggested draft claims">
-              <input type="checkbox" id="showCandidatesToggle" checked />
-              <span>Show Pending Drafts</span>
-            </label>
           </div>
           <div class="toolbar-group">
-            <button class="btn btn-secondary btn-sm" id="resetLayoutBtn">Re-center</button>
+            <details class="graph-show-menu">
+              <summary class="btn btn-secondary btn-sm">Show…</summary>
+              <div class="graph-show-panel">
+                <label class="checkbox-inline" title="Notes you wrote on documents">
+                  <input type="checkbox" id="showNotesToggle" checked />
+                  <span><span class="term" data-term="annotation">Notes</span></span>
+                </label>
+                <label class="checkbox-inline" title="Quotes the AI found that nobody has reviewed yet">
+                  <input type="checkbox" id="showCandidatesToggle" checked />
+                  <span>Quotes not reviewed yet</span>
+                </label>
+                <label class="checkbox-inline" title="Hide the explanation of shapes and colours">
+                  <input type="checkbox" id="showLegendToggle" checked />
+                  <span>Legend</span>
+                </label>
+                <label class="field"><span>Privacy level</span>
+                  <select id="tlpFilterSelect" aria-label="Confidentiality filter">
+                    <option value="ALL">All levels</option>
+                    <option value="TLP:RED">TLP:RED (stays on this computer)</option>
+                    <option value="TLP:CLEAR">TLP:CLEAR (published)</option>
+                  </select>
+                </label>
+              </div>
+            </details>
+            <button class="btn btn-secondary btn-sm" id="resetLayoutBtn" title="Forget where you dragged nodes and arrange them again">Re-arrange</button>
+            <button class="icon-btn" id="graphFullscreenBtn" aria-label="Show the map on the full screen" title="Full screen">⛶</button>
             <button class="info-btn" data-info-key="constellation" aria-label="About Evidence Graph">i</button>
           </div>
         </div>
-        <p class="view-subtitle">Switch between <strong>Network Map</strong> (who supports or contradicts what) and <strong>Chronological Story</strong> (how evidence evolved over time). Click any node to see where it comes from.</p>
+        <p class="view-subtitle">Click a node to see where it comes from. Drag it to move it.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
             <div id="graphContainer" class="graph-container">
-              <svg id="constellationSvg" width="100%" height="100%" aria-label="Epistemic Hypothesis Knowledge Graph"></svg>
-              <div class="graph-legend">
-                <span class="leg-item"><span class="swatch sw-hyp-supported"></span>Supported</span>
-                <span class="leg-item"><span class="swatch sw-hyp-contested"></span>Contested</span>
-                <span class="leg-item"><span class="swatch sw-hyp-untested"></span>Untested</span>
-                <span class="leg-item"><span class="swatch sw-claim"></span>Claim</span>
-                <span class="leg-item"><span class="swatch sw-paper">PDF</span>Document with its <span class="term" data-term="docformat">file type</span></span>
-                <span class="leg-item"><span class="swatch sw-notes">2</span><span class="term" data-term="annotation">Notes</span> on it</span>
-                <span class="leg-item"><span class="swatch sw-edge-contra"></span>Contradicts</span>
+              <div class="graph-fs-bar">
+                <span class="graph-fs-title">Explore Graph</span>
+                <button class="btn btn-secondary btn-sm" data-fs-arrange="hypotheses">Hypotheses in the middle</button>
+                <button class="btn btn-secondary btn-sm" data-fs-arrange="documents">Documents in the middle</button>
+                <button class="icon-btn" id="graphFullscreenExitBtn" aria-label="Leave full screen" title="Leave full screen">✕</button>
               </div>
+              <svg id="constellationSvg" width="100%" aria-label="Map of documents, quotes, hypotheses and notes"></svg>
+              <div class="graph-legend" id="graphLegend"></div>
             </div>
             <div id="timelineContainer" class="timeline-container hidden"></div>
           </div>

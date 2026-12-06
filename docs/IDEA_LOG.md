@@ -532,6 +532,24 @@
 
 ---
 
+## 2026-12-06 — The graph shows documents as pages, selection as a halo; 3D and VR only as measured experiments
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `graph`, `usability`, `didactics`, `3d`, `vr`, `summaries`, `history`
+- **User Prompt / Core Idea:** The owner asked for a graph overhaul: no letters cut off in nodes; a selected node must look highlighted in both themes (the white ring vanished or turned black in dark mode and the node looked smaller); a legend that does not say "PDF Document with its file type", because a document should simply look like a document with a small tag; views centred on documents or on hypotheses; notes on and off; drag, multi-select and grouping; full screen with a small bar; maybe 3D, then VR; summaries as their own step; a document click shows its summary; editing the knowledge base in the graph; subtle animations for direction and strength; an AI agent to discuss and edit the graph by voice. Later the same day: a project history with every step (vertical audit line and a compact snake line, validated own hypotheses marked). The owner asked to challenge the plan from a researcher's and an educator's view and to look for related work.
+- **Synthesis & Architectural Implications:**
+  - Built now (CT-053): page-icon documents with a type tag, measured node sizes, halo selection in the accent colour with fading of unrelated nodes, grey for untested, generated legend below the map that can be hidden, notes as nodes, two arrangements, dragging remembered per project, full screen, second click opens the source, document panel with summary and the hypotheses it serves. The layout now spaces whole boxes (shape plus label); the first attempt only spaced shapes and labels covered other nodes, found on screenshots.
+  - Researcher's view: a summary is a claim about a document, not the document. AI summaries must stay visibly "not checked" until each sentence is matched to a passage, otherwise they get quoted later as if they were the source ("summary laundering"). "Strength" of support must be shown as counts, never as a number we cannot justify. Layout and groups are view state, stored apart from knowledge, and every destructive edit in the graph asks first and can be undone.
+  - Educator's view: building a concept map helps learning more than studying a finished one (Schroeder et al. 2017: g = 0.72 vs 0.43; Nesbit & Adesope 2006: 55 studies, 5,818 participants), which supports editing in the graph. Experienced users benefit less from heavy guidance (expertise reversal), so the legend can be hidden. Asking the AI first weakens the generation effect: the researcher writes their own idea first, then compares. No gamified counts of hypotheses: quantity is not quality.
+  - 3D and VR: VR raised presence but lowered learning and raised cognitive load in a controlled study (Makransky, Terkildsen & Mayer 2019, n = 52). 3D helps path tracing in some studies (Ware & Mitchell 2008) but replications are mixed. Decision: 3D in the browser as a switchable experiment measured against 2D, VR through WebXR rather than a native app, neither as a default without evidence.
+  - Animation: tapered edges show direction better than arrowheads and as well as animated edges (Holten & van Wijk); animation advantages in older studies often came from unequal comparisons (Tversky, Morrison & Betrancourt 2002). Decision: animate only transitions, respect reduced motion, no flowing particles.
+  - Colour is never the only signal: untested also has a dashed ring, refuted a strike line, contradicting links are dashed.
+  - Not fixed: "Documents in the middle" still pulls strongly linked hypotheses to one side; summaries were only checked in their empty state because the demo vault has none.
+- **Status / Linked Files:** `verified` (CT-053) + planned CT-B28 to CT-B34 in [`docs/FEATURES.md`](FEATURES.md); [`app.js`](../src/claimthinking/viz/ui/app.js), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

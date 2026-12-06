@@ -101,7 +101,7 @@ from .synthesis import SynthesisInputError, decide as decide_proposal, load_prop
 from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
-from .digests import digest_status, load_digests
+from .digests import EXTRACTIVE_METHOD, digest_status, load_digests, page_fingerprint
 from .jobs import get_job_manager
 from .utils import dump_frontmatter, parse_frontmatter, sha256_bytes
 from .viz.exporter import render_standalone_html
@@ -302,6 +302,7 @@ def _assemble_workspace_payload(
         )
 
     papers_payload = []
+    space_digests = load_digests(space_dir)
     for p in sorted(papers_list, key=lambda x: x.id):
         has_pdf = bool(p.pdf_path and Path(p.pdf_path).exists())
         pdf_url = (
@@ -389,6 +390,20 @@ def _assemble_workspace_payload(
                 "has_pdf": has_pdf,
                 "pdf_url": pdf_url,
                 "format": doc_format,
+                # Short summary for the graph's side panel. "extractive" = sentences copied word
+                # for word by code (with page); anything else was written by a model, unchecked.
+                "digest": (
+                    {
+                        "summary": space_digests[p.id].summary,
+                        "key_points": space_digests[p.id].key_points[:5],
+                        "method": space_digests[p.id].method,
+                        "extractive": space_digests[p.id].method == EXTRACTIVE_METHOD,
+                        "generated_at": space_digests[p.id].generated_at,
+                        "stale": space_digests[p.id].source_fingerprint != page_fingerprint(p),
+                    }
+                    if p.id in space_digests
+                    else None
+                ),
                 "original_url": original_url,
                 "original_data_url": original_data_url,
                 "hypothesis_links": hyp_links,

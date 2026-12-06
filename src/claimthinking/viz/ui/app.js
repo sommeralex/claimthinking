@@ -45,6 +45,10 @@
     featureCategoryFilter: "ALL",
     pdfStatusFilter: "ALL",
     nodePositions: new Map(),
+    pinnedNodes: null,
+    graphArrange: localStorage.getItem("ct-graph-arrange") === "documents" ? "documents" : "hypotheses",
+    showNotes: localStorage.getItem("ct-graph-notes") !== "off",
+    showLegend: localStorage.getItem("ct-graph-legend") !== "off",
     isSnapshot: false,
     benchJob: null,
     copilotTarget: null,
@@ -83,6 +87,15 @@
     const f = docFormat(p);
     return `<span class="badge badge-format" title="File type: ${esc(f.label)}">${esc(f.tag)}</span>`;
   };
+  // A document is drawn as a page with a folded corner; the small tag names its file type.
+  // Centered on (0,0); width 34, height 42 unless a wider tag needs more room.
+  function docIconSvg(tag, extraCls = "") {
+    const w = Math.max(34, Math.round(String(tag || "").length * 7 + 14)), h = 42, f = 9;
+    const x = -w / 2, y = -h / 2;
+    return `<path class="gn-shape gn-doc ${extraCls}" d="M${x},${y} h${w - f} l${f},${f} v${h - f} h${-w} z" />`
+      + `<path class="gn-doc-fold" d="M${x + w - f},${y} v${f} h${f}" />`
+      + (tag ? `<text class="gn-doc-tag" y="4" text-anchor="middle">${esc(tag)}</text>` : "");
+  }
   const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
 
   const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help"];
@@ -105,6 +118,7 @@
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
     annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
+    document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "In the graph a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document in the graph, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
     maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
@@ -583,10 +597,45 @@
       renderConstellationGraph();
     });
 
-    $("resetLayoutBtn").addEventListener("click", () => {
-      state.nodePositions.clear();
+    $("showNotesToggle").checked = state.showNotes;
+    $("showNotesToggle").addEventListener("change", (e) => {
+      state.showNotes = e.target.checked;
+      localStorage.setItem("ct-graph-notes", state.showNotes ? "on" : "off");
       renderConstellationGraph();
     });
+    $("showLegendToggle").checked = state.showLegend;
+    $("showLegendToggle").addEventListener("change", (e) => {
+      state.showLegend = e.target.checked;
+      localStorage.setItem("ct-graph-legend", state.showLegend ? "on" : "off");
+      renderConstellationGraph();
+    });
+
+    const setArrange = (mode) => {
+      state.graphArrange = mode === "documents" ? "documents" : "hypotheses";
+      localStorage.setItem("ct-graph-arrange", state.graphArrange);
+      loadPinnedPositions();
+      renderConstellationGraph();
+    };
+    document.querySelectorAll("#graphArrangeGroup .seg-btn, [data-fs-arrange]").forEach((btn) => {
+      btn.addEventListener("click", () => setArrange(btn.dataset.arrange || btn.dataset.fsArrange));
+    });
+
+    $("resetLayoutBtn").addEventListener("click", () => {
+      state.nodePositions.clear();
+      state.pinnedNodes = new Set();
+      try { localStorage.removeItem(graphPosKey()); } catch (_) { /* nothing saved */ }
+      renderConstellationGraph();
+    });
+
+    $("graphFullscreenBtn").addEventListener("click", () => {
+      const box = $("graphContainer");
+      if (box.requestFullscreen) box.requestFullscreen().catch(() => showToast("Your browser did not allow full screen.", "info"));
+    });
+    $("graphFullscreenExitBtn").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); });
+    document.addEventListener("fullscreenchange", () => {
+      if (state.activeView === "constellation" || document.fullscreenElement === $("graphContainer")) renderConstellationGraph();
+    });
+    bindGraphInteractions();
 
     $("achIncludeCandidates").addEventListener("change", (e) => {
       state.achIncludeCandidates = e.target.checked;
@@ -1162,7 +1211,7 @@
       state.achMaskedRows.clear();
       state.editingHypId = null;
       state.consequenceResult = null;
-      state.nodePositions.clear();
+      state.pinnedNodes = null; // positions saved for the other project are loaded on the next draw
       localStorage.setItem("ct_space", target);
       if ($("hypEditorCard")) $("hypEditorCard").classList.add("hidden");
       renderAll();
@@ -1496,18 +1545,28 @@
 
     if (ch.stageKind === "graph") {
       return `
-        <svg viewBox="0 0 360 148" style="width:100%;height:auto;border-radius:12px;background:var(--bg-sunken);border:1px solid var(--border);">
-          <line x1="76" y1="42" x2="180" y2="74" stroke="#2563eb" stroke-width="2.2" />
-          <line x1="76" y1="108" x2="180" y2="74" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="5 3" />
-          <line x1="180" y1="74" x2="290" y2="74" stroke="#059669" stroke-width="2.4" />
-          <rect x="26" y="24" width="100" height="32" rx="16" fill="#2563eb" /><text x="76" y="44" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Source Paper</text>
-          <rect x="26" y="92" width="100" height="32" rx="16" fill="#dc2626" /><text x="76" y="112" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="600">Counter-Paper</text>
-          <circle cx="180" cy="74" r="24" fill="#d97706" /><text x="180" y="78" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700">Idea</text>
-          <rect x="248" y="54" width="94" height="40" rx="10" fill="#059669" /><text x="295" y="72" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">Open Page</text><text x="295" y="85" text-anchor="middle" fill="#e0f2fe" font-size="9">+ Ask AI</text>
+        <svg class="story-graph" viewBox="0 0 360 160" role="img" aria-label="Two documents point at one hypothesis: one supports it, one contradicts it. Clicking opens the quoted page or asks AI.">
+          <defs>
+            <marker id="sg-sup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" /></marker>
+            <marker id="sg-con" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" /></marker>
+          </defs>
+          <line x1="78" y1="40" x2="146" y2="70" stroke="#059669" stroke-width="2.4" marker-end="url(#sg-sup)" />
+          <line x1="78" y1="120" x2="146" y2="92" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#sg-con)" />
+          <line x1="226" y1="80" x2="250" y2="80" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 3" />
+          <g transform="translate(58,40)">${docIconSvg("PDF")}</g>
+          <text x="58" y="76" text-anchor="middle" class="sg-label">Supporting document</text>
+          <g transform="translate(58,120)">${docIconSvg("MD")}</g>
+          <text x="58" y="156" text-anchor="middle" class="sg-label">Contradicting document</text>
+          <circle cx="186" cy="80" r="40" fill="#2563eb" stroke="var(--bg-sunken)" stroke-width="3" />
+          <text x="186" y="80" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">Hypothesis</text>
+          <text x="186" y="95" text-anchor="middle" fill="#dbeafe" font-size="10">(your idea)</text>
+          <rect x="252" y="60" width="96" height="40" rx="8" class="sg-action" />
+          <text x="300" y="77" text-anchor="middle" class="sg-action-text" font-weight="700">Open the page</text>
+          <text x="300" y="91" text-anchor="middle" class="sg-action-text">or ask AI</text>
         </svg>
         <div class="profile-card">
-          <strong>Click Any Circle → Jump to Page</strong>
-          <div class="muted" style="font-size:12px;">Inspect the exact archived paragraph or brainstorm follow-up tests without losing context.</div>
+          <strong>Click any node to see where it comes from</strong>
+          <div class="muted" style="font-size:12px;">Open the exact quoted paragraph, or think through the next test without losing your place.</div>
         </div>`;
     }
 
@@ -1740,8 +1799,87 @@
   /* =====================================================================
      VIEW 1: CONSTELLATION GRAPH + PROGRESSIVE DISCLOSURE INSPECTOR
      ===================================================================== */
+  // ---- Explore Graph (CT-053). One visual language: documents are pages with a file-type tag,
+  // hypotheses are circles coloured by status, claims are smaller circles, notes are amber tags,
+  // concepts are diamonds. Grey always means "not tested / not reviewed yet".
+  const GRAPH_EDGE_STYLE = {
+    supports: { color: "#059669", width: 2.2, dash: "", word: "supports" },
+    contradicts: { color: "#dc2626", width: 2.2, dash: "6 4", word: "contradicts" },
+    cites: { color: "#94a3b8", width: 1.4, dash: "", word: "quoted from" },
+    requires: { color: "#6366f1", width: 1.6, dash: "", word: "depends on" },
+    measures: { color: "#0d9488", width: 1.4, dash: "", word: "about a concept" },
+    generalizes: { color: "#0d9488", width: 1.4, dash: "", word: "about a concept" },
+    qualifies: { color: "#0d9488", width: 1.4, dash: "", word: "about a concept" },
+    rebuts: { color: "#dc2626", width: 1.6, dash: "6 4", word: "contradicts" },
+    note_on: { color: "#f59e0b", width: 1.4, dash: "", word: "note on" },
+    concerns: { color: "#f59e0b", width: 1.4, dash: "3 3", word: "note concerns" },
+  };
+  const UNREVIEWED_EDGE = { color: "#94a3b8", width: 1.4, dash: "2 4", word: "not reviewed yet" };
+  const HYP_STATUS_COLOR = { supported: "#059669", contested: "#d97706", refuted: "#dc2626", untested: "#64748b", open: "#2563eb" };
+
+  let _measureCtx = null;
+  function textWidth(text, px, weight = 700) {
+    if (!_measureCtx) _measureCtx = document.createElement("canvas").getContext("2d");
+    _measureCtx.font = `${weight} ${px}px ${getComputedStyle(document.body).fontFamily}`;
+    return _measureCtx.measureText(String(text)).width;
+  }
+
+  // Size of a node so that its inner text always fits (nothing is cut off inside a node).
+  function nodeGeom(n) {
+    if (n.type === "hypothesis") return { shape: "circle", r: Math.max(22, textWidth(n.id, 11) / 2 + 9), font: 11 };
+    if (n.type === "claim") return { shape: "circle", r: Math.max(15, textWidth(n.id, 10) / 2 + 6), font: 10 };
+    if (n.type === "paper") {
+      const tag = String((n.metadata && n.metadata.format) || "MD");
+      return { shape: "doc", w: Math.max(34, Math.round(tag.length * 7 + 14)), h: 42, tag };
+    }
+    if (n.type === "note") return { shape: "note", w: textWidth(n.id, 10) + 14, h: 22, font: 10 };
+    return { shape: "diamond", r: 15 };
+  }
+  const geomRadius = (g) => (g.shape === "circle" || g.shape === "diamond" ? g.r : Math.max(g.w, g.h) / 2);
+
+  // Labels under a node: at most two lines; longer text ends with "…" and is shown in full in
+  // the tooltip and the side panel.
+  function wrapLabel(text, max = 24) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    const lines = [""];
+    for (const w of words) {
+      const cur = lines[lines.length - 1];
+      if (!cur) lines[lines.length - 1] = w;
+      else if ((cur + " " + w).length <= max) lines[lines.length - 1] = cur + " " + w;
+      else if (lines.length < 2) lines.push(w);
+      else { lines[1] = (lines[1] + " " + w); break; }
+    }
+    return lines.map((l) => (l.length > max ? l.slice(0, max - 1) + "…" : l)).filter(Boolean);
+  }
+
+  function graphPosKey() {
+    return `ct-graph-pos:${state.activeSpaceId || "default"}:${state.graphArrange}`;
+  }
+  function loadPinnedPositions() {
+    state.nodePositions.clear();
+    state.pinnedNodes = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem(graphPosKey()) || "{}");
+      Object.entries(saved).forEach(([id, p]) => {
+        if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+          state.nodePositions.set(id, { x: p.x, y: p.y });
+          state.pinnedNodes.add(id);
+        }
+      });
+    } catch (_) { /* a broken entry only loses the saved layout */ }
+  }
+  function savePinnedPositions() {
+    const out = {};
+    (state.pinnedNodes || new Set()).forEach((id) => {
+      const p = state.nodePositions.get(id);
+      if (p) out[id] = { x: Math.round(p.x), y: Math.round(p.y) };
+    });
+    try { localStorage.setItem(graphPosKey(), JSON.stringify(out)); } catch (_) { /* storage full or blocked */ }
+  }
+
   function getFilteredGraph() {
-    const g = state.workspace.graph;
+    const ws = state.workspace;
+    const g = ws.graph;
     let visibleNodes = g.nodes.filter((n) => {
       if (!state.showCandidates && n.type === "claim" && n.status === "candidate") return false;
       if (state.tlpFilter !== "ALL" && n.tlp !== state.tlpFilter) return false;
@@ -1749,6 +1887,18 @@
     });
     let visibleIds = new Set(visibleNodes.map((n) => n.id));
     let visibleEdges = g.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target));
+
+    // Notes (CT-052) become nodes next to their document; they can be hidden.
+    if (state.showNotes) {
+      (ws.annotations || []).forEach((a) => {
+        if (!visibleIds.has(a.source)) return;
+        if (state.tlpFilter !== "ALL" && a.tlp !== state.tlpFilter) return;
+        visibleNodes.push({ id: a.id, type: "note", label: a.note, status: "note", tlp: a.tlp, metadata: { source: a.source, links: a.links } });
+        visibleEdges.push({ source: a.id, target: a.source, type: "note_on", status: "approved" });
+        (a.links || []).forEach((h) => { if (visibleIds.has(h)) visibleEdges.push({ source: a.id, target: h, type: "concerns", status: "approved" }); });
+      });
+      visibleIds = new Set(visibleNodes.map((n) => n.id));
+    }
 
     if (state.focusHyp !== "ALL") {
       const keep = new Set([state.focusHyp]);
@@ -1766,118 +1916,257 @@
     return { nodes: visibleNodes, edges: visibleEdges };
   }
 
+  // Rings around the centre; "hypotheses" puts hypotheses in the middle, "documents" puts
+  // documents there. Only new nodes are placed; dragged nodes stay where the researcher put them.
   function computeDeterministicLayout(nodes, edges, width, height) {
     const cx = width / 2, cy = height / 2;
+    const fresh = new Set();
     const placeRing = (arr, rx, ry, offsetAngle) => {
       arr.forEach((n, i) => {
         if (state.nodePositions.has(n.id)) return;
         const angle = offsetAngle + (i / Math.max(1, arr.length)) * Math.PI * 2;
         state.nodePositions.set(n.id, { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry });
+        fresh.add(n.id);
       });
     };
-    placeRing(nodes.filter((n) => n.type === "hypothesis"), Math.min(130, width * 0.16), Math.min(100, height * 0.18), -Math.PI / 2);
-    placeRing(nodes.filter((n) => n.type === "claim"), Math.min(265, width * 0.31), Math.min(185, height * 0.32), 0.25);
-    placeRing(nodes.filter((n) => n.type === "paper"), Math.min(390, width * 0.43), Math.min(245, height * 0.42), 0.6);
-    placeRing(nodes.filter((n) => n.type === "concept"), Math.min(200, width * 0.24), Math.min(220, height * 0.37), 1.1);
+    const ring = (k) => [Math.min(Math.min(150, width * 0.17) * k, width / 2 - 90), Math.min(Math.min(90, height * 0.16) * k, height / 2 - 50)];
+    const of = (t) => nodes.filter((n) => n.type === t);
+    const docsFirst = state.graphArrange === "documents";
+    const [r1x, r1y] = ring(1), [r2x, r2y] = ring(2.05), [r3x, r3y] = ring(3.0);
+    placeRing(of(docsFirst ? "paper" : "hypothesis"), r1x, r1y, -Math.PI / 2);
+    placeRing(of("claim"), r2x, r2y, 0.25);
+    placeRing(of("concept"), r2x * 0.8, r2y * 1.15, 1.1);
+    placeRing(of(docsFirst ? "hypothesis" : "paper"), r3x, r3y, 0.6);
+    // A note sits just outside its document.
+    of("note").forEach((n, i) => {
+      if (state.nodePositions.has(n.id)) return;
+      const d = state.nodePositions.get(n.metadata.source) || { x: cx, y: cy };
+      const ang = Math.atan2(d.y - cy, d.x - cx) + (i % 3 - 1) * 0.5;
+      state.nodePositions.set(n.id, { x: d.x + Math.cos(ang) * 70, y: d.y + Math.sin(ang) * 70 });
+      fresh.add(n.id);
+    });
+    if (!fresh.size) return; // nothing new: keep the picture still (no drift on every click)
 
-    for (let iter = 0; iter < 50; iter++) {
+    // Spacing uses each node's whole box, shape plus label, so labels never sit on other nodes.
+    const pinned = state.pinnedNodes || new Set();
+    const boxes = new Map(nodes.map((n) => [n.id, nodeBox(n)]));
+    const pos = (id) => state.nodePositions.get(id);
+    for (let iter = 0; iter < 220; iter++) {
+      const step = iter < 160 ? 0.5 : 0.25;
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
-          const a = state.nodePositions.get(nodes[i].id), b = state.nodePositions.get(nodes[j].id);
-          const dx = b.x - a.x || 0.1, dy = b.y - a.y || 0.1, dist = Math.hypot(dx, dy) || 1;
-          if (dist < 105) {
-            const push = ((105 - dist) / dist) * 0.18;
-            a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
+          const A = boxes.get(nodes[i].id), B = boxes.get(nodes[j].id), a = pos(nodes[i].id), b = pos(nodes[j].id);
+          const dx = (b.x) - (a.x), dy = (b.y + B.cy) - (a.y + A.cy);
+          const ox = A.hw + B.hw + 10 - Math.abs(dx), oy = A.hh + B.hh + 8 - Math.abs(dy);
+          if (ox <= 0 || oy <= 0) continue;
+          const pa = pinned.has(nodes[i].id), pb = pinned.has(nodes[j].id);
+          if (pa && pb) continue;
+          const share = pa || pb ? 1 : 0.5;
+          if (ox < oy) {
+            const m = ox * step * share * (dx >= 0 ? 1 : -1) || 1;
+            if (!pa) a.x -= m; if (!pb) b.x += m;
+          } else {
+            const m = oy * step * share * (dy >= 0 ? 1 : -1) || 1;
+            if (!pa) a.y -= m; if (!pb) b.y += m;
           }
         }
       }
-      edges.forEach((e) => {
-        const a = state.nodePositions.get(e.source), b = state.nodePositions.get(e.target);
+      if (iter < 160) edges.forEach((e) => {
+        const a = pos(e.source), b = pos(e.target);
         if (!a || !b) return;
         const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
-        const pull = ((dist - (e.type === "cites" ? 130 : 155)) / dist) * 0.04;
-        a.x += dx * pull; a.y += dy * pull; b.x -= dx * pull; b.y -= dy * pull;
+        const pull = ((dist - (e.type === "note_on" ? 110 : 170)) / dist) * 0.02;
+        if (!pinned.has(e.source)) { a.x += dx * pull; a.y += dy * pull; }
+        if (!pinned.has(e.target)) { b.x -= dx * pull; b.y -= dy * pull; }
       });
       nodes.forEach((n) => {
-        const p = state.nodePositions.get(n.id);
-        p.x = Math.max(58, Math.min(width - 58, p.x));
-        p.y = Math.max(44, Math.min(height - 56, p.y));
+        if (pinned.has(n.id)) return;
+        const p = pos(n.id), bx = boxes.get(n.id);
+        p.x = Math.max(bx.hw + 6, Math.min(width - bx.hw - 6, p.x));
+        p.y = Math.max(bx.hh - bx.cy + 6, Math.min(height - bx.hh - bx.cy - 6, p.y));
       });
     }
   }
 
+  // The space a node takes on the map: its shape and the label lines under it.
+  function nodeLabelLines(n) {
+    return wrapLabel(n.type === "paper" ? `${n.id} (${n.year || "–"})` : n.label, n.type === "note" ? 20 : 24);
+  }
+  function nodeBox(n) {
+    const g = nodeGeom(n);
+    const sh = g.shape === "circle" || g.shape === "diamond" ? g.r : g.h / 2;
+    const sw = g.shape === "circle" || g.shape === "diamond" ? g.r : g.w / 2;
+    const lines = nodeLabelLines(n);
+    const lw = Math.max(0, ...lines.map((l) => textWidth(l, 11, 400))) / 2;
+    const top = sh + 2, bottom = sh + 6 + lines.length * 13;
+    return { hw: Math.max(sw, lw) + 2, hh: (top + bottom) / 2, cy: (bottom - top) / 2 };
+  }
+
+  function nodeFill(n) {
+    if (n.type === "hypothesis") return HYP_STATUS_COLOR[n.status] || "#2563eb";
+    if (n.type === "claim") {
+      if (n.metadata && n.metadata.verified === false && n.status === "approved") return "#dc2626";
+      return n.status === "candidate" ? "#94a3b8" : "#2563eb";
+    }
+    if (n.type === "note") return "#f59e0b";
+    return "#0d9488";
+  }
+
+  function nodeShapeSvg(n, g, fill) {
+    if (g.shape === "doc") return docIconSvg(g.tag);
+    if (g.shape === "note") return `<rect class="gn-shape" x="${-g.w / 2}" y="${-g.h / 2}" width="${g.w}" height="${g.h}" rx="6" fill="${fill}" />`;
+    if (g.shape === "diamond") return `<polygon class="gn-shape" points="0,${-g.r} ${g.r},0 0,${g.r} ${-g.r},0" fill="${fill}" />`;
+    return `<circle class="gn-shape" r="${g.r.toFixed(1)}" fill="${fill}" />`;
+  }
+
+  function haloSvg(g) {
+    const pad = 7;
+    if (g.shape === "circle" || g.shape === "diamond") return `<circle class="gn-halo" r="${(g.r + pad).toFixed(1)}" />`;
+    return `<rect class="gn-halo" x="${-g.w / 2 - pad}" y="${-g.h / 2 - pad}" width="${g.w + 2 * pad}" height="${g.h + 2 * pad}" rx="10" />`;
+  }
+
+  function renderGraphLegend() {
+    const box = $("graphLegend");
+    if (!box) return;
+    box.classList.toggle("hidden", !state.showLegend);
+    if (!state.showLegend) return;
+    const dot = (fill, r = 7, extra = "") => `<svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="${r}" fill="${fill}" ${extra} /></svg>`;
+    const line = (st) => `<svg width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><line x1="1" y1="5" x2="25" y2="5" stroke="${st.color}" stroke-width="${Math.max(2, st.width)}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} /></svg>`;
+    box.innerHTML = `
+      <div class="legend-row"><span class="legend-head">Shapes</span>
+        <span class="leg-item"><svg width="22" height="26" viewBox="-11 -13 22 26" aria-hidden="true"><g transform="scale(0.55)">${docIconSvg("PDF")}</g></svg><span class="term" data-term="document">Document</span></span>
+        <span class="leg-item">${dot("#2563eb", 8)}<span class="term" data-term="hypothesis">Hypothesis</span></span>
+        <span class="leg-item">${dot("#2563eb", 5)}<span><span class="term" data-term="claim">Claim</span>: a quote</span></span>
+        <span class="leg-item"><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><rect x="1" y="1" width="18" height="12" rx="3" fill="#f59e0b" /></svg><span class="term" data-term="annotation">Note</span></span>
+        <span class="leg-item"><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><polygon points="0,-7 7,0 0,7 -7,0" fill="#0d9488" /></svg>Concept</span>
+      </div>
+      <div class="legend-row"><span class="legend-head">Hypothesis</span>
+        <span class="leg-item">${dot(HYP_STATUS_COLOR.supported)}supported</span>
+        <span class="leg-item">${dot(HYP_STATUS_COLOR.contested)}contested</span>
+        <span class="leg-item"><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle r="7" fill="${HYP_STATUS_COLOR.refuted}" /><line x1="-6" y1="6" x2="6" y2="-6" stroke="#fff" stroke-width="2" /></svg>refuted</span>
+        <span class="leg-item">${dot(HYP_STATUS_COLOR.open)}open</span>
+        <span class="leg-item">${dot(HYP_STATUS_COLOR.untested, 6, 'stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 2"')}grey: not tested yet</span>
+      </div>
+      <div class="legend-row"><span class="legend-head">Links</span>
+        ${["supports", "contradicts", "cites", "requires", "measures", "note_on"].map((t) => `<span class="leg-item">${line(GRAPH_EDGE_STYLE[t])}${GRAPH_EDGE_STYLE[t].word}</span>`).join("")}
+        <span class="leg-item">${line(UNREVIEWED_EDGE)}${UNREVIEWED_EDGE.word}</span>
+      </div>`;
+  }
+
   function renderConstellationGraph() {
     const svg = $("constellationSvg");
-    const rect = svg.parentElement.getBoundingClientRect();
-    const width = Math.max(680, rect.width || 880), height = 580;
+    const container = $("graphContainer");
+    const full = document.fullscreenElement === container;
+    const rect = svg.getBoundingClientRect();
+    const width = Math.max(680, rect.width || 880), height = full ? Math.max(520, rect.height || 700) : 600;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    if (!state.pinnedNodes) loadPinnedPositions();
 
     const { nodes, edges } = getFilteredGraph();
     computeDeterministicLayout(nodes, edges, width, height);
+    const geoms = new Map(nodes.map((n) => [n.id, nodeGeom(n)]));
 
-    const edgeColor = (t) => (t === "supports" ? "#059669" : t === "contradicts" ? "#dc2626" : t === "cites" ? "#94a3b8" : "#6366f1");
-    const nodeColor = (n) => {
-      if (n.type === "hypothesis") {
-        return n.status === "supported" ? "#059669" : n.status === "contested" ? "#d97706" : n.status === "refuted" ? "#dc2626" : n.status === "untested" ? "#7c3aed" : "#2563eb";
-      }
-      if (n.type === "claim") return n.metadata && n.metadata.verified === false && n.status === "approved" ? "#dc2626" : n.status === "candidate" ? "#d97706" : "#2563eb";
-      return n.type === "paper" ? "#475569" : "#0d9488";
-    };
+    // Selection: the chosen node and its direct neighbours stay bright, the rest steps back.
+    const sel = nodes.some((n) => n.id === state.selectedNodeId) ? state.selectedNodeId : null;
+    const near = new Set(sel ? [sel] : []);
+    if (sel) edges.forEach((e) => { if (e.source === sel) near.add(e.target); if (e.target === sel) near.add(e.source); });
+    svg.classList.toggle("has-selection", Boolean(sel));
 
-    let markup = `<defs>
-      <marker id="arrow-sup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" /></marker>
-      <marker id="arrow-con" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" /></marker>
-      <marker id="arrow-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" /></marker>
-    </defs>`;
+    const markerColors = [...new Set([...Object.values(GRAPH_EDGE_STYLE), UNREVIEWED_EDGE].map((s) => s.color))];
+    let markup = `<defs>${markerColors.map((c) => `<marker id="ge-arrow-${c.slice(1)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="${c}" /></marker>`).join("")}</defs>`;
 
     edges.forEach((e) => {
       const a = state.nodePositions.get(e.source), b = state.nodePositions.get(e.target);
       if (!a || !b) return;
-      const stroke = edgeColor(e.type);
+      const st = e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires;
       const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
-      const tx = b.x - (dx / dist) * 20, ty = b.y - (dy / dist) * 20;
-      const marker = e.type === "supports" ? "url(#arrow-sup)" : e.type === "contradicts" ? "url(#arrow-con)" : "url(#arrow-mut)";
-      markup += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${stroke}" stroke-width="${e.type === "cites" ? 1.2 : 2.1}" stroke-opacity="0.72" ${e.type === "contradicts" ? 'stroke-dasharray="6 4"' : ""} marker-end="${marker}" />`;
+      const ra = geomRadius(geoms.get(e.source) || { shape: "circle", r: 12 }), rb = geomRadius(geoms.get(e.target) || { shape: "circle", r: 12 }) + 5;
+      const sx = a.x + (dx / dist) * ra, sy = a.y + (dy / dist) * ra, tx = b.x - (dx / dist) * rb, ty = b.y - (dy / dist) * rb;
+      const isNear = sel && near.has(e.source) && near.has(e.target) && (e.source === sel || e.target === sel);
+      markup += `<line class="ge${isNear ? " is-near" : ""}" x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${st.color}" stroke-width="${st.width}" ${st.dash ? `stroke-dasharray="${st.dash}"` : ""} marker-end="url(#ge-arrow-${st.color.slice(1)})"><title>${esc(`${e.source} ${st.word} ${e.target}`)}</title></line>`;
     });
 
     nodes.forEach((n) => {
-      const p = state.nodePositions.get(n.id), fill = nodeColor(n), selected = n.id === state.selectedNodeId;
-      const ring = selected ? `stroke="#111827" stroke-width="3"` : `stroke="#ffffff" stroke-width="2"`;
-      const radius = n.type === "hypothesis" ? 22 : n.type === "claim" ? 14 : 12;
-      const fmtTag = n.type === "paper" ? String((n.metadata && n.metadata.format) || "MD") : "";
+      const p = state.nodePositions.get(n.id), g = geoms.get(n.id), fill = nodeFill(n);
+      const kindWord = { hypothesis: "Hypothesis", claim: "Claim", paper: `Document, ${g.tag || ""}`, concept: "Concept", note: "Note" }[n.type] || n.type;
       const noteCount = n.type === "paper" ? notesFor(n.id).length : 0;
-      const kindWord = { hypothesis: "Hypothesis", claim: "Claim", paper: `Document, ${fmtTag}`, concept: "Concept" }[n.type] || n.type;
-      markup += `<g class="graph-node" data-node-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(`${kindWord}: ${n.id}, ${n.label}${noteCount ? `, ${noteCount} notes` : ""}`)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" style="cursor:pointer;">`;
-      if (n.type === "paper") {
-        // A document is a file chip whose text says what is stored: PDF, DOCX, MD, TXT, TEX, BIB, IMG.
-        markup += `<rect x="-19" y="-12" width="38" height="24" rx="5" fill="${fill}" ${ring} />`;
-        markup += `<text y="4" font-size="10" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(fmtTag)}</text>`;
-        if (noteCount) markup += `<g transform="translate(19,-12)"><circle r="8" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5" /><text y="3.5" font-size="9" font-weight="700" fill="#111827" text-anchor="middle">${noteCount > 9 ? "9+" : noteCount}</text></g>`;
-      }
-      else if (n.type === "concept") markup += `<polygon points="0,-16 16,0 0,16 -16,0" fill="${fill}" ${ring} />`;
-      else markup += `<circle r="${radius}" fill="${fill}" ${ring} />`;
+      const cls = `graph-node gn-${n.type}${n.id === sel ? " is-selected" : ""}${near.has(n.id) ? " is-near" : ""}`;
+      const fullLabel = n.type === "paper" ? `${n.id} (${n.year || "–"})` : n.type === "note" ? n.label : n.label;
+      markup += `<g class="${cls}" data-node-id="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${n.id === sel}" aria-label="${esc(`${kindWord}: ${n.id}, ${fullLabel}${noteCount ? `, ${noteCount} notes` : ""}`)}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">`;
+      markup += `<title>${esc(`${kindWord} ${n.id}: ${fullLabel}`)}</title>`;
+      markup += haloSvg(g);
+      markup += nodeShapeSvg(n, g, fill);
+      if (n.type === "hypothesis" && n.status === "untested") markup += `<circle class="gn-untested" r="${(g.r + 4).toFixed(1)}" />`;
+      if (n.type === "hypothesis" && n.status === "refuted") markup += `<line x1="${(-g.r * 0.62).toFixed(1)}" y1="${(g.r * 0.62).toFixed(1)}" x2="${(g.r * 0.62).toFixed(1)}" y2="${(-g.r * 0.62).toFixed(1)}" stroke="#ffffff" stroke-width="2" stroke-opacity="0.85" />`;
       if (n.tlp === "TLP:RED") {
-        markup += n.type === "paper"
-          ? `<rect x="-24" y="-17" width="48" height="34" rx="8" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2" />`
-          : `<circle r="${radius + 5}" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3 2" />`;
+        markup += g.shape === "circle" || g.shape === "diamond"
+          ? `<circle class="gn-private" r="${(g.r + (n.type === "hypothesis" && n.status === "untested" ? 9 : 5)).toFixed(1)}" />`
+          : `<rect class="gn-private" x="${-g.w / 2 - 5}" y="${-g.h / 2 - 5}" width="${g.w + 10}" height="${g.h + 10}" rx="8" />`;
       }
-      if (n.type !== "paper") markup += `<text y="4" font-size="${n.type === "hypothesis" ? 11 : 9}" font-weight="700" fill="#ffffff" text-anchor="middle">${esc(n.id.slice(0, 6))}</text>`;
-      const shortLbl = n.label.length > 26 ? n.label.slice(0, 24) + "…" : n.label;
-      markup += `<text y="${radius + 14}" font-size="11" font-weight="${n.type === "hypothesis" ? 700 : 500}" fill="currentColor" text-anchor="middle">${esc(shortLbl)}</text></g>`;
+      if (g.shape === "circle" || g.shape === "note") {
+        const dark = n.type === "note" || (n.type === "claim" && n.status === "candidate");
+        markup += `<text class="gn-id" y="${(g.font * 0.36).toFixed(1)}" font-size="${g.font}" fill="${dark ? "#111827" : "#ffffff"}" text-anchor="middle">${esc(n.id)}</text>`;
+      }
+      if (noteCount && !state.showNotes) markup += `<g transform="translate(${(g.w / 2).toFixed(1)},${(-g.h / 2).toFixed(1)})"><circle r="9" fill="#f59e0b" class="gn-shape" /><text y="3.5" font-size="10" font-weight="700" fill="#111827" text-anchor="middle">${noteCount > 9 ? "9+" : noteCount}</text></g>`;
+      const lines = nodeLabelLines(n);
+      const top = (g.shape === "circle" || g.shape === "diamond" ? g.r : g.h / 2) + 14;
+      lines.forEach((ln, i) => {
+        markup += `<text class="gn-label" y="${(top + i * 13).toFixed(1)}" text-anchor="middle">${esc(ln)}</text>`;
+      });
+      markup += `</g>`;
     });
 
     svg.innerHTML = markup;
-    svg.querySelectorAll(".graph-node").forEach((el) => {
-      el.addEventListener("click", () => selectNode(el.dataset.nodeId));
-      // Keyboard: Tab reaches every node, Enter or Space selects it (CLAUDE.md 4.6).
-      el.addEventListener("keydown", (ev) => {
-        if (ev.key !== "Enter" && ev.key !== " ") return;
-        ev.preventDefault();
-        const id = el.dataset.nodeId;
-        selectNode(id);
-        const again = [...svg.querySelectorAll(".graph-node")].find((g) => g.dataset.nodeId === id);
-        if (again) again.focus();
-      });
+    renderGraphLegend();
+  }
+
+  // Click selects, drag moves (and remembers the place), Enter or Space selects from the keyboard.
+  function bindGraphInteractions() {
+    const svg = $("constellationSvg");
+    let drag = null;
+    const toSvg = (ev) => {
+      const pt = svg.createSVGPoint();
+      pt.x = ev.clientX; pt.y = ev.clientY;
+      const m = svg.getScreenCTM();
+      return m ? pt.matrixTransform(m.inverse()) : { x: ev.clientX, y: ev.clientY };
+    };
+    svg.addEventListener("pointerdown", (ev) => {
+      const g = ev.target.closest(".graph-node");
+      if (!g || ev.button !== 0) return;
+      const p = toSvg(ev), pos = state.nodePositions.get(g.dataset.nodeId);
+      if (!pos) return;
+      drag = { id: g.dataset.nodeId, dx: pos.x - p.x, dy: pos.y - p.y, sx: ev.clientX, sy: ev.clientY, moved: false };
+      try { svg.setPointerCapture(ev.pointerId); } catch (_) { /* synthetic pointer */ }
+    });
+    let frame = 0;
+    svg.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return;
+      drag.moved = true;
+      const p = toSvg(ev);
+      state.nodePositions.set(drag.id, { x: p.x + drag.dx, y: p.y + drag.dy });
+      state.pinnedNodes.add(drag.id);
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; renderConstellationGraph(); });
+    });
+    const end = () => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (d.moved) savePinnedPositions();
+      else if (d.id === state.selectedNodeId) openNodeSource(d.id);
+      else selectNode(d.id);
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", () => { drag = null; });
+    svg.addEventListener("keydown", (ev) => {
+      const g = ev.target.closest && ev.target.closest(".graph-node");
+      if (!g || (ev.key !== "Enter" && ev.key !== " ")) return;
+      ev.preventDefault();
+      const id = g.dataset.nodeId;
+      if (id === state.selectedNodeId) { openNodeSource(id); return; }
+      selectNode(id);
+      const again = [...svg.querySelectorAll(".graph-node")].find((x) => x.dataset.nodeId === id);
+      if (again) again.focus();
     });
   }
 
@@ -1889,6 +2178,7 @@
     const claim = ws.claims.find((c) => c.id === nodeId);
     const paper = ws.papers.find((p) => p.id === nodeId);
     const concept = ws.concepts.find((c) => c.id === nodeId);
+    const note = (ws.annotations || []).find((a) => a.id === nodeId);
 
     $("inspectorEmpty").classList.add("hidden");
     const box = $("inspectorContent");
@@ -1928,6 +2218,8 @@
       box.innerHTML = renderPaperInspector(paper);
     } else if (concept) {
       box.innerHTML = `<span class="badge badge-info">Concept</span><h3>${esc(concept.title)}</h3><div class="quote-box">${esc(concept.body)}</div>`;
+    } else if (note) {
+      box.innerHTML = renderNoteInspector(note);
     }
 
     box.querySelectorAll("[data-open-doc]").forEach((el) => {
@@ -1940,6 +2232,53 @@
         openCopilotForTarget(el.dataset.reflectType, el.dataset.reflectId, Number(el.dataset.reflectPage || 1));
       });
     });
+  }
+
+  // Second click on a selected node, or its main button: open the full source.
+  function openNodeSource(nodeId) {
+    const ws = state.workspace;
+    if (ws.hypotheses.some((h) => h.id === nodeId)) { const b = document.querySelector(`#inspectorContent [data-hyp-card="${CSS.escape(nodeId)}"]`); if (b) b.click(); return; }
+    if (ws.claims.some((c) => c.id === nodeId)) { openClaimProofModal(nodeId); return; }
+    if (ws.papers.some((p) => p.id === nodeId)) { openDocumentReaderModal(nodeId, 1, ""); return; }
+    const a = (ws.annotations || []).find((x) => x.id === nodeId);
+    if (a) openDocumentReaderModal(a.source, a.page || 1, "", { openNote: a.id });
+  }
+
+  function renderNoteInspector(a) {
+    const paper = state.workspace.papers.find((p) => p.id === a.source);
+    const fmt = paper ? docFormat(paper) : null;
+    const where = a.region ? "a box on the image" : a.page ? `${fmt ? partWord(fmt) : "page"} ${a.page}${a.paragraph ? `, paragraph ${a.paragraph}` : ""}` : "the whole document";
+    return `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="badge badge-warn"><span class="term" data-term="annotation">Note</span></span>
+        <span class="badge ${a.tlp === "TLP:RED" ? "badge-danger" : "badge-muted"}">${esc(a.tlp)}</span>
+      </div>
+      <h3 style="margin:8px 0 4px;">${esc(a.id)} on ${esc(a.source)}</h3>
+      <p>${esc(a.note)}</p>
+      ${a.exact ? `<div class="quote-box">${esc(a.exact)}</div>` : ""}
+      <div class="muted">On ${esc(where)} · by ${esc(a.researcher || a.created_by || "unknown")}${a.created_at ? `, ${esc(String(a.created_at).slice(0, 10))}` : ""}</div>
+      ${(a.links || []).length ? `<div class="muted">About ${a.links.map((h) => `<button type="button" class="link-btn" data-hyp-card="${esc(h)}">${esc(h)}</button>`).join(", ")}</div>` : ""}
+      <div style="margin-top:12px;"><button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(a.source)}" data-doc-page="${a.page || 1}" data-doc-note="${esc(a.id)}">Show it in the document →</button></div>`;
+  }
+
+  // What a document says, in short: verbatim sentences with their page, or an AI summary that
+  // is marked as not checked. Shown only when a summary exists; never written here.
+  function renderDigestBlock(p) {
+    const d = p.digest;
+    if (!d || !(d.summary || (d.key_points || []).length)) {
+      return `<div class="muted" style="font-size:var(--fs-2);margin:6px 0;">No summary yet. ${p.abstract ? "Abstract below." : ""}</div>`;
+    }
+    const kind = d.extractive
+      ? `<span class="badge badge-success" title="Sentences copied word for word from the document">Quoted sentences</span>`
+      : `<span class="badge badge-warn" title="Written by an AI; not checked against the pages">AI summary, not checked</span>`;
+    const pts = (d.key_points || []).map((k) => {
+      const text = typeof k === "string" ? k : k.text || "";
+      const pg = typeof k === "object" && k ? k.page : null;
+      return `<li>${esc(text)}${pg ? ` <button type="button" class="link-btn" data-open-doc="${esc(p.id)}" data-doc-page="${pg}">p.${esc(pg)}</button>` : ""}</li>`;
+    }).join("");
+    return `<div class="section-label">Summary ${kind}${d.stale ? ` <span class="badge badge-muted" title="The document changed after this summary was made">out of date</span>` : ""}</div>
+      ${d.summary ? `<p style="font-size:var(--fs-2);">${esc(d.summary)}</p>` : ""}
+      ${pts ? `<ul class="note-list">${pts}</ul>` : ""}`;
   }
 
   function renderHypothesisInspector(hyp) {
@@ -2032,7 +2371,18 @@
       </div>
       <h3 style="margin:8px 0 4px;">${esc(p.title)}</h3>
       <div class="muted">${esc(p.authors.join(", "))} (${esc(p.year)})</div>
-      <p style="font-size:13px;">${esc(p.abstract)}</p>
+      ${renderDigestBlock(p)}
+      ${(() => {
+        const hyps = new Map();
+        state.workspace.claims.filter((c) => c.source === p.id).forEach((c) => {
+          (c.supports || []).forEach((h) => hyps.set(h, hyps.get(h) === "contradicts" ? "both" : "supports"));
+          (c.contradicts || []).forEach((h) => hyps.set(h, hyps.get(h) === "supports" ? "both" : "contradicts"));
+        });
+        if (!hyps.size) return "";
+        const word = { supports: "badge-success", contradicts: "badge-danger", both: "badge-warn" };
+        return `<div class="section-label">Used for <span class="term" data-term="hypothesis">hypotheses</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;">${[...hyps].map(([h, k]) => `<button type="button" class="badge ${word[k]}" data-hyp-card="${esc(h)}" title="${esc(k === "both" ? "supports and contradicts" : k)}">${k === "contradicts" ? "−" : k === "both" ? "±" : "+"} ${esc(h)}</button>`).join("")}</div>`;
+      })()}
+      ${p.abstract ? `<details class="disclosure"><summary><span>Abstract</span></summary><p style="font-size:var(--fs-2);">${esc(p.abstract)}</p></details>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 10px;">
         <button type="button" class="btn btn-primary btn-sm" data-open-doc="${esc(p.id)}" data-doc-page="1">Open in the reader →</button>
         <button type="button" class="btn btn-secondary btn-sm" data-reflect-type="paper" data-reflect-id="${esc(p.id)}" data-reflect-page="1">Generate Hypotheses (Local AI)</button>
