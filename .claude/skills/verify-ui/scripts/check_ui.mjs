@@ -123,6 +123,17 @@ await send("Network.enable");
 await send("Page.enable");
 await send("Page.navigate", { url: BASE });
 await sleep(4000);
+// Opening Ask AI would wake (load) a sleeping local model; this check never loads a model, so the
+// setting is off for the run and is switched on only where the wake-up is answered with a canned reply.
+await evaluate(`localStorage.setItem("ct-ai-autowake", "0")`);
+// Hard guard: a real model load (many GB) fails the run. Only the busy-feedback section may ask for
+// one, and there the request is answered with a canned reply and never reaches the app.
+let modelLoadAnsweredHere = false;
+eventHooks.push((m) => {
+  if (m.method === "Network.requestWillBeSent" && /\/api\/ollama\/warmup/.test(m.params.request.url) && !modelLoadAnsweredHere) {
+    problems.push(`[${where}] the page asked the app to load a local model (POST /api/ollama/warmup); verify-ui must never load one`);
+  }
+});
 
 const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
 if (!views.length) problems.push("[load] no views (section.view) found");
@@ -612,6 +623,7 @@ eventHooks.push((m) => {
   setTimeout(() => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }), HOLD_MS);
 });
 await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/system/check*" }, { urlPattern: "*/api/ollama/ps*" }, { urlPattern: "*/api/workspace*" }, { urlPattern: "*/api/ollama/warmup*" }] });
+modelLoadAnsweredHere = true;
 const busyCheck = async (label, clickExpr, idExpr, textRe) => {
   await evaluate(clickExpr);
   await sleep(250);
@@ -632,16 +644,32 @@ await expect("there is no separate Load model button next to the Local AI status
 // Smart Local AI control: asleep → loads the model (canned reply), otherwise checks the status.
 await evaluate(`(() => { const p = document.getElementById("ollamaRuntimePill"); p.dataset.wasAsleep = /asleep/.test(p.textContent) ? "1" : "0"; })()`);
 await busyCheck("Top bar → Local AI (one smart control)", `document.getElementById("ollamaRuntimePill").click()`, `document.getElementById("ollamaRuntimePill")`, /checking|Loading the model/i);
+await expect("while the model loads, the Ask AI button wakes up too", `document.getElementById("ollamaRuntimePill").dataset.wasAsleep !== "1" || document.getElementById("copilotToggleBtn").dataset.ai === "waking"`);
 await shot("interaction-busy-topbar");
 await sleep(HOLD_MS + 1000);
 await expect("Local AI status pill shows a state again after the check", `/Local AI: (ready|asleep|off)/.test(document.getElementById("ollamaRuntimePill").textContent) && document.getElementById("ollamaRuntimePill").getAttribute("aria-busy") !== "true"`);
 await expect("an asleep model is ready after one click on the Local AI control", `document.getElementById("ollamaRuntimePill").dataset.wasAsleep !== "1" || /Local AI: ready/.test(document.getElementById("ollamaRuntimePill").textContent)`);
+// Ask AI and the Local AI pill show one state (ready · asleep · off), and the assistant always leads to AI settings.
+await expect("the Ask AI button shows the same Local AI state as the top pill", `(() => { const m = (document.getElementById("ollamaRuntimePill").textContent.match(/Local AI: (ready|asleep|off)/) || [])[1]; return !m || document.getElementById("copilotToggleBtn").dataset.ai === m; })()`);
+await evaluate(`document.getElementById("copilotToggleBtn").click()`);
+await sleep(300);
+await expect("the assistant offers AI settings", `document.getElementById("copilotSettingsBtn").offsetParent !== null`);
+await evaluate(`document.getElementById("copilotSettingsBtn").click()`);
+await sleep(500);
+await expect("AI settings opens Settings and closes the assistant", `document.getElementById("view-settings").classList.contains("active") && document.getElementById("copilotDrawer").classList.contains("hidden")`);
+// With the setting on, opening Ask AI wakes a sleeping model by itself (the wake-up gets the canned reply above).
+await evaluate(`localStorage.setItem("ct-ai-autowake", "1"); document.getElementById("copilotToggleBtn").click()`);
+await sleep(HOLD_MS + 600);
+await expect("opening Ask AI does not leave the local AI asleep (auto wake-up on)", `document.getElementById("copilotToggleBtn").dataset.ai !== "asleep"`);
+await sleep(HOLD_MS + 1000);
+await evaluate(`document.getElementById("copilotCloseBtn").click(); localStorage.setItem("ct-ai-autowake", "0")`);
 // Safety net: a button without its own busy code still shows it waits for the server.
 await evaluate(`location.hash = "#linter"`);
 await sleep(900);
 await busyCheck("Check → re-run (safety net)", `document.getElementById("rerunLinterBtn").click()`, `document.getElementById("rerunLinterBtn")`, null);
 await sleep(HOLD_MS + 1200);
 await send("Fetch.disable");
+modelLoadAnsweredHere = false;
 await expect("the safety-net spinner goes away after the answer", `!document.querySelector(".is-busy")`);
 
 // Combine hypotheses into new ones (CT-050). The AI answer is canned and held back 1.5 s: the

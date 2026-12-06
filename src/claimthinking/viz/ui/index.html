@@ -991,6 +991,10 @@
               <button type="button" class="btn btn-secondary btn-sm" id="sysHelloBtn" disabled>Send “Hello World”</button>
             </div>
             <div id="sysCheckResult" class="sys-check-result"></div>
+            <label class="checkbox-inline ai-autowake-row" title="Loading takes about 10–25 s and keeps the model in memory (RAM or graphics memory) until Ollama unloads it after a few idle minutes.">
+              <input type="checkbox" id="aiAutoWakeToggle" checked />
+              <span>Wake up the <span class="term" data-term="localai">local AI</span> by itself when I open Ask AI</span>
+            </label>
           </div>
           <div class="card">
             <div class="card-header"><h3 style="margin:0;">2. Which AI model for which task?</h3></div>
@@ -1105,8 +1109,12 @@
         </select>
       </div>
       <div id="copilotOllamaBar" class="copilot-ollama-bar">
-        <span class="badge badge-muted" id="copilotOllamaStatus">Checking Ollama VRAM…</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="copilotWarmupBtn">Warm Up Model</button>
+        <span class="badge badge-muted" id="copilotOllamaStatus">Local AI: checking…</span>
+        <span class="copilot-ollama-actions">
+          <button type="button" class="btn btn-secondary btn-sm hidden" id="copilotWarmupBtn">Wake up</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="copilotSettingsBtn" data-goto-view="settings" title="Settings: is local AI working, which model for which task">AI settings</button>
+        </span>
+        <p class="muted copilot-ollama-hint hidden" id="copilotOllamaHint"></p>
       </div>
       <div id="copilotContextMeter" class="copilot-context-meter">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;">
@@ -1158,8 +1166,9 @@
   </div>
 
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
-  <button type="button" id="copilotToggleBtn" class="ask-ai-fab" title="Ask the AI Assistant about your project, a document or a hypothesis. Your chat is kept.">
-    <span class="fab-spark" aria-hidden="true">✦</span><span class="fab-label">Ask AI</span>
+  <!-- data-ai mirrors the Local AI pill in the top bar: ready · asleep · off · waking (set in app.js). -->
+  <button type="button" id="copilotToggleBtn" class="ask-ai-fab" data-no-busy title="Ask the AI Assistant about your project, a document or a hypothesis. Your chat is kept.">
+    <span class="fab-spark" aria-hidden="true">✦</span><span class="fab-label">Ask AI</span><span class="fab-state hidden" id="copilotFabState"></span>
   </button>
   <button type="button" id="scrollTopBtn" class="btn btn-secondary btn-sm scroll-top-btn hidden" aria-label="Scroll back to top" title="Back to top">↑ Top</button>
 

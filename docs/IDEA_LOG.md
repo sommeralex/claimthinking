@@ -749,6 +749,22 @@
 
 ---
 
+## 2026-12-06 — Ask AI and the Local AI pill show one state; opening Ask AI wakes the local model, never a cloud one
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ask-ai`, `local-ai`, `ollama`, `ui-consistency`, `tlp`, `verify-ui`
+- **User Prompt / Core Idea:** Shouldn't the Ask AI button and the "awake" Local AI pill be synchronised: when the pill shows "asleep", Ask AI should look asleep too; clicking it could bring the wake-up animation and/or the question which AI should be active, and from there one should always reach the settings. Follow-up: shouldn't Ask AI be smart enough to trigger the wake-up by itself when it is configured (for example Ollama is set up, or a key exists)?
+- **Synthesis & Architectural Implications:**
+  - One status function drives three places (top pill, assistant status row, Ask AI button), so they cannot disagree. The button carries `data-ai` = ready / asleep / off / waking and a short word tag, because a word is clearer to a first-time researcher than a colour change alone (§4.5).
+  - First version deliberately did *not* wake on click: verify-ui and the design audit click Ask AI in every run, and a wake-up loads a 24 GB model. After the owner's follow-up, auto wake-up is on by default but is a visible setting (Settings → 1), and both scripts switch it off; a hard guard in verify-ui now fails any real model-load request. Loading many GB of memory is a real cost on a laptop, so it must stay switchable.
+  - "A key exists" was not turned into an automatic switch: Ask AI has no cloud path today, and switching silently from a sleeping local model to a cloud model would send project text, possibly TLP:RED, off the computer. A cloud fallback belongs to CT-B22 with an explicit TLP gate and the researcher's choice, never an automatic one.
+  - Ollama unloads idle models after a few minutes, so a "ready" seen once goes stale; the status is now refreshed every 60 s while the page is visible and on focus.
+  - Risks found honestly: qwen4:35b-a3b was loaded at about 14:12 while two sessions ran UI checks in parallel against a shared working tree; the cause is not proven (my audit run without the off switch is the likely one). My first throwaway server also failed to bind because another session held its port, so the first checks ran against that session's server; ports are now separate. With the assistant open, Ask AI still covers the drawer's bottom-right corner (pre-existing).
+- **Status / Linked Files:** `verified` (wake-up tested with a canned reply only) — CT-058; [`app.js`](../src/claimthinking/viz/ui/app.js), [`index.html`](../src/claimthinking/viz/ui/index.html), [`styles.css`](../src/claimthinking/viz/ui/styles.css), [`check_ui.mjs`](../.claude/skills/verify-ui/scripts/check_ui.mjs), [`design_audit.mjs`](../.claude/skills/verify-ui/scripts/design_audit.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

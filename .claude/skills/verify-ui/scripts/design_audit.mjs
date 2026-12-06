@@ -260,6 +260,8 @@ await send("Runtime.enable");
 await send("Page.enable");
 await send("Page.navigate", { url: BASE });
 await sleep(4000);
+// The audit opens Ask AI; with auto wake-up on, that would load a sleeping local model (many GB). Never here.
+await evaluate(`localStorage.setItem("ct-ai-autowake", "0")`);
 const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
 // An audit that saw nothing must not pass: no app, no verdict.
 if (views.length < 5) {

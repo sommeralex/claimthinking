@@ -1626,6 +1626,9 @@ details.scrolly-nerdy-toggle > summary {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
+.ai-autowake-row { margin-top: var(--space-3); }
+.copilot-ollama-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.copilot-ollama-hint { flex-basis: 100%; margin: 0; font-size: var(--fs-2); }
 .copilot-session-bar {
   display: flex;
   align-items: center;
@@ -1814,6 +1817,39 @@ details.scrolly-nerdy-toggle > summary {
 .ask-ai-fab:active { transform: translateY(0) scale(0.97); }
 .ask-ai-fab:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .ask-ai-fab.is-busy::before { margin-right: 0; }
+/* The button mirrors the Local AI pill (data-ai, set in app.js): ready = the lively look above;
+   asleep = muted colours, the spark breathes slowly, no sweep; off = grey and still;
+   waking = the border orbits fast and the spark spins until the model is loaded.
+   All fills keep white text ≥ 4.5:1 in both themes. */
+.fab-state {
+  position: relative;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font: 600 var(--fs-1) var(--sans);
+  white-space: nowrap;
+}
+.ask-ai-fab[data-ai="asleep"] {
+  background:
+    linear-gradient(135deg, #475569, #4c1d95) padding-box,
+    conic-gradient(from var(--fab-angle), #94a3b8, #a5b4fc, #94a3b8) border-box;
+  box-shadow: 0 6px 18px rgba(30, 41, 59, 0.35);
+  animation: none;
+}
+.ask-ai-fab[data-ai="asleep"] .fab-spark { animation: fab-doze 4s ease-in-out infinite; }
+.ask-ai-fab[data-ai="asleep"]::after,
+.ask-ai-fab[data-ai="off"]::after { display: none; }
+.ask-ai-fab[data-ai="off"] {
+  background: linear-gradient(135deg, #4b5563, #374151) padding-box, linear-gradient(#6b7280, #6b7280) border-box;
+  box-shadow: 0 6px 18px rgba(17, 24, 39, 0.3);
+  animation: none;
+}
+.ask-ai-fab[data-ai="off"] .fab-spark { animation: none; opacity: 0.55; }
+.ask-ai-fab[data-ai="waking"] { animation-duration: 1.2s; }
+.ask-ai-fab[data-ai="waking"] .fab-spark { animation: fab-spin 0.9s linear infinite; }
+.ask-ai-fab[data-ai="waking"]::after { animation: fab-sweep 1.4s ease-in-out infinite; }
+@keyframes fab-doze { 0%, 100% { opacity: 0.45; transform: scale(0.9); } 50% { opacity: 0.85; transform: scale(1); } }
+@keyframes fab-spin { to { transform: rotate(360deg); } }
 @keyframes fab-orbit { to { --fab-angle: 360deg; } }
 @keyframes fab-sweep { 0%, 82% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
 @keyframes fab-twinkle { /* ✦ has four-fold symmetry, so 90° loops without a jump */
@@ -1825,7 +1861,8 @@ details.scrolly-nerdy-toggle > summary {
   .ask-ai-fab { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); min-height: 44px; padding: 0 14px 0 12px; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ask-ai-fab, .ask-ai-fab::after, .fab-spark, .ask-ai-fab:hover::after { animation: none; }
+  .ask-ai-fab, .ask-ai-fab::after, .fab-spark, .ask-ai-fab:hover::after,
+  .ask-ai-fab[data-ai] .fab-spark, .ask-ai-fab[data-ai]::after { animation: none; }
   .ask-ai-fab::after { display: none; }
   .ask-ai-fab:hover { transform: none; }
 }
@@ -2276,7 +2313,7 @@ body.is-dragging-files::after {
 
 /* The floating Ask AI button sits bottom-right; reserve that corner in the footer so it never
    covers footer text, whether or not the page scrolls. */
-.app-footer { padding-right: 170px; }
+.app-footer { padding-right: 270px; } /* room for Ask AI with its state tag ("waking up… 12 s") */
 @media (max-width: 640px) { .app-footer { padding-right: 20px; padding-bottom: 72px; } }
 
 .help-steps { margin: 4px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-2); }

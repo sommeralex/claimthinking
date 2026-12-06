@@ -329,6 +329,11 @@
     }
 
     renderAll();
+    if (!state.isSnapshot) {
+      const poll = () => { if (document.visibilityState === "visible" && !fabWake.timer) refreshOllamaRuntimeStatus(); };
+      setInterval(poll, 60000);
+      window.addEventListener("focus", poll);
+    }
   }
 
   // action = { label, busy, onClick }: one button in the toast, e.g. Undo. Such a toast stays
@@ -615,6 +620,7 @@
       const go = e.target.closest && e.target.closest("[data-goto-view]");
       if (go) {
         closeModal();
+        if (go.closest("#copilotDrawer")) $("copilotDrawer").classList.add("hidden");
         switchView(go.dataset.gotoView);
       }
     });
@@ -1070,7 +1076,7 @@
       $("copilotDrawer").classList.toggle("hidden");
       if (!$("copilotDrawer").classList.contains("hidden")) {
         renderCopilotAwareness();
-        refreshOllamaRuntimeStatus();
+        onAssistantOpened();
         refreshCopilotSessions();
       }
     });
@@ -1081,6 +1087,11 @@
       refreshCopilotSessions();
     });
     $("copilotSessionSelect").addEventListener("change", (e) => selectCopilotSession(e.target.value));
+    $("aiAutoWakeToggle").checked = aiAutoWakeOn();
+    $("aiAutoWakeToggle").addEventListener("change", (e) => {
+      localStorage.setItem(AI_AUTOWAKE_KEY, e.target.checked ? "1" : "0");
+      showToast(e.target.checked ? "Ask AI now wakes up the local AI when you open it." : "Ask AI no longer wakes up the local AI by itself. Use Wake up in the assistant.", "success");
+    });
     $("copilotNewSessionBtn").addEventListener("click", createNewCopilotSession);
     $("copilotDeleteSessionBtn").addEventListener("click", deleteCurrentCopilotSession);
     $("copilotInput").addEventListener("input", () => renderCopilotContextMeter(null));
@@ -1091,7 +1102,11 @@
     $("copilotForm").addEventListener("submit", submitCopilotChat);
     $("copilotDraftPreviewBtn").addEventListener("click", () => submitCopilotFeatureProposal(false));
     $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
-    $("copilotWarmupBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Loading model…", triggerOllamaWarmup));
+    $("copilotWarmupBtn").addEventListener("click", (e) => {
+      const st = state.ollamaStatus;
+      if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Waking up…", () => triggerOllamaWarmup());
+      return runBusy(e.currentTarget, "Checking…", () => refreshOllamaRuntimeStatus());
+    });
     // One smart control: asleep → load the model; ready or off → check again.
     $("ollamaRuntimePill").addEventListener("click", (e) => {
       const st = state.ollamaStatus;
@@ -1219,31 +1234,98 @@
     const topPill = realPill.getAttribute("aria-busy") === "true" && !fromClickedCheck ? document.createElement("button") : realPill;
     const copPill = $("copilotOllamaStatus");
     const copBtn = $("copilotWarmupBtn");
+    const hint = $("copilotOllamaHint");
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || st.target_model || "qwen4:35b-a3b";
+    // The drawer's button keeps its own busy label while it works; the answer writes it afterwards.
+    const copBusy = copBtn.getAttribute("aria-busy") === "true";
+    const setCop = (text, hidden) => { if (!copBusy) copBtn.textContent = text; copBtn.classList.toggle("hidden", hidden); };
 
     if (!st.reachable) {
       setStatusClass(topPill, "badge badge-btn badge-muted");
       topPill.textContent = "Local AI: off";
       topPill.title = "Ollama is not reachable on this computer. Click to check again. Settings → 1. Is local AI working? shows how to start it.";
       copPill.className = "badge badge-muted";
-      copPill.textContent = "Ollama Offline (Rule Advisory Active)";
-      copBtn.disabled = true;
+      copPill.textContent = "Local AI: off";
+      setCop("Check again", false);
+      hint.textContent = "Ollama is not running on this computer, so answers come from fixed rules only. Start Ollama, then press Check again. AI settings shows how.";
+      hint.classList.remove("hidden");
     } else if (st.target_loaded) {
       setStatusClass(topPill, "badge badge-btn badge-success");
       topPill.textContent = "Local AI: ready";
       topPill.title = `${model} is loaded in memory and answers immediately. Click to check again.`;
       copPill.className = "badge badge-success";
-      copPill.textContent = `${model}: Warm in VRAM (Instant)`;
-      copBtn.disabled = false;
-      copBtn.textContent = "Keep Warm";
+      copPill.textContent = `Local AI: ready · ${model}`;
+      setCop("Wake up", true);
+      hint.textContent = "";
+      hint.classList.add("hidden");
     } else {
       setStatusClass(topPill, "badge badge-btn badge-warn");
       topPill.textContent = "Local AI: asleep · Load";
       topPill.title = `${model} is installed but not in memory (asleep). Click to load it now (about 10–25 s), so the first answer is fast.`;
       copPill.className = "badge badge-warn";
-      copPill.textContent = `Cold · First reply loads weights (~10–25s)`;
-      copBtn.disabled = false;
-      copBtn.textContent = "Warm Up Now";
+      copPill.textContent = `Local AI: asleep · ${model}`;
+      setCop("Wake up", false);
+      hint.textContent = "The model is installed but not loaded. Wake it up now (about 10–25 s), or just ask: then the first answer takes that long. To use another model, pick it above. AI settings can wake it up by itself whenever you open Ask AI.";
+      hint.classList.remove("hidden");
+    }
+    syncAskAiFab(st.reachable ? (st.target_loaded ? "ready" : "asleep") : "off", model);
+  }
+
+  // The floating Ask AI button shows the same state as the Local AI pill in the top bar, so a
+  // sleeping model is visible wherever one asks. While a model loads it shows "waking up" with seconds.
+  const fabWake = { timer: null, started: 0, lastState: null, model: "" };
+  function syncAskAiFab(aiState, model) {
+    const fab = $("copilotToggleBtn"), tag = $("copilotFabState");
+    if (!fab || !tag) return;
+    if (aiState !== "waking") fabWake.lastState = aiState;
+    if (fabWake.timer && aiState !== "waking") return; // a running wake-up writes the result when it ends
+    fab.dataset.ai = aiState;
+    const words = { ready: "", asleep: "asleep", off: "off", waking: "waking up…" };
+    tag.textContent = words[aiState] || "";
+    tag.classList.toggle("hidden", !tag.textContent);
+    const titles = {
+      ready: `Ask the AI Assistant about your project, a document or a hypothesis. Local AI (${model}) is ready. Your chat is kept.`,
+      asleep: `Ask the AI Assistant. Local AI (${model}) is asleep: open the assistant to wake it up, choose another model or open AI settings.`,
+      off: "Ask the AI Assistant. Local AI is off (Ollama is not running), so answers come from fixed rules. Open the assistant to check again or go to AI settings.",
+      waking: `Local AI (${model}) is waking up. Ask AI still opens the assistant.`,
+    };
+    fab.title = titles[aiState] || fab.title;
+    fab.setAttribute("aria-label", aiState === "ready" ? "Ask AI" : `Ask AI (local AI ${tag.textContent.replace("…", "")})`);
+  }
+  // Opening Ask AI wakes a sleeping local model by itself (Settings → 1, on by default): one who
+  // opens the assistant is about to ask. Only Ollama on this computer is woken; nothing is ever
+  // switched to a cloud model, so private (TLP:RED) text cannot leave the computer this way.
+  const AI_AUTOWAKE_KEY = "ct-ai-autowake";
+  function aiAutoWakeOn() { return localStorage.getItem(AI_AUTOWAKE_KEY) !== "0"; }
+  async function onAssistantOpened() {
+    await refreshOllamaRuntimeStatus();
+    const st = state.ollamaStatus;
+    if (state.isSnapshot || !aiAutoWakeOn() || fabWake.timer) return;
+    if (!st || !st.reachable || st.target_loaded) return;
+    if ($("copilotDrawer").classList.contains("hidden")) return; // closed again while checking
+    runBusy($("copilotWarmupBtn"), "Waking up…", () => triggerOllamaWarmup());
+  }
+
+  function setFabWaking(on, model = "") {
+    const tag = $("copilotFabState");
+    const pill = $("ollamaRuntimePill");
+    if (on) {
+      if (fabWake.timer) return;
+      fabWake.started = performance.now();
+      fabWake.model = model;
+      syncAskAiFab("waking", model);
+      // Started from Ask AI: the top pill says so too (a click on the pill shows its own busy label).
+      if (pill && pill.getAttribute("aria-busy") !== "true") pill.textContent = "Local AI: waking up…";
+      fabWake.timer = setInterval(() => {
+        const sec = Math.round((performance.now() - fabWake.started) / 1000);
+        if (tag && sec >= 2) tag.textContent = `waking up… ${sec} s`;
+      }, 500);
+    } else if (fabWake.timer) {
+      clearInterval(fabWake.timer);
+      fabWake.timer = null;
+      // Write the newest known state into the pill, the drawer and Ask AI (also after a failed wake-up).
+      if (state.ollamaStatus) renderOllamaStatusPills(state.ollamaStatus);
+      else syncAskAiFab(fabWake.lastState || "asleep", fabWake.model);
     }
   }
 
@@ -1268,8 +1350,9 @@
     const copBtn = $("copilotWarmupBtn");
     copBtn.disabled = true;
     bar.classList.remove("hidden");
+    setFabWaking(true, model);
     const started = performance.now();
-    label.textContent = `Loading ${model} weights into GPU/RAM (first load can take 10–25s)…`;
+    label.textContent = `Waking up ${model}: loading it into memory (about 10–25 s)…`;
     const iv = setInterval(() => {
       timerEl.textContent = `${((performance.now() - started) / 1000).toFixed(1)}s`;
     }, 200);
@@ -1277,13 +1360,14 @@
       const res = await apiPost("/api/ollama/warmup", { model });
       // From the top pill: write the new state into it (the pill is still showing "Loading…").
       if (res.runtime_status) renderOllamaStatusPills(res.runtime_status, fromTopPill === true);
-      showToast(`${model} warmed into VRAM in ${res.duration_sec}s.`, "success");
+      showToast(`Local AI is awake: ${model} loaded in ${res.duration_sec} s.`, "success");
     } catch (err) {
-      showToast(`Warm-up failed: ${err.message}`, "error");
+      showToast(`Could not wake up the local AI: ${err.message}`, "error");
     } finally {
       clearInterval(iv);
       bar.classList.add("hidden");
       copBtn.disabled = false;
+      setFabWaking(false);
     }
   }
 
@@ -6198,7 +6282,7 @@
           : `Challenge ${targetId} with strongest counter-evidence and verify model suitability.`;
     }
     renderCopilotAwareness();
-    refreshOllamaRuntimeStatus();
+    onAssistantOpened();
   }
 
   function renderCopilotAwareness() {
