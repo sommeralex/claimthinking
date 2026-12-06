@@ -98,7 +98,7 @@
   }
   const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
 
-  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help"];
+  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help", "about"];
 
   // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
   const GLOSSARY = {
@@ -327,19 +327,36 @@
     }, 3600);
   }
 
+  // Colours: Automatic (follows the computer or browser, also when it changes), Light or Dark.
   function initTheme() {
-    const saved = localStorage.getItem("ct_theme") || "light";
-    document.documentElement.setAttribute("data-theme", saved);
-    $("themeToggleBtn").textContent = saved === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
-    $("themeToggleBtn").addEventListener("click", () => {
-      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem("ct_theme", next);
-      $("themeToggleBtn").textContent = next === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
-      if ($("topbarMenu")) $("topbarMenu").open = false;
-      renderBenchmarksView();
-      renderConstellationGraph();
+    const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const apply = () => {
+      const stored = localStorage.getItem("ct_theme");
+      const choice = stored === "light" || stored === "dark" ? stored : "auto";
+      const effective = choice === "auto" ? (media && media.matches ? "dark" : "light") : choice;
+      const changed = document.documentElement.getAttribute("data-theme") !== effective;
+      document.documentElement.setAttribute("data-theme", effective);
+      document.querySelectorAll("#themeChoice [data-theme-choice]").forEach((b) => {
+        const on = b.dataset.themeChoice === choice;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+      if (changed && state.workspace) {
+        renderBenchmarksView();
+        renderConstellationGraph();
+      }
+    };
+    document.querySelectorAll("#themeChoice [data-theme-choice]").forEach((b) => {
+      b.addEventListener("click", () => {
+        localStorage.setItem("ct_theme", b.dataset.themeChoice);
+        apply();
+      });
     });
+    if (media) {
+      if (media.addEventListener) media.addEventListener("change", apply);
+      else if (media.addListener) media.addListener(apply);
+    }
+    apply();
   }
 
   function applyActiveViewUI(view, syncHash = true) {
@@ -396,6 +413,7 @@
       ["help", "Help · Words used here, research steps, about"],
       ["benchmarks", "AI Model Guide · Local vs. frontier models"],
       ["project", "Roadmap & Features · What is built"],
+      ["about", "About · who we are and what this project is"],
     ];
     openModal(
       "Quick Navigation & Shortcuts",
@@ -1007,8 +1025,12 @@
     $("copilotDraftPreviewBtn").addEventListener("click", () => submitCopilotFeatureProposal(false));
     $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
     $("copilotWarmupBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Loading model…", triggerOllamaWarmup));
-    $("ollamaTopWarmupBtn").addEventListener("click", (e) => runBusy(e.currentTarget, "Loading model…", triggerOllamaWarmup));
-    $("ollamaRuntimePill").addEventListener("click", (e) => runBusy(e.currentTarget, "Local AI: checking…", () => refreshOllamaRuntimeStatus(true)));
+    // One smart control: asleep → load the model; ready or off → check again.
+    $("ollamaRuntimePill").addEventListener("click", (e) => {
+      const st = state.ollamaStatus;
+      if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Loading the model…", () => triggerOllamaWarmup(true));
+      return runBusy(e.currentTarget, "Local AI: checking…", () => refreshOllamaRuntimeStatus(true));
+    });
 
     $("activeSpaceSelect").addEventListener("change", (e) => switchSpace(e.target.value));
     $("newSpaceBtn").addEventListener("click", openNewSpaceModal);
@@ -1128,7 +1150,6 @@
     // overwrite the pill's "checking…" label; the clicked check writes the result itself.
     const realPill = $("ollamaRuntimePill");
     const topPill = realPill.getAttribute("aria-busy") === "true" && !fromClickedCheck ? document.createElement("button") : realPill;
-    const topBtn = $("ollamaTopWarmupBtn");
     const copPill = $("copilotOllamaStatus");
     const copBtn = $("copilotWarmupBtn");
     const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || st.target_model || "qwen4:35b-a3b";
@@ -1136,25 +1157,22 @@
     if (!st.reachable) {
       setStatusClass(topPill, "badge badge-btn badge-muted");
       topPill.textContent = "Local AI: off";
-      topPill.title = "Ollama is not reachable on this computer. Settings → 1. Is local AI working? shows how to start it.";
-      topBtn.classList.add("hidden");
+      topPill.title = "Ollama is not reachable on this computer. Click to check again. Settings → 1. Is local AI working? shows how to start it.";
       copPill.className = "badge badge-muted";
       copPill.textContent = "Ollama Offline (Rule Advisory Active)";
       copBtn.disabled = true;
     } else if (st.target_loaded) {
       setStatusClass(topPill, "badge badge-btn badge-success");
       topPill.textContent = "Local AI: ready";
-      topPill.title = `${model} is loaded in memory and answers immediately.`;
-      topBtn.classList.add("hidden");
+      topPill.title = `${model} is loaded in memory and answers immediately. Click to check again.`;
       copPill.className = "badge badge-success";
       copPill.textContent = `${model}: Warm in VRAM (Instant)`;
       copBtn.disabled = false;
       copBtn.textContent = "Keep Warm";
     } else {
       setStatusClass(topPill, "badge badge-btn badge-warn");
-      topPill.textContent = "Local AI: asleep";
-      topPill.title = `${model} is installed but not in memory (asleep): the first answer takes about 10–25 s. Click "Load model" to wake it now.`;
-      topBtn.classList.remove("hidden");
+      topPill.textContent = "Local AI: asleep · Load";
+      topPill.title = `${model} is installed but not in memory (asleep). Click to load it now (about 10–25 s), so the first answer is fast.`;
       copPill.className = "badge badge-warn";
       copPill.textContent = `Cold · First reply loads weights (~10–25s)`;
       copBtn.disabled = false;
@@ -1171,7 +1189,7 @@
     } catch (_) {}
   }
 
-  async function triggerOllamaWarmup() {
+  async function triggerOllamaWarmup(fromTopPill = false) {
     if (state.isSnapshot) {
       showToast("Warm-up runs against local Ollama server.", "info");
       return;
@@ -1181,9 +1199,7 @@
     const label = $("copilotLoadLabel");
     const timerEl = $("copilotLoadTimer");
     const copBtn = $("copilotWarmupBtn");
-    const topBtn = $("ollamaTopWarmupBtn");
     copBtn.disabled = true;
-    topBtn.disabled = true;
     bar.classList.remove("hidden");
     const started = performance.now();
     label.textContent = `Loading ${model} weights into GPU/RAM (first load can take 10–25s)…`;
@@ -1192,7 +1208,8 @@
     }, 200);
     try {
       const res = await apiPost("/api/ollama/warmup", { model });
-      if (res.runtime_status) renderOllamaStatusPills(res.runtime_status);
+      // From the top pill: write the new state into it (the pill is still showing "Loading…").
+      if (res.runtime_status) renderOllamaStatusPills(res.runtime_status, fromTopPill === true);
       showToast(`${model} warmed into VRAM in ${res.duration_sec}s.`, "success");
     } catch (err) {
       showToast(`Warm-up failed: ${err.message}`, "error");
@@ -1200,7 +1217,6 @@
       clearInterval(iv);
       bar.classList.add("hidden");
       copBtn.disabled = false;
-      topBtn.disabled = false;
     }
   }
 

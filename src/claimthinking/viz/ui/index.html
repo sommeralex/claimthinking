@@ -56,7 +56,7 @@
         <button type="button" class="jobs-pill hidden" id="jobsPill" title="Background jobs: click to see progress">
           <span class="jobs-pill-spinner" aria-hidden="true"></span><span id="jobsPillText">1 job running</span>
         </button>
-        <button type="button" class="nav-tab nav-settings" data-view="help" data-also="project" title="Explanations of the words used here, how the research steps fit together, and what this project is">? Help</button>
+        <button type="button" class="nav-tab nav-settings" data-view="help" title="Explanations of the words used here and how the research steps fit together">Help</button>
         <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks" title="Is local AI working, which model for which task, background jobs, editor connection, where data is stored">Settings</button>
         <details class="topbar-menu" id="topbarMenu">
           <summary class="btn btn-secondary btn-sm">Tools ▾</summary>
@@ -70,7 +70,12 @@
             <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="copyViewLinkBtn">Copy Link to Current Tab</button>
             <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="quickJumpBtn">Quick View Switcher (⌘K / /)</button>
             <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="exportHtmlBtn">Download Offline HTML Snapshot</button>
-            <button type="button" class="btn btn-ghost btn-sm menu-item-btn" id="themeToggleBtn" aria-label="Toggle color theme">Switch to Dark Mode</button>
+            <div class="menu-section-label">Colours</div>
+            <div class="segmented theme-choice" id="themeChoice" role="group" aria-label="Colour theme">
+              <button type="button" class="seg-btn" data-theme-choice="auto" title="Follow the light or dark setting of your computer or browser">Automatic</button>
+              <button type="button" class="seg-btn" data-theme-choice="light">Light</button>
+              <button type="button" class="seg-btn" data-theme-choice="dark">Dark</button>
+            </div>
           </div>
         </details>
       </div>
@@ -101,8 +106,7 @@
         <button type="button" class="btn btn-ghost btn-sm" id="shareSpaceBtn" title="Download a shareable HTML page of this project. Private items (TLP:RED) are left out.">Share</button>
       </div>
       <div class="space-bar-right">
-        <button type="button" class="badge badge-btn badge-muted" id="ollamaRuntimePill" title="Whether the local AI model is running. Click to check again.">Local AI: checking…</button>
-        <button type="button" class="btn btn-ghost btn-sm hidden" id="ollamaTopWarmupBtn" title="Load the local AI model into memory now, so the first answer is fast">Load model</button>
+        <button type="button" class="badge badge-btn badge-muted" id="ollamaRuntimePill" title="Whether the local AI model is running. Click to check again, or to load it when it is asleep.">Local AI: checking…</button>
       </div>
     </div>
 
@@ -1010,7 +1014,7 @@
         <div class="view-toolbar">
           <div>
             <h2>Help</h2>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">What the words mean, how the five research steps fit together, and what this project is.</p>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">What the words mean and how the five research steps fit together. Who we are and what this project is: <button type="button" class="link-btn" data-goto-view="about">About</button>.</p>
           </div>
         </div>
         <div class="settings-grid">
@@ -1029,10 +1033,26 @@
             <p class="muted" style="font-size:13px;margin:4px 0 10px;">Every underlined word in the app opens its explanation. Here are all of them.</p>
             <div id="glossaryList" class="glossary-list"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ABOUT: reached from the footer, like on most websites -->
+      <section class="view" id="view-about">
+        <div class="view-toolbar">
+          <div><h2>About</h2></div>
+        </div>
+        <div class="settings-grid">
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">Who we are</h3></div>
+            <p>Claimthinking is made by
+              <a class="ext-link" href="https://www.linkedin.com/in/sommeralex/" target="_blank" rel="noopener noreferrer">Alexander Sommer</a> and
+              <a class="ext-link" href="https://www.linkedin.com/in/matthiasfrenzl/" target="_blank" rel="noopener noreferrer">Matthias Frenzl</a>.</p>
+          </div>
           <div class="card">
             <div class="card-header"><h3 style="margin:0;">About this project</h3></div>
-            <p class="muted" style="font-size:13px;margin:4px 0 10px;">What is built, what is planned, and the Git history.</p>
-            <button type="button" class="btn btn-secondary btn-sm" data-goto-view="project">Open Roadmap &amp; Features →</button>
+            <p>Claimthinking helps you test your hypotheses against the documents you collect. Every <span class="term" data-term="claim">claim</span> carries a quote that code finds word for word on its page, every <span class="term" data-term="hypothesis">hypothesis</span> says what would prove it wrong, and private work stays on your computer.</p>
+            <p class="muted">Open source under the MIT licence: <a class="ext-link" href="https://github.com/sommeralex/claimthinking" target="_blank" rel="noopener noreferrer">github.com/sommeralex/claimthinking</a>.</p>
+            <div class="form-actions"><button type="button" class="btn btn-secondary btn-sm" data-goto-view="project">Roadmap: what is built and planned →</button></div>
           </div>
         </div>
       </section>
@@ -1041,6 +1061,7 @@
     <footer class="app-footer">
       <div><strong>Claimthinking</strong> · Open-Source Epistemic Research Workbench (MIT)</div>
       <div class="footer-links">
+        <button type="button" class="link-btn" data-goto-view="about">About</button>
         <span>Repo: <a class="ext-link" href="https://github.com/sommeralex/claimthinking" target="_blank" rel="noopener noreferrer">github.com/sommeralex/claimthinking</a></span>
         <span>Authors:
           <a class="ext-link" href="https://www.linkedin.com/in/sommeralex/" target="_blank" rel="noopener noreferrer">Alexander Sommer</a>

@@ -566,6 +566,21 @@
 
 ---
 
+## 2026-12-06 — Automatic theme, the status is the button, About lives in the footer; a project history is planned
+
+- **Date:** 2026-12-06
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ui`, `navigation`, `theme`, `local-ai`, `history`
+- **User Prompt / Core Idea:** (1) Light/dark should have an automatic mode that follows the browser. (2) "Local AI ready" and a separate "Load model" button should be one smart button that starts loading when the model is not loaded. (3) A "? Help" menu entry is untypical, and reaching "About this project" only through Help is too: put About in the footer, with a short text about Matthias and Alexander and then a section about the project. (4) Explore Graph's "Chronological Story" should also exist as a full history of every step (when which document and hypothesis was added), as a list and as a compact picture: a vertical line that records every action like an audit trail, or a snake line with the most important actions as nodes; own hypotheses that could be validated get a special mark.
+- **Synthesis & Architectural Implications:**
+  - (1)–(3) built as CT-055. The status pill as the control removes a decision ("which of the two buttons?") and keeps one place for feedback. The browser check answers the load request itself, so verifying never loads a model on the researcher's machine.
+  - The About text names only facts in the repository (names, profile links, licence). A biography is the authors' to write; inventing one would be exactly the kind of unverified claim this project exists to prevent.
+  - CLAUDE.md §4.5 said Help covers "about the project"; the owner's decision changes it, in all four synchronized rule files.
+  - (4) planned as CT-B34. It can be built from data that already exists (the DMS audit log and the hypothesis version history), read-only. The snake layout keeps a long history compact; "validated" must mean the hypothesis went through a counter-evidence check and held up (status supported with `counter_evidence_checked`), not merely that it gathered support.
+- **Status / Linked Files:** `verified` (CT-055), `planned` (CT-B34); [`index.html`](../src/claimthinking/viz/ui/index.html), [`app.js`](../src/claimthinking/viz/ui/app.js), [`CLAUDE.md`](../CLAUDE.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

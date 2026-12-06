@@ -267,11 +267,8 @@ if (views.length < 5) {
   process.exit(2);
 }
 for (const theme of ["light", "dark"]) {
-  const current = await evaluate(`document.documentElement.getAttribute("data-theme") || "light"`);
-  if (current !== theme) {
-    await evaluate(`document.getElementById("themeToggleBtn").click()`);
-    await sleep(400);
-  }
+  await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
+  await sleep(400);
   for (const view of views) {
     await evaluate(`location.hash = "#${view}"`);
     await sleep(900);

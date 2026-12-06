@@ -128,11 +128,8 @@ const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='
 if (!views.length) problems.push("[load] no views (section.view) found");
 
 for (const theme of ["light", "dark"]) {
-  const current = await evaluate(`document.documentElement.getAttribute("data-theme") || localStorage.getItem("ct_theme") || "light"`);
-  if (current !== theme) {
-    await evaluate(`document.getElementById("themeToggleBtn") && document.getElementById("themeToggleBtn").click()`);
-    await sleep(400);
-  }
+  await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
+  await sleep(400);
   for (const view of views) {
     where = `${theme}/${view}`;
     await evaluate(`location.hash = "#${view}"`);
@@ -303,11 +300,11 @@ const themeNow = async () => (await evaluate(`document.documentElement.getAttrib
 await expect("the selected node shows a visible halo", `(() => { const h = document.querySelector("#constellationSvg .graph-node.is-selected .gn-halo"); if (!h) return false; const st = getComputedStyle(h).stroke; return st && st !== "none" && !/rgba\\(0, 0, 0, 0\\)|transparent/.test(st); })()`);
 await expect("nodes not linked to the selection step back", `document.getElementById("constellationSvg").classList.contains("has-selection") && [...document.querySelectorAll("#constellationSvg .graph-node:not(.is-near)")].length > 0`);
 await shot(`interaction-graph-selected-${await themeNow()}`);
-await evaluate(`document.getElementById("themeToggleBtn").click()`);
+await evaluate(`(() => { const dark = document.documentElement.getAttribute("data-theme") === "dark"; document.querySelector('#themeChoice [data-theme-choice="' + (dark ? "light" : "dark") + '"]').click(); })()`);
 await sleep(400);
 await expect("the halo stays visible after switching the theme", `(() => { const h = document.querySelector("#constellationSvg .graph-node.is-selected .gn-halo"); const st = h && getComputedStyle(h).stroke; return !!st && st !== "none" && !/rgba\\(0, 0, 0, 0\\)|transparent|rgb\\(0, 0, 0\\)/.test(st); })()`);
 await shot(`interaction-graph-selected-${await themeNow()}`);
-await evaluate(`document.getElementById("themeToggleBtn").click()`);
+await evaluate(`(() => { const dark = document.documentElement.getAttribute("data-theme") === "dark"; document.querySelector('#themeChoice [data-theme-choice="' + (dark ? "light" : "dark") + '"]').click(); })()`);
 await sleep(300);
 await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "vega2023"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
 await sleep(400);
@@ -321,6 +318,15 @@ await evaluate(`(() => { const g = [...document.querySelectorAll("#constellation
 await sleep(400);
 await expect("Enter on a focused node selects it and lists its notes", `/IMG/.test(document.getElementById("inspectorContent").textContent) && document.querySelectorAll("#inspectorContent .note-list li").length >= 2`);
 await shot("interaction-graph-file-types");
+// Help and About (owner decision 2026-12-06): plain "Help" label, About reached from the footer.
+where = "interaction/about";
+await expect("the Help tab says Help without a symbol", `[...document.querySelectorAll(".nav-tab")].some((b) => b.dataset.view === "help" && b.textContent.trim() === "Help")`);
+await evaluate(`document.querySelector('.app-footer [data-goto-view="about"]').click()`);
+await sleep(600);
+await expect("the footer About link opens About with who we are and this project", `document.getElementById("view-about").classList.contains("active") && /Who we are/.test(document.getElementById("view-about").textContent) && /About this project/.test(document.getElementById("view-about").textContent)`);
+await shot("interaction-about");
+await evaluate(`location.hash = "#constellation"`);
+await sleep(900);
 // Newer code on disk than in the running app (CT-B27): the page says so and offers a restart.
 where = "interaction/app-update";
 await evaluate(`(() => { window.__realFetch = window.__realFetch || window.fetch; window.fetch = (u, o) => String(u).includes("/api/health") ? Promise.resolve(new Response(JSON.stringify({ ok: true, code: { started_at: "2026-12-05T11:35:00Z", code_outdated: true, commit_loaded: "6a083d3aaaaa", commit_on_disk: "253c763bbbbb", dev_mode: true, can_restart: true } }), { status: 200, headers: { "Content-Type": "application/json" } })) : window.__realFetch(u, o); sessionStorage.removeItem("ct-update-dismissed"); return window.ctCheckAppVersion(true); })()`);
@@ -446,7 +452,13 @@ eventHooks.push((m) => {
   if (m.method !== "Fetch.requestPaused" || !/\/api\/(system\/check|ollama\/ps|workspace)/.test(m.params.request.url)) return;
   setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), HOLD_MS);
 });
-await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/system/check*" }, { urlPattern: "*/api/ollama/ps*" }, { urlPattern: "*/api/workspace*" }] });
+// Loading a model is answered here with a canned reply after the hold; the request never reaches the app.
+eventHooks.push((m) => {
+  if (m.method !== "Fetch.requestPaused" || !/\/api\/ollama\/warmup/.test(m.params.request.url)) return;
+  const body = Buffer.from(JSON.stringify({ ok: true, duration_sec: 1.5, runtime_status: { reachable: true, target_loaded: true, target_model: "qwen4:35b-a3b", loaded: [] } })).toString("base64");
+  setTimeout(() => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }), HOLD_MS);
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/system/check*" }, { urlPattern: "*/api/ollama/ps*" }, { urlPattern: "*/api/workspace*" }, { urlPattern: "*/api/ollama/warmup*" }] });
 const busyCheck = async (label, clickExpr, idExpr, textRe) => {
   await evaluate(clickExpr);
   await sleep(250);
@@ -461,10 +473,16 @@ await busyCheck("Settings → Check connection", `document.getElementById("sysCh
 await shot("interaction-busy-settings");
 await sleep(HOLD_MS + 1200);
 await expect("Check connection shows a result after the wait", `!/Not checked|Checking/.test(document.getElementById("sysCheckBadge").textContent) && document.getElementById("sysCheckBtn").getAttribute("aria-busy") !== "true"`);
-await busyCheck("Top bar → Local AI status", `document.getElementById("ollamaRuntimePill").click()`, `document.getElementById("ollamaRuntimePill")`, /checking/i);
+// Theme: Automatic is offered and follows the system (headless Chrome reports light).
+await expect("the colour menu offers Automatic, Light and Dark", `["auto", "light", "dark"].every((k) => !!document.querySelector('#themeChoice [data-theme-choice="' + k + '"]'))`);
+await expect("there is no separate Load model button next to the Local AI status", `!document.getElementById("ollamaTopWarmupBtn")`);
+// Smart Local AI control: asleep → loads the model (canned reply), otherwise checks the status.
+await evaluate(`(() => { const p = document.getElementById("ollamaRuntimePill"); p.dataset.wasAsleep = /asleep/.test(p.textContent) ? "1" : "0"; })()`);
+await busyCheck("Top bar → Local AI (one smart control)", `document.getElementById("ollamaRuntimePill").click()`, `document.getElementById("ollamaRuntimePill")`, /checking|Loading the model/i);
 await shot("interaction-busy-topbar");
 await sleep(HOLD_MS + 1000);
 await expect("Local AI status pill shows a state again after the check", `/Local AI: (ready|asleep|off)/.test(document.getElementById("ollamaRuntimePill").textContent) && document.getElementById("ollamaRuntimePill").getAttribute("aria-busy") !== "true"`);
+await expect("an asleep model is ready after one click on the Local AI control", `document.getElementById("ollamaRuntimePill").dataset.wasAsleep !== "1" || /Local AI: ready/.test(document.getElementById("ollamaRuntimePill").textContent)`);
 // Safety net: a button without its own busy code still shows it waits for the server.
 await evaluate(`location.hash = "#linter"`);
 await sleep(900);
