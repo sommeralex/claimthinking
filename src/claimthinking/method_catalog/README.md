@@ -15,6 +15,7 @@ The folder is laid out so it can move unchanged into the shared open module
 | `kind` | `runs_by_itself`, `guided` or `overview` (plan §11.1). |
 | `status` | `built` or `planned`. A planned method is shown with a visible "Planned" mark. |
 | `step` | Research step it belongs to: `collect`, `hypotheses`, `evidence`, `check`, `challenge`. |
+| `task` | Research task it helps with: an `id` from `tasks.json` (the hubs of the catalogue map). Every task needs at least one method. |
 | `purpose`, `when_to_use` | Plain-language text for researchers. |
 | `source`, `source_checked` | Literature or origin. `source_checked: false` means the reference has not been checked against the original yet; the UI says so. |
 | `feeds_into` | Ids of methods whose input this method produces. These are the graph's edges. No cycles. |
