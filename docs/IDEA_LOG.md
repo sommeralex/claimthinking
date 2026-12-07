@@ -1030,6 +1030,23 @@
 
 ---
 
+## 2026-12-07 — A bar that follows the data, not the instance; a humorous explainer animation; the method map is decided
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `processing-place`, `tlp`, `vault-status`, `promise`, `explainer-animation`, `method-map`, `quotethinking`, `sessions`
+- **User Prompt / Core Idea:** (1) Record in the plan that Claimthinking gets a humorous animation like Peacethinking's (a simulated conflict over cleaning) that shows how the product works; record the same for Quotethinking, centred on making playlists. (2) Sign off `opus-ct-b48`. (3) Find a solution for the promise problem after the TLP change: should a banner show green (all local) and orange (cloud processing), whatever instance is used, given that the online instance can use a local model and the offline instance a cloud model? (4) Build the methods in Claimthinking, with a graph like Peacethinking's, which is visually very impressive, isn't it?
+- **Synthesis & Architectural Implications:**
+  - **The bar follows the data, not the instance.** Four questions decide it: where files are stored, who runs the app, where the model runs, which outside services get text. It shows the least private of them. **Trap found:** a hosted project with a local model is orange, not green, because the hosted server stores the files and sees the text. On-premises and cloud differ in the named destination, not in a third colour; a separate red warning ("Exposed", from CT-B54) marks what nobody decided.
+  - **The promise becomes "Nothing leaves this computer without your decision, and you always see where it goes".** It holds only if one function computes the path for both the bar and the outbound calls, a decision is asked before a TLP:RED item leaves, and an unknown result is never shown green. The old line stays true until CT-B84 exists, because code still blocks.
+  - **Colour clash recorded:** TLP:GREEN and TLP:AMBER mean who may see an item, not where it is processed. Green and orange are reserved for the processing place, and TLP labels are shown as words without those colours.
+  - **Animation:** proposed story "The missing sock" (fictional, at most 60 s). Unbuilt features are marked "planned", like Peacethinking's "vision" demos; showing features that do not exist would contradict the product's own promise.
+  - **Method map decided** (CT-B85, P1). On "visually impressive": yes, but the effect carries only when methods light up from the researcher's own project with a reason. A static constellation of 50 nodes is decoration and breaks AGENTS.md §4.6.
+  - `opus-ct-b48` signed off: conversation "Followup_prompt.md scratchpad", nothing on its branch beyond `main`.
+- **Status / Linked Files:** [`PROCESSING_PLACE.md`](PROCESSING_PLACE.md) (design); [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §7 P7, §10 decision 6, §12; CT-B54 and CT-B84 extended, CT-B85 now P1, CT-B90 `planned`. Quotethinking: WEB-457 and plan `docs/plaene/2026-12-07-erklaer-animation-playlists.md` on branch `docs/erklaer-animation-playlists`.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
