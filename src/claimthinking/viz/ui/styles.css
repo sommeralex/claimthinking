@@ -1420,15 +1420,13 @@ details.usp-details p {
 
 @media (max-width: 960px) {
   .nav-tabs {
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    max-width: 100%;
-    padding-bottom: 2px;
+    flex-basis: 100%;
   }
-  .nav-tab { white-space: nowrap; }
+  .topbar .nav-tab, .topbar .privacy-chip { min-height: var(--control-h); }
   .scrolly-stage {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
+    overflow-wrap: anywhere;
   }
   .scrolly-sticky-wrap {
     position: static;
@@ -1578,8 +1576,11 @@ button.privacy-chip:hover {
 }
 .usp-scroll.is-scrolled .usp-stick-2 { box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.35); }
 .usp-scroll-hint { display: none; margin: 0 0 6px; font-size: var(--fs-1); color: var(--muted); text-align: right; }
-.usp-section:has(.usp-scroll.can-scroll:not(.at-end)) .usp-scroll-hint { display: block; }
-@media (max-width: 720px) { .usp-section { --usp-dim-w: 150px; } }
+@media (width > 720px) {
+  .usp-section:has(.usp-scroll.can-scroll:not(.at-end)) .usp-scroll-hint { display: block; }
+}
+.usp-instruction { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--fs-1); }
+.usp-mobile-picker.field { display: none; }
 /* Group headings in the comparison: the name stays in place while the rest scrolls. */
 .usp-table tr.usp-group-row th, .usp-table tr.usp-group-row td { background: var(--bg-sunken); border-bottom: 1px solid var(--border); padding-top: 14px; }
 .usp-table .usp-group-name { width: auto; max-width: none; min-width: 0; font-size: var(--fs-2); font-weight: 700; color: var(--ink); text-transform: none; }
@@ -2885,8 +2886,39 @@ h4 { font-size: var(--fs-3); }
 .ct-row { display: grid; grid-template-columns: 176px 1fr 40px; align-items: center; gap: var(--space-2); font-size: var(--fs-2); }
 .ct-track { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--bg-sunken); }
 .ct-num { text-align: right; font-weight: 600; }
+@media (max-width: 720px) {
+  .usp-mobile-picker.field { display: flex; margin-bottom: var(--space-3); }
+  .usp-table { table-layout: fixed; }
+  .usp-table :is(.usp-stick-1, .usp-stick-2) { position: static; width: auto; min-width: 0; max-width: none; }
+  .usp-scroll.is-scrolled .usp-stick-2 { box-shadow: none; }
+  .usp-table :is(td, th) { padding-inline: var(--space-2); overflow-wrap: anywhere; }
+  .usp-table .usp-cell, .usp-ours .badge { white-space: normal; }
+  .usp-table .usp-ours .badge { display: inline-block; }
+  details.usp-details p { min-width: 0; }
+  .usp-table .usp-group-row { background: var(--bg-sunken); }
+  .usp-table :is(td, th)[data-usp-tool]:not(.usp-selected-tool),
+  .usp-table .usp-group-fill { display: none; }
+}
+@media (max-width: 420px) {
+  .usp-section.card { padding-inline: var(--space-3); }
+  .usp-table :is(td, th) { padding-inline: var(--space-1); }
+  .usp-table .usp-ours .badge { padding-inline: var(--space-1); }
+  .usp-table:has(thead .usp-selected-tool) thead .usp-dim { width: 37%; }
+  .usp-table:has(thead .usp-selected-tool) thead .usp-ours { width: 35%; }
+}
 @media (max-width: 640px) {
+  .topbar { position: relative; }
+  .topbar-menu { position: static; }
+  .topbar-menu-popover { right: var(--space-3); }
+  .main-stage { padding-inline: var(--space-3); }
   .roadmap-controls .field { min-width: 100%; }
   .roadmap-summary { flex-direction: column; align-items: flex-end; text-align: right; }
   .ct-row { grid-template-columns: 120px 1fr 32px; }
+}
+@media (max-width: 560px) {
+  .scroll-top-btn {
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
 }

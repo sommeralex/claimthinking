@@ -955,6 +955,17 @@
 
 ---
 
+## 2026-12-07 — Fit the workflow and tool comparison on phones
+
+- **Date:** 2026-12-07
+- **Active Model:** Codex (GPT-6)
+- **Topic / Tags:** `mobile`, `navigation`, `comparison`
+- **User Prompt / Core Idea:** Fix the mobile layout shown in the public demo. Workflow steps and comparison text were cut off on a phone.
+- **Synthesis & Architectural Implications:** Let workflow steps wrap. Show Claimthinking and an optional second tool in a comparison that fits the screen. Retain the full set of columns on desktop. Put the floating actions in opposite corners on phones.
+- **Status / Linked Files:** CT-026, [UI guidelines](UI_GUIDELINES.md), [browser audit](../.claude/skills/verify-ui/scripts/design_audit.mjs). Public release requires explicit deployment.
+
+---
+
 ## 2026-12-07 — Verify the standalone client with a real local chat model
 
 - **Date:** 2026-12-07

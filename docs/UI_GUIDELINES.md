@@ -50,6 +50,9 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
   edges. Home is one centered 1240 px column; every other view spans the full stage width.
 - **[audit] card-gap** Stacked cards are 16 px apart.
 - The footer ends the page. Space for floating buttons belongs to `.main-stage`, not below the footer.
+- **[audit] mobile-layout** Workflow tabs wrap on narrow screens. The Home comparison fits the
+  viewport with Claimthinking and an optional tool selected from **Compare with**. Check at 320,
+  390 and 720 px, including expanded feature details and the two floating actions.
 - **Word budget [verify-ui]** At most 150 visible words above the fold at 1440×900, which is about
   40 s of reading at 238 words per minute (Brysbaert 2019). Longer text goes into `ⓘ` or
   `details.learn-more`.
