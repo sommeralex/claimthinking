@@ -423,6 +423,75 @@ if (await evaluate(`document.documentElement.scrollWidth > document.documentElem
   findings.push({ rule: "overflow", el: "Project overview", where: "project/mobile", detail: "the roadmap must fit a 390px viewport" });
 }
 await shot("audit-project-mobile");
+for (const width of [320, 390, 720]) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+  await evaluate(`location.hash = "#home"; window.scrollTo(0, 0)`);
+  await sleep(350);
+  if (width === 390) await shot("audit-home-navigation-390");
+  const issues = await evaluate(`(() => {
+    const issues = [];
+    const viewport = document.documentElement.clientWidth;
+    const fits = (el) => {
+      const box = el.getBoundingClientRect();
+      return box.width > 0 && box.left >= -1 && box.right <= viewport + 1;
+    };
+    const nav = document.querySelector(".nav-tabs");
+    const tabs = [...nav.querySelectorAll("button")];
+    if (nav.scrollWidth > nav.clientWidth + 1 ||
+        tabs.some((tab) => !fits(tab) || tab.offsetHeight < 38)) issues.push("workflow tabs fit and can be tapped");
+    tabs.at(-1).click();
+    if (location.hash !== "#radar") issues.push("workflow tabs still navigate");
+    tabs[0].click();
+    const menu = document.getElementById("topbarMenu");
+    menu.querySelector("summary").click();
+    if (!fits(menu.querySelector(".topbar-menu-popover"))) issues.push("Tools menu fits");
+    menu.open = false;
+    const table = document.getElementById("homeComparisonTable");
+    table.querySelectorAll("details[open]").forEach((detail) => { detail.open = false; });
+    const heading = () => [...table.querySelectorAll("thead th")].filter((el) => el.checkVisibility());
+    const fillsTable = (headers) => Math.abs(headers.at(-1)?.getBoundingClientRect().right -
+      table.getBoundingClientRect().right) < 2;
+    const picker = document.getElementById("homeComparisonTool");
+    const choose = (value) => {
+      picker.value = value;
+      picker.dispatchEvent(new Event("change"));
+    };
+    if (!fits(picker) || heading().length !== 2 || !fillsTable(heading())) issues.push("Claimthinking fits by default");
+    for (const option of [...picker.options].slice(1)) {
+      choose(option.value);
+      const headers = heading();
+      if (headers.length !== 3 || headers.at(-1)?.textContent !== option.textContent || !fillsTable(headers) ||
+          table.parentElement.scrollWidth > table.parentElement.clientWidth + 1) {
+        issues.push("comparison fits with " + option.textContent);
+      }
+    }
+    const summary = table.querySelector("summary");
+    summary.click();
+    if (!summary.parentElement.open || table.parentElement.scrollWidth > table.parentElement.clientWidth + 1) {
+      issues.push("feature details open and fit");
+    }
+    summary.click();
+    if (document.documentElement.scrollWidth > viewport + 1) issues.push("page fits the viewport");
+    return issues;
+  })()`);
+  for (const detail of issues || ["comparison unavailable"]) {
+    findings.push({ rule: "mobile-layout", el: "Home", where: `home/${width}`, detail });
+  }
+  await evaluate(`document.querySelector(".usp-section").scrollIntoView()`);
+  await sleep(300);
+  if (await evaluate(`(() => {
+    const top = document.getElementById("scrollTopBtn").getBoundingClientRect();
+    const ai = document.getElementById("copilotToggleBtn").getBoundingClientRect();
+    return top.width && top.left < ai.right && top.right > ai.left && top.top < ai.bottom && top.bottom > ai.top;
+  })()`)) findings.push({ rule: "mobile-layout", el: "Floating buttons", where: `home/${width}`, detail: "Back to top and Ask AI must not overlap" });
+  await shot(`audit-home-comparison-${width}`);
+  await evaluate(`(() => {
+    const picker = document.getElementById("homeComparisonTool");
+    picker.value = "";
+    picker.dispatchEvent(new Event("change"));
+  })()`);
+}
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 const snapshot = await evaluate(`document.getElementById("claimthinking-snapshot").textContent.trim().startsWith("{")`);
 const settingsUrl = new URL(BASE);
 settingsUrl.searchParams.set("verify-ui", "settings");

@@ -941,6 +941,17 @@
 
 ---
 
+## 2026-12-07 — Fit the workflow and tool comparison on phones
+
+- **Date:** 2026-12-07
+- **Active Model:** Codex (GPT-6)
+- **Topic / Tags:** `mobile`, `navigation`, `comparison`
+- **User Prompt / Core Idea:** Fix the mobile layout shown in the public demo. Workflow steps and comparison text were cut off on a phone.
+- **Synthesis & Architectural Implications:** Let workflow steps wrap. Show Claimthinking and an optional second tool in a comparison that fits the screen. Retain the full set of columns on desktop. Put the floating actions in opposite corners on phones.
+- **Status / Linked Files:** CT-026, [UI guidelines](UI_GUIDELINES.md), [browser audit](../.claude/skills/verify-ui/scripts/design_audit.mjs). Public release requires explicit deployment.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

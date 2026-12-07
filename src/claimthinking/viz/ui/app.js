@@ -2088,9 +2088,18 @@
     const usp = ps.usp_comparison || { columns: [], rows: [] };
     if (usp.columns && usp.columns.length) {
       const others = usp.columns.slice(0, -1);
-      const cell = (v) => (v === "-" ? `<td class="usp-cell usp-none" aria-label="not offered">–</td>` : `<td class="usp-cell">${esc(v)}</td>`);
-      $("homeComparisonTable").innerHTML = `
-        <thead><tr><th class="usp-dim usp-stick-1">What you can do <span class="muted" style="font-weight:400;">(click a row for details)</span></th><th class="usp-cell usp-ours usp-stick-2">Claimthinking</th>${others.map((c) => `<th class="usp-cell">${esc(c)}</th>`).join("")}</tr></thead>
+      const table = $("homeComparisonTable");
+      const toolPicker = $("homeComparisonTool");
+      const previousTool = toolPicker.value;
+      toolPicker.innerHTML = '<option value="">Claimthinking only</option>' +
+        others.map((name, i) => `<option value="${i}">${esc(name)}</option>`).join("");
+      toolPicker.value = others[previousTool] === undefined ? "" : previousTool;
+      toolPicker.closest(".usp-mobile-picker").classList.toggle("hidden", others.length === 0);
+      const cell = (v, i) => (v === "-"
+        ? `<td class="usp-cell usp-none" data-usp-tool="${i}" aria-label="not offered">–</td>`
+        : `<td class="usp-cell" data-usp-tool="${i}">${esc(v)}</td>`);
+      table.innerHTML = `
+        <thead><tr><th scope="col" class="usp-dim usp-stick-1">Feature</th><th scope="col" class="usp-cell usp-ours usp-stick-2">Claimthinking</th>${others.map((name, i) => `<th scope="col" class="usp-cell" data-usp-tool="${i}">${esc(name)}</th>`).join("")}</tr></thead>
         <tbody>${(usp.rows || []).map((row, idx, all) => {
           // A heading row starts each group (shown in the order docs/FEATURES.md gives).
           const groupHead = row.group && (idx === 0 || all[idx - 1].group !== row.group)
@@ -2114,8 +2123,14 @@
             ${vals.slice(0, -1).map(cell).join("")}
           </tr>`;
         }).join("")}</tbody>`;
-      // Our column stays in place next to the capability; the other tools scroll sideways.
-      const scroller = $("homeComparisonTable").parentElement;
+      const showSelectedTool = () => {
+        table.querySelectorAll("[data-usp-tool]").forEach((el) => {
+          el.classList.toggle("usp-selected-tool", el.dataset.uspTool === toolPicker.value);
+        });
+      };
+      toolPicker.onchange = showSelectedTool;
+      showSelectedTool();
+      const scroller = table.parentElement;
       const markScroll = () => {
         const more = scroller.scrollWidth > scroller.clientWidth + 2;
         scroller.classList.toggle("can-scroll", more);
