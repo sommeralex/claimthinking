@@ -64,18 +64,23 @@ selected project context to Ollama on this computer and saves chat history in th
 This setup needs no API key for local Ollama. Keep the two services listening on loopback and
 leave Ollama's cross-origin settings at their defaults.
 
-A small desktop launcher is the next packaging step if the Python install and terminal command
-get in the way. It would start this same Studio, open it in the browser, and show whether Ollama is
-running. A link from the public demo can hand off to the local Studio after the researcher clicks
-it. The destination is a local page, with no prompt, credentials, or project identifiers in the
-link. The installed Studio can operate independently of Vercel and own the entire private workflow.
+The Studio is the full local Claimthinking app. It serves the interface in your browser and
+manages the local vault, search, chats, and Ollama connection. The demo link opens that local
+interface. A desktop launcher could make starting the Studio easier for offline research.
 
-Direct model calls from the hosted page would need a separate design. A local companion would have
-to authorize the specific browser session after local approval, enforce a narrow set of operations
-and limits, and let the researcher revoke access. A public webpage can change on each deployment
-and gains access to the data returned to it. Keep private project data and generated answers that
-use it in the local Studio. Adding the hosted domain to Ollama's allowed web origins only changes
-what a browser may request. It does not authenticate a researcher.
+### A lightweight client for the website (proposed, CT-B69)
+
+For researchers who want to stay on the website, install a small client that connects to their
+existing Ollama. In the first pilot, Settings pairs a browser session with the client after
+approval on the computer. Ask AI then stays in the website tab. The client can report whether
+Ollama is ready, list installed chat models, and answer a question about the public demo.
+
+Scope the connection to the approved site and session, give it an expiry, and allow the
+researcher to disconnect from the client. Keep Ollama credentials in the client and accept
+requests only from the approved frontend. Limit the client to model operations and leave
+project-folder access out of the pilot. Use only public (`TLP:CLEAR`) content, because the
+website can read the replies returned to it. Private projects and their replies stay in the
+local Studio.
 
 ### Set up AI from the public demo
 

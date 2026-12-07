@@ -927,6 +927,20 @@
 
 ---
 
+## 2026-12-07 — Keep online Ask AI in the browser with a small local client
+
+- **Date:** 2026-12-07
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `onboarding`, `local-client`, `ollama`, `vercel`
+- **User Prompt / Core Idea:** The owner asked what the Studio is, why the website asks users to start the full app locally, and whether a small client would be a better fit for people who already run Ollama.
+- **Synthesis & Architectural Implications:**
+  - The Studio is the full local workspace. The website hands off to its local address today. Packaging a launcher would ease startup for offline researchers while preserving that handoff.
+  - A lightweight client makes more sense for visitors who want to stay on the website. Pilot a locally approved connection that can check Ollama, list models, and answer a public demo question in the same tab. Keep credentials and project-folder access outside the website.
+  - Hosted page code can read what is returned to it. Restrict the pilot to public content and use the Studio for private projects and their replies.
+- **Status / Linked Files:** Proposed as CT-B69 in [Features](FEATURES.md). The design is in [Deployment](DEPLOYMENT.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
