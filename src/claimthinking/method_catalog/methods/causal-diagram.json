@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "planned",
   "step": "hypotheses",
+  "task": "test",
   "purpose": "You draw the cause your hypothesis names and everything else that could produce the same effect (confounders), then ask which observation tells them apart.",
   "when_to_use": "When a hypothesis claims a cause, with words such as causes, produced by or leads to.",
   "source": "Pearl, J. (2009). Causality: Models, Reasoning, and Inference (2nd ed.). Cambridge University Press.",

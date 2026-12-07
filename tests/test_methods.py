@@ -17,6 +17,8 @@ from claimthinking.methods import (
     evaluate_methods,
     firing_counts,
     load_catalog,
+    load_tasks,
+    task_groups,
 )
 from claimthinking.models import (
     ApprovalStatus,
@@ -299,18 +301,59 @@ class TestCatalogue(unittest.TestCase):
 
     def test_broken_definitions_are_refused(self):
         good = json.loads((Path(load_catalog.__globals__["CATALOG_DIR"]) / "ach-ranking.json").read_text())
+        good["feeds_into"] = []
+        # Only the task of this one method: otherwise every case would fail on the empty tasks.
+        own_task = [t for t in load_tasks() if t["id"] == good["task"]]
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "ach-ranking.json").write_text(json.dumps(good))
+            self.assertEqual([m["id"] for m in load_catalog(Path(tmp), tasks=own_task)], ["ach-ranking"])
         broken = [
             {**good, "trigger": "no_such_rule"},
             {**good, "kind": "magic"},
+            {**good, "task": "no_such_task"},
             {**good, "feeds_into": ["no-such-method"]},
             {**good, "feeds_into": ["ach-ranking"]},  # a cycle onto itself
             {k: v for k, v in good.items() if k != "fires_when"},
+            {k: v for k, v in good.items() if k != "task"},
         ]
         for data in broken:
             with tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / "ach-ranking.json").write_text(json.dumps(data))
                 with self.assertRaises(ValueError):
-                    load_catalog(Path(tmp))
+                    load_catalog(Path(tmp), tasks=own_task)
+
+
+class TestTasks(unittest.TestCase):
+    """The research tasks group the methods into the hubs of the catalogue map (owner decision A)."""
+
+    def test_six_tasks_in_reading_order(self):
+        self.assertEqual([t["id"] for t in load_tasks()], ["state", "derive", "compare", "test", "numbers", "challenge"])
+
+    def test_assignment_and_every_task_has_a_built_method(self):
+        catalog = load_catalog()
+        groups = {g["id"]: g["methods"] for g in task_groups(catalog)}
+        self.assertEqual(groups["challenge"], ["pre-mortem", "steelman"])
+        self.assertEqual(groups["compare"], ["ach-matrix", "ach-ranking", "bayes-worksheet"])
+        self.assertIn("consequence-graph", groups["derive"])
+        self.assertEqual(sorted(mid for ids in groups.values() for mid in ids), sorted(m["id"] for m in catalog))
+        built = {m["id"] for m in catalog if m["status"] == "built"}
+        for tid, ids in groups.items():
+            self.assertEqual(ids, sorted(ids), f"{tid}: methods sorted by id, so the hub layout is stable")
+            self.assertTrue(built & set(ids), f"{tid}: a hub with only planned methods would be an empty circle")
+
+    def test_a_task_without_methods_is_refused(self):
+        extra = load_tasks() + [{"id": "empty", "name": "Empty task", "short": "Empty", "purpose": "Nothing."}]
+        with self.assertRaises(ValueError):
+            load_catalog(tasks=extra)
+
+    def test_broken_task_lists_are_refused(self):
+        tasks = load_tasks()
+        for broken in (tasks + [tasks[0]], [{**tasks[0], "purpose": ""}] + tasks[1:]):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "tasks.json"
+                path.write_text(json.dumps(broken))
+                with self.assertRaises(ValueError):
+                    load_tasks(path)
 
 
 class TestDemoCounts(unittest.TestCase):
@@ -335,6 +378,8 @@ class TestDemoCounts(unittest.TestCase):
         result = build_method_map(load_vault(DEMO_VAULT))
         self.assertEqual(len(result["methods"]), 22)
         ids = {m["id"] for m in result["methods"]}
+        self.assertEqual(len(result["tasks"]), 6)
+        self.assertEqual({mid for t in result["tasks"] for mid in t["methods"]}, ids)
         for e in result["edges"]:
             self.assertIn(e["source"], ids)
             self.assertIn(e["target"], ids)

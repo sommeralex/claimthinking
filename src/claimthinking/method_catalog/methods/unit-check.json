@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "check",
+  "task": "numbers",
   "purpose": "Converts numbers that measure the same thing to one unit and checks whether their ranges overlap.",
   "when_to_use": "When two or more quotes give a number for the same quantity.",
   "source": "BIPM (2019). The International System of Units (SI Brochure), 9th edition.",

@@ -833,31 +833,62 @@ await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="cata
 await sleep(300);
 await evaluate(mmEnter("ach-matrix"));
 await sleep(300);
-await expect("All methods explains when a method helps and what it feeds into", `/When it helps/.test(${mmCard}) && /Feeds into/.test(${mmCard}) && /22 methods: 10 run by themselves, 12 are guided \\(7 planned\\)/.test(document.getElementById("methodMapSummary").textContent) && !document.querySelector("#methodMapSvg .method-node.is-fired")`);
-await evaluate(`document.querySelector("#methodInspectorContent [data-method-select]").click()`);
+await expect("All methods explains when a method helps, what it feeds into and which task it helps with", `/When it helps/.test(${mmCard}) && /Feeds into/.test(${mmCard}) && /Helps with/.test(${mmCard}) && /22 methods for 6 research tasks: 10 run by themselves, 12 are guided \\(7 planned\\)/.test(document.getElementById("methodMapSummary").textContent) && !document.querySelector("#methodMapSvg .method-node.is-fired")`);
+await expect("All methods groups the methods around 6 research tasks, each focusable with a label", `(() => { const h = [...document.querySelectorAll("#methodMapSvg .method-node.is-hub")]; return h.length === 6 && h.every((g) => g.getAttribute("tabindex") === "0" && /^Research task: /.test(g.getAttribute("aria-label") || "") && g.querySelector("title") && g.querySelector(".mm-hub-caption")) && document.querySelectorAll("#methodMapSvg .method-node:not(.is-hub)").length === 22 && document.querySelectorAll("#methodMapSvg .mm-spoke").length >= 16 && !!document.querySelector("#methodMapLegend .mm-hub-shape"); })()`);
+await evaluate(`document.querySelector("#methodInspectorContent .chip-link[data-method-select]").click()`);
 await sleep(300);
 await expect("a Feeds into chip selects that method", `document.querySelector("#methodMapSvg .method-node.is-selected") && document.querySelector("#methodMapSvg .method-node.is-selected").dataset.methodId === "ach-ranking"`);
+await expect("a selected method lights up its task", `document.querySelector('#methodMapSvg .method-node.is-hub[data-method-id="task:compare"]').classList.contains("is-near")`);
 await shot("interaction-method-map-catalogue");
+await evaluate(`document.querySelector('#methodInspectorContent [data-method-select^="task:"]').click()`);
+await sleep(300);
+await expect("Helps with opens the task card: its methods as chips, one badge", `/Research task/.test(document.querySelector("#methodInspectorContent .badge").textContent) && document.querySelectorAll("#methodInspectorContent .badge").length === 1 && /Compare and weigh explanations/.test(${mmCard}) && document.querySelectorAll("#methodInspectorContent .chip-link").length === 3 && document.querySelector("#methodMapSvg .method-node.is-selected").dataset.methodId === "task:compare"`);
+await evaluate(mmEnter("task:test"));
+await sleep(300);
+await expect("Enter on a task selects it and lights up its methods", `document.activeElement && document.activeElement.dataset.methodId === "task:test" && document.querySelectorAll("#methodInspectorContent .chip-link").length === 5 && document.querySelectorAll("#methodMapSvg .method-node.is-near:not(.is-hub)").length === 5`);
+await shot("interaction-method-map-task");
+await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="project"]').click()`);
+await sleep(300);
+await expect("a selected task does not survive the switch to This project (it has no tasks)", `!document.querySelector("#methodMapSvg .method-node.is-selected") && !document.getElementById("methodInspectorEmpty").classList.contains("hidden")`);
+await evaluate(mmEnter("triangulation"));
+await sleep(200);
+await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="catalogue"]').click()`);
+await sleep(300);
+await expect("a selected method stays selected when the mode changes", `document.querySelector("#methodMapSvg .method-node.is-selected") && document.querySelector("#methodMapSvg .method-node.is-selected").dataset.methodId === "triangulation" && /When it helps/.test(${mmCard})`);
 await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="project"]').click()`);
 await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
 await evaluate(`location.hash = "#help"`);
 await sleep(700);
 await evaluate(`document.querySelector("[data-open-method-catalogue]").click()`);
 await sleep(600);
-await expect("Help → Method map opens the method map as a catalogue", `document.getElementById("view-linter").classList.contains("active") && document.getElementById("linter-methods").classList.contains("active") && document.querySelector('#methodModeGroup [data-method-mode="catalogue"]').getAttribute("aria-pressed") === "true" && document.querySelectorAll("#methodMapSvg .method-node").length === 22`);
-// Narrow screens: the map turns vertical, nodes stay at least 24 px and inside the map.
-for (const width of [320, 390, 720]) {
+await expect("Help → Method map opens the method map as a catalogue", `document.getElementById("view-linter").classList.contains("active") && document.getElementById("linter-methods").classList.contains("active") && document.querySelector('#methodModeGroup [data-method-mode="catalogue"]').getAttribute("aria-pressed") === "true" && document.querySelectorAll("#methodMapSvg .method-node:not(.is-hub)").length === 22 && document.querySelectorAll("#methodMapSvg .method-node.is-hub").length === 6`);
+// Narrow and wide screens, catalogue mode (task hubs): nodes stay at least 24 px and inside the map,
+// and no label covers a node or another label.
+for (const width of [320, 390, 720, 1280, 1440]) {
   where = `interaction/method-map@${width}`;
-  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 1024 });
+  await sleep(600);
+  const crowded = await evaluate(`(() => {
+    const out = [], hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const texts = [...document.querySelectorAll("#methodMapSvg .gn-label, #methodMapSvg .mm-planned, #methodMapSvg .mm-hub-caption")].map((t) => ({ r: t.getBoundingClientRect(), g: t.closest(".method-node").dataset.methodId, s: t.textContent }));
+    const shapes = [...document.querySelectorAll("#methodMapSvg .mm-shape")].map((t) => ({ r: t.getBoundingClientRect(), g: t.closest(".method-node").dataset.methodId }));
+    texts.forEach((t) => { if (t.s.endsWith("…")) out.push("label '" + t.s + "' is cut off"); });
+    texts.forEach((a, i) => {
+      shapes.forEach((b) => { if (a.g !== b.g && hit(a.r, b.r)) out.push("label '" + a.s + "' covers " + b.g); });
+      texts.slice(i + 1).forEach((b) => { if (a.g !== b.g && hit(a.r, b.r)) out.push("labels '" + a.s + "' and '" + b.s + "' overlap"); });
+    });
+    return out;
+  })()`);
+  for (const b of crowded || []) problems.push(`[${where}] ${b}`);
   await sleep(600);
   const bad = await evaluate(`(() => {
     const svg = document.getElementById("methodMapSvg").getBoundingClientRect(), out = [];
     document.querySelectorAll("#methodMapSvg .method-node .mm-shape").forEach((s) => {
       const r = s.getBoundingClientRect(), id = s.closest(".method-node").dataset.methodId;
       if (r.width < 24 || r.height < 24) out.push(id + " smaller than 24 px");
-      if (r.left < svg.left - 1 || r.right > svg.right + 1) out.push(id + " outside the map");
+      if (r.left < svg.left - 1 || r.right > svg.right + 1 || r.top < svg.top - 1 || r.bottom > svg.bottom + 1) out.push(id + " outside the map");
     });
-    const labels = [...document.querySelectorAll("#methodMapSvg .gn-label")].map((l) => l.getBoundingClientRect());
+    const labels = [...document.querySelectorAll("#methodMapSvg .gn-label, #methodMapSvg .mm-hub-caption, #methodMapSvg .mm-planned")].map((l) => l.getBoundingClientRect());
     labels.forEach((r) => { if (r.left < svg.left - 1 || r.right > svg.right + 1) out.push("a label sticks out of the map"); });
     return out;
   })()`);

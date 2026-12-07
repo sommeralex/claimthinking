@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "built",
   "step": "hypotheses",
+  "task": "derive",
   "purpose": "You write at least one other explanation for the same observation, so that evidence has something to decide between.",
   "when_to_use": "When a hypothesis has no rival: with one explanation in view, every fitting quote looks like support.",
   "source": "Chamberlin, T. C. (1890). The method of multiple working hypotheses. Science, 15(366), 92-96. Platt, J. R. (1964). Strong inference. Science, 146(3642), 347-353.",

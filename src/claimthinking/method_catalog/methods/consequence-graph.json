@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "hypotheses",
+  "task": "derive",
   "purpose": "Shows which hypotheses fall or change if this one is wrong, through the links you recorded.",
   "when_to_use": "Before you change or drop a hypothesis that others build on.",
   "source": "Claimthinking consequence analysis over the depends-on and conflicts-with links (CT-029).",

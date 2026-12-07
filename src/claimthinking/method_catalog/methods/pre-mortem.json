@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "planned",
   "step": "challenge",
+  "task": "challenge",
   "purpose": "Imagine it is a year later and the leading hypothesis turned out wrong. You write down the most likely reasons.",
   "when_to_use": "When a hypothesis is marked supported, before you build on it.",
   "source": "Klein, G. (2007). Performing a project premortem. Harvard Business Review, 85(9), 18-19.",

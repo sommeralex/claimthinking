@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "built",
   "step": "challenge",
+  "task": "challenge",
   "purpose": "You write the strongest argument against your hypothesis and look for cases it cannot explain, before others do.",
   "when_to_use": "When only quotes for a hypothesis have been judged and none against it or neutral.",
   "source": "Lincoln, Y. S., & Guba, E. G. (1985). Naturalistic Inquiry. Sage (negative case analysis).",

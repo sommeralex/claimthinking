@@ -32,6 +32,8 @@ Claimthinking empowers researchers who want strict scientific verification, inte
 
 ## Quick Start (Windows, Linux, macOS & Docker)
 
+> **New here? Work fully offline, with a local AI, in about 20 minutes:** [`docs/OFFLINE_GUIDE.md`](docs/OFFLINE_GUIDE.md) (and why that matters for unpublished research).
+>
 > Three ways to run it (your computer, your own server, Vercel) and what each may hold: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ### Option A: Native Python (Windows / macOS / Linux, Python ≥ 3.9)

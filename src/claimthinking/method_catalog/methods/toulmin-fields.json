@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "planned",
   "step": "hypotheses",
+  "task": "state",
   "purpose": "You name why the evidence supports the claim (warrant), what backs that reason, and the strongest objection (rebuttal).",
   "when_to_use": "When the argument check finds a missing warrant or rebuttal.",
   "source": "Toulmin, S. (1958). The Uses of Argument. Cambridge University Press.",

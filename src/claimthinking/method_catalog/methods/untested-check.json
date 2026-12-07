@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "check",
+  "task": "test",
   "purpose": "Finds hypotheses nobody has searched counter-evidence for. They stay marked untested.",
   "when_to_use": "Always. Support is easy to find for almost any idea; only a search for counter-evidence tests it.",
   "source": "Platt, J. R. (1964). Strong inference. Science, 146(3642), 347-353.",

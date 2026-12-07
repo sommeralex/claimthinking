@@ -24,5 +24,5 @@ claimthinking = "claimthinking.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"claimthinking" = ["method_catalog/*.md", "method_catalog/methods/*.json"]
+"claimthinking" = ["method_catalog/*.md", "method_catalog/*.json", "method_catalog/methods/*.json"]
 "claimthinking.viz" = ["ui/*", "ui/vendor/*", "ui/vendor/pdfjs/*"]

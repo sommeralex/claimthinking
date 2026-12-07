@@ -1,0 +1,38 @@
+[
+  {
+    "id": "state",
+    "name": "State a testable hypothesis",
+    "short": "State",
+    "purpose": "Write the hypothesis so that evidence could show it is wrong, and spell out the reasons behind it."
+  },
+  {
+    "id": "derive",
+    "name": "Derive new hypotheses",
+    "short": "Derive",
+    "purpose": "Find other explanations for the same question, and new hypotheses that follow from the ones you have."
+  },
+  {
+    "id": "compare",
+    "name": "Compare and weigh explanations",
+    "short": "Compare",
+    "purpose": "Judge competing hypotheses against the same quotes and see which one holds up best."
+  },
+  {
+    "id": "test",
+    "name": "Test a hypothesis",
+    "short": "Test",
+    "purpose": "Look for quotes that could show a hypothesis is wrong, not only for quotes that support it."
+  },
+  {
+    "id": "numbers",
+    "name": "Check quotes and numbers",
+    "short": "Verify",
+    "purpose": "Make sure every quote stands word for word in its source and that the numbers in it add up."
+  },
+  {
+    "id": "challenge",
+    "name": "Challenge your own hypothesis",
+    "short": "Challenge",
+    "purpose": "Attack your hypothesis before others do: write the strongest case against it and imagine how it could fail."
+  }
+]

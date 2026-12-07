@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "check",
+  "task": "numbers",
   "purpose": "Finds hypotheses marked supported without an accepted quote, and hypotheses that lean on a rejected quote.",
   "when_to_use": "Always. A status must follow from the evidence, not from hope.",
   "source": "W3C (2017). Shapes Constraint Language (SHACL). W3C Recommendation.",

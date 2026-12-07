@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "check",
+  "task": "state",
   "purpose": "Finds hypotheses whose argument lacks the reason that links evidence to claim (warrant) or the known objection (rebuttal).",
   "when_to_use": "Before you show a hypothesis to others: a missing warrant or rebuttal is where a reviewer will push.",
   "source": "Toulmin, S. (1958). The Uses of Argument. Cambridge University Press.",
