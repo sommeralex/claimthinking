@@ -1117,6 +1117,7 @@
         </div>
         <div class="card hidden" id="snapshotSettings">
           <div class="card-header"><h3>Set up AI on this computer</h3></div>
+          <p id="snapshotStudioRequired"><span class="term" data-term="ollama">Ollama</span> runs the model. Start Claimthinking Studio on this computer to connect Ollama to your project.</p>
           <div class="form-stack">
             <div>
               <label class="field"><span>How will you connect?</span>
@@ -1127,18 +1128,18 @@
               </label>
               <details class="learn-more">
                 <summary>What is the difference?</summary>
-                <p>Standard <span class="term" data-term="ollama">Ollama</span> uses the first option. Use the second if your local Ollama service asks for an <span class="term" data-term="accesskey">access key</span>.</p>
+                <p>Standard <span class="term" data-term="ollama">Ollama</span> uses the first option. Use the second if your local Ollama service asks for an <span class="term" data-term="accesskey">access key</span>. This browser remembers your choice.</p>
               </details>
             </div>
             <details class="disclosure">
-              <summary><span>Install and start Claimthinking</span></summary>
+              <summary><span>Install or start Claimthinking Studio</span></summary>
               <ol>
-                <li>Install and start Ollama. Download a model in Ollama.</li>
-                <li>Install Claimthinking in a terminal.
+                <li>Start Ollama and make sure a model is installed.</li>
+                <li>If you are new to Claimthinking, install it in a terminal.
                   <pre class="mono code-block"><code>pip install "claimthinking[pdf] @ git+https://github.com/sommeralex/claimthinking"</code></pre>
                   <a class="ext-link" href="https://github.com/sommeralex/claimthinking/blob/main/docs/DEPLOYMENT.md#1-your-computer" rel="noopener noreferrer" target="_blank">Detailed installation guide</a>
                 </li>
-                <li>Run <code>claimthinking serve</code> in a terminal.</li>
+                <li>Start the Studio with <code>claimthinking serve</code>, then use the button below.</li>
               </ol>
             </details>
             <p class="muted" id="snapshotAiHint" aria-live="polite"></p>
@@ -1150,7 +1151,7 @@
         <div class="settings-grid" id="liveSettings">
           <div class="card">
             <div class="card-header"><h3 style="margin:0;">1. Is local AI working?</h3><span class="badge badge-muted" id="sysCheckBadge">Not checked</span></div>
-            <p class="muted" style="font-size:13px;margin:4px 0 10px;">Checks whether <span class="term" data-term="ollama">Ollama</span> runs on this computer, which models are installed, and whether a model answers a tiny test question.</p>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">Check <span class="term" data-term="ollama">Ollama</span> and the model selected in Ask AI. Use <strong>Load</strong> in the Local AI button to wake it up.</p>
             <div class="toolbar-group">
               <button type="button" class="btn btn-primary btn-sm" id="sysCheckBtn">Check connection</button>
               <select id="sysHelloModel" aria-label="Model for the Hello World test" style="min-width:180px;"><option value="">Run check first…</option></select>

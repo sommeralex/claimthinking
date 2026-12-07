@@ -637,13 +637,33 @@ await shot("interaction-upload-retried");
 // 1.5 s; nothing here asks the local AI to generate text or load a model (only status pings).
 where = "interaction/busy-feedback";
 const HOLD_MS = 1500;
+const settingsModel = "ui-check-model:latest";
+let settingsModelState = "no-model";
+let settingsWarmups = 0;
 eventHooks.push((m) => {
   if (m.method !== "Fetch.requestPaused" || !/\/api\/(system\/check|ollama\/ps|workspace)/.test(m.params.request.url)) return;
-  setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), HOLD_MS);
+  const { requestId, request } = m.params;
+  const url = new URL(request.url);
+  if (settingsModelState && url.pathname === "/api/system/check") {
+    const models = settingsModelState === "no-model" ? [] : [{ name: settingsModel, size_gb: 1 }];
+    const body = Buffer.from(JSON.stringify({
+      ollama_reachable: true, ollama_endpoint: "http://127.0.0.1:11434", endpoint_is_local: true, ping_ms: 10, models,
+    })).toString("base64");
+    setTimeout(() => send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }), HOLD_MS);
+  } else if (settingsModelState && url.pathname === "/api/ollama/ps") {
+    const targetModel = url.searchParams.get("model");
+    const body = Buffer.from(JSON.stringify({
+      reachable: true, target_model: targetModel, target_loaded: targetModel === settingsModel && settingsModelState === "ready",
+    })).toString("base64");
+    setTimeout(() => send("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }), HOLD_MS);
+  } else {
+    setTimeout(() => send("Fetch.continueRequest", { requestId }), HOLD_MS);
+  }
 });
 // Loading a model is answered here with a canned reply after the hold; the request never reaches the app.
 eventHooks.push((m) => {
   if (m.method !== "Fetch.requestPaused" || !/\/api\/ollama\/warmup/.test(m.params.request.url)) return;
+  if (settingsModelState) settingsWarmups++;
   const body = Buffer.from(JSON.stringify({ ok: true, duration_sec: 1.5, runtime_status: { reachable: true, target_loaded: true, target_model: "qwen4:35b-a3b", loaded: [] } })).toString("base64");
   setTimeout(() => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body }), HOLD_MS);
 });
@@ -661,8 +681,25 @@ await evaluate(`location.hash = "#settings"`);
 await sleep(900);
 await busyCheck("Settings → Check connection", `document.getElementById("sysCheckBtn").click()`, `document.getElementById("sysCheckBtn")`, /Checking/);
 await shot("interaction-busy-settings");
-await sleep(HOLD_MS + 1200);
-await expect("Check connection shows a result after the wait", `!/Not checked|Checking/.test(document.getElementById("sysCheckBadge").textContent) && document.getElementById("sysCheckBtn").getAttribute("aria-busy") !== "true"`);
+const expectCheckedModel = async (label, pillText, fabState, settingsText) => {
+  await sleep(HOLD_MS * 2 + 450);
+  await expect(label, `(() => {
+    const byId = (id) => document.getElementById(id);
+    return byId("ollamaRuntimePill").textContent.trim().startsWith(${JSON.stringify(pillText)}) &&
+      byId("copilotToggleBtn").dataset.ai === ${JSON.stringify(fabState)} &&
+      byId("sysCheckBadge").textContent === ${JSON.stringify(settingsText)} &&
+      byId("sysCheckBtn").getAttribute("aria-busy") !== "true";
+  })()`);
+};
+await expectCheckedModel("Ollama without an installed model does not offer a load", "Local AI: no model", "no-model", "No chat model");
+settingsModelState = "asleep";
+await evaluate(`document.getElementById("sysCheckBtn").click()`);
+await expectCheckedModel("Check connection updates both indicators when a model is found", "Local AI: asleep", "asleep", "Model asleep");
+settingsModelState = "ready";
+await evaluate(`document.getElementById("sysCheckBtn").click()`);
+await expectCheckedModel("Check connection updates both indicators when the selected model is loaded", "Local AI: ready", "ready", "Model ready");
+if (settingsWarmups) problems.push("[interaction] Check connection must not start a model");
+settingsModelState = null;
 // Theme: Automatic is offered and follows the system (headless Chrome reports light).
 await expect("the colour menu offers Automatic, Light and Dark", `["auto", "light", "dark"].every((k) => !!document.querySelector('#themeChoice [data-theme-choice="' + k + '"]'))`);
 await expect("there is no separate Load model button next to the Local AI status", `!document.getElementById("ollamaTopWarmupBtn")`);

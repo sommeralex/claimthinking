@@ -1212,14 +1212,15 @@
     $("copilotDraftBranchBtn").addEventListener("click", () => submitCopilotFeatureProposal(true));
     $("copilotWarmupBtn").addEventListener("click", (e) => {
       const st = state.ollamaStatus;
-      if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Waking up…", () => triggerOllamaWarmup());
+      if (st && localAiState(st) === "asleep") return runBusy(e.currentTarget, "Waking up…", () => triggerOllamaWarmup());
       return runBusy(e.currentTarget, "Checking…", () => refreshOllamaRuntimeStatus());
     });
     // One smart control: asleep → load the model; ready or off → check again.
     $("ollamaRuntimePill").addEventListener("click", (e) => {
       if (state.isSnapshot) return switchView("settings");
       const st = state.ollamaStatus;
-      if (st && st.reachable && !st.target_loaded) return runBusy(e.currentTarget, "Loading the model…", () => triggerOllamaWarmup(true));
+      if (st && localAiState(st) === "no-model") return switchView("settings");
+      if (st && localAiState(st) === "asleep") return runBusy(e.currentTarget, "Loading the model…", () => triggerOllamaWarmup(true));
       return runBusy(e.currentTarget, "Local AI: checking…", () => refreshOllamaRuntimeStatus(true));
     });
 
@@ -1298,7 +1299,29 @@
       badge.title = "A separate project: nothing leaks to or from other projects.";
     }
 
-    if (!state.isSnapshot) renderOllamaStatusPills(ws.ollama_status || state.ollamaStatus);
+    if (!state.isSnapshot) {
+      const st = ws.ollama_status || state.ollamaStatus;
+      const model = $("copilotModelSelect").value;
+      if (st?.reachable && model && model !== st.target_model) refreshOllamaRuntimeStatus();
+      else renderOllamaStatusPills(st);
+    }
+  }
+
+  function localAiState(st) {
+    if (!st.reachable) return "off";
+    if (!$("copilotModelSelect").value) return "no-model";
+    return st.target_loaded ? "ready" : "asleep";
+  }
+
+  function renderSystemCheckBadge(aiState) {
+    const badge = $("sysCheckBadge");
+    const labels = {
+      ready: "Model ready", asleep: "Model asleep", "no-model": "No chat model",
+      off: "Not reachable", reachable: "Ollama reachable",
+    };
+    const colors = { ready: "success", asleep: "warn", "no-model": "info", off: "danger", reachable: "info" };
+    badge.textContent = labels[aiState];
+    badge.className = `badge badge-${colors[aiState]}`;
   }
 
   function renderUploadAiPill(st) {
@@ -1306,12 +1329,18 @@
     if (!pill || !st) return;
     const model = st.target_model || "the local model";
     const term = (word) => `<span class="term" data-term="localai">Local AI: ${word}</span>`;
-    if (!st.reachable) {
+    const aiState = localAiState(st);
+    if (aiState === "off") {
       setStatusClass(pill, "badge badge-muted");
       pill.innerHTML = term("off");
       pill.title = "The local AI (Ollama) is not running. Uploads still work; Ask AI and summaries need it. Settings → 1 shows how to start it.";
       btn.classList.add("hidden");
-    } else if (st.target_loaded) {
+    } else if (aiState === "no-model") {
+      setStatusClass(pill, "badge badge-muted");
+      pill.innerHTML = term("no model");
+      pill.title = "Ollama is running. Install a chat model, then check the connection in Settings.";
+      btn.classList.add("hidden");
+    } else if (aiState === "ready") {
       setStatusClass(pill, "badge badge-success");
       pill.innerHTML = term("ready");
       pill.title = `${model} is in memory and answers immediately.`;
@@ -1349,7 +1378,8 @@
     const copBusy = copBtn.getAttribute("aria-busy") === "true";
     const setCop = (text, hidden) => { if (!copBusy) copBtn.textContent = text; copBtn.classList.toggle("hidden", hidden); };
 
-    if (!st.reachable) {
+    const aiState = localAiState(st);
+    if (aiState === "off") {
       setStatusClass(topPill, "badge badge-btn badge-muted");
       topPill.textContent = "Local AI: off";
       topPill.title = "Ollama is not reachable on this computer. Click to check again. Settings → 1. Is local AI working? shows how to start it.";
@@ -1358,7 +1388,16 @@
       setCop("Check again", false);
       hint.textContent = "Ollama is not running on this computer, so answers come from fixed rules only. Start Ollama, then press Check again. AI settings shows how.";
       hint.classList.remove("hidden");
-    } else if (st.target_loaded) {
+    } else if (aiState === "no-model") {
+      setStatusClass(topPill, "badge badge-btn badge-muted");
+      topPill.textContent = "Local AI: no model";
+      topPill.title = "Ollama is running. Open Settings to check for installed chat models.";
+      copPill.className = "badge badge-muted";
+      copPill.textContent = "Local AI: no model";
+      setCop("Check again", true);
+      hint.textContent = "Install a chat model in Ollama, then check the connection in Settings.";
+      hint.classList.remove("hidden");
+    } else if (aiState === "ready") {
       setStatusClass(topPill, "badge badge-btn badge-success");
       topPill.textContent = "Local AI: ready";
       topPill.title = `${model} is loaded in memory and answers immediately. Click to check again.`;
@@ -1377,7 +1416,10 @@
       hint.textContent = "The model is installed but not loaded. Wake it up now (about 10–25 s), or just ask: then the first answer takes that long. To use another model, pick it above. AI settings can wake it up by itself whenever you open Ask AI.";
       hint.classList.remove("hidden");
     }
-    syncAskAiFab(st.reachable ? (st.target_loaded ? "ready" : "asleep") : "off", model);
+    syncAskAiFab(aiState, model);
+    if (!$("sysCheckBtn").classList.contains("is-busy") && !$("sysHelloBtn").classList.contains("is-busy")) {
+      renderSystemCheckBadge(aiState);
+    }
   }
 
   // The floating Ask AI button shows the same state as the Local AI pill in the top bar, so a
@@ -1389,13 +1431,14 @@
     if (aiState !== "waking") fabWake.lastState = aiState;
     if (fabWake.timer && aiState !== "waking") return; // a running wake-up writes the result when it ends
     fab.dataset.ai = aiState;
-    const words = { ready: "", asleep: "asleep", off: "off", waking: "waking up…", demo: "demo", preview: "preview" };
+    const words = { ready: "", asleep: "asleep", off: "off", "no-model": "no model", waking: "waking up…", demo: "demo", preview: "preview" };
     tag.textContent = words[aiState] || "";
     tag.classList.toggle("hidden", !tag.textContent);
     const titles = {
       ready: `Ask the AI Assistant about your project, a document or a hypothesis. Local AI (${model}) is ready. Your chat is kept.`,
       asleep: `Ask the AI Assistant. Local AI (${model}) is asleep: open the assistant to wake it up, choose another model or open AI settings.`,
       off: "Ask the AI Assistant. Local AI is off (Ollama is not running), so answers come from fixed rules. Open the assistant to check again or go to AI settings.",
+      "no-model": "Ollama is running. Install a chat model and check the connection in Settings.",
       waking: `Local AI (${model}) is waking up. Ask AI still opens the assistant.`,
       demo: "Open Settings to set up AI on this computer.",
       preview: "Open Settings to set up AI on this computer.",
@@ -1443,10 +1486,12 @@
 
   async function refreshOllamaRuntimeStatus(fromClickedCheck = false) {
     if (state.isSnapshot) return;
-    const model = ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+    const selection = $("copilotModelSelect").value;
     try {
-      const st = await apiGet(`/api/ollama/ps?model=${encodeURIComponent(model)}`);
+      const st = await apiGet(`/api/ollama/ps?model=${encodeURIComponent(selection || "qwen4:35b-a3b")}`);
+      if (selection !== $("copilotModelSelect").value) return;
       renderOllamaStatusPills(st, fromClickedCheck === true);
+      return st;
     } catch (_) {}
   }
 
@@ -1624,6 +1669,7 @@
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
+    if (!state.isSnapshot) populateCopilotModels();
     renderSpaceBar();
     populateHypothesisFilter();
     renderHomeView();
@@ -1639,7 +1685,6 @@
     renderRadarAndTrafficView();
     renderProjectView();
     if (!state.isSnapshot) {
-      populateCopilotModels();
       restoreCopilotSessionsFromWorkspace();
       renderCopilotAwareness();
     }
@@ -6774,8 +6819,8 @@
       launch.href = `http://127.0.0.1:8765/?ai-setup=${needsKey ? "key" : "ollama"}#settings`;
       launch.textContent = needsKey ? "Open Studio to enter key" : "Open Studio and check connection";
       $("snapshotAiHint").textContent = needsKey
-        ? "Enter the key in the Studio on your computer. This website remembers only your setup choice."
-        : "The Studio opens a new tab and checks which models Ollama can use. This website remembers your setup choice.";
+        ? "The link opens the running Studio in a new tab. Enter the key there."
+        : "The link opens the running Studio in a new tab and checks which models Ollama can use.";
     };
     const hasCookieOrigin = location.protocol === "https:" || location.protocol === "http:";
     const stored = hasCookieOrigin && document.cookie.split("; ").find((cookie) => cookie.startsWith(`${cookieName}=`));
@@ -6820,7 +6865,6 @@
         configured = result.configured;
         status.textContent = configured ? "Key accepted by local Ollama." : "Key removed.";
         await runBusy($("sysCheckBtn"), "Checking…", () => runSystemCheck(false));
-        await refreshOllamaRuntimeStatus();
       });
     } catch (err) {
       status.textContent = err.message;
@@ -6841,8 +6885,6 @@
     try {
       const r = await apiGet(`/api/system/check?hello=${hello ? 1 : 0}&model=${encodeURIComponent(model)}`);
       const ok = r.ollama_reachable;
-      $("sysCheckBadge").textContent = ok ? "Local AI reachable" : "Not reachable";
-      $("sysCheckBadge").className = `badge ${ok ? "badge-success" : "badge-danger"}`;
       const models = r.models || [];
       $("sysHelloModel").innerHTML = models.length
         ? models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} (${m.size_gb} GB)</option>`).join("")
@@ -6861,6 +6903,8 @@
         populateCopilotModels();
         renderBenchmarksView();
       }
+      const runtime = await refreshOllamaRuntimeStatus();
+      renderSystemCheckBadge(runtime?.reachable ? localAiState(runtime) : (ok ? "reachable" : "off"));
       const hw = r.hello_world;
       $("sysCheckResult").innerHTML = `
         <ul class="check-list">
