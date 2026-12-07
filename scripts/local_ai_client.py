@@ -66,12 +66,18 @@ class LocalOllama:
             if not isinstance(item, dict):
                 continue
             name = item.get("name")
-            capabilities = item.get("capabilities") or []
             if not isinstance(name, str) or not 0 < len(name) <= 200:
                 continue
             if name.endswith(("-cloud", ":cloud")) or item.get("remote_host") or item.get("remote_model"):
                 continue
-            if "embedding" not in capabilities or "completion" in capabilities:
+            try:
+                details = self._request("POST", "/api/show", {"model": name})
+            except ClientError:
+                continue  # An installed entry may have been removed while the list was read.
+            if details.get("remote_host") or details.get("remote_model"):
+                continue
+            capabilities = details.get("capabilities")
+            if isinstance(capabilities, list) and "completion" in capabilities:
                 models.append(name)
         return models
 
