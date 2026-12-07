@@ -1,0 +1,23 @@
+{
+  "id": "steelman",
+  "name": "Strongest case against it (steelman, negative cases)",
+  "short": "Case against it",
+  "kind": "guided",
+  "status": "built",
+  "step": "challenge",
+  "purpose": "You write the strongest argument against your hypothesis and look for cases it cannot explain, before others do.",
+  "when_to_use": "When only quotes for a hypothesis have been judged and none against it or neutral.",
+  "source": "Lincoln, Y. S., & Guba, E. G. (1985). Naturalistic Inquiry. Sage (negative case analysis).",
+  "feeds_into": [
+    "counter-evidence-search"
+  ],
+  "trigger": "only_supporting_evidence",
+  "fires_when": "quotes speak for a hypothesis that is not refuted, and no quote has been judged against it or as saying nothing about it.",
+  "next_step": {
+    "label": "Write the case against it",
+    "action": "edit_hypothesis"
+  },
+  "term": "steelman",
+  "feature": "CT-B85",
+  "source_checked": false
+}

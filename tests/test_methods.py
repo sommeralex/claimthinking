@@ -132,6 +132,52 @@ class TestTriggersBothDirections(unittest.TestCase):
             "evidence-status-check",
         )
 
+    # Second slice (owner, 2026-12-07): more ways to test a hypothesis.
+    def test_multiple_working_hypotheses(self):
+        self.assertFires(vault([hyp("H1")]), "multiple-working-hypotheses", "H1")
+        self.assertFires(vault([hyp("H1", group="")]), "multiple-working-hypotheses", "H1")
+        self.assertSilent(vault([hyp("H1"), hyp("H2")]), "multiple-working-hypotheses")
+        self.assertSilent(vault([hyp("H1", status=HypothesisStatus.REFUTED)]), "multiple-working-hypotheses")
+
+    def test_triangulation(self):
+        one_doc = [claim("C1", supports=["H1"]), claim("C2", supports=["H1"])]
+        m = self.assertFires(vault([hyp("H1")], one_doc), "triangulation", "H1", "C1", "C2")
+        self.assertIn("paper1", m["firings"][0]["why"])
+        two_docs = [claim("C1", supports=["H1"]), claim("C2", supports=["H1"], source="paper2")]
+        self.assertSilent(vault([hyp("H1")], two_docs), "triangulation")
+        self.assertSilent(vault([hyp("H1")]), "triangulation")
+        waiting = claim("C1", supports=["H1"], status=ApprovalStatus.CANDIDATE)
+        self.assertSilent(vault([hyp("H1")], [waiting]), "triangulation")
+
+    def test_steelman(self):
+        self.assertFires(vault([hyp("H1")], [claim("C1", supports=["H1"])]), "steelman", "H1", "C1")
+        against = [claim("C1", supports=["H1"]), claim("C2", contradicts=["H1"])]
+        self.assertSilent(vault([hyp("H1")], against), "steelman")
+        judged_neutral = hyp("H1", neutral_claims=["C2"])
+        self.assertSilent(vault([judged_neutral], [claim("C1", supports=["H1"]), claim("C2")]), "steelman")
+        self.assertSilent(vault([hyp("H1")]), "steelman")
+
+    def test_causal_diagram(self):
+        m = self.assertFires(vault([hyp("H1", statement="The dips are caused by a planet.")]), "causal-diagram", "H1")
+        self.assertIn("caused by", m["firings"][0]["why"])
+        self.assertFires(vault([hyp("H1", statement="Spots arise from magnetic activity.")]), "causal-diagram", "H1")
+        self.assertSilent(vault([hyp("H1", statement="A planet orbits the star.")]), "causal-diagram")
+        self.assertSilent(vault([hyp("H1", statement="The cause of the dips is unclear.")]), "causal-diagram")
+
+    def test_reported_test_statistic(self):
+        for quote in ("We found t(28) = 2.10, p = .045.", "F(2, 57) = 4.3; p < .05", "r = .45, p < .001", "χ2(1, N = 90) = 5.2, p = .02"):
+            self.assertFires(vault([], [claim("C1", quote=quote)]), "p-value-recheck", "C1")
+        for quote in ("The depth was 3.2 ppm, p = 0.3 in the table.", "Fit = 2.1, p = .3", "No statistics here."):
+            self.assertSilent(vault([], [claim("C1", quote=quote)]), "p-value-recheck")
+        rejected = claim("C1", quote="t(28) = 2.10, p = .045", status=ApprovalStatus.REJECTED)
+        self.assertSilent(vault([], [rejected]), "p-value-recheck")
+
+    def test_grim(self):
+        for quote in ("Ratings averaged M = 3.45 (N = 28).", "a mean of 2.5 across n = 40 participants"):
+            self.assertFires(vault([], [claim("C1", quote=quote)]), "grim-test", "C1")
+        for quote in ("M = 3.45 on average.", "N = 28 participants took part.", "Mass = 3.45, N = 2", "M = 3, N = 4"):
+            self.assertSilent(vault([], [claim("C1", quote=quote)]), "grim-test")
+
     def test_unit_check_needs_two_numbers_for_one_quantity(self):
         a = claim("C1", quantity="transit_depth", value=1120.0, uncertainty=30.0, unit="ppm")
         b = claim("C2", quantity="transit_depth", value=910.0, uncertainty=25.0, unit="ppm")
@@ -234,11 +280,14 @@ class TestCatalogue(unittest.TestCase):
     def test_catalogue_is_valid_and_complete(self):
         catalog = load_catalog()
         kinds = {m["kind"] for m in catalog}
-        self.assertEqual(kinds, {"runs_by_itself", "guided"})  # no overview entries in the first slice
-        self.assertEqual(sum(m["kind"] == "runs_by_itself" for m in catalog), 8)
-        self.assertEqual(sum(m["kind"] == "guided" for m in catalog), 8)
-        for mid in ("process-tracing", "bayes-worksheet", "pre-mortem", "toulmin-fields"):
-            self.assertEqual(next(m for m in catalog if m["id"] == mid)["status"], "planned")
+        self.assertEqual(kinds, {"runs_by_itself", "guided"})  # no overview entries: each needs a trigger first
+        self.assertEqual(sum(m["kind"] == "runs_by_itself" for m in catalog), 10)
+        self.assertEqual(sum(m["kind"] == "guided" for m in catalog), 12)
+        planned = {"process-tracing", "bayes-worksheet", "pre-mortem", "toulmin-fields", "causal-diagram", "p-value-recheck", "grim-test"}
+        self.assertEqual({m["id"] for m in catalog if m["status"] == "planned"}, planned)
+        for m in catalog:
+            if m["status"] == "planned":
+                self.assertTrue(m.get("planned_note", "").strip(), f"{m['id']}: a planned method says what to do until it exists")
         for m in catalog:
             self.assertIn(m["trigger"], TRIGGERS)
             for text in (m["name"], m["purpose"], m["when_to_use"], m["fires_when"], m["source"]):
@@ -284,7 +333,7 @@ class TestDemoCounts(unittest.TestCase):
         from claimthinking.graph import load_vault
 
         result = build_method_map(load_vault(DEMO_VAULT))
-        self.assertEqual(len(result["methods"]), 16)
+        self.assertEqual(len(result["methods"]), 22)
         ids = {m["id"] for m in result["methods"]}
         for e in result["edges"]:
             self.assertIn(e["source"], ids)
@@ -311,7 +360,7 @@ class TestMethodsEndpoint(unittest.TestCase):
             try:
                 with urlopen(f"http://127.0.0.1:{port}/api/methods", timeout=10) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-                self.assertEqual(data["summary"]["total"], 16)
+                self.assertEqual(data["summary"]["total"], 22)
                 self.assertIn("ach-ranking", data["summary"]["fired_ids"])
                 with urlopen(f"http://127.0.0.1:{port}/api/workspace", timeout=10) as resp:
                     ws = json.loads(resp.read().decode("utf-8"))

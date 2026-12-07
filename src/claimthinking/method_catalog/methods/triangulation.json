@@ -1,0 +1,23 @@
+{
+  "id": "triangulation",
+  "name": "Triangulation: support from independent sources",
+  "short": "Triangulation",
+  "kind": "guided",
+  "status": "built",
+  "step": "evidence",
+  "purpose": "You look for support from sources that do not share the same weakness: another team, another method or another data set.",
+  "when_to_use": "When all support for a hypothesis comes from one document: if that document is wrong, the support is gone.",
+  "source": "Denzin, N. K. (1970). The Research Act. Aldine. Munafò, M. R., & Davey Smith, G. (2018). Robust research needs many lines of evidence. Nature, 553, 399-401.",
+  "feeds_into": [
+    "ach-matrix"
+  ],
+  "trigger": "single_source_support",
+  "fires_when": "every accepted quote that supports a hypothesis comes from the same document.",
+  "next_step": {
+    "label": "Show the hypothesis and its quotes",
+    "action": "open_hypothesis"
+  },
+  "term": "triangulation",
+  "feature": "CT-B85",
+  "source_checked": false
+}

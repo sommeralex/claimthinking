@@ -581,8 +581,7 @@ path.gn-note { fill: #ddd6fe; stroke: #4c1d95; stroke-width: 1.4; }
 .method-map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
 .method-map-summary { margin: 0; font-size: var(--fs-2); color: var(--ink-2); }
 .method-map-more { margin-bottom: var(--space-3); }
-#methodMapSvg { display: block; height: 460px; user-select: none; }
-#methodMapSvg.is-vertical { height: 760px; }
+#methodMapSvg { display: block; user-select: none; } /* height: set from the number of rows */
 #methodMapSvg .method-node:active { cursor: pointer; } /* method nodes do not drag */
 #methodMapLegend .legend-hint { margin: 0; font-size: var(--fs-1); }
 .mm-shape { fill: var(--bg-surface); stroke: var(--graph-ink); stroke-width: 1.6; }

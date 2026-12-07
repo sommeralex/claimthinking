@@ -1,0 +1,24 @@
+{
+  "id": "causal-diagram",
+  "name": "Causal diagram: what else could cause it",
+  "short": "Causal diagram",
+  "kind": "guided",
+  "status": "planned",
+  "step": "hypotheses",
+  "purpose": "You draw the cause your hypothesis names and everything else that could produce the same effect (confounders), then ask which observation tells them apart.",
+  "when_to_use": "When a hypothesis claims a cause, with words such as causes, produced by or leads to.",
+  "source": "Pearl, J. (2009). Causality: Models, Reasoning, and Inference (2nd ed.). Cambridge University Press.",
+  "feeds_into": [
+    "counter-evidence-search"
+  ],
+  "trigger": "causal_wording",
+  "fires_when": "a hypothesis claims a cause, for example with “caused by”, “produced by”, “leads to” or “arise from”.",
+  "next_step": {
+    "label": "Show the hypothesis",
+    "action": "open_hypothesis"
+  },
+  "term": "causaldiagram",
+  "feature": "CT-B85",
+  "planned_note": "No drawing tool yet. Until then, write the other possible causes into the hypothesis's rebuttal.",
+  "source_checked": false
+}

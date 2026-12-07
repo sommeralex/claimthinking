@@ -213,6 +213,12 @@
     premortem: ["Pre-mortem", "Imagine your leading hypothesis has turned out wrong, then write down why.", "From Gary Klein (2007). Asking 'what most likely made it fail?' before you build on an idea brings up weak points that ordinary review misses."],
     processtracing: ["Process tracing", "Tests that say how strongly one piece of evidence speaks for a hypothesis.", "From Stephen Van Evera (1997) and Andrew Bennett (2010). A hoop test: the hypothesis must show this, or it fails. A smoking gun: only this hypothesis explains it, so finding it strongly supports it."],
     bayes: ["Bayes worksheet", "Update how much you believe each hypothesis, one piece of evidence at a time.", "For each quote you estimate how likely you would see it if each hypothesis were true. Evidence that is likely under one hypothesis and unlikely under the others moves your belief most. Based on Fairfield and Charman (2022)."],
+    workinghyps: ["Multiple working hypotheses", "Keep several explanations in play at once, not one favourite.", "From T. C. Chamberlin (1890) and J. R. Platt's 'strong inference' (1964). With only one explanation in view, every fitting observation looks like support. With rivals, you look for the observation that tells them apart."],
+    triangulation: ["Triangulation", "Support from sources that do not share the same weakness.", "If all support comes from one paper, one team or one instrument, one error can carry everything. Support from another method, team or data set is much harder to explain away."],
+    steelman: ["Strongest case against it (steelman)", "Write the best argument against your own hypothesis, as its smartest critic would.", "The opposite of a straw man. Looking for cases your hypothesis cannot explain (negative case analysis) shows its limits before reviewers do."],
+    causaldiagram: ["Causal diagram", "A drawing of what causes what, including other causes that could produce the same effect.", "Based on Judea Pearl's work on causality. A hypothesis that says 'X causes Y' must rule out that something else (a confounder) causes both, or causes Y alone."],
+    pcheck: ["Recomputing p-values", "Check that a reported p-value fits its test statistic.", "A paper that reports 't(28) = 2.10, p = .045' gives enough to recompute p. The tool statcheck (Nuijten et al. 2016) found such mismatches in about half of the psychology papers it checked; most are typos, some change a conclusion."],
+    grim: ["GRIM test", "Checks whether a reported mean is possible at all.", "From Brown and Heathers (2017). With 28 people answering in whole numbers, the mean must be a multiple of 1/28; a reported mean of 3.45 is impossible. It only applies to data made of whole numbers."],
     job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
   };
 
@@ -4260,30 +4266,40 @@
     if (!width) return;
     const vertical = width < METHOD_VERTICAL_BELOW;
     svg.classList.toggle("is-vertical", vertical);
-    const height = Math.round(svg.getBoundingClientRect().height) || (vertical ? 760 : 460);
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
     const { cols, rows } = methodLayout(methods, data.edges || []);
     const S = METHOD_NODE;
     const pad = 12;
     const layers = cols.length;
-    // Horizontal: layers are columns. Vertical: layers are rows, methods of one layer side by side.
-    const cellW = vertical ? (width - 2 * pad) / rows : (width - 2 * pad) / layers;
+    // Horizontal: layers are columns, methods of one layer stacked. Vertical (narrow screens): layers
+    // are rows of at most three methods side by side; a fuller layer wraps onto a second row.
+    // The height follows from the rows, so a larger catalogue never squeezes the nodes.
+    const PER_ROW = 3;
+    const ROW_H = vertical ? 118 : 96;
+    const across = vertical ? Math.min(rows, PER_ROW) : layers;
+    const cellW = (width - 2 * pad) / across;
     const maxChars = Math.max(8, Math.floor((cellW - 8) / 6.2));
     const labelLines = new Map(methods.map((m) => [m.id, wrapWords(m.short, maxChars)]));
     const at = new Map();
-    cols.forEach((col, l) => {
-      col.forEach((id, i) => {
-        const off = i - (col.length - 1) / 2;
-        if (vertical) {
-          const rowH = (height - 2 * pad) / layers;
-          at.set(id, { x: width / 2 + off * cellW, y: pad + rowH * l + S + 6 });
-        } else {
-          const rowH = (height - 2 * pad - 30) / rows;
-          at.set(id, { x: pad + cellW * (l + 0.5), y: (height - 30) / 2 + off * rowH });
+    let height;
+    if (vertical) {
+      let y = pad + S + 6;
+      cols.forEach((col) => {
+        for (let r = 0; r < col.length; r += PER_ROW) {
+          const chunk = col.slice(r, r + PER_ROW);
+          chunk.forEach((id, i) => at.set(id, { x: width / 2 + (i - (chunk.length - 1) / 2) * cellW, y }));
+          y += ROW_H;
         }
       });
-    });
+      height = Math.round(y - ROW_H + S + 64);
+    } else {
+      height = rows * ROW_H + 40;
+      cols.forEach((col, l) => {
+        col.forEach((id, i) => at.set(id, { x: pad + cellW * (l + 0.5), y: (height - 30) / 2 + (i - (col.length - 1) / 2) * ROW_H }));
+      });
+    }
+    svg.setAttribute("height", String(height));
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
     const sel = state.methodSelected;
     const near = new Set(sel ? [sel] : []);
@@ -4474,6 +4490,20 @@
       case "show_findings":
         activateLinterSubTab("linter-findings");
         break;
+      case "new_rival_hypothesis": {
+        // A new hypothesis in the same competing group, so the two are compared from the start.
+        const h = (ws.hypotheses || []).find((x) => x.id === hyp);
+        switchView("ach");
+        activateAchSubTab("ach-hypotheses");
+        openHypEditor(null);
+        if (h) {
+          $("hypEditGroup").value = h.competing_group || "";
+          $("hypEditContext").value = h.competing_group
+            ? `A rival to ${h.id}: another explanation for the same question.`
+            : `A rival to ${h.id}. Give ${h.id} and this hypothesis the same competing group, so they are compared.`;
+        }
+        break;
+      }
       default:
         break;
     }
