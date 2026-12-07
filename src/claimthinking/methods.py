@@ -13,6 +13,7 @@ No AI, no network: the result follows from the plain-text vault alone.
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from functools import lru_cache
 from itertools import combinations
@@ -37,6 +38,7 @@ NEXT_STEP_ACTIONS = (
     "open_consequence",
     "combine",
     "show_findings",
+    "new_rival_hypothesis",
 )
 REQUIRED_FIELDS = (
     "id", "name", "short", "kind", "status", "step", "purpose", "when_to_use", "source",
@@ -324,6 +326,124 @@ def _t_diagnostic_evidence(f: _Facts) -> List[Firing]:
     return out
 
 
+def _standing_hyps(f: _Facts) -> List[str]:
+    return [hid for hid, h in sorted(f.vault.hypotheses.items()) if h.status != HypothesisStatus.REFUTED]
+
+
+def _t_single_hypothesis_question(f: _Facts) -> List[Firing]:
+    out = []
+    for hid in _standing_hyps(f):
+        group = f.vault.hypotheses[hid].competing_group.strip()
+        if group and len(f.groups.get(group, [])) >= 2:
+            continue
+        why = (f"{hid} is the only hypothesis for the question “{group}”." if group
+               else f"{hid} does not belong to a competing group, so no other hypothesis answers its question.")
+        out.append(_firing([hid], why, "With one explanation in view, every fitting quote looks like support. Write at least one rival."))
+    return out
+
+
+def _supporting_quotes(f: _Facts, hid: str) -> List[str]:
+    return sorted(
+        cid for cid in f.vault.claims
+        if f.vault.claims[cid].status == ApprovalStatus.APPROVED and hid in f.supports[cid]
+    )
+
+
+def _t_single_source_support(f: _Facts) -> List[Firing]:
+    out = []
+    for hid in _standing_hyps(f):
+        sup = _supporting_quotes(f, hid)
+        sources = sorted({f.vault.claims[cid].source for cid in sup})
+        if len(sources) != 1:
+            continue
+        why = (f"The only accepted quote that supports {hid} ({sup[0]}) comes from “{sources[0]}”." if len(sup) == 1
+               else f"All {len(sup)} accepted quotes that support {hid} ({_and(sup)}) come from one document, “{sources[0]}”.")
+        out.append(_firing([hid, *sup], why, "If that document is wrong, the support is gone. Look for support from another team, method or data set."))
+    return out
+
+
+def _t_only_supporting_evidence(f: _Facts) -> List[Firing]:
+    out = []
+    for hid in _standing_hyps(f):
+        sup = sorted(cid for cid in f.vault.claims if f.claim_usable(cid) and hid in f.supports[cid])
+        judged_other = any(
+            f.claim_usable(cid) and (hid in f.contradicts[cid] or hid in f.neutral[cid]) for cid in f.vault.claims
+        )
+        if not sup or judged_other:
+            continue
+        out.append(_firing(
+            [hid, *sup],
+            f"{_and(sup)} {'speaks' if len(sup) == 1 else 'speak'} for {hid}, and no quote has been judged against it or as saying nothing about it.",
+            "Write the strongest case against it, then look for a case it cannot explain.",
+        ))
+    return out
+
+
+# Words that make a hypothesis claim a cause. Plain English phrases, matched as whole words; verb forms
+# only, so a sentence about "the cause" or "a trigger" does not count as a causal claim.
+CAUSAL_WORDS = re.compile(
+    r"\b(caused by|causes|causing|leads? to|led to|drives|driven by|results? in|resulted in|produced by|produces"
+    r"|triggered by|triggers|arises? from|due to|because of)\b",
+    re.IGNORECASE,
+)
+
+
+def _t_causal_wording(f: _Facts) -> List[Firing]:
+    out = []
+    for hid in _standing_hyps(f):
+        h = f.vault.hypotheses[hid]
+        match = CAUSAL_WORDS.search(f"{h.statement} {h.title}")
+        if match:
+            out.append(_firing(
+                [hid],
+                f"{hid} claims a cause: it says “{match.group(0).lower()}”.",
+                "Other causes could produce the same effect. Name them and the observation that tells them apart.",
+            ))
+    return out
+
+
+# A reported test result: a statistic (t, F, r, z, chi-square), optional degrees of freedom, its
+# value, and a p-value, for example "t(28) = 2.10, p = .045" or "F(2, 57) = 4.3; p < .05".
+TEST_STATISTIC = re.compile(
+    r"(?<![A-Za-z])(?:t|F|r|z|χ2|χ²|chi2|chi-square)\s*(?:\(\s*\d+(?:\.\d+)?(?:\s*,\s*N?\s*=?\s*\d+(?:\.\d+)?)?\s*\))?"
+    r"\s*=\s*-?\d*\.?\d+\s*[,;]\s*p\s*(?:=|<|>|≤|≥)\s*0?\.\d+",
+)
+# A mean with decimals and a sample size in the same quote, for example "M = 3.45 ... N = 28".
+MEAN_VALUE = re.compile(r"(?:(?<![A-Za-z])M\s*=\s*|\b[Mm]ean\s*(?:=|of|was|is|:)\s*)(\d+\.\d+)")
+SAMPLE_SIZE = re.compile(r"(?<![A-Za-z])[Nn]\s*=\s*(\d+)\b")
+
+
+def _quotes(f: _Facts) -> List[Tuple[str, str]]:
+    """Quotes that are accepted or still waiting for review (rejected ones are left out)."""
+    return [(cid, c.quote or "") for cid, c in sorted(f.vault.claims.items()) if f.claim_usable(cid)]
+
+
+def _t_reported_test_statistic(f: _Facts) -> List[Firing]:
+    out = []
+    for cid, quote in _quotes(f):
+        match = TEST_STATISTIC.search(quote)
+        if match:
+            out.append(_firing(
+                [cid],
+                f"The quote of {cid} reports a test result: “{match.group(0)}”.",
+                "The p-value follows from the statistic and its degrees of freedom; a mismatch points to a typo or an error in the paper.",
+            ))
+    return out
+
+
+def _t_mean_with_sample_size(f: _Facts) -> List[Firing]:
+    out = []
+    for cid, quote in _quotes(f):
+        mean, size = MEAN_VALUE.search(quote), SAMPLE_SIZE.search(quote)
+        if mean and size:
+            out.append(_firing(
+                [cid],
+                f"The quote of {cid} reports a mean of {mean.group(1)} with a sample size of {size.group(1)}.",
+                "If the data are whole numbers (for example answers on a 1 to 7 scale), not every mean is possible with this sample size.",
+            ))
+    return out
+
+
 TRIGGERS: Dict[str, Callable[[_Facts], List[Firing]]] = {
     "hypothesis_without_falsification": _t_hypothesis_without_falsification,
     "hypothesis_never_challenged": _t_hypothesis_never_challenged,
@@ -338,6 +458,12 @@ TRIGGERS: Dict[str, Callable[[_Facts], List[Firing]]] = {
     "leading_hypothesis": _t_leading_hypothesis,
     "only_qualitative_evidence": _t_only_qualitative_evidence,
     "diagnostic_evidence": _t_diagnostic_evidence,
+    "single_hypothesis_question": _t_single_hypothesis_question,
+    "single_source_support": _t_single_source_support,
+    "only_supporting_evidence": _t_only_supporting_evidence,
+    "causal_wording": _t_causal_wording,
+    "reported_test_statistic": _t_reported_test_statistic,
+    "mean_with_sample_size": _t_mean_with_sample_size,
 }
 
 

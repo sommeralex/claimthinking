@@ -1,0 +1,24 @@
+{
+  "id": "p-value-recheck",
+  "name": "Recompute reported p-values",
+  "short": "Recompute p-values",
+  "kind": "runs_by_itself",
+  "status": "planned",
+  "step": "check",
+  "purpose": "Recomputes the p-value from the test statistic and degrees of freedom a paper reports, and flags a p-value that does not match.",
+  "when_to_use": "When a quote reports a test result such as t(28) = 2.10, p = .045.",
+  "source": "Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S., & Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985-2013). Behavior Research Methods, 48(4), 1205-1226.",
+  "feeds_into": [
+    "ach-ranking"
+  ],
+  "trigger": "reported_test_statistic",
+  "fires_when": "an accepted or waiting quote reports a test statistic together with a p-value, for example “t(28) = 2.10, p = .045”.",
+  "next_step": {
+    "label": "Open the quote",
+    "action": "open_claim"
+  },
+  "term": "pcheck",
+  "feature": "CT-B85",
+  "planned_note": "The recomputation is not built yet. Until then, the quote is listed here so you can check the numbers by hand.",
+  "source_checked": false
+}

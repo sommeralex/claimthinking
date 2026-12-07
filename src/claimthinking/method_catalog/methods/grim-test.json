@@ -1,0 +1,24 @@
+{
+  "id": "grim-test",
+  "name": "GRIM test: is this mean possible?",
+  "short": "GRIM test",
+  "kind": "runs_by_itself",
+  "status": "planned",
+  "step": "check",
+  "purpose": "Checks whether a reported mean can come from the reported number of whole-number answers, for example on a 1 to 7 scale.",
+  "when_to_use": "When a quote reports a mean together with its sample size, and the data are whole numbers.",
+  "source": "Brown, N. J. L., & Heathers, J. A. J. (2017). The GRIM test: A simple technique detects numerous anomalies in the reporting of results in psychology. Social Psychological and Personality Science, 8(4), 363-369.",
+  "feeds_into": [
+    "ach-ranking"
+  ],
+  "trigger": "mean_with_sample_size",
+  "fires_when": "an accepted or waiting quote reports a mean with decimals together with a sample size, for example “M = 3.45, N = 28”.",
+  "next_step": {
+    "label": "Open the quote",
+    "action": "open_claim"
+  },
+  "term": "grim",
+  "feature": "CT-B85",
+  "planned_note": "The check is not built yet. Until then, the quote is listed here so you can check the mean by hand.",
+  "source_checked": false
+}

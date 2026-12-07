@@ -1081,6 +1081,23 @@
 
 ---
 
+## 2026-12-07 — Show several ways to test a hypothesis, each only with a trigger from the project
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `method-map`, `hypothesis-testing`, `triggers`, `owner-decision`, `CT-B85`
+- **User Prompt / Core Idea:** The owner asked whether the method map should show more methods, to make visible that there are several ways to test a hypothesis. Chosen: option A, six methods from plan §11.2.
+- **Synthesis & Architectural Implications:**
+  - **Added:** multiple working hypotheses (fires when a standing hypothesis has no rival), triangulation (all accepted support from one document), strongest case against it (only supporting quotes judged), causal diagram (causal wording such as "caused by" or "arise from"), recompute reported p-values (a quote reports a test statistic with p), GRIM test (a quote reports a mean with decimals and a sample size). The first three are built; the last three are planned and say what to do by hand until then.
+  - **Rejected:** the up to 40 overview-only entries (option C). Without a trigger they would never fire and the map would become an encyclopedia.
+  - **Found by a probe:** the first causal pattern counted "the cause is unclear" as a causal claim. Only verb forms count now ("causes", "caused by", not "cause"), with a test for it.
+  - **Layout:** a layer can now hold five methods. The map's height follows its rows instead of a fixed 460 or 760 px; on narrow screens a full layer wraps onto a second row. Known compromise: there, lines can cross a label (the label keeps a background outline and stays readable).
+  - **Drift:** in the demo 11 of 15 built methods fire. The p-value recheck and GRIM test never fire there because astronomy quotes report no test statistics or means of whole-number answers; a demo from psychology or medicine would exercise them.
+  - **Not done:** the separate ui-consistency checker did not re-check this slice (the patterns are unchanged); the automated UI checks and design audit did.
+- **Status / Linked Files:** CT-B85 second slice; [`methods.py`](../src/claimthinking/methods.py), [`method_catalog/methods/`](../src/claimthinking/method_catalog/methods/), [`tests/test_methods.py`](../tests/test_methods.py), [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §11.2.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
