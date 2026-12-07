@@ -1115,6 +1115,36 @@
             <p class="view-subtitle" id="settingsIntro" style="margin-top:4px;margin-bottom:0;">Things you set up or check: local AI, models, background jobs, your code editor, where your data is stored. Explanations of words are in <button type="button" class="link-btn" data-goto-view="help">Help</button>.</p>
           </div>
         </div>
+        <div class="card hidden" id="snapshotClientPilot">
+          <div class="card-header"><h3>Try local AI with the demo</h3></div>
+          <p>Connect the small client on this computer to try a question about the public example project.</p>
+          <details class="disclosure">
+            <summary><span>Start the local client</span></summary>
+            <p>Start Ollama with a model installed. In the Claimthinking checkout, run <code>python3 scripts/local_ai_client.py</code>. Then connect and approve the request in the client window.</p>
+          </details>
+          <p id="clientPilotStatus" role="status">Ready to connect.</p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="clientPilotConnect">Connect local client</button>
+          </div>
+          <div class="form-stack hidden" id="clientPilotQuestion">
+            <label class="field"><span>Ollama model</span>
+              <select id="clientPilotModel"></select>
+            </label>
+            <details class="learn-more">
+              <summary>What models can I choose?</summary>
+              <p>These are the chat models found by the client when you approved the connection.</p>
+            </details>
+            <p>Which observation could distinguish a planet transit from an eclipsing binary in the fictional Exoplanet S-42 project?</p>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="clientPilotDisconnect">Disconnect</button>
+              <button type="button" class="btn btn-primary" id="clientPilotAsk">Ask local model</button>
+            </div>
+            <div id="clientPilotResponse" class="hidden">
+              <strong>AI suggestion</strong>
+              <p id="clientPilotReply" role="status"></p>
+            </div>
+          </div>
+        </div>
         <div class="card hidden" id="snapshotSettings">
           <div class="card-header"><h3>Set up AI on this computer</h3></div>
           <p id="snapshotStudioRequired"><span class="term" data-term="ollama">Ollama</span> runs the model. Start Claimthinking Studio on this computer to connect Ollama to your project.</p>

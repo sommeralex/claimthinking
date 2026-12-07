@@ -941,6 +941,33 @@
 
 ---
 
+## 2026-12-07 — Pair the browser with the standalone client
+
+- **Date:** 2026-12-07
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `local-client`, `pairing`, `public-demo`, `ollama`
+- **User Prompt / Core Idea:** Proceed with the status-fix release and start testing a small client that lets visitors use their local Ollama from the website tab.
+- **Synthesis & Architectural Implications:**
+  - The website opens a local approval window. The two windows exchange messages only after checking the peer window and origin. Once approved, the client can list models and ask Ollama one fixed public question. The website displays the reply in the original tab.
+  - The opt-in demo build keeps the pilot separate from production. The client script has no dependency on the Studio or its vault. The approval window and the website both offer disconnect.
+  - The Mac Chrome test reached the local client from an HTTPS preview, returned a test-service reply in the original tab, and revoked access. A separate run paired with the real local Ollama and listed its models. No small local chat model was available for an additional real-generation check.
+- **Status / Linked Files:** CT-068 `built_local`, CT-B69 `in_progress`. See [the client](../scripts/local_ai_client.py), [its tests](../tests/test_local_ai_client.py), and [preview instructions](DEPLOYMENT.md).
+
+---
+
+## 2026-12-07 — Verify the standalone client with a real local chat model
+
+- **Date:** 2026-12-07
+- **Active Model:** GPT-6 (Codex)
+- **Topic / Tags:** `local-client`, `ollama`, `browser-test`
+- **User Prompt / Core Idea:** Verify the Ollama pilot with a real model before integrating the client and the mobile layout fix.
+- **Synthesis & Architectural Implications:**
+  - Ollama lists installed models for multiple tasks. Use model details to confirm chat capability before showing a model in the picker. The prompt stays limited to the public example.
+  - Chrome completed local approval, generation in the original HTTPS preview tab, and revocation. Test model: `qwen3.8:27b-mlx`, digest `5642e97495e1a088883805981563dcdc4a040c2f53388b7a41d1f24d3622cf7e`, Ollama 0.40.21, Apple M4 Pro with 48 GB RAM.
+- **Status / Linked Files:** CT-068 `verified`, CT-B69 `in_progress`. [Client](../scripts/local_ai_client.py), [tests](../tests/test_local_ai_client.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
