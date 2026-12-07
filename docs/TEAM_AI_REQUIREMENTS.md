@@ -63,6 +63,8 @@ every answer is visible to the team and the next question, from anyone, builds o
 **Privacy decision (owner, 2026-12-06: option A).** `TLP:RED` must never leave `localhost`. A lab server is not
 `localhost` for the other researchers. Options:
 
+**Changed by the owner on 2026-12-07:** `TLP:RED` stays on this computer *by default*. It may go to another place, including a shared lab server or a cloud service, only by the researcher's explicit, recorded decision for that item or project and that destination; researchers must always know and decide where their data is processed (AGENTS.md §2.4, CT-B84). The limit of TLP:AMBER for shared projects remains the default.
+
 - **A (recommended):** a shared project is at most `TLP:AMBER` (lab scope, which CLAUDE.md §2.4
   already defines as "shared lab endpoints with explicit approval"). Private (`TLP:RED`) work stays
   single-person; moving an item into a shared project asks first.

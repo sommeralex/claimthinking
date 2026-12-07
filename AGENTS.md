@@ -33,11 +33,13 @@
    - A hypothesis that has never undergone a counter-evidence search MUST be flagged as `untested`, never `strong`.
    - Competing hypotheses MUST be evaluated in an **ACH Matrix (Analysis of Competing Hypotheses)** where inconsistencies/contradictions weigh heavier than confirming hits.
    - **Maxims vs. Hypotheses:** Maxims in `maxims.md` govern *methodology* only (never truth claims or conclusions). Support running a **Maxim Counter-Probe** (with vs. without maxims).
-4. **Traffic Light Protocol (TLP) Privacy Firewall (Anti-Scooping Guarantee):**
-   - Researchers are increasingly cautious about exposing unpublished breakthroughs to cloud frontier models or public repositories.
+4. **Traffic Light Protocol (TLP) Privacy Firewall: local by default, the researcher always knows and decides (owner, 2026-12-07):**
+   - Researchers are increasingly cautious about exposing unpublished breakthroughs to cloud frontier models or public repositories. Working fully offline MUST always be possible. Working in the cloud MUST also be possible when a researcher wants or needs it. What matters is that researchers **always know and decide where and how their data is processed**: on this computer, on an on-premises or lab server, or in a named cloud service.
+   - Two separate things, never mixed: the **TLP label** says how sensitive an item is and who may see it (standard TLP meaning); the **processing place** says where it is computed. The researcher chooses the processing place; code enforces the choice and the defaults below.
    - Every document, claim, and hypothesis carries a confidentiality classification:
-     - `TLP:RED` — Unpublished / sensitive / pre-submission work. **MUST NEVER leave `localhost`** or be transmitted to cloud LLM APIs, public web endpoints, or external search APIs. Only local models (e.g., Ollama / MLX) and local deterministic tools may process `TLP:RED` artifacts.
-     - `TLP:AMBER` — Lab / trusted-collaborator scope. May use shared lab endpoints only with explicit approval.
+     - `TLP:RED` — Unpublished / sensitive / pre-submission work. **By default processed only on this computer** (local models such as Ollama / MLX, local deterministic tools). It goes to any other place (lab server, cloud LLM API, external search or verification API) **only by an explicit decision of the researcher** for that item or project and that destination, taken after the destination and its terms were shown (who runs it, where, whether it stores or trains on the data). The decision is recorded in the provenance (who, when, destination, scope) and can be revoked. Never by default, never as a silent fallback, never on an agent's own initiative. Until the choice is built (CT-B84), code keeps blocking `TLP:RED` to non-local endpoints.
+     - `TLP:AMBER` — Lab / trusted-collaborator scope. Approved lab or on-premises endpoints with explicit approval; a cloud service only by the same explicit, recorded decision as for `TLP:RED`.
+   - The current processing place MUST be visible at all times (CT-B54), and every outbound call shows where it goes before it is sent.
      - `TLP:GREEN` — Collaborator / preprint-ready scope.
      - `TLP:CLEAR` — Published open literature. Eligible for optional frontier escalation (under budget governance) and external verification APIs.
 5. **Document Management System (DMS) Standards:**
@@ -52,7 +54,7 @@
    - Clearly distinguish **Measured Local Runs** (with exact model tag, digest, timestamp, and hardware) from **Published / Reference Baselines**.
 8. **Modular Ecosystem Interoperability:**
    - Keep external integrations behind clean, optional provider interfaces: local LLM runners (Ollama, MLX, OpenAI-compatible local endpoints), frontier shared seats (with lab budget ledger), Zotero / BibTeX / arXiv / Crossref / OpenAlex, and optional bridges to **Peacethinking** (`/api/v1/analyze/*`, `/api/v1/provenance/verify`, `/api/v1/corpus/*`) and **Quotethinking** (`/api/v1/quotes`, `/api/v1/verify`, `/api/v1/debates`).
-   - Never transmit `TLP:RED` or `TLP:AMBER` content to Peacethinking or Quotethinking external endpoints.
+   - Send `TLP:RED` or `TLP:AMBER` content to Peacethinking or Quotethinking only under the rules of §2.4: a local instance counts as local only if it reports that it computes everything on this computer (CT-B82); any other instance needs the researcher's explicit, recorded decision.
 
 ---
 

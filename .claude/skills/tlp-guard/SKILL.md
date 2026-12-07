@@ -1,6 +1,6 @@
 ---
 name: tlp-guard
-description: Privacy review for any change that sends data out of the process or writes it somewhere shareable - LLM calls (Ollama, frontier), connectors (Zotero, arXiv, Crossref, OpenAlex, Peacethinking, Quotethinking), HTML/static exports, Vercel demo builds, MCP tools, logs and git-tracked files. Checks that TLP:RED never leaves localhost and TLP:AMBER only goes to approved endpoints (CLAUDE.md §2.4, §2.8).
+description: Privacy review for any change that sends data out of the process or writes it somewhere shareable - LLM calls (Ollama, frontier), connectors (Zotero, arXiv, Crossref, OpenAlex, Peacethinking, Quotethinking), HTML/static exports, Vercel demo builds, MCP tools, logs and git-tracked files. Checks that TLP:RED stays on this computer unless the researcher explicitly chose another destination, that TLP:AMBER only goes to approved endpoints, and that the researcher can always see where data goes (AGENTS.md §2.4, §2.8).
 ---
 
 # tlp-guard
@@ -20,7 +20,8 @@ For each hit, answer in writing:
 |---|---|
 | What content can reach this call? | Name the fields (grounding, quotes, page text, hypothesis statements, chat history). |
 | What is the highest TLP of that content? | Compute it from the data, not from a UI flag. |
-| Is the destination this machine? | RED is allowed only if the host is loopback or `host.docker.internal` (see `_is_local_endpoint` in `server.py`). Env overrides such as `OLLAMA_BASE_URL` can point anywhere: guard them. |
+| Is the destination this machine? | RED is allowed if the host is loopback or `host.docker.internal` (see `_is_local_endpoint` in `server.py`), or if the researcher recorded an explicit decision for this item or project and this destination (AGENTS.md §2.4, CT-B84; not built yet, so today: loopback only). Env overrides such as `OLLAMA_BASE_URL` can point anywhere: guard them. A config switch or an agent can never stand in for the researcher's decision. |
+| Does the researcher see where it goes? | The destination is shown before the call, and the processing place stays visible (CT-B54). |
 | Is AMBER going to an approved lab endpoint only? | Needs explicit approval and a config switch, never a default. |
 | What happens when the guard blocks? | A visible message, never a silent fallback that still sends. |
 
