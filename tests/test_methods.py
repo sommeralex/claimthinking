@@ -275,6 +275,7 @@ class TestDemoCounts(unittest.TestCase):
         self.assertEqual(counts["vaults"], ["exoplanet_vault"])
         self.assertGreater(counts["counts"]["ach-ranking"]["firings"], 0)
         self.assertGreater(counts["counts"]["quote-check"]["firings"], 0)  # C-007 is tampered on purpose
+        self.assertGreater(counts["counts"]["consequence-graph"]["firings"], 0)  # H-004 conflicts with H-001
         # Methods that never fire in the demo are reported, not hidden.
         for mid in counts["never_fired"]:
             self.assertEqual(counts["counts"][mid]["firings"], 0)
