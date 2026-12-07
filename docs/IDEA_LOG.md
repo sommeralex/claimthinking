@@ -1012,6 +1012,24 @@
 
 ---
 
+## 2026-12-07 — Researchers decide where their data is processed; a method map in Claimthinking, not a separate product
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `tlp`, `informed-choice`, `cloud`, `method-toolkit`, `method-map`, `process-tracing`, `metascience`, `licensing`, `naming`, `sessions`
+- **User Prompt / Core Idea:** (1) "TLP:RED only to a fully local Peacethinking" is wrong as a hard rule: researchers should be able to work offline, but also in the cloud when they want or must; what matters is that they always know and decide where and how their data is processed (on-premises, cloud). (2) Unclear what "language rules" means. Should Claimthinking show, like the CORA core graph, which methods exist and fire for a research question? Do we need lint and may we offer it as open source; may we use existing code given open source plus a paid hosted service? Separate open-source "Sciencethinking" (domain about 2,000 USD; alternative explorerthinking.com) or everything in Claimthinking? Which tools exist for hypotheses that are not mathematical, which does the assistant use, which suit people; distinguish methods people apply from computational ones; does the topic explode? (3) Which conversation is `opus-ct-b48`; should sessions be tied to conversation titles?
+- **Synthesis & Architectural Implications:**
+  - **Rule changed (AGENTS.md §2.4, §2.8; tlp-guard; TEAM_AI_REQUIREMENTS):** the TLP label keeps its standard meaning (how sensitive, who may see it); the processing place is a separate choice by the researcher. TLP:RED stays local by default and goes elsewhere only by an explicit, recorded, revocable decision for that item or project and destination, never by default, as a fallback or on an agent's initiative. Code keeps blocking until the choice exists (CT-B84). Risk recorded: this weakens the public line "private stays on this computer"; it must become "nothing leaves without your decision", which is still a strong claim only if code enforces it and the UI always shows the processing place (CT-B54).
+  - **"Language rules" renamed to "wording checks"** (rules that read how a sentence is worded and compare it with the evidence).
+  - **Method map (CT-B85):** three kinds, "runs by itself", "guided" and "overview only"; methods light up from fixed rules on the project, with their reason. Lesson from Peacethinking's own review (its method selection collapsed into about seven fixed groups): every trigger has test cases, and a method that never fires shows drift. Limits so the topic does not explode: an entry without a trigger is left out; start with about 8 + 8 + 40.
+  - **Enough tools exist for hypotheses that are not mathematical:** process tracing with its four tests (CT-B87), negative cases, triangulation, ACH, Bayes worksheets. The highest-impact computational gap is checking numbers in published papers (GRIM, recomputed p-values, retractions, CT-B86).
+  - **Licences (CT-B88):** permissive libraries in the core; GPL and AGPL only as optional separate tools, because AGPL in a hosted service blocks closed features and GPL blurs the MIT package.
+  - **No separate product now.** The toolkit only has value connected to hypotheses and evidence; a third product costs a solo founder too much; the method data lives in the shared module, so a separate site stays cheap later. "Explorer" fits deriving hypotheses better than "science", if a name is ever needed.
+  - **Sessions (CT-B89):** `opus-ct-b48` was the conversation "Followup_prompt.md scratchpad" (2026-12-06); its branch has nothing beyond `main`. The automatic title says nothing about the work, so status should show the title the owner sees, found from the transcripts.
+- **Status / Linked Files:** rule changed in [`AGENTS.md`](../AGENTS.md); [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §11 and §10 decisions 5 and 6; CT-B84 to CT-B89 `planned`.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
