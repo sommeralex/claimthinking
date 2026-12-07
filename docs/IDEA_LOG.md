@@ -996,6 +996,22 @@
 
 ---
 
+## 2026-12-07 — Take the CORA core out as one shared open module, not a separate version; Ask AI with a local model in Peacethinking
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `method-toolkit`, `peacethinking`, `cora-core`, `open-source`, `local-ai`, `tlp`, `shared-module`
+- **User Prompt / Core Idea:** Peacethinking will also run locally; both projects can. A local instance, above all for businesses, is planned. How much of Peacethinking becomes open source is not decided. Should the CORA core become its own module that serves both projects, or should Claimthinking get an adapted version? And when should Peacethinking take something from Claimthinking, and the reverse? Also: "SaaS first does not mean SaaS only". Record as a plan for Peacethinking that its Ask AI button ("Frag Cora") reaches a local model as easily as in Claimthinking, instead of requiring a dedicated API key.
+- **Synthesis & Architectural Implications:**
+  - **One shared open module, not a separate version.** Peacethinking's catalogue already drifted from its own engine (on 2026-07-09: about 46 methods called but unknown, about 41 never activated). A copy for Claimthinking would add drift between projects that no test catches. The module holds data and test cases only: `methods/` (Peacethinking), `rules/language/` (Claimthinking), `sources/` (checked method sources), `fixtures/`. Each project keeps its engine and has a thin reader (TypeScript, Python).
+  - **The open-source question can be split.** Peacethinking's own three-layer model calls layer 1 (validated methods with sources) "free for all" and layer 2 (routing, weighting) the USP. Its open-source plan already releases "intellectual infrastructure" as MIT packages. The module is layer 1. It must be open because Claimthinking is MIT. Layer 2 is decided separately.
+  - **"Who takes what, when" is pull, not copy.** Each folder has one owner. A project starts reading a folder when it builds a feature that needs it, takes new versions when it chooses, and changes shared pieces only in the module with test cases. Plan §6 lists the expected moments. The first is Claimthinking's package 1. The one-time import of Peacethinking's word list happens there.
+  - **Local Peacethinking changes the privacy rule, not the split.** A local instance may get TLP:RED only if it computes everything locally. Today its embeddings still go to Google. So the bridge must decide by where the other service computes (CT-B82). Claimthinking still must not need Peacethinking to run.
+  - **Local model for "Frag Cora":** reuse Claimthinking's loopback helper (CT-068), one helper for both websites (CT-B83). Critical points recorded in Peacethinking's step 9. The server cannot reach the person's computer, so the browser calls the model through `cora-client-llm` and the server keeps the safety check and output check. It is no privacy promise towards Peacethinking. Each capability must pass `llm-eval` with the local model first. The Python helper is too hard for Peacethinking's audience until an installer exists.
+- **Status / Linked Files:** plan only. [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §1, §3, §6, §7, §10 revised; CT-B79, CT-B80 updated; CT-B82, CT-B83 `planned`. Peacethinking: `docs/architecture/compute-placement-remaining-steps.md` step 9, commit `e805b6df` on branch `docs/local-model-ask-ai` (not merged).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
