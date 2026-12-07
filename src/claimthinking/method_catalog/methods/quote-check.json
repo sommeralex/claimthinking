@@ -1,0 +1,23 @@
+{
+  "id": "quote-check",
+  "name": "Quote check",
+  "short": "Quote check",
+  "kind": "runs_by_itself",
+  "status": "built",
+  "step": "check",
+  "purpose": "Checks that every accepted quote appears word for word on its cited page of an archived document.",
+  "when_to_use": "Always. Only quotes found on their page count as evidence anywhere in the app.",
+  "source": "Claimthinking's own quote verifier (deterministic text match on the archived page).",
+  "feeds_into": [
+    "ach-ranking"
+  ],
+  "trigger": "quote_not_verified",
+  "fires_when": "an accepted quote is not found on its page, is empty, or cites a document the project does not have.",
+  "next_step": {
+    "label": "Open the quote",
+    "action": "open_claim"
+  },
+  "term": "claim",
+  "feature": "CT-005",
+  "source_checked": false
+}

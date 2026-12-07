@@ -521,6 +521,12 @@
           </div>
         </div>
 
+        <div class="sub-tabs" id="linterSubTabs">
+          <button class="sub-tab active" data-subpanel="linter-findings" title="What the automatic checks found in this project">Findings</button>
+          <button class="sub-tab" data-subpanel="linter-methods" title="Which research methods apply to this project, and why">Method map</button>
+        </div>
+
+        <div class="sub-panel active" id="linter-findings">
         <div class="kpi-grid" id="linterKpiGrid"></div>
 
         <div class="two-col-grid">
@@ -543,6 +549,37 @@
               </select>
             </div>
             <div id="linterIssuesList" class="issues-list"></div>
+          </div>
+        </div>
+        </div>
+
+        <!-- Method map (CT-B85): which research methods fire for this project, and why. -->
+        <div class="sub-panel" id="linter-methods">
+          <div class="method-map-bar">
+            <div class="segmented" id="methodModeGroup" role="group" aria-label="Which methods the map explains">
+              <button type="button" class="seg-btn active" data-method-mode="project" aria-pressed="true" title="Why each method fires for this project, or what it waits for">This project</button>
+              <button type="button" class="seg-btn" data-method-mode="catalogue" aria-pressed="false" title="What each method is, when it helps and where it comes from">All methods</button>
+            </div>
+            <p class="method-map-summary" id="methodMapSummary" role="status" aria-live="polite"></p>
+          </div>
+          <details class="learn-more method-map-more">
+            <summary>What is the difference?</summary>
+            <p class="muted">The <span class="term" data-term="methodmap">method map</span> has two modes. <strong>This project</strong> shows which methods <span class="term" data-term="fires">fire</span> for your hypotheses and quotes, with the facts that made them fire. <strong>All methods</strong> shows the same map as a catalogue: what each method is for, when it helps and its source. A line means one method feeds into the next.</p>
+          </details>
+          <div class="split-workspace method-map-workspace">
+            <div class="canvas-panel">
+              <div id="methodGraphContainer" class="graph-container ct-dot-plate">
+                <svg id="methodMapSvg" width="100%" role="group" aria-label="Map of research methods. Each shape is a method you can select."></svg>
+                <div class="graph-legend" id="methodMapLegend"></div>
+              </div>
+            </div>
+            <aside class="inspector-panel" id="methodInspector" aria-label="Selected method">
+              <div class="inspector-empty" id="methodInspectorEmpty">
+                <h3>Nothing selected</h3>
+                <p>Click a method on the map to see what it does and why it fired for this project, or what would make it fire.</p>
+              </div>
+              <div id="methodInspectorContent" class="hidden"></div>
+            </aside>
           </div>
         </div>
       </section>
@@ -1252,7 +1289,7 @@
               <li><span class="help-step-head"><svg class="ui-icon help-step-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><button type="button" class="link-btn" data-goto-view="dms">1 Collect &amp; Read</button></span> Add documents, search them, open them and link paragraphs to hypotheses.</li>
               <li><span class="help-step-head"><svg class="ui-icon help-step-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13.5 L8 9.2 L10 13.5 Z"/><path d="M2.5 10.5 L13.5 6.8"/><circle cx="3.8" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></svg><button type="button" class="link-btn" data-goto-view="ach">2 Hypotheses</button></span> Write hypotheses with a condition that would prove them wrong, and compare them.</li>
               <li><span class="help-step-head"><svg class="ui-icon help-step-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="11.5" r="1.8"/><circle cx="12" cy="11.5" r="1.8"/><circle cx="8" cy="4" r="2"/><path d="M6.8 5.6 L4.9 9.8 M9.2 5.6 L11.1 9.8"/></svg><button type="button" class="link-btn" data-goto-view="constellation">3 Evidence Map</button></span> See how documents, quotes and hypotheses connect.</li>
-              <li><span class="help-step-head"><svg class="ui-icon help-step-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 L13 4.2 V8.2 C13 11.4 10.7 13.4 8 14.3 C5.3 13.4 3 11.4 3 8.2 V4.2 Z"/><path d="M5.7 8.2 L7.3 9.8 L10.5 6.4"/></svg><button type="button" class="link-btn" data-goto-view="linter">4 Check</button></span> Code checks quotes, numbers and rules, without AI.</li>
+              <li><span class="help-step-head"><svg class="ui-icon help-step-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 L13 4.2 V8.2 C13 11.4 10.7 13.4 8 14.3 C5.3 13.4 3 11.4 3 8.2 V4.2 Z"/><path d="M5.7 8.2 L7.3 9.8 L10.5 6.4"/></svg><button type="button" class="link-btn" data-goto-view="linter">4 Check</button></span> Code checks quotes, numbers and rules, without AI. The <button type="button" class="link-btn" data-open-method-catalogue>Method map</button> shows which research methods exist and how they feed into each other.</li>
               <li><span class="help-step-head"><svg class="ui-icon help-step-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 H9.5 V9.5 H5.5 L3 11.5 V9.5 H2.5 Z"/><path d="M9.5 6.5 H13.5 V11.5 H12 V13.2 L10 11.5 H7.5"/></svg><button type="button" class="link-btn" data-goto-view="radar">5 Challenge &amp; Team</button></span> Let others challenge your hypotheses and plan next steps.</li>
             </ol>
           </div>

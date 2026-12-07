@@ -1,0 +1,23 @@
+{
+  "id": "ach-matrix",
+  "name": "Rate evidence against every hypothesis (ACH matrix)",
+  "short": "Rate quotes (ACH)",
+  "kind": "guided",
+  "status": "built",
+  "step": "hypotheses",
+  "purpose": "For each quote you decide whether it speaks for, against or says nothing about each competing hypothesis.",
+  "when_to_use": "When a quote was linked to one competing hypothesis but not yet judged against the others.",
+  "source": "Heuer, R. J. (1999). Psychology of Intelligence Analysis, chapter 8. CIA Center for the Study of Intelligence.",
+  "feeds_into": [
+    "ach-ranking"
+  ],
+  "trigger": "evidence_not_rated_against_all",
+  "fires_when": "a quote is linked to one hypothesis of a question but not to the other hypotheses of that question.",
+  "next_step": {
+    "label": "Open the comparison",
+    "action": "open_ach"
+  },
+  "term": "ach",
+  "feature": "CT-006",
+  "source_checked": false
+}

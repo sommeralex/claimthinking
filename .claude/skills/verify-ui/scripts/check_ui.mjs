@@ -797,6 +797,77 @@ await sleep(900);
 await expect("measurement plots have a labelled axis", `document.querySelectorAll("#intervalPlotsContainer .iv-axis span").length >= 3`);
 await shot("interaction-check");
 
+// Method map (CT-B85): the second tab of Check. Every method is a keyboard-reachable node; the card
+// explains why it fired (with the facts) or what would make it fire; planned methods say so.
+where = "interaction/method-map";
+await evaluate(`location.hash = "#linter"`);
+await sleep(700);
+await expect("Check has a Method map tab", `!!document.querySelector('#linterSubTabs [data-subpanel="linter-methods"]')`);
+await evaluate(`document.querySelector('#linterSubTabs [data-subpanel="linter-methods"]').click()`);
+await sleep(500);
+const mmNode = (id) => `[...document.querySelectorAll("#methodMapSvg .method-node")].find((g) => g.dataset.methodId === "${id}")`;
+const mmEnter = (id) => `(() => { const g = ${mmNode(id)}; if (!g) return; g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`;
+const mmCard = `(document.getElementById("methodInspectorContent").textContent || "")`;
+await expect("the method map shows 16 methods, each focusable with a label", `(() => { const n = [...document.querySelectorAll("#methodMapSvg .method-node")]; return n.length === 16 && n.every((g) => g.getAttribute("tabindex") === "0" && g.getAttribute("role") === "button" && /^Method: /.test(g.getAttribute("aria-label") || "") && g.querySelector("title")); })()`);
+await expect("the method map opens in project mode and says how many fire", `document.querySelector('#methodModeGroup [data-method-mode="project"]').getAttribute("aria-pressed") === "true" && /of 12 built methods fire for this project/.test(document.getElementById("methodMapSummary").textContent)`);
+await expect("the method map has a legend with explained words", `document.querySelectorAll("#methodMapLegend .leg-item").length >= 4 && !!document.querySelector('#methodMapLegend [data-term="selfrun"]') && !!document.querySelector('#methodMapLegend [data-term="guided"]') && /Esc/.test(document.querySelector("#methodMapLegend .legend-hint").textContent)`);
+await expect("planned methods carry a visible Planned mark", `(() => { const p = [...document.querySelectorAll("#methodMapSvg .method-node.is-planned")]; return p.length === 4 && p.every((g) => /Planned/.test(g.querySelector(".mm-planned").textContent)); })()`);
+await evaluate(mmEnter("ach-ranking"));
+await sleep(300);
+await expect("Enter on the ACH ranking explains why it fired, with links and one next step", `/Why it fired/.test(${mmCard}) && !!document.querySelector("#methodInspectorContent [data-hyp-card]") && document.querySelectorAll("#methodInspectorContent .btn-primary").length === 1 && document.querySelectorAll("#methodInspectorContent .badge").length === 1`);
+await expect("the selected method stays focused and the others fade", `document.activeElement && document.activeElement.dataset.methodId === "ach-ranking" && document.getElementById("methodMapSvg").classList.contains("has-selection") && document.activeElement.getAttribute("aria-pressed") === "true"`);
+await shot("interaction-method-map-fired");
+await evaluate(mmEnter("falsification-check"));
+await sleep(300);
+await expect("a method that did not fire says what would make it fire", `/What would make it fire/.test(${mmCard}) && /Not fired/.test(${mmCard}) && !document.querySelector("#methodInspectorContent .btn-primary")`);
+await evaluate(mmEnter("pre-mortem"));
+await sleep(300);
+await expect("a planned method says it is not built yet and offers no action", `/Planned/.test(document.querySelector("#methodInspectorContent .badge").textContent) && /Not built yet/.test(${mmCard}) && !document.querySelector("#methodInspectorContent .btn-primary")`);
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await sleep(300);
+await expect("Esc clears the method selection", `!document.getElementById("methodInspectorEmpty").classList.contains("hidden") && !document.getElementById("methodMapSvg").classList.contains("has-selection")`);
+await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="catalogue"]').click()`);
+await sleep(300);
+await evaluate(mmEnter("ach-matrix"));
+await sleep(300);
+await expect("All methods explains when a method helps and what it feeds into", `/When it helps/.test(${mmCard}) && /Feeds into/.test(${mmCard}) && /16 methods: 8 run by themselves, 8 are guided \\(4 planned\\)/.test(document.getElementById("methodMapSummary").textContent) && !document.querySelector("#methodMapSvg .method-node.is-fired")`);
+await evaluate(`document.querySelector("#methodInspectorContent [data-method-select]").click()`);
+await sleep(300);
+await expect("a Feeds into chip selects that method", `document.querySelector("#methodMapSvg .method-node.is-selected") && document.querySelector("#methodMapSvg .method-node.is-selected").dataset.methodId === "ach-ranking"`);
+await shot("interaction-method-map-catalogue");
+await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="project"]').click()`);
+await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+await evaluate(`location.hash = "#help"`);
+await sleep(700);
+await evaluate(`document.querySelector("[data-open-method-catalogue]").click()`);
+await sleep(600);
+await expect("Help → Method map opens the method map as a catalogue", `document.getElementById("view-linter").classList.contains("active") && document.getElementById("linter-methods").classList.contains("active") && document.querySelector('#methodModeGroup [data-method-mode="catalogue"]').getAttribute("aria-pressed") === "true" && document.querySelectorAll("#methodMapSvg .method-node").length === 16`);
+// Narrow screens: the map turns vertical, nodes stay at least 24 px and inside the map.
+for (const width of [320, 390, 720]) {
+  where = `interaction/method-map@${width}`;
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: true });
+  await sleep(600);
+  const bad = await evaluate(`(() => {
+    const svg = document.getElementById("methodMapSvg").getBoundingClientRect(), out = [];
+    document.querySelectorAll("#methodMapSvg .method-node .mm-shape").forEach((s) => {
+      const r = s.getBoundingClientRect(), id = s.closest(".method-node").dataset.methodId;
+      if (r.width < 24 || r.height < 24) out.push(id + " smaller than 24 px");
+      if (r.left < svg.left - 1 || r.right > svg.right + 1) out.push(id + " outside the map");
+    });
+    const labels = [...document.querySelectorAll("#methodMapSvg .gn-label")].map((l) => l.getBoundingClientRect());
+    labels.forEach((r) => { if (r.left < svg.left - 1 || r.right > svg.right + 1) out.push("a label sticks out of the map"); });
+    return out;
+  })()`);
+  for (const b of bad || []) problems.push(`[${where}] ${b}`);
+  await overflowCheck();
+  await evaluate(`document.getElementById("methodGraphContainer").scrollIntoView({ block: "start" })`);
+  await sleep(200);
+  await shot(`method-map-${width}`);
+}
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="project"]').click(); document.querySelector('#linterSubTabs [data-subpanel="linter-findings"]').click()`);
+await sleep(300);
+
 // Layout at common desktop widths with long names (CLAUDE.md §4.4): nothing in the top bars may be
 // pushed off-screen or clipped, and the floating Ask AI button must not cover the footer.
 for (const width of [1280, 1440, 1920]) {
@@ -851,7 +922,7 @@ for (const width of [1280, 1440, 1920]) {
 ws.close();
 proc.kill();
 console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
-console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
+console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check/method-map interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
 if (problems.length) {
   console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));
   process.exit(1);

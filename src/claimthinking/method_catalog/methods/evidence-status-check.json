@@ -1,0 +1,23 @@
+{
+  "id": "evidence-status-check",
+  "name": "Evidence status check",
+  "short": "Evidence status",
+  "kind": "runs_by_itself",
+  "status": "built",
+  "step": "check",
+  "purpose": "Finds hypotheses marked supported without an accepted quote, and hypotheses that lean on a rejected quote.",
+  "when_to_use": "Always. A status must follow from the evidence, not from hope.",
+  "source": "W3C (2017). Shapes Constraint Language (SHACL). W3C Recommendation.",
+  "feeds_into": [
+    "ach-ranking"
+  ],
+  "trigger": "weak_evidence_link",
+  "fires_when": "a hypothesis is marked supported without an accepted quote, or links to a rejected quote.",
+  "next_step": {
+    "label": "Show the hypothesis",
+    "action": "open_hypothesis"
+  },
+  "term": "shacl",
+  "feature": "CT-007",
+  "source_checked": false
+}

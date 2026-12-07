@@ -81,6 +81,7 @@ from .uploads import (
     unique_citation_key,
 )
 from .linter import export_shacl_shapes_ttl, lint_vault
+from .methods import build_method_map
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
@@ -447,6 +448,7 @@ def _assemble_workspace_payload(
         "timeline": timeline,
         "ach": ach,
         "linter": linter,
+        "methods": build_method_map(vault),
         "shacl_ttl": export_shacl_shapes_ttl(),
         "dms_manifest": build_dms_manifest(papers_list),
         "dms_exports": {
@@ -961,6 +963,17 @@ def make_handler(vault_dir: Path):
 
             if path == "/api/spaces":
                 self._send_json(200, {"spaces": list_spaces(vault_dir)})
+                return
+
+            if path == "/api/methods":
+                # Method map (CT-B85): which research methods fire for this project, and why.
+                space_id = (qs.get("space") or ["default"])[0]
+                try:
+                    vault, _, _ = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                self._send_json(200, build_method_map(vault))
                 return
 
             if path == "/api/jobs":

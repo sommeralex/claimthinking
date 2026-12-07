@@ -1,0 +1,24 @@
+{
+  "id": "process-tracing",
+  "name": "Process-tracing tests",
+  "short": "Process tracing",
+  "kind": "guided",
+  "status": "planned",
+  "step": "hypotheses",
+  "purpose": "For each piece of evidence you say whether the hypothesis must show it (hoop test) and whether only this hypothesis explains it (smoking gun).",
+  "when_to_use": "When the evidence for a hypothesis is descriptive, without numbers, as in history, politics or interviews.",
+  "source": "Van Evera, S. (1997). Guide to Methods for Students of Political Science. Cornell University Press. Bennett, A. (2010), in Brady & Collier (eds.), Rethinking Social Inquiry.",
+  "feeds_into": [
+    "bayes-worksheet"
+  ],
+  "trigger": "only_qualitative_evidence",
+  "fires_when": "every quote linked to a hypothesis is descriptive, with no number.",
+  "next_step": {
+    "label": "Show the hypothesis",
+    "action": "open_hypothesis"
+  },
+  "term": "processtracing",
+  "feature": "CT-B87",
+  "planned_note": "No test form yet. Until then, write in the hypothesis what it must show and what only it explains.",
+  "source_checked": false
+}
