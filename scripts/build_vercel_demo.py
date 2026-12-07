@@ -69,6 +69,11 @@ def build(vault_dir: Path, out_dir: Path) -> int:
     # Strip host-specific filesystem path before publishing public static demo
     payload["vault_root"] = "examples/exoplanet_vault (Public Static Demo)"
     payload["is_public_demo"] = True
+    client_port = os.environ.get("CLAIMTHINKING_DEMO_CLIENT_PORT", "")
+    if client_port:
+        if not client_port.isascii() or not client_port.isdecimal() or len(client_port) > 5 or not 1 <= int(client_port) <= 65535:
+            raise SystemExit("CLAIMTHINKING_DEMO_CLIENT_PORT must be a loopback port number.")
+        payload["local_ai_client_port"] = int(client_port)
     if isinstance(payload.get("project_status"), dict):
         payload["project_status"]["repo_root"] = "github.com/sommeralex/claimthinking"
         # The local working tree is not public: uncommitted file names (private uploads) and

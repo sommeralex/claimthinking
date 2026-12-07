@@ -370,8 +370,13 @@
       $("settingsHeading").textContent = "Settings";
       $("settingsIntro").classList.add("hidden");
       $("liveSettings").classList.add("hidden");
-      $("snapshotSettings").classList.remove("hidden");
-      bindSnapshotAiSetup();
+      if (demo && state.workspace.local_ai_client_port) {
+        $("snapshotClientPilot").classList.remove("hidden");
+        bindSnapshotClientPilot(state.workspace.local_ai_client_port);
+      } else {
+        $("snapshotSettings").classList.remove("hidden");
+        bindSnapshotAiSetup();
+      }
       $("ollamaRuntimePill").textContent = demo ? "Local AI: demo" : "Local AI: preview";
       $("ollamaRuntimePill").title = "Click to see how to use local AI in the Studio.";
       $("uploadAiPill").textContent = "Local AI: available in the Studio";
@@ -6808,6 +6813,90 @@
     }
     renderJobs();
     refreshJobs();
+  }
+
+  function bindSnapshotClientPilot(port) {
+    const origin = `http://127.0.0.1:${port}`;
+    const connect = $("clientPilotConnect"), status = $("clientPilotStatus");
+    const answerPanel = $("clientPilotResponse"), reply = $("clientPilotReply");
+    const model = $("clientPilotModel"), question = $("clientPilotQuestion");
+    let popup = null, session = null, finish = null, watch = null;
+    const send = (type, data = {}) => popup?.postMessage({ type, session, ...data }, origin);
+    const reset = (message) => {
+      finish?.();
+      clearInterval(watch);
+      popup = null;
+      session = null;
+      connect.classList.remove("hidden");
+      question.classList.add("hidden");
+      answerPanel.classList.add("hidden");
+      model.replaceChildren();
+      reply.textContent = "";
+      status.textContent = message;
+    };
+    const waitForReply = (ms, timeoutMessage) => new Promise((resolve) => {
+      const timer = setTimeout(() => reset(timeoutMessage), ms);
+      finish = () => {
+        clearTimeout(timer);
+        finish = null;
+        resolve();
+      };
+    });
+    connect.addEventListener("click", () => runBusy(connect, "Waiting for approval…", async () => {
+      session = crypto.randomUUID();
+      popup = window.open(`${origin}/`, "_blank", "popup,width=520,height=420");
+      if (!popup) {
+        reset("Allow the client window to open, then try again.");
+        return;
+      }
+      status.textContent = "Approve the connection in the client window. Start the client first if the window cannot open it.";
+      watch = setInterval(() => {
+        if (popup?.closed) reset("The client window closed. Connect again to continue.");
+      }, 500);
+      await waitForReply(60000, "The connection timed out. Start the local client, then try again.");
+    }));
+    window.addEventListener("message", (event) => {
+      if (event.origin !== origin || event.source !== popup) return;
+      const data = event.data;
+      if (data?.type === "ct-client-ready") {
+        send("ct-client-pair");
+        return;
+      }
+      if (data?.session !== session) return;
+      if (data.type === "ct-client-connected" && Array.isArray(data.models) && data.models.every((name) => typeof name === "string")) {
+        model.replaceChildren(...data.models.map((name) => new Option(name, name)));
+        connect.classList.add("hidden");
+        question.classList.remove("hidden");
+        status.textContent = "Connected to local Ollama.";
+        finish?.();
+      } else if (data.type === "ct-client-answer" && typeof data.answer === "string") {
+        reply.textContent = data.answer;
+        answerPanel.classList.remove("hidden");
+        status.textContent = "Local model answered.";
+        finish?.();
+      } else if (data.type === "ct-client-error" && typeof data.error === "string") {
+        if (data.status === 403) reset(data.error);
+        else {
+          status.textContent = data.error;
+          finish?.();
+        }
+      } else if (data.type === "ct-client-pair-error" && typeof data.error === "string") {
+        status.textContent = data.error;
+      } else if (data.type === "ct-client-disconnected") {
+        reset("Disconnected.");
+      }
+    });
+    $("clientPilotAsk").addEventListener("click", (event) => runBusy(event.currentTarget, "Asking Ollama…", async () => {
+      answerPanel.classList.add("hidden");
+      status.textContent = "Waiting for the local model.";
+      send("ct-client-ask", { model: model.value, question: "observation" });
+      await waitForReply(95000, "The model took too long to answer. Connect again to retry.");
+    }));
+    $("clientPilotDisconnect").addEventListener("click", (event) => runBusy(event.currentTarget, "Disconnecting…", async () => {
+      finish?.();
+      send("ct-client-disconnect");
+      await waitForReply(4000, "Disconnected from this tab.");
+    }));
   }
 
   function bindSnapshotAiSetup() {

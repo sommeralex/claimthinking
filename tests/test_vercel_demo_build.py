@@ -27,7 +27,7 @@ class VercelDemoBuildTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         forbidden = AssertionError("A static demo must not query the build host's AI or runtime")
-        with mock.patch.dict(os.environ, {"CLAIMTHINKING_DEMO_OUT": cls.tmp.name}), \
+        with mock.patch.dict(os.environ, {"CLAIMTHINKING_DEMO_OUT": cls.tmp.name, "CLAIMTHINKING_DEMO_CLIENT_PORT": ""}), \
                 mock.patch("claimthinking.server.list_ollama_models", side_effect=forbidden), \
                 mock.patch("claimthinking.server.get_ollama_runtime_status", side_effect=forbidden), \
                 mock.patch("claimthinking.server.detect_runtime_environment", side_effect=forbidden), \
@@ -59,6 +59,7 @@ class VercelDemoBuildTest(unittest.TestCase):
     def test_no_local_ai_or_host_metadata(self):
         self.assertNotIn(self.build_host_key, self.html)
         self.assertTrue(self.payload["is_public_demo"])
+        self.assertNotIn("local_ai_client_port", self.payload)
         self.assertEqual(self.payload["ollama_status"], {})
         self.assertEqual(self.payload["benchmarks"]["ollama_models"], [])
         self.assertEqual(self.payload["runtime_env"], {})

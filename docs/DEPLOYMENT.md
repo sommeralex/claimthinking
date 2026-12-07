@@ -82,6 +82,29 @@ project-folder access out of the pilot. Use only public (`TLP:CLEAR`) content, b
 website can read the replies returned to it. Private projects and their replies stay in the
 local Studio.
 
+#### Test the prototype on this computer
+
+The pilot runs from a single Python script with the standard library. The normal public demo
+keeps its existing setup guide. To preview the pilot on your own computer, start Ollama and run:
+
+```bash
+CT_PILOT_DEMO=$(mktemp -d)
+CLAIMTHINKING_DEMO_CLIENT_PORT=8766 CLAIMTHINKING_DEMO_OUT="$CT_PILOT_DEMO" python3 scripts/build_vercel_demo.py
+python3 -m http.server 8801 --bind 127.0.0.1 --directory "$CT_PILOT_DEMO"
+```
+
+In another terminal, start the client:
+
+```bash
+python3 scripts/local_ai_client.py --website-origin http://127.0.0.1:8801
+```
+
+Open [the preview settings](http://127.0.0.1:8801/#settings), choose **Connect local client**, and
+approve the connection in the small window. Return to the preview, choose a model, and select
+**Ask local model**. Keep the client window open for the duration of the session. You can
+disconnect in either window. For this pilot, the client sends a single built-in public demo
+question to Ollama. The preview has no field for private projects or custom prompts.
+
 ### Set up AI from the public demo
 
 Select **Ask AI** on the demo to open the setup guide in **Settings**. Select standard Ollama or

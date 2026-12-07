@@ -1940,7 +1940,8 @@ details.scrolly-nerdy-toggle > summary {
 .ask-ai-fab:active { transform: translateY(0) scale(0.97); }
 .ask-ai-fab:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .ask-ai-fab.is-busy::before { margin-right: 0; }
-body:has(#view-settings.active #snapshotSettings:not(.hidden)) .ask-ai-fab { display: none; }
+body:has(#view-settings.active :is(#snapshotSettings, #snapshotClientPilot):not(.hidden)) .ask-ai-fab { display: none; }
+#clientPilotReply { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The button mirrors the Local AI pill (data-ai, set in app.js): ready = the lively look above;
    asleep = muted colours, the spark breathes slowly, no sweep; off = grey and still;
    waking = the border orbits fast and the spark spins until the model is loaded.
