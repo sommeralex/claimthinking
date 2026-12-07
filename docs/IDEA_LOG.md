@@ -1047,6 +1047,21 @@
 
 ---
 
+## 2026-12-07 — A navigable map explains every node; "can fire" must be tested as "does fire"
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `method-map`, `navigability`, `triggers`, `drift`, `owner-decision`
+- **User Prompt / Core Idea:** The owner follows all recommendations. "Navigable" can simply mean that a node can be clicked to see what it means, or, for a case, why it fired. And the remark about Peacethinking's "seven fixed groups of three" made no sense to the owner: every method we offer can fire, a graph with unreachable paths would be pointless, and reachability naturally depends on the case.
+- **Synthesis & Architectural Implications:**
+  - **Agreed, and the earlier wording was wrong:** a catalogue graph whose nodes explain themselves is navigable under AGENTS.md §4.6, not decoration. The map gets two modes on one graph: "catalogue" (what each method is) and "project" (why it fired, with the facts; or what would make it fire).
+  - **Clarified:** "can fire" is the design; "does fire for the right case" must be checked. Peacethinking's review of 2026-11-12 measured that its proposal path picked the same three methods for an inheritance dispute, a team purchase and a noisy neighbour. Every main method had the same fixed score, so the list order decided. An earlier audit found about 41 of 88 methods never activated. The methods were reachable on paper, but the code did not reach them, and no test said which case must bring up which method. The fix is still open there (A9, A10).
+  - **Consequence for Claimthinking:** triggers are rules on real project facts with test cases (must fire, must not fire), and the map counts firings across the demo projects to show drift.
+  - **Owner decisions recorded:** all options A in plan §10, among them the shared open module, layer 1 under MIT, the first package (L3 and L2), the licence policy, and no separate product.
+- **Status / Linked Files:** [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §10, §11.3.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

@@ -265,7 +265,9 @@ A complex decision fits the hypothesis model:
 - **In Peacethinking, safety comes before logic** (P4).
 - **Scope:** Claimthinking does not take on the 119 methods as running engines.
 
-## 10. Open owner decisions
+## 10. Owner decisions
+
+**Decided on 2026-12-07:** the owner followed every recommendation below, so option A holds for each.
 
 1. **Shared module or a separate version:**
    - **(A, recommended)** Take the CORA core's layer 1 out of Peacethinking as one shared module. It holds data and test cases; each project keeps its own engine. Only this option prevents a third copy that drifts.
@@ -327,17 +329,43 @@ Literature and licences are from the assistant's knowledge and have **not** been
 
 ### 11.3 A method map, like the CORA core graph (CT-B85)
 
-- **Nodes:** methods, with a different shape for each kind in §11.1. **Links:** "feeds into", for example falsification condition → counter-evidence search → ACH → Bayes update.
-- **Methods light up because of the project's own content,** each with its reason, for example "fires because: two competing hypotheses answer the same question". Clicking opens the template or the finding (AGENTS.md §4.6).
-- **Triggers are fixed rules on the project:**
-  - competing hypotheses → ACH
-  - a hypothesis without a testable condition → L4
-  - numbers with units → the unit check
-  - a causal verb in a hypothesis → a causal diagram
-  - a paper that reports test statistics → recompute the p-values
-  - only qualitative sources → process tracing
-  - a planned survey → power analysis
-- **Lesson from Peacethinking:** its method selection collapsed into about seven fixed groups of three. So every trigger has test cases, and the map counts how often each method fired across the demo projects. A method that never fires shows drift.
+**Nodes and links.** Nodes are methods, with a different shape for each kind in §11.1. Links mean "feeds into", for example falsification condition → counter-evidence search → ACH → Bayes update.
+
+**What "navigable" means here** (clarified with the owner, 2026-12-07). AGENTS.md §4.6 asks for exactly this: every node can be clicked or reached with the keyboard and answers "what is this, and where does it come from". A catalogue graph whose nodes explain themselves is therefore already navigable, not decoration. The map has two modes built on one graph:
+
+| Mode | When | Click on a node shows |
+|---|---|---|
+| **Catalogue** | No project open, or "show all methods" (like Peacethinking's public `/cora-core` page) | What the method is, when it helps, its source, which methods it feeds into, and whether it runs by itself, is guided, or is an overview entry |
+| **Project** | A project is open | **For a method that fired:** why it fired, with the concrete facts (for example "H3 and H5 both answer question Q1"), what it found, and the next step. **For a method that did not fire:** what would make it fire (for example "fires when a hypothesis says *causes*") |
+
+A method that did not fire stays clickable and tells the researcher what it is waiting for. That makes the reach of each method visible.
+
+**Reachable is not the same as reached** (clarified with the owner, 2026-12-07). Every method we offer must be able to fire, and whether it fires depends on the case. That is the design. The lesson from Peacethinking is about whether the code keeps that design.
+
+- **What Peacethinking measured (architecture review, 2026-11-12, finding A9).** Four everyday cases went through the selection that picks at most three methods for a proposal:
+  - an inheritance dispute, a team deciding on a tool purchase, and a noisy neighbour all got the same three methods (Harvard concept, Nash, Pareto);
+  - a household dispute got nonviolent communication, Burton and self-determination theory.
+- **Why it happened.**
+  - Every main method had the same fixed score (0.75), so the order of the method list decided which three won.
+  - A case the classifier could not place fell back to "distribution" with confidence 0.3, and its methods still got the full score.
+  - A second audit (2026-07-09) found that about 41 of 88 catalogue methods were never activated by any rule.
+  - Each of these methods could have fired according to the catalogue and the graph. The code did not let them.
+- **Nobody noticed,** because no test said "this case must bring up these methods".
+- **State on 2026-12-07:** the fix (A9, A10) is planned in Peacethinking as P1. The code still calls the simpler scoring (`foundationTouchService.ts:479`).
+
+**What Claimthinking does about it:**
+1. Every trigger is a fixed rule on the project, with test cases: "a project with two hypotheses on the same question must bring up ACH", and "a project without one must not".
+2. The map counts how often each method fired across the demo projects. A method that never fires shows either a wrong trigger or a method that does not belong in the toolkit.
+3. Triggers use real facts from the project, never a fixed score or the order of a list.
+
+Triggers to start with:
+- competing hypotheses → ACH
+- a hypothesis without a testable condition → L4
+- numbers with units → the unit check
+- a causal verb in a hypothesis → a causal diagram
+- a paper that reports test statistics → recompute the p-values
+- only qualitative sources → process tracing
+- a planned survey → power analysis
 
 ### 11.4 Keeping the topic from exploding
 
