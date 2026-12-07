@@ -1,0 +1,24 @@
+{
+  "id": "toulmin-fields",
+  "name": "Fill in the argument (Toulmin)",
+  "short": "Argument fields",
+  "kind": "guided",
+  "status": "planned",
+  "step": "hypotheses",
+  "purpose": "You name why the evidence supports the claim (warrant), what backs that reason, and the strongest objection (rebuttal).",
+  "when_to_use": "When the argument check finds a missing warrant or rebuttal.",
+  "source": "Toulmin, S. (1958). The Uses of Argument. Cambridge University Press.",
+  "feeds_into": [
+    "counter-evidence-search"
+  ],
+  "trigger": "toulmin_incomplete",
+  "fires_when": "a hypothesis has no warrant or no rebuttal.",
+  "next_step": {
+    "label": "Show the hypothesis",
+    "action": "open_hypothesis"
+  },
+  "term": "toulmin",
+  "feature": "CT-B85",
+  "planned_note": "The fields are shown on the hypothesis card but can only be edited in the hypothesis file today.",
+  "source_checked": false
+}

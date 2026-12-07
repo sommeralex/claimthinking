@@ -323,6 +323,19 @@ for (const theme of ["light", "dark"]) {
     if (theme === "light") await shot(`audit-${label}`);
     await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
   }
+  // Method cards (CT-B85) in the Check view's Method map: a fired, a not fired and a planned method in
+  // "This project", and one method in "All methods".
+  for (const [label, mode, id] of [["method-card-fired", "project", "ach-ranking"], ["method-card-not-fired", "project", "falsification-check"], ["method-card-planned", "project", "pre-mortem"], ["method-card-catalogue", "catalogue", "ach-matrix"]]) {
+    await evaluate(`location.hash = "#linter"`);
+    await sleep(700);
+    const picked = await evaluate(`(() => { document.querySelector('#linterSubTabs [data-subpanel="linter-methods"]').click(); document.querySelector('#methodModeGroup [data-method-mode="${mode}"]').click(); const g = [...document.querySelectorAll("#methodMapSvg .method-node")].find((x) => x.dataset.methodId === "${id}"); if (!g) return false; g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return !!document.querySelector("#methodInspectorContent .method-card"); })()`);
+    await sleep(400);
+    if (!picked) { findings.push({ rule: "method-card", el: label, where: `${theme}/${label}`, detail: "the method card did not open" }); continue; }
+    await evaluate(`document.querySelectorAll("#methodInspectorContent details").forEach((d) => (d.open = true))`);
+    await run("#linter-methods", `${theme}/${label}`);
+    if (theme === "light") await shot(`audit-${label}`);
+  }
+  await evaluate(`document.querySelector('#methodModeGroup [data-method-mode="project"]').click(); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); document.querySelector('#linterSubTabs [data-subpanel="linter-findings"]').click()`);
   // Menus, drawer and dialogs.
   await evaluate(`document.getElementById("topbarMenu").open = true`);
   await sleep(250);
@@ -550,7 +563,7 @@ for (const k of byKey.keys()) {
   byRule[r] = (byRule[r] || 0) + 1;
 }
 writeFileSync(join(OUT, "design-audit.txt"), [...byKey.entries()].map(([k, w]) => `${k} | ${[...w].join(", ")}`).join("\n") + "\n");
-console.log(`Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 13 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
+console.log(`Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 4 method cards + 13 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
 if (notOpened.size) console.log(`Dialogs not available here, so not checked: ${[...notOpened].join("; ")}`);
 if (byKey.size) {
   console.log(`GUIDELINE VIOLATIONS (${byKey.size} distinct): ` + Object.entries(byRule).map(([r, n]) => `${r} ${n}`).join(", "));

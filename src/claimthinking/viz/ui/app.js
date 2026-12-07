@@ -64,6 +64,8 @@
     copilotBaselineCtx: null,
     editingHypId: null,
     consequenceResult: null,
+    methodMode: null, // null: "project" when the project has hypotheses, else "catalogue" (CT-B85)
+    methodSelected: null,
     ollamaStatus: null,
   };
 
@@ -203,6 +205,14 @@
     contradiction: ["Quotes against", "How many quoted statements from papers speak against a hypothesis.", "Only quotes that were found word-for-word on their page count. In the comparison (ACH), contradictions weigh more than support: one solid contradiction can rule an idea out, while support is easy to find for almost anything."],
     evidencemap: ["Evidence Map", "A picture of your documents, quotes, hypotheses and notes and how they are linked.", "Step 3. Each shape is something you can click: a document, a quote (claim), a hypothesis or a note. Each line is a link: a quote supports or contradicts a hypothesis, a hypothesis is based on a page, a note is about a document. Click a shape or a line to see where it comes from; click it again to open the page. The map is for people; the machine-readable form behind it is called the knowledge graph."],
     relation: ["Link (relation)", "A line on the Evidence Map that joins two items, for example a quote that contradicts a hypothesis.", "Click a line to see its card: what kind of link it is, which two items it joins, the quote and page that justify it, whether a researcher has reviewed it and how private it is. Click it again to open that page. A link that no page shows says so."],
+    methodmap: ["Method map", "A map of research methods and how one feeds into the next.", "Step 4 Check, second tab. Each shape is a method. A square runs by itself: code checks your files, without AI. A circle is guided: you do the thinking and the app shows you where. In 'This project' a filled shape fires: facts in your files call for it, and its card names them. 'All methods' shows the same map as a catalogue with sources. No AI and no score decide what fires: each method has one fixed rule."],
+    fires: ["Fires (a method)", "Facts in your project call for this method.", "Each method has one fixed rule, for example 'two hypotheses answer the same question'. When the rule matches your files, the method fires, and its card names the hypotheses or quotes that made it fire. The rule never uses a score, so you can always check why it fired."],
+    selfrun: ["Runs by itself", "Code does this method for you, without AI, each time the project is checked.", "For example the quote check compares each quote with its page word for word. You only read the result and decide what to do."],
+    guided: ["Guided method", "You do the thinking; the app shows you where and keeps the result.", "For example writing a falsification condition or searching for counter-evidence. The app points at the hypothesis that needs it and opens the right place to work."],
+    toulmin: ["Argument fields (Toulmin)", "The parts of an argument: claim, grounds, warrant, backing, qualifier and rebuttal.", "From Stephen Toulmin (1958). The grounds are the evidence; the warrant says why the evidence supports the claim; the rebuttal names when the claim would not hold. A hypothesis without warrant or rebuttal has a gap in its argument."],
+    premortem: ["Pre-mortem", "Imagine your leading hypothesis has turned out wrong, then write down why.", "From Gary Klein (2007). Asking 'what most likely made it fail?' before you build on an idea brings up weak points that ordinary review misses."],
+    processtracing: ["Process tracing", "Tests that say how strongly one piece of evidence speaks for a hypothesis.", "From Stephen Van Evera (1997) and Andrew Bennett (2010). A hoop test: the hypothesis must show this, or it fails. A smoking gun: only this hypothesis explains it, so finding it strongly supports it."],
+    bayes: ["Bayes worksheet", "Update how much you believe each hypothesis, one piece of evidence at a time.", "For each quote you estimate how likely you would see it if each hypothesis were true. Evidence that is likely under one hypothesis and unlikely under the others moves your belief most. Based on Fairfield and Charman (2022)."],
     job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
   };
 
@@ -354,6 +364,7 @@
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkAppVersion(); });
     window.addEventListener("focus", () => checkAppVersion());
     bindSubTabs();
+    bindMethodMap();
     bindControls();
 
     const rawHash = (window.location.hash || "").replace(/^#/, "").trim();
@@ -500,6 +511,7 @@
     window.scrollTo({ top: 0 });
     updateScrollyProgress();
     if (view === "constellation" && state.workspace) renderConstellationGraph();
+    if (view === "linter" && state.workspace && $("linter-methods").classList.contains("active")) renderMethodMap();
     if (view === "dms") refreshUploadStatus();
     if (view === "settings") renderSettingsView();
     if (view === "help") renderHelpView();
@@ -1685,6 +1697,7 @@
     else state.selectedNodeId = null;
     renderACHView();
     renderLinterView();
+    renderMethodMap();
     renderBenchmarksView();
     renderDMSView();
     renderRadarAndTrafficView();
@@ -4122,6 +4135,424 @@
   /* =====================================================================
      VIEW 3: LINTER
      ===================================================================== */
+  /* =====================================================================
+     METHOD MAP (CT-B85): which research methods fire for this project, and why.
+     One graph, two modes. "This project" fills the methods whose fixed rule matches facts in
+     the vault and explains each firing; "All methods" shows the same map as a catalogue.
+     The layout is deterministic (layers from the "feeds into" links), so the same catalogue
+     always gives the same picture. No AI, no score: the data comes from methods.py.
+     ===================================================================== */
+  const METHOD_STEP_WORDS = { collect: "1 Collect & Read", hypotheses: "2 Hypotheses", evidence: "3 Evidence Map", check: "4 Check", challenge: "5 Challenge & Team" };
+  const METHOD_KIND_WORDS = {
+    runs_by_itself: { term: "selfrun", title: "Runs by itself", lower: "runs by itself" },
+    guided: { term: "guided", title: "Guided", lower: "guided" },
+  };
+  const METHOD_NODE = 17; // half the side of a square, radius of a circle: a 34 px target
+  const METHOD_VERTICAL_BELOW = 600; // narrower than this, layers become rows
+
+  const methodMapData = () => (state.workspace && state.workspace.methods) || null;
+  function methodMode() {
+    if (state.methodMode) return state.methodMode;
+    return state.workspace && (state.workspace.hypotheses || []).length ? "project" : "catalogue";
+  }
+
+  // Layers from the links: a method sits one layer after everything that feeds into it (longest
+  // path); a method nothing feeds into sits one layer before its earliest target. Inside a layer
+  // the order follows the neighbours in the layer before and after (barycentre), tie by id.
+  function methodLayout(methods, edges) {
+    const ids = methods.map((m) => m.id).sort();
+    const preds = new Map(ids.map((id) => [id, []]));
+    const succs = new Map(ids.map((id) => [id, []]));
+    edges.forEach((e) => {
+      if (preds.has(e.target) && succs.has(e.source)) {
+        preds.get(e.target).push(e.source);
+        succs.get(e.source).push(e.target);
+      }
+    });
+    const layer = new Map();
+    const depth = (id) => {
+      if (!layer.has(id)) {
+        const p = preds.get(id);
+        layer.set(id, p.length ? Math.max(...p.map(depth)) + 1 : 0);
+      }
+      return layer.get(id);
+    };
+    ids.forEach(depth);
+    ids.forEach((id) => {
+      if (!preds.get(id).length && succs.get(id).length) layer.set(id, Math.min(...succs.get(id).map((t) => layer.get(t))) - 1);
+    });
+    const count = Math.max(0, ...layer.values()) + 1;
+    const cols = Array.from({ length: count }, () => []);
+    ids.forEach((id) => cols[layer.get(id)].push(id));
+    const pos = new Map();
+    const index = () => cols.forEach((col) => col.forEach((id, i) => pos.set(id, i - (col.length - 1) / 2)));
+    const sortBy = (col, nbrs) => {
+      const key = new Map(col.map((id) => {
+        const n = nbrs.get(id);
+        return [id, n.length ? n.reduce((s, x) => s + pos.get(x), 0) / n.length : pos.get(id)];
+      }));
+      col.sort((a, b) => key.get(a) - key.get(b) || (a < b ? -1 : a > b ? 1 : 0));
+    };
+    index();
+    for (let round = 0; round < 3; round += 1) {
+      for (let l = count - 2; l >= 0; l -= 1) { sortBy(cols[l], succs); index(); }
+      for (let l = 1; l < count; l += 1) { sortBy(cols[l], preds); index(); }
+    }
+    return { cols, layer, rows: Math.max(1, ...cols.map((c) => c.length)) };
+  }
+
+  function wrapWords(text, maxChars, maxLines = 3) {
+    const lines = [];
+    String(text || "").split(/\s+/).filter(Boolean).forEach((w) => {
+      const last = lines[lines.length - 1];
+      if (last && (last + " " + w).length <= maxChars) lines[lines.length - 1] = `${last} ${w}`;
+      else lines.push(w);
+    });
+    if (lines.length > maxLines) {
+      lines.length = maxLines;
+      lines[maxLines - 1] = `${lines[maxLines - 1].replace(/.$/, "")}…`;
+    }
+    return lines;
+  }
+
+  function methodNodeLabel(m, mode) {
+    const kind = (METHOD_KIND_WORDS[m.kind] || { lower: m.kind }).lower;
+    if (mode === "catalogue") return `Method: ${m.name}, ${kind}${m.status === "planned" ? ", planned" : ""}`;
+    if (m.status === "planned") return `Method: ${m.name}, ${kind}, planned${m.fired ? `, would apply ${m.fire_count} ${m.fire_count === 1 ? "time" : "times"}` : ""}`;
+    return `Method: ${m.name}, ${kind}, ${m.fired ? `fired ${m.fire_count} ${m.fire_count === 1 ? "time" : "times"}` : "not fired"}`;
+  }
+
+  function renderMethodMap() {
+    const data = methodMapData();
+    const mode = methodMode();
+    document.querySelectorAll("#methodModeGroup [data-method-mode]").forEach((b) => {
+      const on = b.dataset.methodMode === mode;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const summary = $("methodMapSummary");
+    const svg = $("methodMapSvg");
+    if (!data || !data.methods || !data.methods.length) {
+      summary.textContent = "The method map is not available for this project.";
+      svg.innerHTML = "";
+      $("methodMapLegend").innerHTML = "";
+      return;
+    }
+    const methods = data.methods;
+    const byId = new Map(methods.map((m) => [m.id, m]));
+    if (state.methodSelected && !byId.has(state.methodSelected)) state.methodSelected = null;
+    const nSelf = methods.filter((m) => m.kind === "runs_by_itself").length;
+    const nGuided = methods.filter((m) => m.kind === "guided").length;
+    const nPlanned = methods.filter((m) => m.status === "planned").length;
+    const built = methods.filter((m) => m.status !== "planned");
+    const builtFired = built.filter((m) => m.fired).length;
+    const plannedFired = methods.filter((m) => m.status === "planned" && m.fired).length;
+    // Planned methods are not counted as firing: they cannot run yet, they would only apply.
+    summary.textContent = mode === "project"
+      ? `${builtFired} of ${built.length} built methods fire for this project.${plannedFired ? ` ${plannedFired} planned ${plannedFired === 1 ? "method" : "methods"} would also apply.` : ""}`
+      : `${methods.length} methods: ${nSelf} run by themselves, ${nGuided} are guided (${nPlanned} planned).`;
+    renderMethodLegend(mode);
+    renderMethodInspector();
+
+    // A hidden SVG has no width: draw it when its tab is shown.
+    const container = $("methodGraphContainer");
+    const width = Math.round(container.getBoundingClientRect().width);
+    if (!width) return;
+    const vertical = width < METHOD_VERTICAL_BELOW;
+    svg.classList.toggle("is-vertical", vertical);
+    const height = Math.round(svg.getBoundingClientRect().height) || (vertical ? 760 : 460);
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+    const { cols, rows } = methodLayout(methods, data.edges || []);
+    const S = METHOD_NODE;
+    const pad = 12;
+    const layers = cols.length;
+    // Horizontal: layers are columns. Vertical: layers are rows, methods of one layer side by side.
+    const cellW = vertical ? (width - 2 * pad) / rows : (width - 2 * pad) / layers;
+    const maxChars = Math.max(8, Math.floor((cellW - 8) / 6.2));
+    const labelLines = new Map(methods.map((m) => [m.id, wrapWords(m.short, maxChars)]));
+    const at = new Map();
+    cols.forEach((col, l) => {
+      col.forEach((id, i) => {
+        const off = i - (col.length - 1) / 2;
+        if (vertical) {
+          const rowH = (height - 2 * pad) / layers;
+          at.set(id, { x: width / 2 + off * cellW, y: pad + rowH * l + S + 6 });
+        } else {
+          const rowH = (height - 2 * pad - 30) / rows;
+          at.set(id, { x: pad + cellW * (l + 0.5), y: (height - 30) / 2 + off * rowH });
+        }
+      });
+    });
+
+    const sel = state.methodSelected;
+    const near = new Set(sel ? [sel] : []);
+    (data.edges || []).forEach((e) => {
+      if (e.source === sel) near.add(e.target);
+      if (e.target === sel) near.add(e.source);
+    });
+    svg.classList.toggle("has-selection", Boolean(sel));
+
+    let markup = `<defs><marker id="mm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mm-arrow-head" d="M 0 1 L 10 5 L 0 9 z" /></marker>
+      <marker id="mm-arrow-near" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mm-arrow-head is-near" d="M 0 1 L 10 5 L 0 9 z" /></marker></defs>`;
+    (data.edges || []).forEach((e) => {
+      const a = at.get(e.source), b = at.get(e.target);
+      if (!a || !b) return;
+      const isNear = Boolean(sel) && (e.source === sel || e.target === sel);
+      let d;
+      if (vertical) {
+        const sy = a.y + S + 4 + labelLines.get(e.source).length * 13 + (byId.get(e.source).status === "planned" ? 13 : 0);
+        const ty = b.y - S - 4;
+        const my = (sy + ty) / 2;
+        d = `M${a.x.toFixed(1)},${sy.toFixed(1)} C${a.x.toFixed(1)},${my.toFixed(1)} ${b.x.toFixed(1)},${my.toFixed(1)} ${b.x.toFixed(1)},${ty.toFixed(1)}`;
+      } else {
+        const sx = a.x + S + 3, tx = b.x - S - 4;
+        const mx = (sx + tx) / 2;
+        d = `M${sx.toFixed(1)},${a.y.toFixed(1)} C${mx.toFixed(1)},${a.y.toFixed(1)} ${mx.toFixed(1)},${b.y.toFixed(1)} ${tx.toFixed(1)},${b.y.toFixed(1)}`;
+      }
+      markup += `<path class="mm-edge${isNear ? " is-near" : ""}" d="${d}" marker-end="url(#${isNear ? "mm-arrow-near" : "mm-arrow"})"><title>${esc(`${byId.get(e.source).short} feeds into ${byId.get(e.target).short}`)}</title></path>`;
+    });
+
+    methods.forEach((m) => {
+      const p = at.get(m.id);
+      if (!p) return;
+      const square = m.kind === "runs_by_itself";
+      const fired = mode === "project" && m.fired;
+      const planned = m.status === "planned";
+      const cls = `graph-node method-node${square ? " is-square" : " is-round"}${fired ? " is-fired" : ""}${planned ? " is-planned" : ""}${m.id === sel ? " is-selected" : ""}${near.has(m.id) ? " is-near" : ""}`;
+      markup += `<g class="${cls}" data-method-id="${esc(m.id)}" tabindex="0" role="button" aria-pressed="${m.id === sel}" aria-label="${esc(methodNodeLabel(m, mode))}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">`;
+      markup += `<title>${esc(`${m.name}: ${m.purpose}`)}</title>`;
+      markup += square
+        ? `<rect class="gn-halo" x="${-S - 7}" y="${-S - 7}" width="${2 * S + 14}" height="${2 * S + 14}" rx="12" /><rect class="mm-shape" x="${-S}" y="${-S}" width="${2 * S}" height="${2 * S}" rx="8" />`
+        : `<circle class="gn-halo" r="${S + 7}" /><circle class="mm-shape" r="${S}" />`;
+      if (fired) markup += `<text class="mm-count" y="4.5" text-anchor="middle">${m.fire_count > 99 ? "99+" : m.fire_count}</text>`;
+      const lines = labelLines.get(m.id);
+      lines.forEach((ln, i) => {
+        markup += `<text class="gn-label" y="${(S + 14 + i * 13).toFixed(1)}" text-anchor="middle">${esc(ln)}</text>`;
+      });
+      if (planned) markup += `<text class="mm-planned" y="${(S + 14 + lines.length * 13).toFixed(1)}" text-anchor="middle">Planned</text>`;
+      markup += `</g>`;
+    });
+    svg.innerHTML = markup;
+  }
+
+  function renderMethodLegend(mode) {
+    const box = $("methodMapLegend");
+    const icon = (inner) => `<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">${inner}</svg>`;
+    const sq = (cls) => icon(`<rect class="mm-shape" x="-8" y="-8" width="16" height="16" rx="4" />`).replace("<svg", `<svg class="method-leg ${cls}"`);
+    const ci = (cls) => icon(`<circle class="mm-shape" r="8" />`).replace("<svg", `<svg class="method-leg ${cls}"`);
+    box.innerHTML = `<div class="legend-row">
+      <span class="leg-item">${sq("")}<span class="term" data-term="selfrun">Runs by itself</span></span>
+      <span class="leg-item">${ci("")}<span class="term" data-term="guided">Guided</span></span>
+      ${mode === "project" ? `<span class="leg-item">${ci("is-fired")}<span>Filled, with a count: <span class="term" data-term="fires">fires</span> for this project</span></span>` : ""}
+      <span class="leg-item">${ci("is-planned")}<span>Dashed: planned, not built yet</span></span>
+      <span class="leg-item"><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line class="mm-edge" x1="1" y1="5" x2="22" y2="5" /><path class="mm-arrow-head" d="M21 1.5 L27 5 L21 8.5 z" /></svg><span>Feeds into</span></span>
+      <span class="leg-item">${icon(`<circle class="gn-legend-halo" r="9" /><circle class="mm-shape" r="5" />`)}<span>Blue halo: what you selected</span></span>
+    </div>
+    <p class="muted legend-hint">Click a method to see its card. Click empty space or press Esc to see the whole map again.</p>`;
+  }
+
+  const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  // The ids named in a firing become buttons: a hypothesis opens its card, a claim its quote.
+  function methodLinkIds(text, targets) {
+    const ws = state.workspace || {};
+    const hyps = new Set((ws.hypotheses || []).map((h) => h.id));
+    const claims = new Set((ws.claims || []).map((c) => c.id));
+    const known = [...new Set(targets)].filter((id) => hyps.has(id) || claims.has(id)).sort((a, b) => b.length - a.length);
+    const html = esc(text);
+    if (!known.length) return html;
+    const alternatives = known.map((id) => reEscape(esc(id))).join("|");
+    const re = new RegExp(`(^|[^\\w-])(${alternatives})(?![\\w-])`, "g");
+    return html.replace(re, (_all, pre, id) => pre + (hyps.has(id)
+      ? `<button type="button" class="link-btn" data-hyp-card="${id}">${id}</button>`
+      : `<button type="button" class="link-btn" data-method-claim="${id}">${id}</button>`));
+  }
+
+  function methodFiringsHtml(m) {
+    const item = (f) => `<li>${methodLinkIds(f.why, f.targets)}<div class="muted">${esc(f.found)}</div></li>`;
+    const first = m.firings.slice(0, 4).map(item).join("");
+    const rest = m.firings.slice(4);
+    return `<ul class="method-firings">${first}</ul>${rest.length ? `<details class="learn-more"><summary>Show ${rest.length} more</summary><ul class="method-firings">${rest.map(item).join("")}</ul></details>` : ""}`;
+  }
+
+  function methodCardHtml(m, mode, data) {
+    const kind = METHOD_KIND_WORDS[m.kind] || { term: "", title: m.kind, lower: m.kind };
+    const planned = m.status === "planned";
+    let badge;
+    if (planned) badge = `<span class="badge badge-warn">Planned</span>`;
+    else if (mode === "project") badge = m.fired ? `<span class="badge badge-success">Fired</span>` : `<span class="badge badge-muted">Not fired</span>`;
+    else badge = `<span class="badge badge-muted">Built</span>`;
+    const demo = data.demo && data.demo.counts && data.demo.counts[m.id];
+    const demoWord = data.demo && data.demo.vaults && data.demo.vaults.length > 1 ? "Demo projects" : "Demo project";
+    const glossary = m.term && GLOSSARY[m.term] ? `<dt>Key word</dt><dd><span class="term" data-term="${esc(m.term)}">${esc(GLOSSARY[m.term][0])}</span></dd>` : "";
+    const facts = `<dl class="fact-list">
+        <dt>Kind</dt><dd><span class="term" data-term="${esc(kind.term)}">${esc(kind.title)}</span></dd>
+        <dt>Research step</dt><dd>${esc(METHOD_STEP_WORDS[m.step] || m.step)}</dd>
+        ${glossary}
+        <dt>Source</dt><dd>${esc(m.source)}${m.source_checked ? "" : ` <span class="muted">(reference not yet checked against the original)</span>`}</dd>
+        <dt>Roadmap item</dt><dd><button type="button" class="link-btn" data-goto-view="project" title="Open the roadmap, where this item is listed">${esc(m.feature)}</button></dd>
+        ${demo ? `<dt>${demoWord}</dt><dd>${demo.firings ? `fired ${demo.firings} ${demo.firings === 1 ? "time" : "times"}` : "never fired"}</dd>` : ""}
+      </dl>`;
+    const chips = (ids) => ids.map((id) => {
+      const t = data.methods.find((x) => x.id === id);
+      return `<button type="button" class="chip-link" data-method-select="${esc(id)}">${esc(t ? t.short : id)}</button>`;
+    }).join(" ");
+    const fedBy = data.methods.filter((x) => (x.feeds_into || []).includes(m.id)).map((x) => x.id);
+
+    let body = "";
+    if (mode === "catalogue") {
+      body += `<div class="section-label">When it helps</div><p>${esc(m.when_to_use)}</p>`;
+      if (planned && m.planned_note) body += `<div class="section-label">Not built yet</div><p class="muted">${esc(m.planned_note)}</p>`;
+      if ((m.feeds_into || []).length) body += `<div class="section-label">Feeds into</div><div class="method-chips">${chips(m.feeds_into)}</div>`;
+      if (fedBy.length) body += `<div class="section-label">Fed by</div><div class="method-chips">${chips(fedBy)}</div>`;
+    } else if (planned) {
+      body += `<div class="section-label">Not built yet</div><p class="muted">${esc(m.planned_note || "This method is planned.")}</p>`;
+      body += m.fired
+        ? `<div class="section-label">Where it would help in this project</div>${methodFiringsHtml(m)}`
+        : `<div class="section-label">What would make it fire</div><p>It fires when ${esc(m.fires_when)}</p>`;
+    } else if (m.fired) {
+      body += `<div class="section-label">Why it fired</div>${methodFiringsHtml(m)}`;
+      body += `<div class="section-label">Next step</div><button type="button" class="btn btn-primary btn-sm" data-method-next>${esc(m.next_step.label)}</button>`;
+    } else {
+      body += `<div class="section-label">What would make it fire</div><p>It fires when ${esc(m.fires_when)}</p>`;
+    }
+    return `<div class="method-card" data-method-card="${esc(m.id)}">
+        ${badge}
+        <h3>${esc(m.name)}</h3>
+        <p class="muted">${esc(m.purpose)}</p>
+        ${facts}
+        ${body}
+      </div>`;
+  }
+
+  function renderMethodInspector() {
+    const data = methodMapData();
+    const m = data && state.methodSelected ? data.methods.find((x) => x.id === state.methodSelected) : null;
+    const box = $("methodInspectorContent");
+    $("methodInspectorEmpty").classList.toggle("hidden", Boolean(m));
+    box.classList.toggle("hidden", !m);
+    if (!m) { box.innerHTML = ""; return; }
+    box.innerHTML = methodCardHtml(m, methodMode(), data);
+    box.querySelectorAll("[data-method-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.methodClaim)));
+    box.querySelectorAll("[data-method-select]").forEach((b) => b.addEventListener("click", () => selectMethod(b.dataset.methodSelect)));
+    const next = box.querySelector("[data-method-next]");
+    if (next) next.addEventListener("click", () => runMethodNextStep(m));
+  }
+
+  // The next step of a fired method opens the place where the researcher does the work.
+  function runMethodNextStep(m) {
+    const ws = state.workspace || {};
+    const hyps = new Set((ws.hypotheses || []).map((h) => h.id));
+    const claims = new Set((ws.claims || []).map((c) => c.id));
+    const targets = (m.firings[0] && m.firings[0].targets) || [];
+    const hyp = targets.find((id) => hyps.has(id));
+    const claim = targets.find((id) => claims.has(id));
+    switch (m.next_step.action) {
+      case "edit_hypothesis":
+        switchView("ach");
+        activateAchSubTab("ach-hypotheses");
+        openHypEditor(hyp || null);
+        break;
+      case "open_hypothesis":
+        if (hyp) openHypothesisCard(hyp);
+        break;
+      case "open_claim":
+        if (claim) openClaimProofModal(claim);
+        break;
+      case "open_ach":
+        switchView("ach");
+        activateAchSubTab("ach-matrix");
+        break;
+      case "open_consequence":
+        switchView("ach");
+        activateAchSubTab("ach-consequence");
+        break;
+      case "combine":
+        openCombineDialog(targets.filter((id) => hyps.has(id)));
+        break;
+      case "show_findings":
+        activateLinterSubTab("linter-findings");
+        break;
+      default:
+        break;
+    }
+  }
+
+  function activateLinterSubTab(subpanelId) {
+    const group = $("linterSubTabs");
+    group.querySelectorAll(".sub-tab").forEach((t) => t.classList.toggle("active", t.dataset.subpanel === subpanelId));
+    group.parentElement.querySelectorAll(":scope > .sub-panel").forEach((p) => p.classList.toggle("active", p.id === subpanelId));
+    if (subpanelId === "linter-methods") renderMethodMap();
+  }
+
+  const methodMapShown = () => state.activeView === "linter" && $("linter-methods").classList.contains("active");
+
+  function selectMethod(id, { refocus = false } = {}) {
+    state.methodSelected = id;
+    renderMethodMap();
+    if (refocus) {
+      const g = [...$("methodMapSvg").querySelectorAll(".method-node")].find((x) => x.dataset.methodId === id);
+      if (g) g.focus();
+    }
+  }
+
+  function clearMethodSelection() {
+    if (!state.methodSelected) return false;
+    state.methodSelected = null;
+    renderMethodMap();
+    return true;
+  }
+
+  function setMethodMode(mode) {
+    state.methodMode = mode;
+    renderMethodMap();
+  }
+
+  function bindMethodMap() {
+    const svg = $("methodMapSvg");
+    svg.addEventListener("click", (ev) => {
+      const g = ev.target.closest(".method-node");
+      if (!g) { clearMethodSelection(); return; }
+      selectMethod(g.dataset.methodId);
+      // One column (phones, narrow windows): the card sits below the map, so bring it into view.
+      const panel = $("methodInspector");
+      if (panel.getBoundingClientRect().top >= window.innerHeight - 40) {
+        const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        panel.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+      }
+    });
+    svg.addEventListener("keydown", (ev) => {
+      const g = ev.target.closest && ev.target.closest(".method-node");
+      if (!g || (ev.key !== "Enter" && ev.key !== " ")) return;
+      ev.preventDefault();
+      selectMethod(g.dataset.methodId, { refocus: true });
+    });
+    document.querySelectorAll("#methodModeGroup [data-method-mode]").forEach((b) => {
+      b.addEventListener("click", () => setMethodMode(b.dataset.methodMode));
+    });
+    // The generic sub-tab handler has already switched the panel when this runs.
+    document.querySelector('#linterSubTabs [data-subpanel="linter-methods"]').addEventListener("click", () => renderMethodMap());
+    document.querySelectorAll("[data-open-method-catalogue]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.methodMode = "catalogue";
+        switchView("linter");
+        activateLinterSubTab("linter-methods");
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !$("modalBackdrop").classList.contains("hidden") || !methodMapShown()) return;
+      if (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+      clearMethodSelection();
+    });
+    // Redraw when the width changes enough to switch between the wide and the narrow layout.
+    let frame = 0;
+    window.addEventListener("resize", () => {
+      if (frame || !methodMapShown()) return;
+      frame = requestAnimationFrame(() => { frame = 0; renderMethodMap(); });
+    }, { passive: true });
+  }
+
   function renderLinterView() {
     const l = state.workspace.linter, s = l.summary;
     $("linterKpiGrid").innerHTML = `

@@ -564,13 +564,42 @@ path.gn-note { fill: #ddd6fe; stroke: #4c1d95; stroke-width: 1.4; }
 .graph-node.is-selected .gn-label { fill: var(--ink); font-weight: 700; }
 .graph-node:focus { outline: none; }
 .graph-node:focus-visible .gn-halo { stroke: var(--accent); stroke-dasharray: 4 3; }
-#constellationSvg .graph-node, #constellationSvg .ge { transition: opacity 0.18s ease; }
-#constellationSvg.has-selection .graph-node:not(.is-near) { opacity: 0.3; }
-#constellationSvg.has-selection .ge:not(.is-near) { opacity: 0.12; }
+#constellationSvg .graph-node, #constellationSvg .ge,
+#methodMapSvg .graph-node, #methodMapSvg .mm-edge { transition: opacity 0.18s ease; }
+#constellationSvg.has-selection .graph-node:not(.is-near),
+#methodMapSvg.has-selection .graph-node:not(.is-near) { opacity: 0.3; }
+#constellationSvg.has-selection .ge:not(.is-near),
+#methodMapSvg.has-selection .mm-edge:not(.is-near) { opacity: 0.12; }
 #constellationSvg.has-selection .graph-edge.is-near .ge { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  #constellationSvg .graph-node, #constellationSvg .ge { transition: none; }
+  #constellationSvg .graph-node, #constellationSvg .ge,
+  #methodMapSvg .graph-node, #methodMapSvg .mm-edge { transition: none; }
 }
+
+/* Method map (CT-B85): square = runs by itself, circle = guided; filled = fires for this
+   project, dashed = planned. Same halo, focus ring and fading as the Evidence Map. */
+.method-map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.method-map-summary { margin: 0; font-size: var(--fs-2); color: var(--ink-2); }
+.method-map-more { margin-bottom: var(--space-3); }
+#methodMapSvg { display: block; height: 460px; user-select: none; }
+#methodMapSvg.is-vertical { height: 760px; }
+#methodMapSvg .method-node:active { cursor: pointer; } /* method nodes do not drag */
+#methodMapLegend .legend-hint { margin: 0; font-size: var(--fs-1); }
+.mm-shape { fill: var(--bg-surface); stroke: var(--graph-ink); stroke-width: 1.6; }
+.method-node.is-fired .mm-shape, .method-leg.is-fired .mm-shape { fill: var(--accent); stroke: var(--accent); }
+.method-node.is-planned .mm-shape, .method-leg.is-planned .mm-shape { stroke-dasharray: 4 3; }
+.method-node.is-planned.is-fired .mm-shape { fill: var(--accent-soft); }
+.mm-count { fill: var(--bg-surface); font-size: var(--fs-2); font-weight: 700; pointer-events: none; }
+.method-node.is-planned .mm-count { fill: var(--accent); }
+.mm-planned { fill: var(--muted); font-size: 11px; font-style: italic; pointer-events: none; }
+.mm-edge { fill: none; stroke: var(--graph-ink); stroke-width: 1.4; }
+.mm-edge.is-near { stroke: var(--accent); stroke-width: 2.2; }
+.mm-arrow-head { fill: var(--graph-ink); }
+.mm-arrow-head.is-near { fill: var(--accent); }
+.method-card h3 { margin: var(--space-2) 0 var(--space-1); }
+.method-card > p { margin: 0 0 var(--space-2); }
+.method-firings { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--fs-2); }
+.method-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 /* Links you can click (CT-B38): a wide invisible hit line under each visible line; the links of
    the selected node get wider; the selected link carries the same blue halo as a selected node. */

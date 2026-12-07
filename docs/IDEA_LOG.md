@@ -1062,6 +1062,25 @@
 
 ---
 
+## 2026-12-07 — The method map is a second tab of Check; methods fire by fixed rules and say why
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `method-map`, `triggers`, `drift`, `ui`, `owner-decision`, `CT-B85`
+- **User Prompt / Core Idea:** Build the first slice of the method map (CT-B85): one graph, two modes (this project / all methods), 8 methods that run by themselves and 8 guided ones (4 of them planned), triggers as fixed rules on vault facts, tests in both directions, firings counted across the demo projects, and a visible "Planned" mark on everything not built.
+- **Synthesis & Architectural Implications:**
+  - **Placement (owner, option A):** the map sits inside step 4 Check as a second sub-tab "Findings | Method map". Help links to the catalogue mode ("All research methods"). Rejected: a separate top-level view (it would break the menu that follows the research process, AGENTS.md §4.5) and a 40-entry overview catalogue in the first slice (no trigger, so nothing to explain).
+  - **Methods are data, triggers are code:** 16 JSON definitions in `method_catalog/methods/`; 13 trigger functions in `methods.py`. A trigger never uses a score or list order, and every firing carries the ids it concerns, why it fired and what it found. The catalogue loader refuses unknown triggers, unknown "feeds into" targets and cycles.
+  - **Found by a test:** the unit check first fired only on what the linter had already compared, so a quote in a unit the linter does not know made it silent. It now fires on the quotes themselves (two accepted numbers for one quantity) and says when it cannot compare a unit.
+  - **Honest counting:** the project summary counts only built methods ("8 of 12 built methods fire for this project"); planned methods that match are listed apart ("4 planned methods would also apply"), so a plan is never shown as a working check.
+  - **Drift signal working:** in the demo project 12 of 16 methods fire; consequence graph, evidence status, falsification check and falsification condition never fire there, because the demo has no "depends on" link and every hypothesis has a falsification condition. The demo was not changed silently; the owner decides.
+  - **Layout:** deterministic layers from the "feeds into" links (longest path, sources one layer before their earliest target, barycentre order, tie by id): 6 columns of at most 3. Below 600 px the layers become rows, so every node stays a 34 px target at 320 px; after a tap on a narrow screen the card scrolls into view.
+  - **Plain words:** short labels no longer let "ACH" stand alone ("Rate quotes (ACH)", "Rank hypotheses (ACH)"); "Feature" became "Roadmap item"; planned methods say what to do until they exist. Sources are marked "reference not yet checked against the original" until someone checks them.
+  - **Not done:** method sources not checked against the originals; the four planned methods have no template yet; the ui-consistency calibration run was skipped (owner decision), so the checker's result was not proven on a planted difference.
+- **Status / Linked Files:** CT-B85 first slice; [`methods.py`](../src/claimthinking/methods.py), [`method_catalog/`](../src/claimthinking/method_catalog/), [`tests/test_methods.py`](../tests/test_methods.py), [`app.js`](../src/claimthinking/viz/ui/app.js), [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §11.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

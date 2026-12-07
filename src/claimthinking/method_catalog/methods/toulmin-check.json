@@ -1,0 +1,23 @@
+{
+  "id": "toulmin-check",
+  "name": "Argument completeness check (Toulmin)",
+  "short": "Argument check",
+  "kind": "runs_by_itself",
+  "status": "built",
+  "step": "check",
+  "purpose": "Finds hypotheses whose argument lacks the reason that links evidence to claim (warrant) or the known objection (rebuttal).",
+  "when_to_use": "Before you show a hypothesis to others: a missing warrant or rebuttal is where a reviewer will push.",
+  "source": "Toulmin, S. (1958). The Uses of Argument. Cambridge University Press.",
+  "feeds_into": [
+    "toulmin-fields"
+  ],
+  "trigger": "toulmin_incomplete",
+  "fires_when": "a hypothesis has no warrant or no rebuttal.",
+  "next_step": {
+    "label": "Show the hypothesis",
+    "action": "open_hypothesis"
+  },
+  "term": "toulmin",
+  "feature": "CT-007",
+  "source_checked": false
+}

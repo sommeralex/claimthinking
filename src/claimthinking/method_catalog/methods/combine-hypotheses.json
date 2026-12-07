@@ -1,0 +1,22 @@
+{
+  "id": "combine-hypotheses",
+  "name": "Combine hypotheses",
+  "short": "Combine hypotheses",
+  "kind": "guided",
+  "status": "built",
+  "step": "hypotheses",
+  "purpose": "You pick hypotheses that share evidence and ask for a new one that explains both, then check it like any other.",
+  "when_to_use": "When two hypotheses that are both still standing rest on the same quote.",
+  "source": "Chamberlin, T. C. (1890). The method of multiple working hypotheses. Science, 15(366), 92-96.",
+  "feeds_into": [
+    "falsification-condition"
+  ],
+  "trigger": "shared_evidence",
+  "fires_when": "two hypotheses of the same question that are not refuted are supported by the same quote.",
+  "next_step": {
+    "label": "Combine them",
+    "action": "combine"
+  },
+  "feature": "CT-050",
+  "source_checked": false
+}

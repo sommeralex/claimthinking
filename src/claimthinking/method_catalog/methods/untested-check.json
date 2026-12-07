@@ -1,0 +1,23 @@
+{
+  "id": "untested-check",
+  "name": "Untested hypothesis check",
+  "short": "Untested hypotheses",
+  "kind": "runs_by_itself",
+  "status": "built",
+  "step": "check",
+  "purpose": "Finds hypotheses nobody has searched counter-evidence for. They stay marked untested.",
+  "when_to_use": "Always. Support is easy to find for almost any idea; only a search for counter-evidence tests it.",
+  "source": "Platt, J. R. (1964). Strong inference. Science, 146(3642), 347-353.",
+  "feeds_into": [
+    "counter-evidence-search"
+  ],
+  "trigger": "hypothesis_never_challenged",
+  "fires_when": "nobody has recorded a search for counter-evidence on a hypothesis.",
+  "next_step": {
+    "label": "Search for counter-evidence",
+    "action": "edit_hypothesis"
+  },
+  "term": "hypstatus",
+  "feature": "CT-007",
+  "source_checked": false
+}

@@ -1,0 +1,23 @@
+{
+  "id": "counter-evidence-search",
+  "name": "Search for counter-evidence",
+  "short": "Counter-evidence search",
+  "kind": "guided",
+  "status": "built",
+  "step": "collect",
+  "purpose": "You search your documents for what would speak against the hypothesis, then record that you searched.",
+  "when_to_use": "For every hypothesis you want to call more than untested.",
+  "source": "Platt, J. R. (1964). Strong inference. Science, 146(3642), 347-353.",
+  "feeds_into": [
+    "ach-matrix"
+  ],
+  "trigger": "hypothesis_never_challenged",
+  "fires_when": "nobody has recorded a search for counter-evidence on a hypothesis.",
+  "next_step": {
+    "label": "Search for counter-evidence",
+    "action": "edit_hypothesis"
+  },
+  "term": "hypstatus",
+  "feature": "CT-029",
+  "source_checked": false
+}

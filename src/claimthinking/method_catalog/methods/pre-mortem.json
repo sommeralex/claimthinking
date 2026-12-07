@@ -1,0 +1,22 @@
+{
+  "id": "pre-mortem",
+  "name": "Pre-mortem",
+  "short": "Pre-mortem",
+  "kind": "guided",
+  "status": "planned",
+  "step": "challenge",
+  "purpose": "Imagine it is a year later and the leading hypothesis turned out wrong. You write down the most likely reasons.",
+  "when_to_use": "When a hypothesis is marked supported, before you build on it.",
+  "source": "Klein, G. (2007). Performing a project premortem. Harvard Business Review, 85(9), 18-19.",
+  "feeds_into": [],
+  "trigger": "leading_hypothesis",
+  "fires_when": "a hypothesis is marked supported.",
+  "next_step": {
+    "label": "Show the hypothesis",
+    "action": "open_hypothesis"
+  },
+  "term": "premortem",
+  "feature": "CT-B85",
+  "planned_note": "No template yet. Until then, write the reasons into the hypothesis's rebuttal.",
+  "source_checked": false
+}

@@ -1,0 +1,23 @@
+{
+  "id": "falsification-condition",
+  "name": "Write a falsification condition",
+  "short": "Falsification condition",
+  "kind": "guided",
+  "status": "built",
+  "step": "hypotheses",
+  "purpose": "You write the observation that would prove the hypothesis wrong, with something measurable and a threshold.",
+  "when_to_use": "For every new hypothesis, before you look for support.",
+  "source": "Popper, K. (1959). The Logic of Scientific Discovery. Hutchinson.",
+  "feeds_into": [
+    "counter-evidence-search"
+  ],
+  "trigger": "hypothesis_without_falsification",
+  "fires_when": "a hypothesis has no falsification condition.",
+  "next_step": {
+    "label": "Write the condition",
+    "action": "edit_hypothesis"
+  },
+  "term": "falsification",
+  "feature": "CT-029",
+  "source_checked": false
+}

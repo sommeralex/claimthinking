@@ -1,0 +1,22 @@
+{
+  "id": "unit-check",
+  "name": "Units and numbers check",
+  "short": "Units and numbers",
+  "kind": "runs_by_itself",
+  "status": "built",
+  "step": "check",
+  "purpose": "Converts numbers that measure the same thing to one unit and checks whether their ranges overlap.",
+  "when_to_use": "When two or more quotes give a number for the same quantity.",
+  "source": "BIPM (2019). The International System of Units (SI Brochure), 9th edition.",
+  "feeds_into": [
+    "ach-matrix"
+  ],
+  "trigger": "same_quantity_twice",
+  "fires_when": "two or more accepted quotes give a number for the same quantity.",
+  "next_step": {
+    "label": "Compare the numbers",
+    "action": "show_findings"
+  },
+  "feature": "CT-007",
+  "source_checked": false
+}

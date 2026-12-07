@@ -1,0 +1,23 @@
+{
+  "id": "falsification-check",
+  "name": "Falsification condition check",
+  "short": "Falsification check",
+  "kind": "runs_by_itself",
+  "status": "built",
+  "step": "check",
+  "purpose": "Finds hypotheses that do not say what would prove them wrong.",
+  "when_to_use": "Always. An idea that nothing could refute cannot be tested.",
+  "source": "Popper, K. (1959). The Logic of Scientific Discovery. Hutchinson.",
+  "feeds_into": [
+    "falsification-condition"
+  ],
+  "trigger": "hypothesis_without_falsification",
+  "fires_when": "a hypothesis has no falsification condition.",
+  "next_step": {
+    "label": "Write the condition",
+    "action": "edit_hypothesis"
+  },
+  "term": "falsification",
+  "feature": "CT-007",
+  "source_checked": false
+}
