@@ -142,7 +142,7 @@
                 Every hypothesis, <span class="scrolly-headline-accent">tested on every page.</span>
               </h1>
               <p class="scrolly-lead">
-                Test hypotheses from you, your colleagues and your local AI against your papers. Check quotes word for word, and give contradictions more weight. Work with private documents in the Studio on your computer.
+                Who combines research into new findings: large AI companies, or research groups themselves? Test hypotheses from you, your colleagues and your local AI against your papers, with every quote checked word for word.
               </p>
               <div class="scrolly-cta-row">
                 <button type="button" class="btn btn-primary scrolly-cta-lg btn-upload-intake" id="homeStartBtn">
@@ -224,6 +224,21 @@
           </div>
         </div>
 
+        <section class="card why-section home-block" aria-labelledby="whyHeading">
+          <h2 id="whyHeading" class="home-block-title">Who gets to combine research into new findings?</h2>
+          <p class="why-lead">AI companies can read everything that is published and announce what they find by combining it. We think research groups should be able to do this themselves, with people they trust, and keep the credit for their work.</p>
+          <details class="disclosure why-details">
+            <summary><span>How Claimthinking supports this</span></summary>
+            <div class="why-body">
+              <p><strong>Credit stays visible.</strong> Every <span class="term" data-term="claim">claim</span> keeps its word-for-word quote, document and page, and code checks the quote against the stored page. Every <span class="term" data-term="hypothesis">hypothesis</span> records who wrote it, when, and every earlier version.</p>
+              <p><strong>Private work stays on your computer.</strong> Items marked private (<span class="term" data-term="tlp">TLP:RED</span>) are read only by AI on this computer. The app refuses to send them to an AI that is not local.</p>
+              <p><strong>Cloud AI only when you choose.</strong> Today you continue in a cloud model by copying a prompt yourself. A recorded decision per project and destination is planned.</p>
+              <p><strong>Working together.</strong> Today you share a project as a web page (private items are left out) or merge several projects into a new one. An online space for your group is planned.</p>
+              <p><strong>We test this view too.</strong> It would be wrong if researchers keep sharing early ideas openly at the same rate, or gain nothing from testing them in a trusted group first. <a href="https://github.com/sommeralex/claimthinking/blob/main/docs/PHILOSOPHY.md" target="_blank" rel="noopener">Full text: docs/PHILOSOPHY.md</a></p>
+            </div>
+          </details>
+        </section>
+
         <section class="card home-block run-local-block hidden" id="homeRunLocal" aria-labelledby="runLocalHeading">
           <h2 id="runLocalHeading" class="home-block-title">Download and run it on your computer</h2>
           <p class="run-local-lead">This website is a demo you can only look at. To work with your own documents and a <span class="term" data-term="localai">local AI</span>, install Claimthinking on your computer. It is free and open source (MIT license). You need Python 3.9 or newer and Git.</p>
@@ -255,19 +270,6 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
           <p class="muted usp-note" id="homeComparisonNote"></p>
         </div>
 
-        <section class="card why-section home-block" aria-labelledby="whyHeading">
-          <h2 id="whyHeading" class="home-block-title">Why we built this</h2>
-          <p class="why-lead">AI makes it easy to mine every published paper. We think researchers should test their ideas with trusted colleagues first, and publish their discoveries themselves.</p>
-          <details class="disclosure why-details">
-            <summary><span>Read our reasoning</span></summary>
-            <div class="why-body">
-              <p><strong>Our working hypothesis.</strong> Because frontier AI providers continuously read the literature and can turn it into new results, researchers will become more careful about putting raw data and early ideas online. They will want to reflect on hypotheses inside their own group first, then publish their own findings.</p>
-              <p><strong>What follows for the tool.</strong> Your unpublished work stays on your computer and is read only by local AI. You decide what to share, with whom, and when: a colleague, your lab, or everyone, including frontier AI providers if you choose to open a project to them.</p>
-              <p><strong>We test this hypothesis too.</strong> It would be wrong if researchers keep sharing raw data openly at the same rate, or if they gain nothing from reflecting in closed groups first. We track this like any other hypothesis on the platform.</p>
-              <p><a href="https://github.com/sommeralex/claimthinking/blob/main/docs/PHILOSOPHY.md" target="_blank" rel="noopener">Full text: docs/PHILOSOPHY.md</a></p>
-            </div>
-          </details>
-        </section>
 
         <details class="disclosure usp-section home-block" id="homeTechDetails">
           <summary>
