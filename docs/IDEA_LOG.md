@@ -1247,6 +1247,17 @@
 
 ---
 
+## 2026-12-08 — Animated typing follows the punctuation
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B90`, `animation`, `typing`, `release`
+- **User Prompt / Core Idea:** Pause briefly after commas and periods so the animated typing feels natural, then commit and deploy the update to Vercel.
+- **Synthesis & Architectural Implications:** Reserve 140 ms after commas and 240 ms after periods in the demo text. Keep the existing field and scene durations by distributing the remaining time among the letters. The browser check measures both pauses from the displayed text across controlled playback frames.
+- **Status / Linked Files:** CT-B90. [Playback code](../src/claimthinking/viz/ui/app.js), [timing check](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

@@ -284,6 +284,47 @@ await sleep(400);
 await expect("Pausing stops the playback clock", `document.getElementById("workflowPlay").textContent === "Resume animation" &&
   document.getElementById("workflowProgress").value === ${paused}`);
 await shot("interaction-workflow-typing");
+const typingPauses = await evaluate(`(() => {
+  document.querySelector("#workflowChapters button:nth-child(2)").click();
+  const field = document.querySelector("#workflowStage [data-workflow-type]");
+  const play = document.getElementById("workflowPlay");
+  const clock = document.getElementById("workflowProgress");
+  const request = window.requestAnimationFrame;
+  const cancel = window.cancelAnimationFrame;
+  let frame;
+  let previous = "";
+  let lastChange = 0;
+  let comma = 0;
+  let period = 0;
+  // Drive the real playback UI with a controlled frame clock so scheduling jitter cannot hide a pause.
+  window.requestAnimationFrame = (callback) => { frame = callback; return 1; };
+  window.cancelAnimationFrame = () => {};
+  try {
+    const start = performance.now();
+    play.click();
+    for (let time = 0; time <= 5200; time += 10) {
+      frame(start + time);
+      const text = field.textContent;
+      if (text !== previous) {
+        if (previous.endsWith(",")) comma = Math.max(comma, clock.value - lastChange);
+        previous = text;
+        lastChange = clock.value;
+      }
+      if (text === field.dataset.workflowType && !field.hasAttribute("data-typing")) {
+        period = clock.value - lastChange;
+        break;
+      }
+    }
+    play.click();
+  } finally {
+    window.requestAnimationFrame = request;
+    window.cancelAnimationFrame = cancel;
+  }
+  return { comma, period };
+})()`);
+if (!(typingPauses?.comma >= 140 && typingPauses.period >= 220 && typingPauses.period > typingPauses.comma)) {
+  problems.push(`[interaction/home-animation] punctuation pauses: ${JSON.stringify(typingPauses)}`);
+}
 await evaluate(`document.querySelector("#workflowChapters button:last-child").click()`);
 await expect("The final scene shows actual quote-check and hypothesis outcomes", `(() => {
   const stage = document.getElementById("workflowStage");

@@ -2236,6 +2236,24 @@
       data-at="${at}" data-duration="${duration}"></span>`;
   }
 
+  function workflowTypingTrack(element) {
+    const letters = Array.from(element.dataset.workflowType);
+    const duration = Number(element.dataset.duration);
+    const pauses = letters.map((letter) => letter === "," ? 140 : letter === "." ? 240 : 0);
+    const pauseTotal = pauses.reduce((sum, pause) => sum + pause, 0);
+    // Keep room for the keystrokes, even when a short field contains many punctuation marks.
+    const pauseBudget = Math.min(pauseTotal, duration / 2);
+    const pauseScale = pauseTotal ? pauseBudget / pauseTotal : 0;
+    const interval = (duration - pauseBudget) / Math.max(1, letters.length);
+    let time = 0;
+    const reveals = pauses.map((pause) => {
+      const reveal = time + interval;
+      time = reveal + pause * pauseScale;
+      return reveal;
+    });
+    return { element, letters, reveals, duration, at: Number(element.dataset.at) };
+  }
+
   function workflowAnimationScenes(replay) {
     const { first_round: first, second_round: last } = replay.stages;
     const model = replay.recorded_run;
@@ -2356,18 +2374,18 @@
           animation.pause();
           return { animation, duration, at: Number(element.dataset.at) };
         });
-        typing = [...stage.querySelectorAll("[data-workflow-type]")];
+        typing = [...stage.querySelectorAll("[data-workflow-type]")].map(workflowTypingTrack);
       }
       const localTime = complete ? scene.time : time - starts[next];
       for (const { animation, at, duration } of animations) {
         animation.currentTime = Math.max(0, Math.min(duration, localTime - at));
       }
-      for (const field of typing) {
-        const { at, duration, workflowType } = field.dataset;
-        const fraction = Math.max(0, Math.min(1, (localTime - Number(at)) / Number(duration)));
-        const text = workflowType.slice(0, Math.floor(fraction * workflowType.length));
-        if (field.textContent !== text) field.textContent = text;
-        field.toggleAttribute("data-typing", fraction > 0 && fraction < 1);
+      for (const { element, letters, reveals, at, duration } of typing) {
+        const typedFor = localTime - at;
+        const nextLetter = reveals.findIndex((reveal) => reveal > typedFor);
+        const text = letters.slice(0, nextLetter < 0 ? letters.length : nextLetter).join("");
+        if (element.textContent !== text) element.textContent = text;
+        element.toggleAttribute("data-typing", typedFor > 0 && typedFor < duration);
       }
       progress.value = time;
     }
