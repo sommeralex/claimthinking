@@ -14,6 +14,10 @@ from demo_vault import KNOWN_DEMO_PAPERS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_PAPERS = "examples/exoplanet_vault/papers"
+# Every demo project's papers folder: the primary one and each project under spaces/ (CT-B94).
+DEMO_PAPER_DIRS = [DEMO_PAPERS] + sorted(
+    str(p.relative_to(REPO_ROOT)) for p in (REPO_ROOT / "examples/exoplanet_vault/spaces").glob("*/papers")
+)
 
 
 def tracked_files(path: str):
@@ -29,8 +33,8 @@ def tracked_files(path: str):
 
 class DemoVaultHygieneTests(unittest.TestCase):
     def test_only_known_demo_documents_are_in_git(self):
-        files = tracked_files(DEMO_PAPERS)
-        if files is None:
+        files = [f for d in DEMO_PAPER_DIRS for f in (tracked_files(d) or [])]
+        if tracked_files(DEMO_PAPERS) is None:
             self.skipTest("git is not available")
         names = {Path(f).name for f in files if f.endswith(".md") and Path(f).parent.name == "papers"}
         unexpected = sorted(names - KNOWN_DEMO_PAPERS)
@@ -42,25 +46,25 @@ class DemoVaultHygieneTests(unittest.TestCase):
 
     def test_only_known_original_files_are_in_git(self):
         """Stored originals (images, Word files) belong to a known demo document too."""
-        files = tracked_files(DEMO_PAPERS + "/_files")
-        if files is None:
+        if tracked_files(DEMO_PAPERS) is None:
             self.skipTest("git is not available")
+        files = [f for d in DEMO_PAPER_DIRS for f in (tracked_files(d + "/_files") or [])]
         stems = {Path(n).stem for n in KNOWN_DEMO_PAPERS}
         unexpected = sorted(f for f in files if Path(f).stem not in stems)
         self.assertEqual(unexpected, [], f"Uploaded originals are staged or committed: {unexpected}.")
 
     def test_only_known_pdfs_are_in_git(self):
         """Exactly one PDF may be committed: the fictional demo PDF (scripts/make_demo_pdf.py)."""
-        files = tracked_files(DEMO_PAPERS + "/_pdfs")
-        if files is None:
+        if tracked_files(DEMO_PAPERS) is None:
             self.skipTest("git is not available")
+        files = [f for d in DEMO_PAPER_DIRS for f in (tracked_files(d + "/_pdfs") or [])]
         unexpected = sorted(f for f in files if Path(f).name != "s42_campaign2026.pdf")
         self.assertEqual(unexpected, [], f"PDFs uploaded into the demo vault are staged or committed: {unexpected}.")
 
     def test_no_uploaded_documents_are_in_git(self):
-        files = tracked_files(DEMO_PAPERS)
-        if files is None:
+        if tracked_files(DEMO_PAPERS) is None:
             self.skipTest("git is not available")
+        files = [f for d in DEMO_PAPER_DIRS for f in (tracked_files(d) or [])]
         for rel in files:
             if not rel.endswith(".md"):
                 continue
