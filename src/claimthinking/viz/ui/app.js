@@ -35,7 +35,6 @@
     graphEdges: [],
     activeView: "home",
     homeChapter: 0,
-    homeObserver: null,
     submode: "graph",
     focusHyp: "ALL",
     tlpFilter: "ALL",
@@ -188,6 +187,8 @@
     digest: ["Document summary (digest)", "A short summary, key points and a map of which pages cover which topics.", "Created automatically for each document. It helps the AI and the deep search find the right pages in large libraries. It is a summary, not evidence: always check the source page."],
     assistant: ["AI Assistant", "A chat that knows your project: documents, hypotheses and checks.", "By default it runs on a free local model (Ollama) on your computer. Your conversation is saved per project and survives page reloads. When a question is too hard for the local model, use 'Continue in a frontier model'."],
     context: ["Context window", "How much text the AI model can consider at once.", "Measured in tokens (about 4 characters each). Every question re-sends the project overview and the chat so far. When the chat gets too long, older messages are summarized automatically so nothing important is lost."],
+    "ai-synthesis": ["AI synthesis", "An idea or interpretation suggested by an AI model.", "You can compare it with verified evidence and decide whether to test it as a hypothesis."],
+    sha256: ["Fingerprint (SHA-256)", "A code calculated from a file or model that identifies the exact version.", "A change to the file gives a different fingerprint. The source fingerprint helps others check they are using the same archived file."],
     localai: ["Local AI", "An AI model that runs on your own computer; nothing leaves it.", "Used for Ask AI, document summaries and suggestions. 'Asleep' (not loaded) means it is installed but not in memory: the first answer then takes about 10–25 s while it loads. Adding and reading documents never needs it."],
     ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
     accesskey: ["Local access key", "A secret that lets your Studio use an Ollama service on this computer.", "Standard Ollama works without a key. If your local service asks for one, enter it in the local Studio. The Studio keeps the key until you remove it or close the app."],
@@ -1960,6 +1961,273 @@
     return `<div><p class="muted">${esc(ch.pitch)}</p></div>`;
   }
 
+  const REPLAY_LABELS = {
+    "H-101": "Replacement falls short",
+    "H-102": "Full replacement",
+    "H-103": "Partial replacement",
+    "C-101": "19 analyst calls",
+    "C-102": "Missing market prices",
+    "C-103": "Vendor questions",
+    "C-104": "Smaller discount",
+    "C-105": "Outside sources",
+    "C-107": "Peer comparisons",
+    "P-001": "Vendor selection",
+    "P-002": "Consultant briefings",
+    "P-003": "Negotiation risk",
+    demofreight_review2026: "Year-one review",
+    demofreight_survey2026: "Staff survey",
+  };
+
+  function replayTerm(key, label) {
+    return `<span class="term" data-term="${key}" role="button" tabindex="0">${esc(label)}</span>`;
+  }
+
+  function replayScenes(replay) {
+    const { first_round: first, ai_run: ai, second_round: last } = replay.stages;
+    const review = replay.proposal_review;
+    const from = (link) => ({ from: link.claim, to: link.hypothesis, relation: link.relation });
+    const contradictions = last.comparison.links.filter((link) => link.relation === "contradicts");
+    const againstFull = contradictions.filter((link) => link.hypothesis === "H-102").length;
+    return [
+      {
+        stage: first, title: "Researcher A writes two rival ideas",
+        sentence: "Could in-house AI and occasional consultants replace the subscription?",
+        left: Object.keys(first.claims), right: Object.keys(first.hypotheses),
+        edges: first.comparison.links.map(from),
+      },
+      {
+        stage: ai, title: "Local AI spots a risk",
+        sentence: "Given only the first two documents, the model predicts worse contract negotiations.",
+        left: Object.keys(replay.recorded_run.proposals).filter((id) => id !== review.proposal),
+        right: [review.proposal], edges: [], ai: true,
+      },
+      {
+        stage: last, title: "Researcher B adds a year of evidence",
+        sentence: "A review and a staff survey make it possible to test what happened after the switch.",
+        left: Object.keys(last.papers).filter((id) => !first.papers[id]),
+        right: Object.keys(last.hypotheses).filter((id) => !first.hypotheses[id]),
+        edges: [],
+      },
+      {
+        stage: last, title: "The evidence rules out full replacement",
+        sentence: `${againstFull} quotes count against full replacement, and one renewal bears out the AI’s warning.`,
+        left: [...new Set(contradictions.map((link) => link.claim))],
+        right: Object.keys(last.hypotheses), edges: contradictions.map(from), final: true,
+      },
+    ];
+  }
+
+  function replayItem(replay, scene, id) {
+    const { papers, claims, hypotheses } = scene.stage;
+    return papers[id] || claims[id] || hypotheses[id] || replay.recorded_run.proposals[id];
+  }
+
+  function replayGraphMarkup(replay, scene) {
+    const { left, right, edges, stage, ai, final } = scene;
+    const label = (id) => REPLAY_LABELS[id] || replayItem(replay, scene, id).title;
+    const rows = Math.max(left.length, right.length);
+    const column = (ids) => `<div class="replay-nodes">${ids.map((id) => {
+      const hyp = stage.hypotheses[id];
+      return `<button type="button" class="btn btn-secondary replay-node" data-replay-node="${esc(id)}" aria-pressed="false">
+        <span>${esc(label(id))}</span>
+        ${hyp && final ? `<span class="replay-node-status" data-status="${esc(hyp.status)}">${esc(hyp.status)}</span>` : ""}
+      </button>`;
+    }).join("")}</div>`;
+    const line = (link) => {
+      const start = left.indexOf(link.from);
+      const end = right.indexOf(link.to);
+      return `<line class="replay-link ${link.relation}" x1="0" y1="${start * 48 + 22}" x2="100" y2="${end * 48 + 22}" vector-effect="non-scaling-stroke"/>`;
+    };
+    const types = [];
+    if (left.some((id) => stage.claims[id])) types.push(`Left: ${replayTerm("claim", "verified quotes")}`);
+    if (left.some((id) => stage.papers[id])) types.push(`Left: ${replayTerm("document", "documents")}`);
+    if (right.some((id) => stage.hypotheses[id])) types.push(`Right: ${replayTerm("hypothesis", "hypotheses")}`);
+    if (ai) types.push(replayTerm("ai-synthesis", "AI proposals"));
+    if (edges.length) {
+      types.push(edges[0].relation === "contradicts"
+        ? '<span class="replay-key contradicts">Dashed line · counts against</span>'
+        : '<span class="replay-key supports">Solid line · supports</span>');
+    }
+    const model = replay.recorded_run;
+    const review = replay.proposal_review;
+    const warning = final ? `
+      <details class="disclosure replay-details">
+        <summary>How the AI warning held up</summary>
+        <div class="replay-detail-body">
+          <p>One contract renewal fits the warning. The recorded proposal stayed a suggestion.</p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" data-replay-source="${esc(review.proposal)}">Read the AI proposal</button>
+            <button type="button" class="btn btn-secondary" data-replay-source="${esc(review.quote)}">Read the verified quote</button>
+          </div>
+        </div>
+      </details>` : "";
+    const stats = stage.counts;
+    return `
+      <div class="replay-panel-meta">
+        <span>Demo · Fictional company</span>
+        ${ai ? replayTerm("ai-synthesis", "AI synthesis") : ""}
+      </div>
+      ${ai ? `<p class="replay-run-line">${esc(model.model)} · ${esc(replayDate(model.recorded_at))} · ${esc(replayHardware(model.hardware))}</p>` : ""}
+      <div class="replay-graph" role="group" aria-label="Items in this part of the demo">
+        ${edges.length ? `<svg class="replay-edges" viewBox="0 0 100 ${rows * 48 - 4}" preserveAspectRatio="none" aria-hidden="true">${edges.map(line).join("")}</svg>` : ""}
+        ${column(left)}${column(right)}
+      </div>
+      <div class="replay-legend" aria-label="Graph legend">${types.map((type) => `<span>${type}</span>`).join("")}</div>
+      <div class="replay-selection" hidden>
+        <span class="replay-selected-name"></span>
+        <button type="button" class="btn btn-secondary" data-replay-open>Open selected item</button>
+      </div>
+      ${warning}
+      <details class="disclosure replay-details">
+        <summary>See what Claimthinking checked</summary>
+        <div class="replay-detail-body">
+          <p>${stats.documents} documents · ${stats.hypotheses} ${replayTerm("hypothesis", "hypotheses")} · ${stats.verified_quotes} ${replayTerm("claim", "verified quotes")}</p>
+          <p>${stage.linter.summary.total_issues} ${stage.linter.summary.total_issues === 1 ? "issue" : "issues"} flagged in the project.</p>
+          ${stage.linter.issues.length ? `<ul>${stage.linter.issues.map((issue) => `<li>${esc(issue.target_id)} · ${issue.code === "ECHO-UNTESTED-HYPOTHESIS" ? "No search for opposing evidence is recorded." : "Part of the early argument is missing."}</li>`).join("")}</ul>` : ""}
+          <p>${replayTerm("ach", "Compare hypotheses")} by how many approved quotes count against them.</p>
+          <ol>${stage.comparison.ranking.map((r) => `<li><strong>${esc(label(r.hypothesis_id))}</strong> · ${r.contradictions} against</li>`).join("")}</ol>
+          <details class="disclosure replay-details">
+            <summary>${stage.methods.length} suggested research methods</summary>
+            <div class="replay-detail-body">
+              ${stage.methods.map((method) => `<details class="disclosure replay-details">
+                <summary>${esc(method.name)}${method.status === "planned" ? " (planned)" : ""}</summary>
+                <div class="replay-detail-body">
+                  ${method.term && GLOSSARY[method.term] ? replayTerm(method.term, "What this method means") : ""}
+                  ${method.firings.map((firing) => `<p>${esc(firing.why)} ${esc(firing.found)}</p>`).join("")}
+                </div>
+              </details>`).join("")}
+            </div>
+          </details>
+        </div>
+      </details>`;
+  }
+
+  function replayDate(date) {
+    return new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+  }
+
+  function replayHardware(hardware) {
+    return hardware.split(", ").slice(-2).join(" · ");
+  }
+
+  function openReplayItem(replay, scene, id, page) {
+    const { papers, claims, hypotheses } = scene.stage;
+    const model = replay.recorded_run;
+    const item = replayItem(replay, scene, id);
+    const row = (label, text) => `<dt>${label}</dt><dd>${esc(text)}</dd>`;
+    const paperInfo = (paper, key) =>
+      `<dl>${row("Document key", key)}${row("Added by", paper.added_by)}${row("Date added", replayDate(paper.added_at))}${row(replayTerm("sha256", "Document fingerprint"), paper.sha256)}</dl>`;
+    const pageButton = (key, number, label) =>
+      `<button type="button" class="btn btn-secondary" data-replay-document="${esc(key)}" data-replay-page="${number || ""}">${esc(label)}</button>`;
+
+    let body;
+    if (papers[id]) {
+      body = `${paperInfo(item, id)}${Object.entries(item.pages).filter(([number]) => !page || number === page).map(([number, text]) =>
+        `<section class="replay-paper"><h3>Page ${esc(number)}</h3>${text.split(/\n\n+/).map((part) => `<p>${esc(part)}</p>`).join("")}</section>`).join("")}`;
+    } else if (claims[id]) {
+      const paper = papers[item.source];
+      body = `<p><strong>Verified evidence</strong> · found word for word on page ${item.page}</p>
+        <blockquote>${esc(item.quote)}</blockquote>
+        <dl>${row("Quote ID", id)}${row("Approved by", item.approved_by)}${row("Date approved", replayDate(item.approved_at))}</dl>
+        <h3>${esc(paper.title)}</h3>${paperInfo(paper, item.source)}
+        ${pageButton(item.source, item.page, `Open page ${item.page}`)}`;
+    } else if (hypotheses[id]) {
+      const evidence = scene.stage.comparison.links.filter((link) => link.hypothesis === id);
+      const earliest = replay.stages.first_round.hypotheses[id];
+      body = `<p>${esc(item.statement)}</p><dl>
+        ${row("Hypothesis ID", id)}
+        ${row(replayTerm("hypstatus", "Status"), item.status)}
+        ${row(replayTerm("falsification", "What would prove it wrong"), item.falsification_criterion)}
+        ${row("Written by", item.author)}${row("Date written", replayDate(item.created_at))}
+        ${row("Version", item.version)}${row("Last edited by", item.last_edited_by)}${row("Last edited", replayDate(item.updated_at))}
+        ${item.change_note ? row("Change note", item.change_note) : ""}
+      </dl>
+      ${item.source_refs.map((source) => pageButton(source.paper_id, source.page,
+        source.page ? `${source.paper_title} · page ${source.page}` : source.paper_title)).join("")}
+      ${evidence.length ? `<h3>Verified evidence linked by the researchers</h3><ul>${evidence.map((link) =>
+        `<li><button type="button" class="btn btn-secondary" data-replay-document="${esc(link.claim)}">${esc(link.claim)} · ${link.relation === "contradicts" ? "counts against" : "supports"}</button></li>`).join("")}</ul>` : ""}
+      ${earliest && earliest.version < item.version ? `<details class="disclosure replay-details"><summary>Earlier version</summary><div class="replay-detail-body">
+        <p>Version ${earliest.version} · ${esc(earliest.status)} · ${esc(replayDate(earliest.updated_at))}</p>
+        <p>${esc(earliest.statement)}</p></div></details>` : ""}`;
+    } else {
+      body = `<p><strong>AI synthesis</strong> · recorded suggestion</p><p>${esc(item.statement)}</p>
+        <dl>${row("Requested by", item.requested_by)}${row("Model", model.model)}
+        ${row("Recorded on", replayDate(model.recorded_at))}${row("Computer used", model.hardware)}
+        ${row("Measured run time", `${model.seconds} seconds`)}
+        ${row(replayTerm("sha256", "Model fingerprint"), model.model_digest)}
+        ${row(replayTerm("falsification", "What would prove it wrong"), item.falsification_criterion)}</dl>
+        <h3>Quotes the model saw</h3>
+        ${item.cited_claims.map((key) => `<button type="button" class="btn btn-secondary" data-replay-document="${esc(key)}">Read ${esc(key)}</button>`).join("")}`;
+    }
+    openModal(item.title, `<div class="replay-source"><p class="muted">Demo · Fictional company</p>${body}</div>`);
+    $("closeModalBtn").focus({ preventScroll: true });
+    $("modalBody").querySelectorAll("[data-replay-document]").forEach((button) => {
+      button.onclick = () => openReplayItem(replay, scene, button.dataset.replayDocument, button.dataset.replayPage);
+    });
+  }
+
+  function bindReplayPanel(panel, replay, scene) {
+    panel.onclick = (event) => {
+      const button = event.target.closest("button");
+      if (!button || !button.matches("[data-replay-node], [data-replay-source], [data-replay-open]")) return;
+      const selection = panel.querySelector(".replay-selection");
+      const id = button.dataset.replayNode;
+      if (id && button.getAttribute("aria-pressed") !== "true") {
+        panel.querySelectorAll("[data-replay-node]").forEach((node) => {
+          node.setAttribute("aria-pressed", String(node === button));
+        });
+        selection.hidden = false;
+        selection.dataset.selected = id;
+        selection.querySelector(".replay-selected-name").textContent = replayItem(replay, scene, id).title;
+      } else {
+        const selected = id || button.dataset.replaySource || selection.dataset.selected;
+        if (selected) openReplayItem(replay, scene, selected);
+      }
+    };
+  }
+
+  function renderReplay(replay) {
+    $("homeReplay").classList.toggle("hidden", !replay);
+    if (!replay) return null;
+    const scenes = replayScenes(replay);
+    const steps = $("replaySteps");
+    const sticky = $("replaySticky");
+    steps.innerHTML = scenes.map((scene, i) => `
+      <article class="card replay-step${scene.final ? " replay-final" : ""}" data-replay-step="${i}">
+        <p class="replay-step-label">Demo · Fictional company${scene.ai ? ` · ${replayTerm("ai-synthesis", "AI synthesis")}` : ""}</p>
+        <h3>${esc(scene.title)}</h3>
+        <p>${esc(scene.sentence)}</p>
+        <div class="replay-inline">${replayGraphMarkup(replay, scene)}</div>
+      </article>`).join("");
+    const cards = [...steps.children];
+    cards.forEach((card, i) => bindReplayPanel(card.querySelector(".replay-inline"), replay, scenes[i]));
+    const show = (index) => {
+      const scene = scenes[index];
+      if (sticky.dataset.replayActive === String(index)) return;
+      sticky.dataset.replayActive = index;
+      cards.forEach((card, i) => card.classList.toggle("is-active", i === index));
+      sticky.innerHTML = `<div class="card replay-stage">${replayGraphMarkup(replay, scene)}</div>`;
+      bindReplayPanel(sticky.firstElementChild, replay, scene);
+    };
+    delete sticky.dataset.replayActive;
+    show(0);
+    return () => {
+      if (!sticky.getClientRects().length) return;
+      show(scrollStoryIndex(sticky, cards));
+    };
+  }
+
+  function scrollStoryIndex(stage, cards) {
+    const line = stage.getBoundingClientRect().top + 8;
+    let index = 0;
+    cards.forEach((card, i) => { if (card.getBoundingClientRect().top <= line) index = i; });
+    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    if (atEnd && cards[cards.length - 1].getBoundingClientRect().top < window.innerHeight) {
+      index = cards.length - 1;
+    }
+    return index;
+  }
+
   function syncHomeActiveChapter(chapters, idx) {
     const safeIdx = Math.max(0, Math.min(chapters.length - 1, idx));
     state.homeChapter = safeIdx;
@@ -2059,7 +2327,7 @@
       });
     });
 
-    if (state.homeObserver) state.homeObserver.disconnect();
+    const updateReplay = renderReplay(ws.home_replay);
     if (state.homeScrollHandler) window.removeEventListener("scroll", state.homeScrollHandler);
     // Deterministic rule: a card becomes active once its top edge reaches the top edge of the
     // sticky stage on the right (the old IntersectionObserver thresholds fired for several cards
@@ -2074,16 +2342,13 @@
         const stage = document.querySelector(".scrolly-sticky-wrap");
         const cards = [...$("scrollyStepsContainer").querySelectorAll(".scrolly-step")];
         if (!stage || !cards.length) return;
-        const line = stage.getBoundingClientRect().top + 8;
-        let idx = 0;
-        cards.forEach((c, i) => { if (c.getBoundingClientRect().top <= line) idx = i; });
-        const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-        const lastRect = cards[cards.length - 1].getBoundingClientRect();
-        if (atEnd && lastRect.top < window.innerHeight) idx = cards.length - 1;
+        const idx = scrollStoryIndex(stage, cards);
+        if (updateReplay) updateReplay();
         if (state.homeChapter !== idx) syncHomeActiveChapter(chapters, idx);
       });
     };
     window.addEventListener("scroll", state.homeScrollHandler, { passive: true });
+    state.homeScrollHandler();
 
     syncHomeActiveChapter(chapters, state.homeChapter);
     $("homeCloseSub").textContent = "Start with your own documents, then write a hypothesis that could be proven wrong.";

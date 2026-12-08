@@ -1,0 +1,1251 @@
+{
+  "version": 1,
+  "subject": "Demo Freight Ltd",
+  "stages": {
+    "first_round": {
+      "counts": {
+        "documents": 2,
+        "hypotheses": 2,
+        "verified_quotes": 2
+      },
+      "papers": {
+        "demofreight_aiplan2025": {
+          "title": "Rollout plan: AI assistant and internal knowledge base (fictional demo)",
+          "added_by": "Example researcher A (IT strategy, demo)",
+          "added_at": "2025-01-22T09:05:00+00:00",
+          "sha256": "d8e1e320b2cc0e9359b8f98ac5b81ae8f429b0bf62e0035fc2c7e39460c6a7db",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nThe internal knowledge base holds our architecture decisions, past vendor evaluations and current contracts.\n\nThe knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it."
+          }
+        },
+        "demofreight_memo2024": {
+          "title": "Board decision: ending the IT analyst subscription (fictional demo)",
+          "added_by": "Example researcher A (IT strategy, demo)",
+          "added_at": "2025-01-22T09:00:00+00:00",
+          "sha256": "3234789a49122e1cdcacb123a6096ac7ed685c2fa247366aca489c9b80eba090",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nBoard decision of 10 December 2024. The board ends the IT analyst subscription on 31 March 2025 and does not replace it.\n\nIn the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.",
+            "2": "From April 2025, staff use the approved AI assistant together with the internal knowledge base. External consultants are hired case by case.\n\nThe expected saving is 140,000 euros per year, minus the cost of consultants."
+          }
+        }
+      },
+      "claims": {
+        "C-101": {
+          "title": "How the analyst calls were used",
+          "source": "demofreight_memo2024",
+          "page": 1,
+          "quote": "In the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher A (IT strategy, demo)",
+          "approved_at": "2025-01-22T10:00:00Z"
+        },
+        "C-102": {
+          "title": "The knowledge base holds no outside data",
+          "source": "demofreight_aiplan2025",
+          "page": 1,
+          "quote": "The knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher A (IT strategy, demo)",
+          "approved_at": "2025-01-22T10:05:00Z"
+        }
+      },
+      "hypotheses": {
+        "H-101": {
+          "title": "AI tools plus occasional consultants cannot replace the analyst subscription",
+          "statement": "For the IT of Demo Freight, AI tools for employees plus consultants hired now and then cannot replace an IT analyst subscription.",
+          "status": "untested",
+          "author": "Example researcher A (IT strategy, demo)",
+          "created_at": "2025-01-22T09:30:00+00:00",
+          "last_edited_by": "Example researcher A (IT strategy, demo)",
+          "updated_at": "2025-01-22T09:30:00+00:00",
+          "version": 1,
+          "change_note": "Round-one wording from the recorded prompt. The earlier card is only partly preserved.",
+          "falsification_criterion": "Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_memo2024",
+              "page": 1,
+              "paragraph": null,
+              "note": "how the 19 analyst calls were used",
+              "level": "page",
+              "raw": "[[demofreight_memo2024]] p.1 — how the 19 analyst calls were used",
+              "found": true,
+              "paper_title": "Board decision: ending the IT analyst subscription (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. Board decision of 10 December 2024. The board ends the IT analyst subscription on 31 March 2025 and …",
+              "locator_valid": true
+            },
+            {
+              "paper_id": "demofreight_aiplan2025",
+              "page": 1,
+              "paragraph": null,
+              "note": "no data from other companies",
+              "level": "page",
+              "raw": "[[demofreight_aiplan2025]] p.1 — no data from other companies",
+              "found": true,
+              "paper_title": "Rollout plan: AI assistant and internal knowledge base (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. The internal knowledge base holds our architecture decisions, past vendor evaluations and current co…",
+              "locator_valid": true
+            }
+          ]
+        },
+        "H-102": {
+          "title": "The AI assistant and knowledge base fully replace the subscription",
+          "statement": "The AI assistant with the internal knowledge base, plus consultants hired case by case, fully replaces the analyst subscription.",
+          "status": "open",
+          "author": "Example researcher A (IT strategy, demo)",
+          "created_at": "2025-01-22T09:40:00+00:00",
+          "last_edited_by": "Example researcher A (IT strategy, demo)",
+          "updated_at": "2025-01-22T09:40:00+00:00",
+          "version": 1,
+          "change_note": "",
+          "falsification_criterion": "After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_memo2024",
+              "page": 2,
+              "paragraph": null,
+              "note": "AI assistant and consultants case by case",
+              "level": "page",
+              "raw": "[[demofreight_memo2024]] p.2 — AI assistant and consultants case by case",
+              "found": true,
+              "paper_title": "Board decision: ending the IT analyst subscription (fictional demo)",
+              "excerpt": "From April 2025, staff use the approved AI assistant together with the internal knowledge base. External consultants are hired case by case. The expected saving is 140,000 euros per year, minus the cost of consultants.",
+              "locator_valid": true
+            }
+          ]
+        }
+      },
+      "linter": {
+        "healthy": true,
+        "score": 92,
+        "summary": {
+          "errors": 0,
+          "warnings": 1,
+          "info": 1,
+          "total_issues": 2,
+          "papers": 2,
+          "claims": 2,
+          "hypotheses": 2
+        },
+        "issues": [
+          {
+            "code": "ECHO-UNTESTED-HYPOTHESIS",
+            "severity": "warning",
+            "category": "falsification",
+            "target_id": "H-101",
+            "message": "Hypothesis 'H-101' has never been searched for counter-evidence and must remain marked UNTESTED.",
+            "details": {}
+          },
+          {
+            "code": "TOULMIN-INCOMPLETE",
+            "severity": "info",
+            "category": "shacl",
+            "target_id": "H-101",
+            "message": "Hypothesis 'H-101' is missing Toulmin warrant or rebuttal field.",
+            "details": {}
+          }
+        ],
+        "quantity_intervals": {}
+      },
+      "comparison": {
+        "ranking": [
+          {
+            "hypothesis_id": "H-101",
+            "title": "AI tools plus occasional consultants cannot replace the analyst subscription",
+            "status": "untested",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 0,
+            "supports": 1,
+            "counter_evidence_checked": false,
+            "falsification_criterion": "Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met."
+          },
+          {
+            "hypothesis_id": "H-102",
+            "title": "The AI assistant and knowledge base fully replace the subscription",
+            "status": "open",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 0,
+            "supports": 0,
+            "counter_evidence_checked": true,
+            "falsification_criterion": "After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met."
+          }
+        ],
+        "links": [
+          {
+            "claim": "C-102",
+            "hypothesis": "H-101",
+            "relation": "supports"
+          }
+        ]
+      },
+      "methods": [
+        {
+          "id": "ach-matrix",
+          "name": "Rate evidence against every hypothesis (ACH matrix)",
+          "status": "built",
+          "term": "ach",
+          "firings": [
+            {
+              "targets": [
+                "C-102",
+                "H-102"
+              ],
+              "why": "C-102 speaks for H-101, but has not been judged against H-102.",
+              "found": "Decide for each: speaks for it, against it, or says nothing about it."
+            }
+          ]
+        },
+        {
+          "id": "ach-ranking",
+          "name": "Ranking of competing hypotheses (ACH)",
+          "status": "built",
+          "term": "ach",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "H-102"
+              ],
+              "why": "H-101 and H-102 both answer the same question (competing group “analyst-subscription”).",
+              "found": "No checked quote tells them apart yet: each has 0 against it."
+            }
+          ]
+        },
+        {
+          "id": "counter-evidence-search",
+          "name": "Search for counter-evidence",
+          "status": "built",
+          "term": "hypstatus",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "Nobody has recorded a search for counter-evidence on H-101.",
+              "found": "H-101 stays marked untested until someone searches for what speaks against it."
+            }
+          ]
+        },
+        {
+          "id": "process-tracing",
+          "name": "Process-tracing tests",
+          "status": "planned",
+          "term": "processtracing",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102"
+              ],
+              "why": "The only quote linked to H-101 (C-102) is descriptive, with no number.",
+              "found": "Numbers cannot test it; tests on what the hypothesis must show can."
+            }
+          ]
+        },
+        {
+          "id": "steelman",
+          "name": "Strongest case against it (steelman, negative cases)",
+          "status": "built",
+          "term": "steelman",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102"
+              ],
+              "why": "C-102 speaks for H-101, and no quote has been judged against it or as saying nothing about it.",
+              "found": "Write the strongest case against it, then look for a case it cannot explain."
+            }
+          ]
+        },
+        {
+          "id": "toulmin-check",
+          "name": "Argument completeness check (Toulmin)",
+          "status": "built",
+          "term": "toulmin",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "H-101 has no rebuttal.",
+              "found": "Missing: rebuttal."
+            }
+          ]
+        },
+        {
+          "id": "toulmin-fields",
+          "name": "Fill in the argument (Toulmin)",
+          "status": "planned",
+          "term": "toulmin",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "H-101 has no rebuttal.",
+              "found": "Missing: rebuttal."
+            }
+          ]
+        },
+        {
+          "id": "triangulation",
+          "name": "Triangulation: support from independent sources",
+          "status": "built",
+          "term": "triangulation",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102"
+              ],
+              "why": "The only accepted quote that supports H-101 (C-102) comes from “demofreight_aiplan2025”.",
+              "found": "If that document is wrong, the support is gone. Look for support from another team, method or data set."
+            }
+          ]
+        },
+        {
+          "id": "untested-check",
+          "name": "Untested hypothesis check",
+          "status": "built",
+          "term": "hypstatus",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "Nobody has recorded a search for counter-evidence on H-101.",
+              "found": "H-101 stays marked untested until someone searches for what speaks against it."
+            }
+          ]
+        }
+      ]
+    },
+    "ai_run": {
+      "counts": {
+        "documents": 2,
+        "hypotheses": 2,
+        "verified_quotes": 2,
+        "proposals": 3
+      },
+      "papers": {
+        "demofreight_aiplan2025": {
+          "title": "Rollout plan: AI assistant and internal knowledge base (fictional demo)",
+          "added_by": "Example researcher A (IT strategy, demo)",
+          "added_at": "2025-01-22T09:05:00+00:00",
+          "sha256": "d8e1e320b2cc0e9359b8f98ac5b81ae8f429b0bf62e0035fc2c7e39460c6a7db",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nThe internal knowledge base holds our architecture decisions, past vendor evaluations and current contracts.\n\nThe knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it."
+          }
+        },
+        "demofreight_memo2024": {
+          "title": "Board decision: ending the IT analyst subscription (fictional demo)",
+          "added_by": "Example researcher A (IT strategy, demo)",
+          "added_at": "2025-01-22T09:00:00+00:00",
+          "sha256": "3234789a49122e1cdcacb123a6096ac7ed685c2fa247366aca489c9b80eba090",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nBoard decision of 10 December 2024. The board ends the IT analyst subscription on 31 March 2025 and does not replace it.\n\nIn the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.",
+            "2": "From April 2025, staff use the approved AI assistant together with the internal knowledge base. External consultants are hired case by case.\n\nThe expected saving is 140,000 euros per year, minus the cost of consultants."
+          }
+        }
+      },
+      "claims": {
+        "C-101": {
+          "title": "How the analyst calls were used",
+          "source": "demofreight_memo2024",
+          "page": 1,
+          "quote": "In the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher A (IT strategy, demo)",
+          "approved_at": "2025-01-22T10:00:00Z"
+        },
+        "C-102": {
+          "title": "The knowledge base holds no outside data",
+          "source": "demofreight_aiplan2025",
+          "page": 1,
+          "quote": "The knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher A (IT strategy, demo)",
+          "approved_at": "2025-01-22T10:05:00Z"
+        }
+      },
+      "hypotheses": {
+        "H-101": {
+          "title": "AI tools plus occasional consultants cannot replace the analyst subscription",
+          "statement": "For the IT of Demo Freight, AI tools for employees plus consultants hired now and then cannot replace an IT analyst subscription.",
+          "status": "untested",
+          "author": "Example researcher A (IT strategy, demo)",
+          "created_at": "2025-01-22T09:30:00+00:00",
+          "last_edited_by": "Example researcher A (IT strategy, demo)",
+          "updated_at": "2025-01-22T09:30:00+00:00",
+          "version": 1,
+          "change_note": "Round-one wording from the recorded prompt. The earlier card is only partly preserved.",
+          "falsification_criterion": "Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_memo2024",
+              "page": 1,
+              "paragraph": null,
+              "note": "how the 19 analyst calls were used",
+              "level": "page",
+              "raw": "[[demofreight_memo2024]] p.1 — how the 19 analyst calls were used",
+              "found": true,
+              "paper_title": "Board decision: ending the IT analyst subscription (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. Board decision of 10 December 2024. The board ends the IT analyst subscription on 31 March 2025 and …",
+              "locator_valid": true
+            },
+            {
+              "paper_id": "demofreight_aiplan2025",
+              "page": 1,
+              "paragraph": null,
+              "note": "no data from other companies",
+              "level": "page",
+              "raw": "[[demofreight_aiplan2025]] p.1 — no data from other companies",
+              "found": true,
+              "paper_title": "Rollout plan: AI assistant and internal knowledge base (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. The internal knowledge base holds our architecture decisions, past vendor evaluations and current co…",
+              "locator_valid": true
+            }
+          ]
+        },
+        "H-102": {
+          "title": "The AI assistant and knowledge base fully replace the subscription",
+          "statement": "The AI assistant with the internal knowledge base, plus consultants hired case by case, fully replaces the analyst subscription.",
+          "status": "open",
+          "author": "Example researcher A (IT strategy, demo)",
+          "created_at": "2025-01-22T09:40:00+00:00",
+          "last_edited_by": "Example researcher A (IT strategy, demo)",
+          "updated_at": "2025-01-22T09:40:00+00:00",
+          "version": 1,
+          "change_note": "",
+          "falsification_criterion": "After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_memo2024",
+              "page": 2,
+              "paragraph": null,
+              "note": "AI assistant and consultants case by case",
+              "level": "page",
+              "raw": "[[demofreight_memo2024]] p.2 — AI assistant and consultants case by case",
+              "found": true,
+              "paper_title": "Board decision: ending the IT analyst subscription (fictional demo)",
+              "excerpt": "From April 2025, staff use the approved AI assistant together with the internal knowledge base. External consultants are hired case by case. The expected saving is 140,000 euros per year, minus the cost of consultants.",
+              "locator_valid": true
+            }
+          ]
+        }
+      },
+      "linter": {
+        "healthy": true,
+        "score": 92,
+        "summary": {
+          "errors": 0,
+          "warnings": 1,
+          "info": 1,
+          "total_issues": 2,
+          "papers": 2,
+          "claims": 2,
+          "hypotheses": 2
+        },
+        "issues": [
+          {
+            "code": "ECHO-UNTESTED-HYPOTHESIS",
+            "severity": "warning",
+            "category": "falsification",
+            "target_id": "H-101",
+            "message": "Hypothesis 'H-101' has never been searched for counter-evidence and must remain marked UNTESTED.",
+            "details": {}
+          },
+          {
+            "code": "TOULMIN-INCOMPLETE",
+            "severity": "info",
+            "category": "shacl",
+            "target_id": "H-101",
+            "message": "Hypothesis 'H-101' is missing Toulmin warrant or rebuttal field.",
+            "details": {}
+          }
+        ],
+        "quantity_intervals": {}
+      },
+      "comparison": {
+        "ranking": [
+          {
+            "hypothesis_id": "H-101",
+            "title": "AI tools plus occasional consultants cannot replace the analyst subscription",
+            "status": "untested",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 0,
+            "supports": 1,
+            "counter_evidence_checked": false,
+            "falsification_criterion": "Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met."
+          },
+          {
+            "hypothesis_id": "H-102",
+            "title": "The AI assistant and knowledge base fully replace the subscription",
+            "status": "open",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 0,
+            "supports": 0,
+            "counter_evidence_checked": true,
+            "falsification_criterion": "After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met."
+          }
+        ],
+        "links": [
+          {
+            "claim": "C-102",
+            "hypothesis": "H-101",
+            "relation": "supports"
+          }
+        ]
+      },
+      "methods": [
+        {
+          "id": "ach-matrix",
+          "name": "Rate evidence against every hypothesis (ACH matrix)",
+          "status": "built",
+          "term": "ach",
+          "firings": [
+            {
+              "targets": [
+                "C-102",
+                "H-102"
+              ],
+              "why": "C-102 speaks for H-101, but has not been judged against H-102.",
+              "found": "Decide for each: speaks for it, against it, or says nothing about it."
+            }
+          ]
+        },
+        {
+          "id": "ach-ranking",
+          "name": "Ranking of competing hypotheses (ACH)",
+          "status": "built",
+          "term": "ach",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "H-102"
+              ],
+              "why": "H-101 and H-102 both answer the same question (competing group “analyst-subscription”).",
+              "found": "No checked quote tells them apart yet: each has 0 against it."
+            }
+          ]
+        },
+        {
+          "id": "counter-evidence-search",
+          "name": "Search for counter-evidence",
+          "status": "built",
+          "term": "hypstatus",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "Nobody has recorded a search for counter-evidence on H-101.",
+              "found": "H-101 stays marked untested until someone searches for what speaks against it."
+            }
+          ]
+        },
+        {
+          "id": "process-tracing",
+          "name": "Process-tracing tests",
+          "status": "planned",
+          "term": "processtracing",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102"
+              ],
+              "why": "The only quote linked to H-101 (C-102) is descriptive, with no number.",
+              "found": "Numbers cannot test it; tests on what the hypothesis must show can."
+            }
+          ]
+        },
+        {
+          "id": "steelman",
+          "name": "Strongest case against it (steelman, negative cases)",
+          "status": "built",
+          "term": "steelman",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102"
+              ],
+              "why": "C-102 speaks for H-101, and no quote has been judged against it or as saying nothing about it.",
+              "found": "Write the strongest case against it, then look for a case it cannot explain."
+            }
+          ]
+        },
+        {
+          "id": "toulmin-check",
+          "name": "Argument completeness check (Toulmin)",
+          "status": "built",
+          "term": "toulmin",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "H-101 has no rebuttal.",
+              "found": "Missing: rebuttal."
+            }
+          ]
+        },
+        {
+          "id": "toulmin-fields",
+          "name": "Fill in the argument (Toulmin)",
+          "status": "planned",
+          "term": "toulmin",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "H-101 has no rebuttal.",
+              "found": "Missing: rebuttal."
+            }
+          ]
+        },
+        {
+          "id": "triangulation",
+          "name": "Triangulation: support from independent sources",
+          "status": "built",
+          "term": "triangulation",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102"
+              ],
+              "why": "The only accepted quote that supports H-101 (C-102) comes from “demofreight_aiplan2025”.",
+              "found": "If that document is wrong, the support is gone. Look for support from another team, method or data set."
+            }
+          ]
+        },
+        {
+          "id": "untested-check",
+          "name": "Untested hypothesis check",
+          "status": "built",
+          "term": "hypstatus",
+          "firings": [
+            {
+              "targets": [
+                "H-101"
+              ],
+              "why": "Nobody has recorded a search for counter-evidence on H-101.",
+              "found": "H-101 stays marked untested until someone searches for what speaks against it."
+            }
+          ]
+        }
+      ]
+    },
+    "second_round": {
+      "counts": {
+        "documents": 4,
+        "hypotheses": 3,
+        "verified_quotes": 7
+      },
+      "papers": {
+        "demofreight_aiplan2025": {
+          "title": "Rollout plan: AI assistant and internal knowledge base (fictional demo)",
+          "added_by": "Example researcher A (IT strategy, demo)",
+          "added_at": "2025-01-22T09:05:00+00:00",
+          "sha256": "d8e1e320b2cc0e9359b8f98ac5b81ae8f429b0bf62e0035fc2c7e39460c6a7db",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nThe internal knowledge base holds our architecture decisions, past vendor evaluations and current contracts.\n\nThe knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it."
+          }
+        },
+        "demofreight_memo2024": {
+          "title": "Board decision: ending the IT analyst subscription (fictional demo)",
+          "added_by": "Example researcher A (IT strategy, demo)",
+          "added_at": "2025-01-22T09:00:00+00:00",
+          "sha256": "3234789a49122e1cdcacb123a6096ac7ed685c2fa247366aca489c9b80eba090",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nBoard decision of 10 December 2024. The board ends the IT analyst subscription on 31 March 2025 and does not replace it.\n\nIn the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.",
+            "2": "From April 2025, staff use the approved AI assistant together with the internal knowledge base. External consultants are hired case by case.\n\nThe expected saving is 140,000 euros per year, minus the cost of consultants."
+          }
+        },
+        "demofreight_review2026": {
+          "title": "Twelve months without the analyst subscription: review (fictional demo)",
+          "added_by": "Example researcher B (procurement and audit, demo)",
+          "added_at": "2026-04-02T14:00:00+00:00",
+          "sha256": "6c0f531294eaaeb156c8a840a7bb8759eae3c7970bee348eb5a929e1f07e753d",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\nOf 23 vendor selection questions in the first year, 18 were answered with the AI assistant and the internal knowledge base without outside help.\n\nFor two contract negotiations we hired consultants. Their fees came to 38,000 euros.",
+            "2": "At the renewal of the cloud contract we had no market price comparison and agreed a discount of 6 percent. At the previous renewal, with benchmark data from the analyst subscription, the discount was 17 percent.\n\nThe audit committee asked twice for an independent external source for the choice of the new ERP vendor. We could not provide one."
+          }
+        },
+        "demofreight_survey2026": {
+          "title": "Staff survey on the AI assistant (fictional demo)",
+          "added_by": "Example researcher B (procurement and audit, demo)",
+          "added_at": "2026-04-02T14:05:00+00:00",
+          "sha256": "2402711e4b46ccd0bd4e016dbbc09d0f4e3ae7e2db3fec96b1b14f74ee948448",
+          "pages": {
+            "1": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document.\n\n84 employees answered. 71 percent said the AI assistant was good enough for their technical questions.\n\nThe most frequent complaint was missing information about what comparable companies choose and pay."
+          }
+        }
+      },
+      "claims": {
+        "C-101": {
+          "title": "How the analyst calls were used",
+          "source": "demofreight_memo2024",
+          "page": 1,
+          "quote": "In the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher A (IT strategy, demo)",
+          "approved_at": "2025-01-22T10:00:00Z"
+        },
+        "C-102": {
+          "title": "The knowledge base holds no outside data",
+          "source": "demofreight_aiplan2025",
+          "page": 1,
+          "quote": "The knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher A (IT strategy, demo)",
+          "approved_at": "2025-01-22T10:05:00Z"
+        },
+        "C-103": {
+          "title": "Most vendor questions answered without outside help",
+          "source": "demofreight_review2026",
+          "page": 1,
+          "quote": "Of 23 vendor selection questions in the first year, 18 were answered with the AI assistant and the internal knowledge base without outside help.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher B (procurement and audit, demo)",
+          "approved_at": "2026-04-02T15:00:00Z"
+        },
+        "C-104": {
+          "title": "Smaller discount without market prices",
+          "source": "demofreight_review2026",
+          "page": 2,
+          "quote": "At the renewal of the cloud contract we had no market price comparison and agreed a discount of 6 percent. At the previous renewal, with benchmark data from the analyst subscription, the discount was 17 percent.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher B (procurement and audit, demo)",
+          "approved_at": "2026-04-02T15:05:00Z"
+        },
+        "C-105": {
+          "title": "No external source for the audit committee",
+          "source": "demofreight_review2026",
+          "page": 2,
+          "quote": "The audit committee asked twice for an independent external source for the choice of the new ERP vendor. We could not provide one.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher B (procurement and audit, demo)",
+          "approved_at": "2026-04-02T15:10:00Z"
+        },
+        "C-106": {
+          "title": "Staff find the AI assistant good enough",
+          "source": "demofreight_survey2026",
+          "page": 1,
+          "quote": "84 employees answered. 71 percent said the AI assistant was good enough for their technical questions.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher B (procurement and audit, demo)",
+          "approved_at": "2026-04-02T15:15:00Z"
+        },
+        "C-107": {
+          "title": "Staff miss comparisons with other companies",
+          "source": "demofreight_survey2026",
+          "page": 1,
+          "quote": "The most frequent complaint was missing information about what comparable companies choose and pay.",
+          "status": "approved",
+          "verified": true,
+          "approved_by": "Example researcher B (procurement and audit, demo)",
+          "approved_at": "2026-04-02T15:20:00Z"
+        }
+      },
+      "hypotheses": {
+        "H-101": {
+          "title": "AI tools plus occasional consultants cannot replace the analyst subscription",
+          "statement": "For the IT of Demo Freight, AI tools for employees plus consultants hired now and then cannot replace an IT analyst subscription.",
+          "status": "contested",
+          "author": "Example researcher A (IT strategy, demo)",
+          "created_at": "2025-01-22T09:30:00+00:00",
+          "last_edited_by": "Example researcher A (IT strategy, demo)",
+          "updated_at": "2025-01-22T09:30:00+00:00",
+          "version": 1,
+          "change_note": "",
+          "falsification_criterion": "Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_memo2024",
+              "page": 1,
+              "paragraph": null,
+              "note": "how the 19 analyst calls were used",
+              "level": "page",
+              "raw": "[[demofreight_memo2024]] p.1 — how the 19 analyst calls were used",
+              "found": true,
+              "paper_title": "Board decision: ending the IT analyst subscription (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. Board decision of 10 December 2024. The board ends the IT analyst subscription on 31 March 2025 and …",
+              "locator_valid": true
+            },
+            {
+              "paper_id": "demofreight_aiplan2025",
+              "page": 1,
+              "paragraph": null,
+              "note": "no data from other companies",
+              "level": "page",
+              "raw": "[[demofreight_aiplan2025]] p.1 — no data from other companies",
+              "found": true,
+              "paper_title": "Rollout plan: AI assistant and internal knowledge base (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. The internal knowledge base holds our architecture decisions, past vendor evaluations and current co…",
+              "locator_valid": true
+            }
+          ]
+        },
+        "H-102": {
+          "title": "The AI assistant and knowledge base fully replace the subscription",
+          "statement": "The AI assistant with the internal knowledge base, plus consultants hired case by case, fully replaces the analyst subscription.",
+          "status": "refuted",
+          "author": "Example researcher A (IT strategy, demo)",
+          "created_at": "2025-01-22T09:40:00+00:00",
+          "last_edited_by": "Example researcher B (procurement and audit, demo)",
+          "updated_at": "2026-04-02T16:00:00+00:00",
+          "version": 2,
+          "change_note": "Marked refuted: both conditions of the falsification test occurred (demofreight_review2026, p. 2).",
+          "falsification_criterion": "After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_memo2024",
+              "page": 2,
+              "paragraph": null,
+              "note": "AI assistant and consultants case by case",
+              "level": "page",
+              "raw": "[[demofreight_memo2024]] p.2 — AI assistant and consultants case by case",
+              "found": true,
+              "paper_title": "Board decision: ending the IT analyst subscription (fictional demo)",
+              "excerpt": "From April 2025, staff use the approved AI assistant together with the internal knowledge base. External consultants are hired case by case. The expected saving is 140,000 euros per year, minus the cost of consultants.",
+              "locator_valid": true
+            }
+          ]
+        },
+        "H-103": {
+          "title": "AI tools replace summaries, not peer comparisons or an outside voice",
+          "statement": "AI tools replace the analysts' summaries of published information, but not comparisons with other companies, market prices and an independent external source.",
+          "status": "supported",
+          "author": "Example researcher B (procurement and audit, demo)",
+          "created_at": "2026-04-02T15:30:00+00:00",
+          "last_edited_by": "Example researcher B (procurement and audit, demo)",
+          "updated_at": "2026-04-02T15:30:00+00:00",
+          "version": 1,
+          "change_note": "",
+          "falsification_criterion": "The AI assistant and the knowledge base provide reliable market prices or peer comparisons, or the audit committee accepts an AI answer as the external source.",
+          "source_refs": [
+            {
+              "paper_id": "demofreight_review2026",
+              "page": 1,
+              "paragraph": null,
+              "note": "18 of 23 questions",
+              "level": "page",
+              "raw": "[[demofreight_review2026]] p.1 — 18 of 23 questions",
+              "found": true,
+              "paper_title": "Twelve months without the analyst subscription: review (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. Of 23 vendor selection questions in the first year, 18 were answered with the AI assistant and the i…",
+              "locator_valid": true
+            },
+            {
+              "paper_id": "demofreight_review2026",
+              "page": 2,
+              "paragraph": null,
+              "note": "discount and audit committee",
+              "level": "page",
+              "raw": "[[demofreight_review2026]] p.2 — discount and audit committee",
+              "found": true,
+              "paper_title": "Twelve months without the analyst subscription: review (fictional demo)",
+              "excerpt": "At the renewal of the cloud contract we had no market price comparison and agreed a discount of 6 percent. At the previous renewal, with benchmark data from the analyst subscription, the discount was 17 percent. The audit committee asked tw…",
+              "locator_valid": true
+            },
+            {
+              "paper_id": "demofreight_survey2026",
+              "page": 1,
+              "paragraph": null,
+              "note": "staff miss peer comparisons",
+              "level": "page",
+              "raw": "[[demofreight_survey2026]] p.1 — staff miss peer comparisons",
+              "found": true,
+              "paper_title": "Staff survey on the AI assistant (fictional demo)",
+              "excerpt": "Demo Freight Ltd is a fictional company written for the Claimthinking demo. This is not a real company, a real decision or a real document. 84 employees answered. 71 percent said the AI assistant was good enough for their technical question…",
+              "locator_valid": true
+            }
+          ]
+        }
+      },
+      "linter": {
+        "healthy": true,
+        "score": 100,
+        "summary": {
+          "errors": 0,
+          "warnings": 0,
+          "info": 0,
+          "total_issues": 0,
+          "papers": 4,
+          "claims": 7,
+          "hypotheses": 3
+        },
+        "issues": [],
+        "quantity_intervals": {}
+      },
+      "comparison": {
+        "ranking": [
+          {
+            "hypothesis_id": "H-103",
+            "title": "AI tools replace summaries, not peer comparisons or an outside voice",
+            "status": "supported",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 0,
+            "supports": 6,
+            "counter_evidence_checked": true,
+            "falsification_criterion": "The AI assistant and the knowledge base provide reliable market prices or peer comparisons, or the audit committee accepts an AI answer as the external source."
+          },
+          {
+            "hypothesis_id": "H-101",
+            "title": "AI tools plus occasional consultants cannot replace the analyst subscription",
+            "status": "contested",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 1,
+            "supports": 4,
+            "counter_evidence_checked": true,
+            "falsification_criterion": "Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met."
+          },
+          {
+            "hypothesis_id": "H-102",
+            "title": "The AI assistant and knowledge base fully replace the subscription",
+            "status": "refuted",
+            "tlp": "TLP:CLEAR",
+            "contradictions": 3,
+            "supports": 2,
+            "counter_evidence_checked": true,
+            "falsification_criterion": "After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met."
+          }
+        ],
+        "links": [
+          {
+            "claim": "C-102",
+            "hypothesis": "H-101",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-102",
+            "hypothesis": "H-103",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-103",
+            "hypothesis": "H-101",
+            "relation": "contradicts"
+          },
+          {
+            "claim": "C-103",
+            "hypothesis": "H-102",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-103",
+            "hypothesis": "H-103",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-104",
+            "hypothesis": "H-101",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-104",
+            "hypothesis": "H-102",
+            "relation": "contradicts"
+          },
+          {
+            "claim": "C-104",
+            "hypothesis": "H-103",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-105",
+            "hypothesis": "H-101",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-105",
+            "hypothesis": "H-102",
+            "relation": "contradicts"
+          },
+          {
+            "claim": "C-105",
+            "hypothesis": "H-103",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-106",
+            "hypothesis": "H-102",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-106",
+            "hypothesis": "H-103",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-107",
+            "hypothesis": "H-101",
+            "relation": "supports"
+          },
+          {
+            "claim": "C-107",
+            "hypothesis": "H-102",
+            "relation": "contradicts"
+          },
+          {
+            "claim": "C-107",
+            "hypothesis": "H-103",
+            "relation": "supports"
+          }
+        ]
+      },
+      "methods": [
+        {
+          "id": "ach-matrix",
+          "name": "Rate evidence against every hypothesis (ACH matrix)",
+          "status": "built",
+          "term": "ach",
+          "firings": [
+            {
+              "targets": [
+                "C-102",
+                "H-102"
+              ],
+              "why": "C-102 speaks for H-101 and H-103, but has not been judged against H-102.",
+              "found": "Decide for each: speaks for it, against it, or says nothing about it."
+            },
+            {
+              "targets": [
+                "C-106",
+                "H-101"
+              ],
+              "why": "C-106 speaks for H-102 and H-103, but has not been judged against H-101.",
+              "found": "Decide for each: speaks for it, against it, or says nothing about it."
+            }
+          ]
+        },
+        {
+          "id": "ach-ranking",
+          "name": "Ranking of competing hypotheses (ACH)",
+          "status": "built",
+          "term": "ach",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "H-102",
+                "H-103"
+              ],
+              "why": "H-101, H-102 and H-103 all answer the same question (competing group “analyst-subscription”).",
+              "found": "Fewest contradictions: H-103 (0 checked quotes against it). Most: H-102 (3 against)."
+            }
+          ]
+        },
+        {
+          "id": "bayes-worksheet",
+          "name": "Bayes worksheet",
+          "status": "planned",
+          "term": "bayes",
+          "firings": [
+            {
+              "targets": [
+                "C-103",
+                "H-102",
+                "H-103",
+                "H-101"
+              ],
+              "why": "C-103 speaks for H-102 and H-103 and against H-101.",
+              "found": "This quote tells the hypotheses apart, so it should move your belief most."
+            },
+            {
+              "targets": [
+                "C-104",
+                "H-101",
+                "H-103",
+                "H-102"
+              ],
+              "why": "C-104 speaks for H-101 and H-103 and against H-102.",
+              "found": "This quote tells the hypotheses apart, so it should move your belief most."
+            },
+            {
+              "targets": [
+                "C-105",
+                "H-101",
+                "H-103",
+                "H-102"
+              ],
+              "why": "C-105 speaks for H-101 and H-103 and against H-102.",
+              "found": "This quote tells the hypotheses apart, so it should move your belief most."
+            },
+            {
+              "targets": [
+                "C-107",
+                "H-101",
+                "H-103",
+                "H-102"
+              ],
+              "why": "C-107 speaks for H-101 and H-103 and against H-102.",
+              "found": "This quote tells the hypotheses apart, so it should move your belief most."
+            }
+          ]
+        },
+        {
+          "id": "combine-hypotheses",
+          "name": "Combine hypotheses",
+          "status": "built",
+          "term": null,
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "H-103",
+                "C-102",
+                "C-104",
+                "C-105",
+                "C-107"
+              ],
+              "why": "C-102, C-104, C-105 and C-107 support both H-101 and H-103, and neither is refuted.",
+              "found": "Either one explanation covers both, or these quotes cannot tell them apart."
+            }
+          ]
+        },
+        {
+          "id": "pre-mortem",
+          "name": "Pre-mortem",
+          "status": "planned",
+          "term": "premortem",
+          "firings": [
+            {
+              "targets": [
+                "H-103"
+              ],
+              "why": "H-103 is marked supported.",
+              "found": "Before you build on it: what would most likely make it wrong?"
+            }
+          ]
+        },
+        {
+          "id": "process-tracing",
+          "name": "Process-tracing tests",
+          "status": "planned",
+          "term": "processtracing",
+          "firings": [
+            {
+              "targets": [
+                "H-101",
+                "C-102",
+                "C-103",
+                "C-104",
+                "C-105",
+                "C-107"
+              ],
+              "why": "All 5 quotes linked to H-101 (C-102, C-103, C-104, C-105 and C-107) are descriptive, with no number.",
+              "found": "Numbers cannot test it; tests on what the hypothesis must show can."
+            },
+            {
+              "targets": [
+                "H-102",
+                "C-103",
+                "C-104",
+                "C-105",
+                "C-106",
+                "C-107"
+              ],
+              "why": "All 5 quotes linked to H-102 (C-103, C-104, C-105, C-106 and C-107) are descriptive, with no number.",
+              "found": "Numbers cannot test it; tests on what the hypothesis must show can."
+            },
+            {
+              "targets": [
+                "H-103",
+                "C-102",
+                "C-103",
+                "C-104",
+                "C-105",
+                "C-106",
+                "C-107"
+              ],
+              "why": "All 6 quotes linked to H-103 (C-102, C-103, C-104, C-105, C-106 and C-107) are descriptive, with no number.",
+              "found": "Numbers cannot test it; tests on what the hypothesis must show can."
+            }
+          ]
+        },
+        {
+          "id": "steelman",
+          "name": "Strongest case against it (steelman, negative cases)",
+          "status": "built",
+          "term": "steelman",
+          "firings": [
+            {
+              "targets": [
+                "H-103",
+                "C-102",
+                "C-103",
+                "C-104",
+                "C-105",
+                "C-106",
+                "C-107"
+              ],
+              "why": "C-102, C-103, C-104, C-105, C-106 and C-107 speak for H-103, and no quote has been judged against it or as saying nothing about it.",
+              "found": "Write the strongest case against it, then look for a case it cannot explain."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "recorded_run": {
+    "model": "qwen4:35b-a3b",
+    "model_digest": "8669a5d169d3bcf633bb3b7fa6e2cfde3ec41d81468e213e4a1738958d256d91",
+    "provider": "ollama",
+    "recorded_at": "2026-12-08T12:42:14.211695+00:00",
+    "hardware": "Darwin, arm64, Mac16,7, Apple M4 Pro, 48 GB RAM",
+    "seconds": 43.4,
+    "proposals": {
+      "P-001": {
+        "title": "Vendor-selection calls are the irreducible gap that kills full AI replacement",
+        "statement": "The 11 vendor-selection calls (58% of all analyst usage) will generate requests for peer comparisons and market prices that the internal knowledge base structurally cannot satisfy, making full replacement by AI plus consultants impossible within the first year unless an external data feed is added.",
+        "falsification_criterion": "Within the first year after switching, all vendor-selection questions are answered satisfactorily by the AI assistant and knowledge base alone (without consultants or external sources), with no measurable degradation in vendor outcomes compared to the pre-subscription baseline.",
+        "cited_claims": [
+          "C-101",
+          "C-102"
+        ],
+        "requested_by": "Example researcher A (IT strategy, demo)"
+      },
+      "P-002": {
+        "title": "Occasional consultants can close the external-data gap only if pre-briefed, making the subscription replaceable at lower cost but not at zero external dependenc",
+        "statement": "Consultants hired case-by-case can fill the external-data gap (peer comparisons, market prices) that the knowledge base lacks, but only if pre-briefed on Demo Freight's context; therefore the subscription is replaceable in function but not in the sense of eliminating all external dependency—cost and coordination overhead will determine whether the switch is actually cheaper.",
+        "falsification_criterion": "Total cost of hiring consultants for the equivalent of 19 analyst-call-equivalents in year one exceeds the annual subscription fee, or consultants fail to deliver usable peer/market comparisons in at least 3 of the first 5 engagements.",
+        "cited_claims": [
+          "C-101",
+          "C-102"
+        ],
+        "requested_by": "Example researcher A (IT strategy, demo)"
+      },
+      "P-003": {
+        "title": "Contract-negotiation calls are the hidden risk that neither hypothesis accounts for",
+        "statement": "The 5 contract-negotiation calls represent a use case where real-time, context-sensitive external intelligence (e.g., current market rates, vendor BATNA estimates) is needed during live negotiations; neither the AI assistant nor a consultant hired after the fact can replicate this timing advantage, so negotiation outcomes will measurably degrade within the first year regardless of whether the external-data gap is otherwise closed.",
+        "falsification_criterion": "In the first year, all 5+ negotiation events produce outcomes (price, terms) at least as favorable as the pre-subscription baseline, with no instance where the absence of real-time external intelligence is cited as a cause of a worse result.",
+        "cited_claims": [
+          "C-101",
+          "C-102"
+        ],
+        "requested_by": "Example researcher A (IT strategy, demo)"
+      }
+    }
+  },
+  "proposal_review": {
+    "proposal": "P-003",
+    "quote": "C-104"
+  }
+}

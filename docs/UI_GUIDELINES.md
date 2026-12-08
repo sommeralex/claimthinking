@@ -53,6 +53,9 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] mobile-layout** Workflow tabs wrap on narrow screens. The Home comparison fits the
   viewport with Claimthinking and an optional tool selected from **Compare with**. Check at 320,
   390 and 720 px, including expanded feature details and the two floating actions.
+- **[audit] replay-targets** A scroll story can pair its steps with a sticky graph. On phones each
+  graph follows its step. Graph buttons keep their labels and stay within the graph at 390 px, with
+  targets at least 38 px tall. Reduced motion presents a single final graph.
 - **Word budget [verify-ui]** At most 150 visible words above the fold at 1440×900, which is about
   40 s of reading at 238 words per minute (Brysbaert 2019). Longer text goes into `ⓘ` or
   `details.learn-more`.

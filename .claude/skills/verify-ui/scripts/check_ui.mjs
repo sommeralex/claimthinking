@@ -40,7 +40,10 @@ if (!chrome) {
 }
 const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(OUT, "profile-"));
-const proc = spawn(chrome, ["--headless=new", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+const proc = spawn(chrome, [
+  "--headless=new", "--disable-gpu", "--disable-renderer-backgrounding",
+  "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling",
+  `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let ws;
@@ -122,6 +125,7 @@ await send("Runtime.enable");
 await send("Network.enable");
 await send("Page.enable");
 await send("Page.navigate", { url: BASE });
+await send("Page.bringToFront");
 await sleep(4000);
 // Opening Ask AI would wake (load) a sleeping local model; this check never loads a model, so the
 // setting is off for the run and is switched on only where the wake-up is answered with a canned reply.
@@ -233,6 +237,87 @@ const expect = async (label, expr) => {
   const ok = await evaluate(expr);
   if (!ok) problems.push(`[interaction] ${label}`);
 };
+const expectEventually = async (label, expr) => {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (await evaluate(expr)) return;
+    await sleep(150);
+  }
+  problems.push(`[interaction] ${label}`);
+};
+where = "interaction/home-replay";
+await evaluate('location.hash = "#home"; document.documentElement.dataset.theme = "light"');
+await sleep(600);
+await expect("Home replay is below the first screen", `document.getElementById("homeReplay").getBoundingClientRect().top > innerHeight`);
+const scrollReplayStep = async (step) => {
+  await evaluate(`(() => {
+    const card = document.querySelector('[data-replay-step="${step}"]');
+    scrollTo({ top: scrollY + card.getBoundingClientRect().top - 86, behavior: "instant" });
+  })()`);
+  await sleep(350);
+};
+for (const step of [0, 1, 2, 3, 1]) {
+  await scrollReplayStep(step);
+  await expectEventually(`Replay scroll selects step ${step + 1} from its top edge`, `document.getElementById("replaySticky").dataset.replayActive === "${step}"`);
+}
+await expect("The recorded AI step names the model, date and hardware", `(() => {
+  const panel = document.getElementById("replaySticky");
+  return ["Demo", "Fictional company", "AI synthesis", "qwen4:35b-a3b", "8 December 2026", "Apple M4 Pro"].every((word) => panel.textContent.includes(word));
+})()`);
+await shot("interaction-replay-ai");
+await scrollReplayStep(3);
+await expectEventually("The final evidence graph is separate from the recorded AI proposal", `(() => {
+  const panel = document.getElementById("replaySticky");
+  return panel.dataset.replayActive === "3" && !panel.querySelector(".replay-panel-meta [data-term='ai-synthesis']") &&
+    Boolean(panel.querySelector('[data-replay-source="P-003"]'));
+})()`);
+await evaluate(`document.querySelector('#replaySticky [data-replay-node="C-104"]').focus()`);
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", unmodifiedText: "\r", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 36 });
+await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 36 });
+await expect("A replay node is selectable with the keyboard and highlights the corresponding item", `(() => {
+  const panel = document.getElementById("replaySticky");
+  return panel.querySelector('[data-replay-node="C-104"]').getAttribute("aria-pressed") === "true" &&
+    panel.querySelector(".replay-selected-name").textContent.includes("Smaller discount");
+})()`);
+await shot("interaction-replay-result");
+await evaluate(`document.querySelector("#replaySticky [data-replay-open]").click()`);
+await expect("A selected quote opens word-for-word proof, page and fingerprint", `(() => {
+  const body = document.getElementById("modalBody");
+  return body.querySelector("blockquote")?.textContent.includes("discount of 6 percent") &&
+    body.textContent.includes("discount was 17 percent") && body.textContent.includes("page 2") &&
+    /[0-9a-f]{64}/.test(body.textContent);
+})()`);
+await evaluate(`document.querySelector('#modalBody [data-replay-document="demofreight_review2026"]')?.click()`);
+await expect("The source action opens the archived page", `document.querySelector("#modalBody .replay-paper h3")?.textContent === "Page 2"`);
+await evaluate(`document.querySelector('#modalBackdrop button[aria-label="Close"]').click()`);
+await evaluate(`document.documentElement.dataset.theme = "dark"`);
+await shot("dark-replay-result");
+await evaluate(`document.documentElement.dataset.theme = "light"`);
+for (const width of [320, 390, 720]) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: true });
+  await sleep(200);
+  await expect(`Replay fits at ${width}px, with all four inline graphs and their legends`, `(() => {
+    const cards = [...document.querySelectorAll(".replay-step")];
+    return cards.length === 4 && cards.every((card) =>
+      card.textContent.includes("Demo") && card.textContent.includes("Fictional company") &&
+      card.querySelector(".replay-legend").checkVisibility() && card.scrollWidth <= card.clientWidth + 1
+    ) && document.documentElement.scrollWidth <= innerWidth + 1;
+  })()`);
+}
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await evaluate(`document.querySelector(".replay-final").scrollIntoView({ block: "center" })`);
+await sleep(350);
+await expect("Reduced motion shows the complete final result without intermediate stages", `(() => {
+  const visible = [...document.querySelectorAll(".replay-step")].filter((step) => step.checkVisibility());
+  return visible.length === 1 && visible[0].matches(".replay-final") &&
+    visible[0].querySelector(".replay-inline").checkVisibility() &&
+    visible[0].textContent.includes("contested") && visible[0].textContent.includes("refuted");
+})()`);
+await shot("interaction-replay-reduced-390");
+await send("Emulation.setEmulatedMedia", { features: [] });
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await evaluate(`window.scrollTo(0, 0)`);
+
 // Comparison table (owner, 2026-12-06): capability and Claimthinking stay in place while the
 // other tools scroll sideways, so our column is always visible next to each row.
 where = "interaction/comparison";
@@ -538,7 +623,7 @@ where = "interaction/demo-pdf";
 await evaluate(`document.querySelector("#dmsTable [data-open-doc='s42_campaign2026']").click()`);
 await sleep(3000);
 await expect("the demo PDF opens in Split: PDF + Passages", `!!document.querySelector("#modalBody [data-rmode='split'].active") && !!document.querySelector("#modalBody [data-pdf-stage]") && !!document.querySelector("#modalBody .reader-passages-pane")`);
-await expect("the PDF page is drawn with a selectable text layer", `!!document.querySelector("#modalBody [data-pdf-stage] canvas") && /Fictional Demo Report|Fictional demo document/.test(document.querySelector("#modalBody [data-pdf-stage] .textLayer")?.textContent || "")`);
+await expectEventually("the PDF page is drawn with a selectable text layer", `!!document.querySelector("#modalBody [data-pdf-stage] canvas") && /Fictional Demo Report|Fictional demo document/.test(document.querySelector("#modalBody [data-pdf-stage] .textLayer")?.textContent || "")`);
 await expect("14 pages get the pager: Previous, Next, a gap and Go to page", `(() => { const nav = document.querySelector("#modalBody nav.doc-pager"); if (!nav) return false; const inp = nav.querySelector(".doc-page-input"); return /Previous/.test(nav.textContent) && /Next/.test(nav.textContent) && !!nav.querySelector(".doc-page-gap") && inp && inp.max === "14"; })()`);
 await evaluate(`(() => { const b = [...document.querySelectorAll("#modalBody nav.doc-pager button")].find((x) => /Next/.test(x.textContent)); b.click(); })()`);
 await sleep(2000);
@@ -550,8 +635,7 @@ await shot("interaction-demo-pdf-page11");
 await evaluate(`(() => { const c = document.querySelector("#modalBody [data-place-hyp='H-003']"); c.focus(); c.click(); })()`);
 await sleep(200);
 await evaluate(`(() => { const t = document.querySelector("#modalBody [data-place-target='paragraph']"); t.click(); })()`);
-await sleep(1800);
-await expect("in Split mode, a hypothesis can be placed on a PDF page's paragraph", `[...document.querySelectorAll("#toastRegion .toast")].some((x) => /H-003 now points to s42_campaign2026, page 11, paragraph 1/.test(x.textContent))`);
+await expectEventually("in Split mode, a hypothesis can be placed on a PDF page's paragraph", `[...document.querySelectorAll("#toastRegion .toast")].some((x) => /H-003 now points to s42_campaign2026, page 11, paragraph 1/.test(x.textContent))`);
 await evaluate(`(() => { const t = [...document.querySelectorAll("#toastRegion .toast")].find((x) => /H-003 now points to s42_campaign2026/.test(x.textContent)); if (t) t.querySelector("button").click(); })()`);
 await sleep(1500);
 await overflowCheck();
@@ -867,7 +951,11 @@ await expect("Help → Method map opens the method map as a catalogue", `documen
 for (const width of [320, 390, 720, 1280, 1440]) {
   where = `interaction/method-map@${width}`;
   await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 1024 });
-  await sleep(600);
+  await evaluate(`document.getElementById("methodGraphContainer").scrollIntoView({ block: "start" })`);
+  await expectEventually(`the method map has redrawn at ${width}px`, `(() => {
+    const shapes = [...document.querySelectorAll("#methodMapSvg .method-node .mm-shape")];
+    return shapes.length > 0 && shapes.every((shape) => shape.getBoundingClientRect().width >= 24);
+  })()`);
   const crowded = await evaluate(`(() => {
     const out = [], hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
     const texts = [...document.querySelectorAll("#methodMapSvg .gn-label, #methodMapSvg .mm-planned, #methodMapSvg .mm-hub-caption")].map((t) => ({ r: t.getBoundingClientRect(), g: t.closest(".method-node").dataset.methodId, s: t.textContent }));
@@ -880,7 +968,6 @@ for (const width of [320, 390, 720, 1280, 1440]) {
     return out;
   })()`);
   for (const b of crowded || []) problems.push(`[${where}] ${b}`);
-  await sleep(600);
   const bad = await evaluate(`(() => {
     const svg = document.getElementById("methodMapSvg").getBoundingClientRect(), out = [];
     document.querySelectorAll("#methodMapSvg .method-node .mm-shape").forEach((s) => {
