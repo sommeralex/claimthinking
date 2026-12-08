@@ -72,6 +72,31 @@ class DemoVaultHygieneTests(unittest.TestCase):
             self.assertNotIn("\ningested_at:", head, f"{rel} was added through the app upload, not written for the demo.")
 
 
+
+class FictionalDemoDocumentsTests(unittest.TestCase):
+    """A fictional demo document must never look like a real publication (AGENTS.md §2.2, CT-B96).
+
+    A real-looking DOI can resolve to a real, unrelated paper, and a real journal name or a real
+    researcher's name would attribute invented quotes to them.
+    """
+
+    def test_no_doi_and_a_fictional_venue(self):
+        from claimthinking.utils import parse_frontmatter
+        for d in DEMO_PAPER_DIRS:
+            for path in sorted((REPO_ROOT / d).glob("*.md")):
+                if path.name not in KNOWN_DEMO_PAPERS:
+                    continue
+                meta, _ = parse_frontmatter(path.read_text(encoding="utf-8"))
+                self.assertFalse(meta.get("doi"), f"{path.name}: fictional demo documents carry no DOI")
+                self.assertFalse(meta.get("arxiv_id"), f"{path.name}: fictional demo documents carry no arXiv id")
+                venue = str(meta.get("venue") or "").lower()
+                self.assertTrue(
+                    "fictional" in venue or "demo" in venue or "internal" in venue,
+                    f"{path.name}: venue {venue!r} must say the document is a fictional demo or internal",
+                )
+                for author in meta.get("authors") or []:
+                    self.assertRegex(str(author), r"(?i)demo|fictional|internal", f"{path.name}: author {author!r} looks like a real person")
+
 class DemoPdfTests(unittest.TestCase):
     """The demo PDF is generated, reproducible, hashed in its paper file and has a real text layer."""
 

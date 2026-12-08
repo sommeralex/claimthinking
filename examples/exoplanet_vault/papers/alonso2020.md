@@ -3,16 +3,15 @@ id: alonso2020
 type: paper
 title: "Multi-Color Photometric Pipeline for Shallow Transit Candidates"
 authors:
-  - "R. Alonso"
-  - "M. Torres"
+  - "Fictional demo author A"
+  - "Fictional demo author B"
 year: 2020
-venue: "Astronomy & Computing"
-doi: "10.1016/j.ascom.2020.100391"
+venue: "Fictional demo paper, not a real publication"
 tlp: "TLP:CLEAR"
 tags:
   - photometry
   - methodology
-abstract: "Introduces a multi-band baseline subtraction pipeline for separating planetary transits from stellar variability."
+abstract: "Fictional demo paper written for Claimthinking, not a real publication. Introduces a multi-band baseline subtraction pipeline for separating planetary transits from stellar variability."
 ---
 
 # Multi-Color Photometric Pipeline for Shallow Transit Candidates
