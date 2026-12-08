@@ -6,7 +6,7 @@
 >
 > **Theme** (every row): `Collect & Read` · `Hypotheses` · `Evidence Map` · `Check` · `Challenge & Team` · `Local AI & Privacy` · `App & Delivery` · `Project & Website`. **Priority** (backlog rows): `P1` Next · `P2` Soon · `P3` Later, by impact for researchers (CLAUDE.md §6.1); `-` for rows that are done. The Project page reads both (`parse_feature_rows()` in `src/claimthinking/project_status.py`).
 >
-> <!-- home-narrative-sync: 9f51175 2026-12-06 -->
+> <!-- home-narrative-sync: 790479d 2026-12-08 -->
 
 ---
 
