@@ -1159,9 +1159,6 @@ details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; b
   flex-direction: column;
   align-items: center;
 }
-.scrolly-metrics-row {
-  width: 100%;
-}
 .scrolly-kicker {
   display: inline-flex;
   align-items: center;
@@ -1212,30 +1209,6 @@ details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; b
   padding: 9px 18px;
   font-size: var(--fs-3);
   border-radius: 999px;
-}
-.scrolly-metrics-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-  text-align: left;
-  margin-top: 8px;
-}
-.scrolly-metric-chip {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-box);
-  padding: 12px 14px;
-  box-shadow: var(--shadow);
-}
-.scrolly-metric-chip strong {
-  display: block;
-  font-size: var(--fs-5);
-  line-height: 1.2;
-  color: var(--ink);
-}
-.scrolly-metric-chip span {
-  font-size: var(--fs-1);
-  color: var(--muted);
 }
 
 .scrolly-stage {
@@ -2559,9 +2532,8 @@ details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
 .usp-ours .badge { white-space: nowrap; }
 /* "Back to top" sits above Ask AI on the right, so it never covers the footer text on the left. */
 .scroll-top-btn { left: auto; right: 18px; bottom: 80px; }
-/* The hero shares the 1240 px column so the number tiles line up with the story and the cards below. */
+/* The hero shares the 1240 px column so it lines up with the story and the cards below. */
 .scrolly-hero { max-width: 1240px; padding: 36px 0 8px; }
-.scrolly-metrics-row { gap: 16px; }
 
 /* Busy feedback (CLAUDE.md §4.9): a control that waits for an answer shows a spinner and cannot be
    pressed twice. runBusy() also swaps the label ("Checking… 3 s"); the safety net only adds the spinner. */

@@ -2000,14 +2000,8 @@
       ? (pdfInfo.github_url || `${repoUrl}/blob/main/docs/assets/claimthinking-updated-guide-en.pdf`)
       : "/api/docs/updated-guide.pdf";
 
-    const bestRun = (ws.benchmarks && ws.benchmarks.saved_local_runs && ws.benchmarks.saved_local_runs[0]) || null;
-    const bestPct = bestRun ? Math.round(Number(bestRun.overall_score || 0) * 100) : 0;
-    $("homeLiveMetrics").innerHTML = `
-      <div class="scrolly-metric-chip" title="Quotes found word-for-word on the cited page of the archived document"><strong>${verifiedClaims} of ${totalClaims} quotes</strong><span>found word-for-word</span></div>
-      <div class="scrolly-metric-chip" title="Competing hypotheses in this project, ranked by contradicting quotes"><strong>${(ws.hypotheses || []).length} hypotheses</strong><span>ranked by contradictions</span></div>
-      <div class="scrolly-metric-chip" title="${state.isSnapshot ? "The page shows how private items are marked." : redCount ? `${esc(countPrivateItems(ws).breakdown)}: read only by AI on this computer` : "Mark unpublished work as private to keep it off cloud AI"}"><strong>${redCount} private ${redCount === 1 ? "item" : "items"}</strong><span>${state.isSnapshot ? "shown in this copy" : "restricted to local AI"}</span></div>
-      <div class="scrolly-metric-chip" title="${bestRun ? "Saved result from our research test tasks" : "The AI Model Guide describes the test tasks"}"><strong>${bestRun ? `${bestPct}% score` : "Local AI"}</strong><span>${bestRun ? "saved model test result" : state.isSnapshot ? "available in the local Studio" : "not measured yet"}</span></div>
-    `;
+    // No number tiles above the story (owner, 2026-12-08): figures without context mean nothing to a newcomer;
+    // each chapter shows its own figure where it is explained.
 
     const chapters = buildHomeChapters(ps, ws);
     $("scrollyStepsContainer").innerHTML = chapters.map((ch) => `
