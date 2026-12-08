@@ -245,4 +245,4 @@
 <!-- usp-group: Basics -->
 | Open Source | Whether the program's code is public and under which licence. | AGPL | - | - | - | Apache 2.0 | - | MIT | Code public | MIT | basic |
 | Runs On | Operating systems it runs on. Docker is listed under How to Install: it needs Docker Desktop on Mac and Windows, and on a Mac local AI inside Docker cannot use the graphics chip. | Win, Mac, Linux | Win, Mac, Linux, mobile | Web | Web, mobile | Where Python runs | Web | Win, Mac, Linux | Where Python runs; web demo | Mac (tested); Windows and Linux not tested yet | basic |
-| How to Install | What a researcher has to do to start. | Installer | Installer, app stores | Nothing (website) | Nothing (website) | pip | Nothing (website) | Installer, Docker | pip | pip from GitHub; Docker file not tested yet | basic |
+| How to Install | What a researcher has to do to start. | Installer | Installer, app stores | Nothing (website) | Nothing (website) | pip | Nothing (website) | Installer, Docker | pip | Three commands (Git + Python); Docker file not tested yet | basic |
