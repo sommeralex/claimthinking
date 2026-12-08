@@ -2065,7 +2065,7 @@
     return `
       <div class="replay-panel-meta">
         <span>Demo · Fictional company</span>
-        ${ai || final ? replayTerm("ai-synthesis", "AI synthesis") : ""}
+        ${ai ? replayTerm("ai-synthesis", "AI synthesis") : ""}
       </div>
       ${ai ? `<p class="replay-run-line">${esc(model.model)} · ${esc(replayDate(model.recorded_at))} · ${esc(replayHardware(model.hardware))}</p>` : ""}
       <div class="replay-graph" role="group" aria-label="Items in this part of the demo">
@@ -2194,7 +2194,7 @@
     const sticky = $("replaySticky");
     steps.innerHTML = scenes.map((scene, i) => `
       <article class="card replay-step${scene.final ? " replay-final" : ""}" data-replay-step="${i}">
-        <p class="replay-step-label">Demo · Fictional company${scene.ai || scene.final ? ` · ${replayTerm("ai-synthesis", "AI synthesis")}` : ""}</p>
+        <p class="replay-step-label">Demo · Fictional company${scene.ai ? ` · ${replayTerm("ai-synthesis", "AI synthesis")}` : ""}</p>
         <h3>${esc(scene.title)}</h3>
         <p>${esc(scene.sentence)}</p>
         <div class="replay-inline">${replayGraphMarkup(replay, scene)}</div>

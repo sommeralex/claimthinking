@@ -1202,7 +1202,34 @@
   - The engine verifies the fictional quotes and counts the links recorded by researchers. The outcome for the AI proposal uses one renewal as an editorial comparison with C-104 and leaves P-003 pending.
   - The Studio and static demo share the scene renderer. On wide screens the stage follows each story card’s top edge. On phones each graph follows its story card. Reduced motion opens the final scene with the supporting sources still available.
   - The public build reads the replay from the same committed vault copy as the older demo. The artifact contains source pages and model provenance. Prompt and raw response stay in their original recording.
-- **Status / Linked Files:** CT-B93 `built_local`. [Replay builder](../scripts/build_replay.py), [replay regression tests](../tests/test_home_replay.py), [Studio](../src/claimthinking/viz/ui/app.js).
+- **Status / Linked Files:** CT-B93 `verified`. [Replay builder](../scripts/build_replay.py), [replay regression tests](../tests/test_home_replay.py), [Studio](../src/claimthinking/viz/ui/app.js).
+
+---
+
+## 2026-12-08 — The analyst decision dossier compares public evidence from different sources
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B94`, `ABC-038`, `dossier`, `source-review`
+- **User Prompt / Core Idea:** Proceed with the recommended comparison across multiple sources and retry reading the public sources in the owner’s Chrome.
+- **Synthesis & Architectural Implications:**
+  - The ABCthinking dossier compares the UK Government Digital Service office-assistant evaluation with the Competition and Markets Authority’s cloud-services investigation. Neither tracks procurement outcomes across an analyst subscription cancellation. A verified before-and-after case remains an open question.
+  - Three quotes were checked against public pages read in Chrome. The two candidate AI studies could not be verified through the available original pages and were left out of the findings. The fictional Claimthinking project remains the replay’s source.
+  - ABCthinking links to the new dossier from the same map node as Afghanistan. The fixed prompt, AI judgment and seven illustrative assumptions each have their own labels and provenance.
+- **Status / Linked Files:** CT-B94 part 2, initial dossier locally checked in ABCthinking revision 9f6e5d4. Routes: `/en#ecosystem` and `/en/dossiers/analyst-subscriptions`. Editorial review, a documented cancellation case and publication are open.
+
+---
+
+## 2026-12-08 — ABCthinking hosts small dossiers and links to the standalone simulator
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B94`, `ABC-038`, `dossier`, `ecosystem`, `simulator`
+- **User Prompt / Core Idea:** Distinguish the small dossiers ABCthinking displays directly from the projects it links to. Present the analyst-subscription simulator as a separate website based in its own repository.
+- **Synthesis & Architectural Implications:**
+  - The ecosystem map labels the short decision dossier “On ABCthinking” and Afghanistan “External project.” The Knowledge Sourcing Navigator has a separate simulator link from the graph and the dossier’s assumptions.
+  - The simulator’s public repository is the link target until its own website address is confirmed. The dossier uses a read-only table for the model assumptions cited there.
+- **Status / Linked Files:** ABCthinking `feat/abc-038-analyst-decision-dossier` revision 2e4c144, locally verified at 320, 768 and 1440 px. [Simulator project](https://github.com/sommeralex/structured-consulting-simulation). CT-B94 part 2 remains open for editorial review and publication.
 
 ---
 
