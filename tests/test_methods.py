@@ -180,6 +180,21 @@ class TestTriggersBothDirections(unittest.TestCase):
         for quote in ("M = 3.45 on average.", "N = 28 participants took part.", "Mass = 3.45, N = 2", "M = 3, N = 4"):
             self.assertSilent(vault([], [claim("C1", quote=quote)]), "grim-test")
 
+    def test_number_methods_show_results_at_the_quote(self):
+        quote = "t(28) = 2.10, p = .045; F(2, 2) = 3.0, p < .001"
+        p_check = self.assertFires(vault([], [claim("C1", quote=quote)]), "p-value-recheck", "C1")
+        self.assertIn("can match", p_check["firings"][0]["found"])
+        self.assertIn("outside the range", p_check["firings"][1]["found"])
+        for quote, expected in (
+            ("We found M = 3.45, N = 28.", "cannot come from"),
+            ("We found M = 3.46, N = 28.", "could come from"),
+            ("We found M = 3.41, N = 1,050.", "could come from"),
+            ("We found M = 3.46, group sizes N = 28 and N = 36.", "which sample size"),
+        ):
+            with self.subTest(quote=quote):
+                grim = self.assertFires(vault([], [claim("C1", quote=quote)]), "grim-test", "C1")
+                self.assertIn(expected, grim["firings"][0]["found"])
+
     def test_unit_check_needs_two_numbers_for_one_quantity(self):
         a = claim("C1", quantity="transit_depth", value=1120.0, uncertainty=30.0, unit="ppm")
         b = claim("C2", quantity="transit_depth", value=910.0, uncertainty=25.0, unit="ppm")
@@ -285,7 +300,7 @@ class TestCatalogue(unittest.TestCase):
         self.assertEqual(kinds, {"runs_by_itself", "guided"})  # no overview entries: each needs a trigger first
         self.assertEqual(sum(m["kind"] == "runs_by_itself" for m in catalog), 10)
         self.assertEqual(sum(m["kind"] == "guided" for m in catalog), 12)
-        planned = {"process-tracing", "bayes-worksheet", "pre-mortem", "toulmin-fields", "causal-diagram", "p-value-recheck", "grim-test"}
+        planned = {"process-tracing", "bayes-worksheet", "pre-mortem", "toulmin-fields", "causal-diagram"}
         self.assertEqual({m["id"] for m in catalog if m["status"] == "planned"}, planned)
         for m in catalog:
             if m["status"] == "planned":

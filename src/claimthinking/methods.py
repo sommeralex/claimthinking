@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 from .graph import ResearchVault, load_vault
 from .linter import lint_vault
 from .models import ApprovalStatus, HypothesisStatus, VerificationStatus
+from .number_checks import check_reported_p, whole_number_mean_is_possible
 
 CATALOG_DIR = Path(__file__).resolve().parent / "method_catalog" / "methods"
 TASKS_FILE = CATALOG_DIR.parent / "tasks.json"
@@ -404,15 +405,16 @@ def _t_causal_wording(f: _Facts) -> List[Firing]:
     return out
 
 
-# A reported test result: a statistic (t, F, r, z, chi-square), optional degrees of freedom, its
-# value, and a p-value, for example "t(28) = 2.10, p = .045" or "F(2, 57) = 4.3; p < .05".
+# APA-style statistics, with optional degrees of freedom and a reported p-value.
+_NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
 TEST_STATISTIC = re.compile(
-    r"(?<![A-Za-z])(?:t|F|r|z|χ2|χ²|chi2|chi-square)\s*(?:\(\s*\d+(?:\.\d+)?(?:\s*,\s*N?\s*=?\s*\d+(?:\.\d+)?)?\s*\))?"
-    r"\s*=\s*-?\d*\.?\d+\s*[,;]\s*p\s*(?:=|<|>|≤|≥)\s*0?\.\d+",
+    rf"(?<!\w)(?P<kind>t|F|r|z|χ2|χ²|chi2|chi-square)\s*"
+    r"(?:\(\s*(?P<df>\d+(?:\.\d+)?)(?:\s*,\s*(?:(?P<n_label>N)\s*=?\s*)?(?P<second>\d+(?:\.\d+)?))?\s*\))?"
+    rf"\s*=\s*(?P<value>[-−+]?{_NUMBER})\s*[,;]\s*p\s*(?P<operator><=|>=|=|<|>|≤|≥)\s*(?P<p>{_NUMBER})(?!\w)",
 )
-# A mean with decimals and a sample size in the same quote, for example "M = 3.45 ... N = 28".
-MEAN_VALUE = re.compile(r"(?:(?<![A-Za-z])M\s*=\s*|\b[Mm]ean\s*(?:=|of|was|is|:)\s*)(\d+\.\d+)")
-SAMPLE_SIZE = re.compile(r"(?<![A-Za-z])[Nn]\s*=\s*(\d+)\b")
+# Means with decimals and sample sizes, for example "M = 3.45 ... N = 28".
+MEAN_VALUE = re.compile(r"(?:(?<!\w)M\s*=\s*|\b[Mm]ean\s*(?:=|of|was|is|:)\s*)([-−+]?(?:\d+\.\d+|\.\d+))(?!\w)")
+SAMPLE_SIZE = re.compile(r"(?<!\w)[Nn]\s*=\s*(\d+(?:,\d{3})*)\b(?!\.\d)")
 
 
 def _quotes(f: _Facts) -> List[Tuple[str, str]]:
@@ -423,12 +425,17 @@ def _quotes(f: _Facts) -> List[Tuple[str, str]]:
 def _t_reported_test_statistic(f: _Facts) -> List[Firing]:
     out = []
     for cid, quote in _quotes(f):
-        match = TEST_STATISTIC.search(quote)
-        if match:
+        for match in TEST_STATISTIC.finditer(quote):
+            kind, df, second, n_label, value, operator, reported = match.group(
+                "kind", "df", "second", "n_label", "value", "operator", "p",
+            )
+            # In chi-square reports, a labelled N is a sample size, not a second df.
+            dfs = tuple(float(part) for part in (df, second if not n_label else None) if part)
+            operator = {"<=": "≤", ">=": "≥"}.get(operator, operator)
             out.append(_firing(
                 [cid],
                 f"The quote of {cid} reports a test result: “{match.group(0)}”.",
-                "The p-value follows from the statistic and its degrees of freedom; a mismatch points to a typo or an error in the paper.",
+                check_reported_p(kind, value.replace("−", "-"), dfs, operator, reported),
             ))
     return out
 
@@ -436,13 +443,25 @@ def _t_reported_test_statistic(f: _Facts) -> List[Firing]:
 def _t_mean_with_sample_size(f: _Facts) -> List[Firing]:
     out = []
     for cid, quote in _quotes(f):
-        mean, size = MEAN_VALUE.search(quote), SAMPLE_SIZE.search(quote)
-        if mean and size:
-            out.append(_firing(
-                [cid],
-                f"The quote of {cid} reports a mean of {mean.group(1)} with a sample size of {size.group(1)}.",
-                "If the data are whole numbers (for example answers on a 1 to 7 scale), not every mean is possible with this sample size.",
-            ))
+        means, sizes = MEAN_VALUE.findall(quote), SAMPLE_SIZE.findall(quote)
+        if not means or not sizes:
+            continue
+        if len(means) != 1 or len(sizes) != 1:
+            out.append(_firing([cid], f"The quote of {cid} reports several means or sample sizes.",
+                               "Check which sample size belongs to which mean."))
+            continue
+        mean, size = means[0], int(sizes[0].replace(",", ""))
+        if size < 1:
+            found = "The sample size must be at least one."
+        elif whole_number_mean_is_possible(mean.replace("−", "-"), size):
+            found = "At this precision the mean could come from that many whole-number values."
+        else:
+            found = "At this precision the mean cannot come from that many whole-number values. Check the paper used whole numbers and gave the sample size for this mean."
+        out.append(_firing(
+            [cid],
+            f"The quote of {cid} reports a mean of {mean} with a sample size of {size}.",
+            found,
+        ))
     return out
 
 

@@ -1191,6 +1191,20 @@
 
 ---
 
+## 2026-12-08 — Number checks account for the precision of the published result
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B85`, `p-values`, `GRIM`, `rounding`
+- **User Prompt / Core Idea:** Implement the p-value and GRIM checks in the fourth step of the research workflow, with no SciPy dependency.
+- **Synthesis & Architectural Implications:**
+  - Recompute probabilities for reported t, F, z, Pearson r and chi-square tests using the test statistic and degrees of freedom. Allow for rounding in the statistic and reported probability. Show when a one-sided test is needed for the numbers to agree.
+  - A GRIM result describes what would be possible if the sample consists of whole numbers. Use exact arithmetic and accept either of the common rounding rules for ties. A quote with several possible mean and sample-size pairs needs the researcher to identify the right pair.
+  - Each finding remains attached to its quote in the Method map. The numeric result is a check on the report. The researcher can open the source to interpret it.
+- **Status / Linked Files:** CT-B85 number-check slice `verified`. [Number checks](../src/claimthinking/number_checks.py), [method triggers](../src/claimthinking/methods.py), [independent numerical references](../tests/test_number_checks.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
