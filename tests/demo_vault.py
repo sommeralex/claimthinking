@@ -17,6 +17,11 @@ KNOWN_DEMO_PAPERS = {
     "s42_campaign2026.md",  # fictional 14-page PDF, written by scripts/make_demo_pdf.py
     "s42_lightcurve.md",  # synthetic figure, drawn by scripts/make_demo_figure.py
     "vega2023.md",
+    # Second demo project (CT-B94): a fictional company, spaces/analyst-subscription/papers.
+    "demofreight_memo2024.md",
+    "demofreight_aiplan2025.md",
+    "demofreight_review2026.md",
+    "demofreight_survey2026.md",
 }
 _KNOWN_STEMS = {Path(n).stem for n in KNOWN_DEMO_PAPERS}
 
