@@ -75,5 +75,33 @@ class AnalystDemoSpaceTests(unittest.TestCase):
         self.assertEqual(old["status"], "open")
 
 
+class RecordedLocalAiRunTests(unittest.TestCase):
+    """The replay's "the local AI proposed" step is a recorded real run (scripts/record_demo_ai_run.py)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import json
+        path = REPO_ROOT / "examples/exoplanet_vault/spaces" / SPACE / "replay/ai_run_round1.json"
+        cls.rec = json.loads(path.read_text(encoding="utf-8"))
+
+    def test_ran_on_this_computer_with_a_named_model(self):
+        self.assertTrue(self.rec["model_on_this_computer"])
+        self.assertTrue(self.rec["model"])
+        self.assertTrue(self.rec["model_digest"])
+        self.assertTrue(self.rec["raw_answer"].strip())
+
+    def test_the_model_saw_round_one_only(self):
+        sent = "\n".join(m["content"] for m in self.rec["messages"])
+        for later in ("C-103", "C-104", "C-105", "C-106", "C-107", "H-103", "demofreight_review2026", "demofreight_survey2026"):
+            self.assertNotIn(later, sent, f"{later} is from round 2; the model must not have seen it")
+
+    def test_every_stored_proposal_cites_only_round_one_items(self):
+        self.assertGreaterEqual(len(self.rec["proposals_after_check"]), 1)
+        for p in self.rec["proposals_after_check"]:
+            self.assertLessEqual(set(p["cited_claims"]), {"C-101", "C-102"}, p["id"])
+            self.assertLessEqual(set(p["combines"]), {"H-101", "H-102", "C-101", "C-102"}, p["id"])
+            self.assertTrue(p["falsification_criterion"], p["id"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1173,6 +1173,23 @@
 
 ---
 
+## 2026-12-08 — The recorded local-AI run predicts the negotiation loss; the "refuted" part of the story belongs to a human rival
+
+- **Date:** 2026-12-08
+- **Active Model:** Claude Opus 5.5 (run recorded with qwen4:35b-a3b)
+- **Topic / Tags:** `replay`, `local-ai`, `honesty`, `CT-B93`, `CT-B94`, `measured-run`
+- **User Prompt / Core Idea:** Owner's go for one real run of the local model on the fictional analyst-subscription project, so that the Home replay can truthfully say "the local AI proposed".
+- **Synthesis & Architectural Implications:**
+  - **Measured local run:** `qwen4:35b-a3b`, Ollama digest `8669a5d169d3bcf6…`, Apple M4 Pro (Mac16,7), 48 GB RAM, 2026-12-08, 43.4 s including model load, temperature 0.3, through the same path as "Generate hypotheses" (`synthesis.propose`). Input: only what existed after round 1 (H-101, H-102 as first written, C-101, C-102). Three proposals passed the deterministic check. Raw answer, prompt and proposals are stored in `replay/ai_run_round1.json`. The fictional round-2 documents had been written before the run; the model never saw them (tested).
+  - **What round 2 says about each proposal, judged by each proposal's own falsification condition:**
+    - P-001 "vendor selection is the irreducible gap": **not refuted.** Its condition ("all vendor-selection questions answered without outside help") is not met: 18 of 23 were answered, 5 needed outside help. But C-103 weakens its premise that vendor selection inherently needs outside data.
+    - P-002 "consultants close the gap only if pre-briefed": **open.** Two consultant engagements cost 38,000 euros, which is below the 140,000-euro subscription. Its own test (cost for 19 call-equivalents, delivery in 3 of 5 engagements) is not reported.
+    - P-003 "contract negotiation is the hidden risk; outcomes will measurably degrade within the first year": **holds.** C-104: without a market price comparison the discount fell from 17 to 6 percent. That is the outcome its condition predicted, from one renewal.
+  - **Consequence for the story (decision for the owner):** the owner's sketch was "the AI proposes, one is refuted, one holds". In the real run, no AI proposal is refuted by its own condition. What is refuted is the board's view H-102, a human rival. Re-running the model until a proposal gets refuted would be cherry-picking, so it was rejected. Proposed replay: round 1 (researcher A, H-101 and H-102) → the local AI predicts the negotiation risk (P-003) → round 2 (researcher B) → H-102 refuted by three quotes; P-003 holds; H-101 contested. Each step is labelled: demo, fictional company, AI synthesis.
+- **Status / Linked Files:** CT-B93 step 1 done; CT-B96 `verified`. [`scripts/record_demo_ai_run.py`](../scripts/record_demo_ai_run.py), `examples/exoplanet_vault/spaces/analyst-subscription/replay/ai_run_round1.json`, [`tests/test_analyst_demo_space.py`](../tests/test_analyst_demo_space.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

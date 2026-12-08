@@ -1,0 +1,154 @@
+{
+  "what": "One real run of 'Generate hypotheses' on the fictional analyst-subscription demo, after round 1.",
+  "recorded_at": "2026-12-08T12:42:14.211695+00:00",
+  "recorded_with": "scripts/record_demo_ai_run.py",
+  "model": "qwen4:35b-a3b",
+  "model_digest": "8669a5d169d3bcf633bb3b7fa6e2cfde3ec41d81468e213e4a1738958d256d91",
+  "provider": "ollama",
+  "model_on_this_computer": true,
+  "hardware": "Darwin, arm64, Mac16,7, Apple M4 Pro, 48 GB RAM",
+  "seconds": 43.4,
+  "temperature": 0.3,
+  "note": "Temperature 0.3: a new run can give other proposals. The replay shows this recorded run, not a new one.",
+  "inputs": {
+    "hypotheses": [
+      "H-101",
+      "H-102"
+    ],
+    "claims": [
+      "C-101",
+      "C-102"
+    ],
+    "documents_seen": "round 1 only"
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You help a researcher form NEW hypotheses by combining existing hypotheses and verified findings from papers.\n\nRules:\n- Each proposal must combine at least two of the given items and name them by their IDs in \"combines\".\n- Say which assumption connects them (\"bridging_assumption\"). This is where the new idea comes from.\n- Each proposal must be testable: \"falsification_criterion\" says which observation would prove it wrong.\n- Cite findings only by the IDs given (for example C-003). Never invent IDs, quotes, numbers or papers.\n- \"missing_evidence\" says what nobody has checked yet.\n- If the researcher gives an idea, take it seriously: build at least one proposal on it.\n- Propose 1 to 3 hypotheses that are genuinely new, not a restatement of one input.\n\nAnswer with JSON only, in this form:\n{\"proposals\": [{\"title\": \"...\", \"statement\": \"...\", \"combines\": [\"H-001\", \"C-003\"], \"bridging_assumption\": \"...\", \"falsification_criterion\": \"...\", \"missing_evidence\": \"...\", \"cited_claims\": [\"C-003\"]}]}"
+    },
+    {
+      "role": "user",
+      "content": "ITEMS TO COMBINE\n\n[H-101] Hypothesis: AI tools plus occasional consultants cannot replace the analyst subscription\nStatement: For the IT of Demo Freight, AI tools for employees plus consultants hired now and then cannot replace an IT analyst subscription.\nWould be wrong if: Within the first year, AI tools and occasional consultants answer the questions that used to go to analysts, negotiation results are no worse than before, and every request for an external source can be met.\n\n[H-102] Hypothesis: The AI assistant and knowledge base fully replace the subscription\nStatement: The AI assistant with the internal knowledge base, plus consultants hired case by case, fully replaces the analyst subscription.\nWould be wrong if: After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met.\n\n[C-101] Verified finding from demofreight_memo2024, p.1: Baseline: what the subscription was used for before it ended.\nQuote (verified word for word): \"In the last twelve months the company used 19 analyst calls: 11 on vendor selection, 5 on contract negotiation and 3 on IT strategy.\"\n\n[C-102] Verified finding from demofreight_aiplan2025, p.1: Known gap at the start: peer comparisons and market prices are not in the knowledge base.\nQuote (verified word for word): \"The knowledge base contains no data from other companies. Market prices and peer comparisons are not part of it.\""
+    }
+  ],
+  "raw_answer": "{\"proposals\": [{\"title\": \"Vendor-selection calls are the irreducible gap that kills full AI replacement\", \"statement\": \"The 11 vendor-selection calls (58% of all analyst usage) will generate requests for peer comparisons and market prices that the internal knowledge base structurally cannot satisfy, making full replacement by AI plus consultants impossible within the first year unless an external data feed is added.\", \"combines\": [\"H-102\", \"C-101\", \"C-102\"], \"bridging_assumption\": \"Vendor selection inherently requires cross-company benchmarking data (peer comparisons, market prices), which is the exact category of information confirmed absent from the knowledge base. Since vendor selection is the single largest use case, the gap in external data directly undermines the dominant use pattern.\", \"falsification_criterion\": \"Within the first year after switching, all vendor-selection questions are answered satisfactorily by the AI assistant and knowledge base alone (without consultants or external sources), with no measurable degradation in vendor outcomes compared to the pre-subscription baseline.\", \"missing_evidence\": \"No one has yet audited whether the 11 vendor-selection calls actually depended on external peer/market data versus internal analysis, or whether the AI could substitute by reasoning from internal cost structures alone.\", \"cited_claims\": [\"C-101\", \"C-102\"]}, {\"title\": \"Occasional consultants can close the external-data gap only if pre-briefed, making the subscription replaceable at lower cost but not at zero external dependency\", \"statement\": \"Consultants hired case-by-case can fill the external-data gap (peer comparisons, market prices) that the knowledge base lacks, but only if pre-briefed on Demo Freight's context; therefore the subscription is replaceable in function but not in the sense of eliminating all external dependency—cost and coordination overhead will determine whether the switch is actually cheaper.\", \"combines\": [\"H-101\", \"C-101\", \"C-102\"], \"bridging_assumption\": \"Consultants bring external market data with them, which is precisely what the knowledge base lacks. If each consultant engagement is scoped to the 19 annual call-equivalents (or a subset), the question becomes whether per-engagement cost is lower than the subscription fee. The bridging logic is that the consultant's value-add is the external data the KB is missing, not analytical capability the AI lacks.\", \"falsification_criterion\": \"Total cost of hiring consultants for the equivalent of 19 analyst-call-equivalents in year one exceeds the annual subscription fee, or consultants fail to deliver usable peer/market comparisons in at least 3 of the first 5 engagements.\", \"missing_evidence\": \"No cost comparison has been made between the subscription fee and per-engagement consultant rates for the specific types of questions asked (vendor selection, negotiation, IT strategy). No trial engagement has been run to test whether consultants can deliver the needed external data within a short engagement.\", \"cited_claims\": [\"C-101\", \"C-102\"]}, {\"title\": \"Contract-negotiation calls are the hidden risk that neither hypothesis accounts for\", \"statement\": \"The 5 contract-negotiation calls represent a use case where real-time, context-sensitive external intelligence (e.g., current market rates, vendor BATNA estimates) is needed during live negotiations; neither the AI assistant nor a consultant hired after the fact can replicate this timing advantage, so negotiation outcomes will measurably degrade within the first year regardless of whether the external-data gap is otherwise closed.\", \"combines\": [\"H-101\", \"H-102\", \"C-101\", \"C-102\"], \"bridging_assumption\": \"Both hypotheses treat the replacement problem as a knowledge-access issue (can the AI or consultant provide the right information?), but contract negotiation is a timing-sensitive, real-time use case. The bridging assumption is that the knowledge base's lack of external data (C-102) is compounded by the inability of a case-by-case consultant to be available mid-negotiation, creating a temporal gap that neither hypothesis identifies.\", \"falsification_criterion\": \"In the first year, all 5+ negotiation events produce outcomes (price, terms) at least as favorable as the pre-subscription baseline, with no instance where the absence of real-time external intelligence is cited as a cause of a worse result.\", \"missing_evidence\": \"No one has examined whether the 5 negotiation calls involved real-time external intelligence or whether they were preparation calls conducted days in advance (which a consultant could handle asynchronously). No baseline negotiation outcome metrics have been established to measure degradation against.\", \"cited_claims\": [\"C-101\", \"C-102\"]}]}",
+  "usage": {
+    "prompt_eval_count": 617,
+    "eval_count": 1001
+  },
+  "proposals_after_check": [
+    {
+      "id": "P-001",
+      "status": "pending",
+      "title": "Vendor-selection calls are the irreducible gap that kills full AI replacement",
+      "statement": "The 11 vendor-selection calls (58% of all analyst usage) will generate requests for peer comparisons and market prices that the internal knowledge base structurally cannot satisfy, making full replacement by AI plus consultants impossible within the first year unless an external data feed is added.",
+      "combines": [
+        "H-102",
+        "C-101",
+        "C-102"
+      ],
+      "bridging_assumption": "Vendor selection inherently requires cross-company benchmarking data (peer comparisons, market prices), which is the exact category of information confirmed absent from the knowledge base. Since vendor selection is the single largest use case, the gap in external data directly undermines the dominant use pattern.",
+      "falsification_criterion": "Within the first year after switching, all vendor-selection questions are answered satisfactorily by the AI assistant and knowledge base alone (without consultants or external sources), with no measurable degradation in vendor outcomes compared to the pre-subscription baseline.",
+      "missing_evidence": "No one has yet audited whether the 11 vendor-selection calls actually depended on external peer/market data versus internal analysis, or whether the AI could substitute by reasoning from internal cost structures alone.",
+      "cited_claims": [
+        "C-101",
+        "C-102"
+      ],
+      "check_notes": [],
+      "input_hypotheses": [
+        "H-101",
+        "H-102"
+      ],
+      "input_claims": [
+        "C-101",
+        "C-102"
+      ],
+      "researcher_idea": "",
+      "tlp": "TLP:CLEAR",
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "model_on_this_computer": true,
+      "requested_by": "Example researcher A (IT strategy, demo)",
+      "created_at": "2026-12-08T12:42:57.630118+00:00",
+      "decided_by": "",
+      "decided_at": "",
+      "hypothesis_id": ""
+    },
+    {
+      "id": "P-002",
+      "status": "pending",
+      "title": "Occasional consultants can close the external-data gap only if pre-briefed, making the subscription replaceable at lower cost but not at zero external dependenc",
+      "statement": "Consultants hired case-by-case can fill the external-data gap (peer comparisons, market prices) that the knowledge base lacks, but only if pre-briefed on Demo Freight's context; therefore the subscription is replaceable in function but not in the sense of eliminating all external dependency—cost and coordination overhead will determine whether the switch is actually cheaper.",
+      "combines": [
+        "H-101",
+        "C-101",
+        "C-102"
+      ],
+      "bridging_assumption": "Consultants bring external market data with them, which is precisely what the knowledge base lacks. If each consultant engagement is scoped to the 19 annual call-equivalents (or a subset), the question becomes whether per-engagement cost is lower than the subscription fee. The bridging logic is that the consultant's value-add is the external data the KB is missing, not analytical capability the AI lacks.",
+      "falsification_criterion": "Total cost of hiring consultants for the equivalent of 19 analyst-call-equivalents in year one exceeds the annual subscription fee, or consultants fail to deliver usable peer/market comparisons in at least 3 of the first 5 engagements.",
+      "missing_evidence": "No cost comparison has been made between the subscription fee and per-engagement consultant rates for the specific types of questions asked (vendor selection, negotiation, IT strategy). No trial engagement has been run to test whether consultants can deliver the needed external data within a short engagement.",
+      "cited_claims": [
+        "C-101",
+        "C-102"
+      ],
+      "check_notes": [],
+      "input_hypotheses": [
+        "H-101",
+        "H-102"
+      ],
+      "input_claims": [
+        "C-101",
+        "C-102"
+      ],
+      "researcher_idea": "",
+      "tlp": "TLP:CLEAR",
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "model_on_this_computer": true,
+      "requested_by": "Example researcher A (IT strategy, demo)",
+      "created_at": "2026-12-08T12:42:57.630118+00:00",
+      "decided_by": "",
+      "decided_at": "",
+      "hypothesis_id": ""
+    },
+    {
+      "id": "P-003",
+      "status": "pending",
+      "title": "Contract-negotiation calls are the hidden risk that neither hypothesis accounts for",
+      "statement": "The 5 contract-negotiation calls represent a use case where real-time, context-sensitive external intelligence (e.g., current market rates, vendor BATNA estimates) is needed during live negotiations; neither the AI assistant nor a consultant hired after the fact can replicate this timing advantage, so negotiation outcomes will measurably degrade within the first year regardless of whether the external-data gap is otherwise closed.",
+      "combines": [
+        "H-101",
+        "H-102",
+        "C-101",
+        "C-102"
+      ],
+      "bridging_assumption": "Both hypotheses treat the replacement problem as a knowledge-access issue (can the AI or consultant provide the right information?), but contract negotiation is a timing-sensitive, real-time use case. The bridging assumption is that the knowledge base's lack of external data (C-102) is compounded by the inability of a case-by-case consultant to be available mid-negotiation, creating a temporal gap that neither hypothesis identifies.",
+      "falsification_criterion": "In the first year, all 5+ negotiation events produce outcomes (price, terms) at least as favorable as the pre-subscription baseline, with no instance where the absence of real-time external intelligence is cited as a cause of a worse result.",
+      "missing_evidence": "No one has examined whether the 5 negotiation calls involved real-time external intelligence or whether they were preparation calls conducted days in advance (which a consultant could handle asynchronously). No baseline negotiation outcome metrics have been established to measure degradation against.",
+      "cited_claims": [
+        "C-101",
+        "C-102"
+      ],
+      "check_notes": [],
+      "input_hypotheses": [
+        "H-101",
+        "H-102"
+      ],
+      "input_claims": [
+        "C-101",
+        "C-102"
+      ],
+      "researcher_idea": "",
+      "tlp": "TLP:CLEAR",
+      "model": "qwen4:35b-a3b",
+      "provider": "ollama",
+      "model_on_this_computer": true,
+      "requested_by": "Example researcher A (IT strategy, demo)",
+      "created_at": "2026-12-08T12:42:57.630118+00:00",
+      "decided_by": "",
+      "decided_at": "",
+      "hypothesis_id": ""
+    }
+  ],
+  "unusable_answer": false
+}
