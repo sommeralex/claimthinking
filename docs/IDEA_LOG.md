@@ -1254,7 +1254,7 @@
 - **Topic / Tags:** `CT-B90`, `animation`, `typing`, `release`
 - **User Prompt / Core Idea:** Pause briefly after commas and periods so the animated typing feels natural, then commit and deploy the update to Vercel.
 - **Synthesis & Architectural Implications:** Reserve 140 ms after commas and 240 ms after periods in the demo text. Keep the existing field and scene durations by distributing the remaining time among the letters. The browser check measures both pauses from the displayed text across controlled playback frames.
-- **Status / Linked Files:** CT-B90. [Playback code](../src/claimthinking/viz/ui/app.js), [timing check](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+- **Status / Linked Files:** CT-B90 `released` in `c5f9f6b`. [Public app](https://claimthinking.vercel.app/), [playback code](../src/claimthinking/viz/ui/app.js), [timing check](../.claude/skills/verify-ui/scripts/check_ui.mjs).
 
 ---
 
