@@ -244,6 +244,75 @@ const expectEventually = async (label, expr) => {
   }
   problems.push(`[interaction] ${label}`);
 };
+where = "interaction/home-animation";
+await evaluate('location.hash = "#home"; document.documentElement.dataset.theme = "light"');
+await sleep(600);
+await evaluate(`document.querySelector(".workflow-player").scrollIntoView({ block: "start" })`);
+await expect("The animation waits for Play and shows the initial demo scene", `(() => {
+  const stage = document.getElementById("workflowStage");
+  return document.getElementById("workflowPlay").textContent === "Play animation" &&
+    stage.dataset.scene === "0" && stage.textContent.includes("Drop files here") &&
+    document.getElementById("workflowLabel").textContent.includes("45 seconds");
+})()`);
+let watchWorkflow = true;
+const workflowWrites = [];
+eventHooks.push((event) => {
+  if (watchWorkflow && event.method === "Network.requestWillBeSent" &&
+      ["POST", "PUT", "PATCH", "DELETE"].includes(event.params.request.method)) {
+    workflowWrites.push(event.params.request.url);
+  }
+});
+await evaluate(`document.getElementById("workflowPlay").click()`);
+await expectEventually("A file moves into the upload area during playback", `(() => {
+  const asset = document.querySelector('#workflowStage [data-workflow-motion="upload"]');
+  const progress = document.getElementById("workflowProgress").value;
+  return asset && progress > 1240 && progress < 1970 && Number(getComputedStyle(asset).opacity) > 0 &&
+    getComputedStyle(asset).transform !== "matrix(1, 0, 0, 1, 0, 0)";
+})()`);
+await shot("interaction-workflow-upload");
+await sleep(6400);
+await expectEventually("The animation advances by itself and visibly types an unfinished hypothesis", `(() => {
+  const field = document.querySelector('#workflowStage [data-workflow-type]');
+  return document.getElementById("workflowStage").dataset.scene === "1" &&
+    field?.textContent.length > 0 && field.textContent.length < field.dataset.workflowType.length;
+})()`);
+const paused = await evaluate(`(() => {
+  document.getElementById("workflowPlay").click();
+  return document.getElementById("workflowProgress").value;
+})()`);
+await sleep(400);
+await expect("Pausing stops the playback clock", `document.getElementById("workflowPlay").textContent === "Resume animation" &&
+  document.getElementById("workflowProgress").value === ${paused}`);
+await shot("interaction-workflow-typing");
+await evaluate(`document.querySelector("#workflowChapters button:last-child").click()`);
+await expect("The final scene shows actual quote-check and hypothesis outcomes", `(() => {
+  const stage = document.getElementById("workflowStage");
+  return stage.dataset.scene === "4" && ["7 quotes verified word for word", "3 verified quotes",
+    "Full replacement · refuted", "Replacement falls short · contested", "discount of 6 percent", "discount was 17 percent"].every((word) => stage.textContent.includes(word));
+})()`);
+watchWorkflow = false;
+if (workflowWrites.length) problems.push("[interaction/home-animation] playback attempted to write to the server");
+for (const width of [320, 390, 720]) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: true });
+  await expect(`The animated player and controls fit at ${width}px`, `(() => {
+    const player = document.querySelector(".workflow-player");
+    const stage = document.getElementById("workflowStage");
+    return player.scrollWidth <= player.clientWidth + 1 && stage.scrollWidth <= stage.clientWidth + 1 &&
+      [...player.querySelectorAll("button:not([hidden])")].every((button) => button.getBoundingClientRect().height >= 38);
+  })()`);
+}
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await expectEventually("Reduced motion shows the outcome and the steps are readable without playback", `(() => {
+  const stage = document.getElementById("workflowStage");
+  if (stage.dataset.scene !== "4" || document.getElementById("workflowPlay").checkVisibility()) return false;
+  document.querySelector("#workflowChapters button:nth-child(2)").click();
+  const field = stage.querySelector("[data-workflow-type]");
+  return field?.textContent === field?.dataset.workflowType;
+})()`);
+await send("Emulation.setEmulatedMedia", { features: [] });
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await evaluate(`window.scrollTo(0, 0)`);
+
 where = "interaction/home-replay";
 await evaluate('location.hash = "#home"; document.documentElement.dataset.theme = "light"');
 await sleep(600);
