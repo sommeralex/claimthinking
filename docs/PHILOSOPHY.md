@@ -2,6 +2,28 @@
 
 *Written for researchers visiting the project for the first time.*
 
+## The question we want to answer
+
+**Who combines research into new findings: only the large AI companies, or research groups
+themselves, together, in a network they control?**
+
+AI companies can read everything that is published and announce what they find by combining it.
+We think research groups should be able to do this synthesis themselves, with people they trust,
+using local AI and cloud AI as they choose, and keep the credit for their work. Everything below
+follows from this question. Business decisions are a by-product of it, not its goal.
+
+How the product supports this today, and what is still planned:
+
+- **Credit stays visible (built).** Every claim keeps its word-for-word quote, document and page;
+  deterministic code checks the quote against the stored page. Every hypothesis records who wrote
+  it, when, and every earlier version.
+- **Private work stays on your computer (built).** Items marked `TLP:RED` are read only by AI on
+  this computer; the app refuses to send them to an AI that is not local.
+- **Cloud AI only when you choose (partly built).** Today you continue in a cloud model by copying
+  a prompt yourself. A recorded decision per project and destination is planned (CT-B84).
+- **Working together (partly built).** Today you share a project as a web page without private
+  items, or merge projects into a new one. An online space for research groups is planned.
+
 ## The short version
 
 AI can now read every published paper within hours, connect findings across fields, and announce the "breakthrough" before the people who did the work have finished thinking. We believe researchers will respond by becoming more careful about what they put online, and by testing their ideas first with people they trust.

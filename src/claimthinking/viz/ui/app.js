@@ -1803,7 +1803,7 @@
         idx: 4,
         category: gGov.cat || "Open-Source Governance",
         eyebrow: "05 · Open and auditable",
-        pillText: `${(ps.counts && ps.counts.verified) || 0}/${features.length} specs verified`,
+        pillText: `${(ps.counts && ps.counts.verified) || 0} of ${features.length} features checked`,
         pillKind: "badge-muted",
         headline: "Plain files you own, open source code.",
         pitch: "Everything is plain text with full history, so reviewers can follow every step.",
@@ -1935,26 +1935,25 @@
     }
 
     if (ch.stageKind === "engineering") {
-      const total = Math.max(1, pdfCov.total || 18);
+      // Plain words for researchers (owner, 2026-12-08): no commit hashes or index internals in the story.
       const counts = ps.counts || {};
       const featTotal = Math.max(1, (ps.features || []).length);
-      const bars = [
-        { label: "Verified Engineering Features", val: `${counts.verified || 0}/${featTotal}`, pct: ((counts.verified || 0) / featTotal) * 100, color: "var(--accent)" },
-        { label: "Original PDF Requirements Implemented", val: `${pdfCov.implemented}/${pdfCov.total}`, pct: (pdfCov.implemented / total) * 100, color: "var(--good)" },
-        { label: "Partial / Pure-Python Fallback", val: `${pdfCov.partial}/${pdfCov.total}`, pct: (pdfCov.partial / total) * 100, color: "var(--warn)" },
-      ];
+      const checked = counts.verified || 0;
       return `
         <div>
-          <div class="section-label">Engineering &amp; Original Spec Audit</div>
-          ${bars.map((b) => `
-            <div class="scrolly-bar-row" style="margin-bottom:8px;">
-              <div class="scrolly-bar-meta"><span>${esc(b.label)}</span><span class="mono">${esc(b.val)}</span></div>
-              <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${b.pct.toFixed(0)}%;background:${b.color};"></div></div>
-            </div>`).join("")}
+          <div class="section-label">What you can check yourself</div>
+          <div class="scrolly-bar-row" style="margin-bottom:8px;">
+            <div class="scrolly-bar-meta"><span>Features whose checks passed</span><span class="mono">${checked} of ${featTotal}</span></div>
+            <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${((checked / featTotal) * 100).toFixed(0)}%;background:var(--accent);"></div></div>
+          </div>
         </div>
         <div class="profile-card">
-          <strong>Local Storage &amp; Git (<span class="mono">${esc(latest.hash || "main")}</span>)</strong>
-          <div class="muted" style="font-size:12px;">SQLite FTS5 (${st.fts_chunks ?? 0} chunks) · Vector Store (${st.vector_count ?? 0} vectors) · Plain-text Markdown vault.</div>
+          <strong>Your project is a folder of plain text files</strong>
+          <div class="muted" style="font-size:12px;">Documents, quotes and hypotheses are readable files with full history. The search index is rebuilt from them at any time.</div>
+        </div>
+        <div class="profile-card">
+          <strong>Open source code (MIT license)</strong>
+          <div class="muted" style="font-size:12px;">Anyone can read how a quote is checked or where data goes.</div>
         </div>`;
     }
 

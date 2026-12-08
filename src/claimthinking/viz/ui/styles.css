@@ -2071,7 +2071,7 @@ body:has(#view-settings.active :is(#snapshotSettings, #snapshotClientPilot):not(
 }
 .term:hover, .term:focus-visible { background: var(--accent-soft); outline: none; }
 
-/* Home: why we built this */
+/* Home: who gets to combine research into new findings (CT-B92) */
 .why-section { max-width: 860px; margin: 28px auto; padding: 0 16px; }
 .why-lead { font-size: var(--fs-4); line-height: 1.55; color: var(--ink); }
 

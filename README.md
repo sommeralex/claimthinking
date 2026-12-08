@@ -5,6 +5,8 @@
 # Claimthinking
 
 > **Every hypothesis, tested on every page.** Test ideas against your papers, check quotes word for word, and use local AI in the Studio on your computer.
+>
+> Who combines research into new findings: large AI companies, or research groups themselves? Claimthinking is built so research groups can do it, with local AI and cloud AI as they choose ([why](docs/PHILOSOPHY.md)).
 
 **Local-first open-source epistemic research workbench** combining integrated Mozilla `PDF.js` source reading, competing-hypothesis testing (`ACH` + Popper falsification + Consequence Graphs), deterministic citation/unit verification, and strict anti-scooping privacy (`TLP:RED`).
 
