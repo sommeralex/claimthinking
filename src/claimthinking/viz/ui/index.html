@@ -225,6 +225,19 @@
           </div>
         </div>
 
+        <section class="card home-block run-local-block hidden" id="homeRunLocal" aria-labelledby="runLocalHeading">
+          <h2 id="runLocalHeading" class="home-block-title">Download and run it on your computer</h2>
+          <p class="run-local-lead">This website is a demo you can only look at. To work with your own documents and a <span class="term" data-term="localai">local AI</span>, install Claimthinking on your computer. It is free and open source (MIT license). You need Python 3.9 or newer and Git.</p>
+          <pre class="mono code-block" id="homeRunLocalCommands"><code>git clone https://github.com/sommeralex/claimthinking.git &amp;&amp; cd claimthinking
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; .venv/bin/pip install -e ".[pdf]"
+.venv/bin/claimthinking serve</code></pre>
+          <p class="muted run-local-note">Then open <code>http://127.0.0.1:8765</code> in your browser. These commands are for macOS and Linux; the guide also covers Windows, a download without Git, and setting up the local AI.</p>
+          <div class="form-actions">
+            <a class="btn btn-primary" id="homeRunLocalGuide" href="https://github.com/sommeralex/claimthinking/blob/main/docs/OFFLINE_GUIDE.md" target="_blank" rel="noopener noreferrer">Step-by-step guide</a>
+            <button type="button" class="btn btn-ghost" id="homeRunLocalCopy">Copy commands</button>
+          </div>
+        </section>
+
         <div class="usp-section card home-block">
           <div class="card-header">
             <div>
@@ -1206,11 +1219,12 @@
               <summary><span>Install or start Claimthinking Studio</span></summary>
               <ol>
                 <li>Start Ollama and make sure a model is installed.</li>
-                <li>If you are new to Claimthinking, install it in a terminal.
-                  <pre class="mono code-block"><code>pip install "claimthinking[pdf] @ git+https://github.com/sommeralex/claimthinking"</code></pre>
-                  <a class="ext-link" href="https://github.com/sommeralex/claimthinking/blob/main/docs/DEPLOYMENT.md#1-your-computer" rel="noopener noreferrer" target="_blank">Detailed installation guide</a>
+                <li>If you are new to Claimthinking, install it in a terminal (macOS and Linux).
+                  <pre class="mono code-block"><code>git clone https://github.com/sommeralex/claimthinking.git &amp;&amp; cd claimthinking
+python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; .venv/bin/pip install -e ".[pdf]"</code></pre>
+                  <a class="ext-link" href="https://github.com/sommeralex/claimthinking/blob/main/docs/OFFLINE_GUIDE.md" rel="noopener noreferrer" target="_blank">Step-by-step guide, also for Windows</a>
                 </li>
-                <li>Start the Studio with <code>claimthinking serve</code>, then use the button below.</li>
+                <li>Start the Studio in that folder with <code>.venv/bin/claimthinking serve</code>, then use the button below.</li>
               </ol>
             </details>
             <p class="muted" id="snapshotAiHint" aria-live="polite"></p>

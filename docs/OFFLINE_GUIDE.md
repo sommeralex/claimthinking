@@ -20,24 +20,41 @@ word-for-word quote, its source and its page. The people whose work you build on
 and so does your own work. Private items (`TLP:RED`) are processed only on this computer: the
 app refuses to send them to an AI that is not local.
 
-## 1. Get the code
+## 1. Get the code and install it
 
 You need Python 3.9 or newer (`python3 --version`; on Windows `python --version`) and Git.
+Everything goes into one folder, `claimthinking`, including its own copy of the Python packages
+it needs (a "virtual environment", `.venv`). Your system Python is not changed.
+
+macOS and Linux:
 
 ```bash
-git clone https://github.com/sommeralex/claimthinking.git
-cd claimthinking
+git clone https://github.com/sommeralex/claimthinking.git && cd claimthinking
+python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip install -e ".[pdf]"
 ```
 
-No Git? On the GitHub page, choose **Code → Download ZIP** and unpack it.
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/sommeralex/claimthinking.git; cd claimthinking
+python -m venv .venv; .venv\Scripts\python -m pip install --upgrade pip; .venv\Scripts\python -m pip install -e ".[pdf]"
+```
+
+No Git? On the GitHub page, choose **Code → Download ZIP**, unpack it, open a terminal in the
+unpacked folder (`claimthinking-main`) and run only the second line.
+
+Why these lines and not a plain `pip install`: the pip that comes with older Pythons (for example
+pip 21.2 with the Python 3.9 of Apple's command line tools) installs an empty package named
+`UNKNOWN`, so the first step upgrades pip inside the folder. `[pdf]` adds the PDF reader; without
+it, adding PDFs fails. The folder also holds the example project and the tests.
 
 ## 2. Check that it works
 
-Claimthinking needs no extra Python packages. This runs the built-in tests, offline:
+This runs the built-in tests, offline:
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests          # macOS / Linux
-$env:PYTHONPATH="src"; python -m unittest discover -s tests   # Windows PowerShell
+.venv/bin/python -m unittest discover -s tests                # macOS / Linux
+.venv\Scripts\python -m unittest discover -s tests          # Windows
 ```
 
 The last line should say `OK`.
@@ -57,15 +74,18 @@ The last line should say `OK`.
 
 ## 4. Start Claimthinking
 
+In the `claimthinking` folder:
+
 ```bash
-PYTHONPATH=src python3 -m claimthinking serve
+.venv/bin/claimthinking serve                 # macOS / Linux
+.venv\Scripts\claimthinking serve             # Windows
 ```
 
 Open <http://127.0.0.1:8765> in your browser. Your research folder is `~/Claimthinking` (it is
 created on the first start). To try the example project first:
 
 ```bash
-PYTHONPATH=src python3 -m claimthinking --vault examples/exoplanet_vault serve
+.venv/bin/claimthinking --vault examples/exoplanet_vault serve
 ```
 
 ## 5. Check that you really work offline
@@ -78,4 +98,6 @@ PYTHONPATH=src python3 -m claimthinking --vault examples/exoplanet_vault serve
 - **"Local AI: not reachable"**: start the Ollama app (or run `ollama serve`) and reload the page.
 - **The answer is very slow**: the model is too large for your memory. Pull a smaller one.
 - **Port 8765 is taken**: add `--port 8790` and open that port instead.
+- **A warning "urllib3 v2 only supports OpenSSL 1.1.1+" at start**: it appears with the Python 3.9 of
+  Apple's command line tools. The app still works; a Python from python.org or Homebrew avoids it.
 - Running it on a lab server, or with Docker: see [`DEPLOYMENT.md`](DEPLOYMENT.md).

@@ -2547,6 +2547,12 @@ details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
 .why-section.home-block { padding: 20px 24px; }
 .why-section .home-block-title { margin-bottom: 8px; }
 .why-section .why-lead { max-width: 72ch; font-size: var(--fs-4); margin: 0 0 12px; }
+/* Home: download and run it (public website only, CT-B91) */
+.run-local-block.home-block { padding: 20px 24px; }
+.run-local-block .home-block-title { margin-bottom: 8px; }
+.run-local-lead { max-width: 72ch; margin: 0 0 12px; line-height: 1.55; }
+.run-local-block .code-block { margin: 0 0 8px; }
+.run-local-note { max-width: 72ch; margin: 0 0 12px; font-size: var(--fs-2); }
 .scrolly-close.home-block { margin-top: 0; }
 .scrolly-close h2.home-block-title { margin-bottom: 6px; font-size: var(--fs-5); }
 .scrolly-stage { margin-bottom: 24px; }

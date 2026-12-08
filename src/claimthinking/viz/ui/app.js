@@ -384,6 +384,7 @@
 
     if (state.isSnapshot) {
       const demo = state.workspace.is_public_demo;
+      $("homeRunLocal").classList.remove("hidden"); // the local Studio already runs on this computer
       $("settingsHeading").textContent = "Settings";
       $("settingsIntro").classList.add("hidden");
       $("liveSettings").classList.add("hidden");
@@ -7333,6 +7334,14 @@
       updateLocalAiKey($("testLocalAiKeyBtn"), false);
     });
     $("removeLocalAiKeyBtn").addEventListener("click", (e) => updateLocalAiKey(e.currentTarget, true));
+    $("homeRunLocalCopy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("homeRunLocalCommands").textContent);
+        showToast("Commands copied. Paste them into a terminal.", "success");
+      } catch (_) {
+        showToast("Select the text and copy it manually.", "info");
+      }
+    });
     $("copyMcpConfigBtn").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText($("mcpConfigSnippet").textContent);
