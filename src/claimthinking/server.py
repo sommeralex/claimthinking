@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .replay import load_demo_replay
 from .ollama_http import accepts_local_key, current_key, ollama_request, set_local_key
 from .agents import (
     build_model_self_awareness,
@@ -167,6 +168,9 @@ def build_workspace_payload(
     payload = _assemble_workspace_payload(
         vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
     )
+    if include_copilot_sessions:
+        example_vault = Path(__file__).resolve().parents[2] / "examples" / "exoplanet_vault"
+        payload["home_replay"] = load_demo_replay(example_vault)
     if not include_copilot_sessions:
         vault_path = Path(vault_dir)
         roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]

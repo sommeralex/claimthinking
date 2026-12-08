@@ -1191,6 +1191,21 @@
 
 ---
 
+## 2026-12-08 — Replay preserves the recorded AI proposal and exposes the evidence behind the outcome
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `home`, `replay`, `CT-B93`, `provenance`, `committed-demo`
+- **User Prompt / Core Idea:** Continue from the replay and dossier handover, starting with the Home replay of the fictional analyst-subscription project.
+- **Synthesis & Architectural Implications:**
+  - The recorded prompt preserves H-101’s initial wording and test. Its only stored card already includes the later counter-evidence, so the first replay stage marks the test as pending and identifies that card as a reconstruction. H-102 uses its archived first version.
+  - The engine verifies the fictional quotes and counts the links recorded by researchers. The outcome for the AI proposal uses one renewal as an editorial comparison with C-104 and leaves P-003 pending.
+  - The Studio and static demo share the scene renderer. On wide screens the stage follows each story card’s top edge. On phones each graph follows its story card. Reduced motion opens the final scene with the supporting sources still available.
+  - The public build reads the replay from the same committed vault copy as the older demo. The artifact contains source pages and model provenance. Prompt and raw response stay in their original recording.
+- **Status / Linked Files:** CT-B93 `built_local`. [Replay builder](../scripts/build_replay.py), [replay regression tests](../tests/test_home_replay.py), [Studio](../src/claimthinking/viz/ui/app.js).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

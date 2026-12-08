@@ -569,6 +569,18 @@ if (snapshot) {
 } else if (runLocal.visible) {
   findings.push({ rule: "run-local", el: "Home download block", where: "home/390", detail: "the local Studio already runs on this computer; hide the download block" });
 }
+const replayFits = await evaluate(`(() => {
+  const replay = document.getElementById("homeReplay");
+  return replay.checkVisibility() && [...replay.querySelectorAll(".replay-inline .replay-node")].every((node) =>
+    node.getBoundingClientRect().height >= 38 && node.scrollHeight <= node.clientHeight + 1 &&
+    node.scrollWidth <= node.clientWidth + 1 && node.closest(".replay-graph").scrollWidth <=
+      node.closest(".replay-graph").clientWidth + 1
+  );
+})()`);
+if (!replayFits) findings.push({ rule: "replay-targets", el: "Replay graph", where: "home/390", detail: "every mobile node must fit its label, be at least 38px tall and stay inside the graph" });
+await evaluate(`document.querySelector(".replay-final")?.scrollIntoView({ block: "center" })`);
+await sleep(250);
+await shot("audit-home-replay-390");
 ws.close();
 proc.kill();
 

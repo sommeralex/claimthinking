@@ -233,6 +233,75 @@ const expect = async (label, expr) => {
   const ok = await evaluate(expr);
   if (!ok) problems.push(`[interaction] ${label}`);
 };
+where = "interaction/home-replay";
+await evaluate('location.hash = "#home"; document.documentElement.dataset.theme = "light"');
+await sleep(600);
+await expect("Home replay is below the first screen", `document.getElementById("homeReplay").getBoundingClientRect().top > innerHeight`);
+const scrollReplayStep = async (step) => {
+  await evaluate(`(() => {
+    const card = document.querySelector('[data-replay-step="${step}"]');
+    scrollTo({ top: scrollY + card.getBoundingClientRect().top - 86, behavior: "instant" });
+  })()`);
+  await sleep(350);
+};
+for (const step of [0, 1, 2, 3, 1]) {
+  await scrollReplayStep(step);
+  await expect(`Replay scroll selects step ${step + 1} from its top edge`, `document.getElementById("replaySticky").dataset.replayActive === "${step}"`);
+}
+await expect("The recorded AI step names the model, date and hardware", `(() => {
+  const panel = document.getElementById("replaySticky");
+  return ["Demo", "Fictional company", "AI synthesis", "qwen4:35b-a3b", "8 December 2026", "Apple M4 Pro"].every((word) => panel.textContent.includes(word));
+})()`);
+await shot("interaction-replay-ai");
+await scrollReplayStep(3);
+await evaluate(`document.querySelector('#replaySticky [data-replay-node="C-104"]').focus()`);
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", unmodifiedText: "\r", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 36 });
+await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 36 });
+await expect("A replay node is selectable with the keyboard and highlights the corresponding item", `(() => {
+  const panel = document.getElementById("replaySticky");
+  return panel.querySelector('[data-replay-node="C-104"]').getAttribute("aria-pressed") === "true" &&
+    panel.querySelector(".replay-selected-name").textContent.includes("Smaller discount");
+})()`);
+await shot("interaction-replay-result");
+await evaluate(`document.querySelector("#replaySticky [data-replay-open]").click()`);
+await expect("A selected quote opens word-for-word proof, page and fingerprint", `(() => {
+  const body = document.getElementById("modalBody");
+  return body.querySelector("blockquote")?.textContent.includes("discount of 6 percent") &&
+    body.textContent.includes("discount was 17 percent") && body.textContent.includes("page 2") &&
+    /[0-9a-f]{64}/.test(body.textContent);
+})()`);
+await evaluate(`document.querySelector('#modalBody [data-replay-document="demofreight_review2026"]')?.click()`);
+await expect("The source action opens the archived page", `document.querySelector("#modalBody .replay-paper h3")?.textContent === "Page 2"`);
+await evaluate(`document.querySelector('#modalBackdrop button[aria-label="Close"]').click()`);
+await evaluate(`document.documentElement.dataset.theme = "dark"`);
+await shot("dark-replay-result");
+await evaluate(`document.documentElement.dataset.theme = "light"`);
+for (const width of [320, 390, 720]) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: true });
+  await sleep(200);
+  await expect(`Replay fits at ${width}px, with all four inline graphs and their legends`, `(() => {
+    const cards = [...document.querySelectorAll(".replay-step")];
+    return cards.length === 4 && cards.every((card) =>
+      card.textContent.includes("Demo") && card.textContent.includes("Fictional company") &&
+      card.querySelector(".replay-legend").checkVisibility() && card.scrollWidth <= card.clientWidth + 1
+    ) && document.documentElement.scrollWidth <= innerWidth + 1;
+  })()`);
+}
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
+await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+await evaluate(`document.querySelector(".replay-final").scrollIntoView({ block: "center" })`);
+await sleep(350);
+await expect("Reduced motion shows the complete final result without intermediate stages", `(() => {
+  const visible = [...document.querySelectorAll(".replay-step")].filter((step) => step.checkVisibility());
+  return visible.length === 1 && visible[0].matches(".replay-final") &&
+    visible[0].querySelector(".replay-inline").checkVisibility() &&
+    visible[0].textContent.includes("contested") && visible[0].textContent.includes("refuted");
+})()`);
+await shot("interaction-replay-reduced-390");
+await send("Emulation.setEmulatedMedia", { features: [] });
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await evaluate(`window.scrollTo(0, 0)`);
+
 // Comparison table (owner, 2026-12-06): capability and Claimthinking stay in place while the
 // other tools scroll sideways, so our column is always visible next to each row.
 where = "interaction/comparison";

@@ -46,8 +46,19 @@ class VercelDemoBuildTest(unittest.TestCase):
             ["git", "ls-files", "--others", "--exclude-standard", "examples/exoplanet_vault"],
             cwd=ROOT, capture_output=True, text=True, check=True,
         ).stdout.split()
+        vault_content = json.dumps([value for key, value in self.payload.items() if key != "project_status"])
         for rel in untracked:
-            self.assertNotIn(Path(rel).stem, self.html, f"untracked file leaked into the public demo: {rel}")
+            self.assertNotIn(Path(rel).stem, vault_content, f"untracked file leaked into the public demo: {rel}")
+
+    def test_only_the_committed_replay_is_published(self):
+        from claimthinking.replay import REPLAY_PATH
+
+        tracked = subprocess.run(
+            ["git", "show", f"HEAD:examples/exoplanet_vault/{REPLAY_PATH.as_posix()}"],
+            cwd=ROOT, capture_output=True, text=True,
+        )
+        self.assertEqual(self.payload["home_replay"], json.loads(tracked.stdout) if tracked.returncode == 0 else None)
+        self.assertNotIn("raw_answer", self.payload["home_replay"] or {})
 
     def test_no_local_working_tree_state(self):
         git = self.payload["project_status"]["git"]

@@ -2520,6 +2520,106 @@ details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
 .why-section.home-block { padding: 20px 24px; }
 .why-section .home-block-title { margin-bottom: 8px; }
 .why-section .why-lead { max-width: 72ch; font-size: var(--fs-4); margin: 0 0 12px; }
+/* Home replay. The same scene is a sticky graphic on wide screens and follows its text on phones. */
+.replay-story {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.replay-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-bottom: 240px; }
+.replay-step {
+  display: grid;
+  align-content: center;
+  min-height: 220px;
+  margin: 0;
+  gap: var(--space-2);
+}
+.replay-step.is-active { border-color: var(--accent); }
+.replay-step h3, .replay-step p, .replay-stage p { margin: 0; }
+.replay-step h3 { font-size: var(--fs-4); }
+.replay-step-label, .replay-panel-meta, .replay-run-line, .replay-legend {
+  color: var(--muted);
+  font-size: var(--fs-2);
+}
+.replay-sticky { position: sticky; top: 86px; }
+.replay-stage { margin: 0; max-height: calc(100dvh - 106px); overflow: auto; }
+.replay-inline { display: none; }
+.replay-panel-meta, .replay-legend, .replay-selection {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.replay-stage .replay-run-line, .replay-inline .replay-run-line { margin-top: var(--space-2); }
+.replay-graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --replay-gap: clamp(var(--space-5), 9vw, calc(var(--space-7) * 2));
+  gap: var(--replay-gap);
+  margin: var(--space-3) 0;
+}
+.replay-edges {
+  position: absolute;
+  top: 0;
+  left: calc((100% - var(--replay-gap)) / 2);
+  width: var(--replay-gap);
+  height: 100%;
+  pointer-events: none;
+}
+.replay-link { stroke-width: 2; }
+.replay-link.contradicts, .replay-key.contradicts::before { stroke: var(--bad); color: var(--bad); stroke-dasharray: 4 3; }
+.replay-link.supports, .replay-key.supports::before { stroke: var(--accent); color: var(--accent); }
+.replay-key::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 20px;
+  margin-right: var(--space-2);
+  border-top: 2px solid currentColor;
+}
+.replay-key.contradicts::before { border-top-style: dashed; }
+.replay-nodes { position: relative; display: grid; align-content: start; gap: 4px; }
+.replay-node.btn {
+  display: grid;
+  align-content: center;
+  gap: 0;
+  height: calc(var(--space-7) - var(--space-1));
+  padding: 0 var(--space-2);
+  background: var(--bg-surface);
+  font-size: var(--fs-2);
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.replay-node[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.replay-node-status { color: var(--muted); font-size: var(--fs-1); text-transform: capitalize; }
+.replay-node-status[data-status="refuted"] { color: var(--bad); }
+.replay-selection, .replay-details { margin-top: var(--space-3); }
+.replay-selection[hidden] { display: none; }
+.replay-selected-name { flex: 1 1 160px; }
+.replay-details > summary { min-height: var(--control-h); align-content: center; overflow-wrap: anywhere; }
+.replay-detail-body { padding: var(--space-2) var(--space-3) var(--space-3); overflow-wrap: anywhere; }
+.replay-detail-body p + p { margin-top: var(--space-2); }
+.replay-source { overflow-wrap: anywhere; }
+.replay-source dt { font-weight: 600; }
+.replay-source dd { margin: 0 0 var(--space-2); }
+.replay-source h3 { font-size: var(--fs-3); }
+.replay-source button { white-space: normal; margin: var(--space-1); }
+@media (max-width: 850px), (prefers-reduced-motion: reduce) {
+  .replay-story { grid-template-columns: minmax(0, 1fr); }
+  .replay-steps { padding-bottom: 0; }
+  .replay-step { min-height: 0; }
+  .replay-sticky, .replay-inline .replay-panel-meta { display: none; }
+  .replay-inline { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .replay-step:not(.replay-final) { display: none; }
+}
+
 /* Home: download and run it (public website only, CT-B91) */
 .run-local-block.home-block { padding: 20px 24px; }
 .run-local-block .home-block-title { margin-bottom: 8px; }

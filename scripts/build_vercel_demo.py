@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from claimthinking.replay import load_demo_replay  # noqa: E402
 from claimthinking.server import build_workspace_payload  # noqa: E402
 from claimthinking.viz.exporter import render_standalone_html  # noqa: E402
 
@@ -69,6 +70,7 @@ def build(vault_dir: Path, out_dir: Path) -> int:
     # Strip host-specific filesystem path before publishing public static demo
     payload["vault_root"] = "examples/exoplanet_vault (Public Static Demo)"
     payload["is_public_demo"] = True
+    payload["home_replay"] = load_demo_replay(vault_dir)
     client_port = os.environ.get("CLAIMTHINKING_DEMO_CLIENT_PORT", "")
     if client_port:
         if not client_port.isascii() or not client_port.isdecimal() or len(client_port) > 5 or not 1 <= int(client_port) <= 65535:
