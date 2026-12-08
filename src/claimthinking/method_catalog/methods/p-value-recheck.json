@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "planned",
   "step": "check",
+  "task": "numbers",
   "purpose": "Recomputes the p-value from the test statistic and degrees of freedom a paper reports, and flags a p-value that does not match.",
   "when_to_use": "When a quote reports a test result such as t(28) = 2.10, p = .045.",
   "source": "Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S., & Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985-2013). Behavior Research Methods, 48(4), 1205-1226.",

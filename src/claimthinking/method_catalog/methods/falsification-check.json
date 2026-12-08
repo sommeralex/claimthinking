@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "check",
+  "task": "state",
   "purpose": "Finds hypotheses that do not say what would prove them wrong.",
   "when_to_use": "Always. An idea that nothing could refute cannot be tested.",
   "source": "Popper, K. (1959). The Logic of Scientific Discovery. Hutchinson.",

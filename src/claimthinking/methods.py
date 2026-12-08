@@ -25,6 +25,7 @@ from .linter import lint_vault
 from .models import ApprovalStatus, HypothesisStatus, VerificationStatus
 
 CATALOG_DIR = Path(__file__).resolve().parent / "method_catalog" / "methods"
+TASKS_FILE = CATALOG_DIR.parent / "tasks.json"
 DEMO_VAULTS_DIR = Path(__file__).resolve().parents[2] / "examples"
 
 KINDS = ("runs_by_itself", "guided", "overview")
@@ -40,8 +41,9 @@ NEXT_STEP_ACTIONS = (
     "show_findings",
     "new_rival_hypothesis",
 )
+TASK_FIELDS = ("id", "name", "short", "purpose")
 REQUIRED_FIELDS = (
-    "id", "name", "short", "kind", "status", "step", "purpose", "when_to_use", "source",
+    "id", "name", "short", "kind", "status", "step", "task", "purpose", "when_to_use", "source",
     "feeds_into", "trigger", "fires_when", "next_step", "feature",
 )
 
@@ -470,9 +472,25 @@ TRIGGERS: Dict[str, Callable[[_Facts], List[Firing]]] = {
 # --------------------------------------------------------------------------- catalogue
 
 
-def load_catalog(directory: Optional[Path] = None) -> List[Dict[str, Any]]:
+def load_tasks(path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """The research tasks that group the methods (the hubs of the catalogue map), in reading order."""
+    path = path or TASKS_FILE
+    tasks = json.loads(path.read_text(encoding="utf-8"))
+    seen = set()
+    for t in tasks:
+        missing = [k for k in TASK_FIELDS if not t.get(k)]
+        if missing:
+            raise ValueError(f"{path.name}: task {t.get('id')!r} misses fields {missing}")
+        if t["id"] in seen:
+            raise ValueError(f"{path.name}: task '{t['id']}' is listed twice")
+        seen.add(t["id"])
+    return tasks
+
+
+def load_catalog(directory: Optional[Path] = None, tasks: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Read and validate the method definitions. Raises ValueError on any broken definition."""
     directory = directory or CATALOG_DIR
+    task_ids = [t["id"] for t in (tasks if tasks is not None else load_tasks())]
     methods = []
     for path in sorted(directory.glob("*.json")):
         m = json.loads(path.read_text(encoding="utf-8"))
@@ -487,6 +505,8 @@ def load_catalog(directory: Optional[Path] = None) -> List[Dict[str, Any]]:
             raise ValueError(f"{path.name}: unknown status '{m['status']}'")
         if m["step"] not in STEPS:
             raise ValueError(f"{path.name}: unknown step '{m['step']}'")
+        if m["task"] not in task_ids:
+            raise ValueError(f"{path.name}: unknown task '{m['task']}' (one of {task_ids})")
         if m["trigger"] not in TRIGGERS:
             raise ValueError(f"{path.name}: unknown trigger '{m['trigger']}' (every method needs one)")
         if (m.get("next_step") or {}).get("action") not in NEXT_STEP_ACTIONS:
@@ -498,6 +518,9 @@ def load_catalog(directory: Optional[Path] = None) -> List[Dict[str, Any]]:
         unknown = [t for t in m["feeds_into"] if t not in ids]
         if unknown:
             raise ValueError(f"{m['id']}: feeds_into unknown methods {unknown}")
+    empty = [t for t in task_ids if not any(m["task"] == t for m in methods)]
+    if empty:
+        raise ValueError(f"tasks without any method: {empty}")
     _assert_no_cycle(methods)
     return methods
 
@@ -539,6 +562,7 @@ def evaluate_methods(vault: ResearchVault, catalog: Optional[List[Dict[str, Any]
     return {
         "methods": methods,
         "edges": edges,
+        "tasks": task_groups(catalog),
         "summary": {
             "total": len(methods),
             "fired": len(fired),
@@ -547,6 +571,15 @@ def evaluate_methods(vault: ResearchVault, catalog: Optional[List[Dict[str, Any]
             "claims": len(vault.claims),
         },
     }
+
+
+def task_groups(catalog: List[Dict[str, Any]], tasks: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """Each research task with the ids of its methods, sorted by id (the hubs of the catalogue map)."""
+    tasks = tasks if tasks is not None else load_tasks()
+    return [
+        {**t, "methods": sorted(m["id"] for m in catalog if m["task"] == t["id"])}
+        for t in tasks
+    ]
 
 
 def firing_counts(vault_dirs: Sequence[Path], catalog: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:

@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "check",
+  "task": "numbers",
   "purpose": "Checks that every accepted quote appears word for word on its cited page of an archived document.",
   "when_to_use": "Always. Only quotes found on their page count as evidence anywhere in the app.",
   "source": "Claimthinking's own quote verifier (deterministic text match on the archived page).",

@@ -4155,6 +4155,9 @@
   };
   const METHOD_NODE = 17; // half the side of a square, radius of a circle: a 34 px target
   const METHOD_VERTICAL_BELOW = 600; // narrower than this, layers become rows
+  const HUB_R = 22; // a research task's circle: a 44 px target
+  const HUB_RING = 90; // distance from a task's circle to its methods
+  const HUB_CELL_MIN = 248; // narrowest cell that holds one task with five methods and their labels
 
   const methodMapData = () => (state.workspace && state.workspace.methods) || null;
   function methodMode() {
@@ -4246,7 +4249,11 @@
     }
     const methods = data.methods;
     const byId = new Map(methods.map((m) => [m.id, m]));
-    if (state.methodSelected && !byId.has(state.methodSelected)) state.methodSelected = null;
+    // "All methods" groups the methods by research task (one hub per task); "This project" keeps the
+    // flow from one method to the next, because there the order is the message.
+    const hubMode = mode === "catalogue" && (data.tasks || []).length > 0;
+    const sel0 = state.methodSelected;
+    if (sel0 && !byId.has(sel0) && !(hubMode && methodTaskOf(sel0))) state.methodSelected = null;
     const nSelf = methods.filter((m) => m.kind === "runs_by_itself").length;
     const nGuided = methods.filter((m) => m.kind === "guided").length;
     const nPlanned = methods.filter((m) => m.status === "planned").length;
@@ -4256,7 +4263,7 @@
     // Planned methods are not counted as firing: they cannot run yet, they would only apply.
     summary.textContent = mode === "project"
       ? `${builtFired} of ${built.length} built methods fire for this project.${plannedFired ? ` ${plannedFired} planned ${plannedFired === 1 ? "method" : "methods"} would also apply.` : ""}`
-      : `${methods.length} methods: ${nSelf} run by themselves, ${nGuided} are guided (${nPlanned} planned).`;
+      : `${methods.length} methods${hubMode ? ` for ${data.tasks.length} research tasks` : ""}: ${nSelf} run by themselves, ${nGuided} are guided (${nPlanned} planned).`;
     renderMethodLegend(mode);
     renderMethodInspector();
 
@@ -4266,6 +4273,7 @@
     if (!width) return;
     const vertical = width < METHOD_VERTICAL_BELOW;
     svg.classList.toggle("is-vertical", vertical);
+    if (hubMode) { renderMethodHubs(svg, data, width, vertical); return; }
 
     const { cols, rows } = methodLayout(methods, data.edges || []);
     const S = METHOD_NODE;
@@ -4331,25 +4339,174 @@
 
     methods.forEach((m) => {
       const p = at.get(m.id);
-      if (!p) return;
-      const square = m.kind === "runs_by_itself";
-      const fired = mode === "project" && m.fired;
-      const planned = m.status === "planned";
-      const cls = `graph-node method-node${square ? " is-square" : " is-round"}${fired ? " is-fired" : ""}${planned ? " is-planned" : ""}${m.id === sel ? " is-selected" : ""}${near.has(m.id) ? " is-near" : ""}`;
-      markup += `<g class="${cls}" data-method-id="${esc(m.id)}" tabindex="0" role="button" aria-pressed="${m.id === sel}" aria-label="${esc(methodNodeLabel(m, mode))}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">`;
-      markup += `<title>${esc(`${m.name}: ${m.purpose}`)}</title>`;
-      markup += square
-        ? `<rect class="gn-halo" x="${-S - 7}" y="${-S - 7}" width="${2 * S + 14}" height="${2 * S + 14}" rx="12" /><rect class="mm-shape" x="${-S}" y="${-S}" width="${2 * S}" height="${2 * S}" rx="8" />`
-        : `<circle class="gn-halo" r="${S + 7}" /><circle class="mm-shape" r="${S}" />`;
-      if (fired) markup += `<text class="mm-count" y="4.5" text-anchor="middle">${m.fire_count > 99 ? "99+" : m.fire_count}</text>`;
-      const lines = labelLines.get(m.id);
-      lines.forEach((ln, i) => {
-        markup += `<text class="gn-label" y="${(S + 14 + i * 13).toFixed(1)}" text-anchor="middle">${esc(ln)}</text>`;
-      });
-      if (planned) markup += `<text class="mm-planned" y="${(S + 14 + lines.length * 13).toFixed(1)}" text-anchor="middle">Planned</text>`;
-      markup += `</g>`;
+      if (p) markup += methodNodeMarkup(m, p, labelLines.get(m.id), mode, sel, near);
     });
     svg.innerHTML = markup;
+  }
+
+  // A selected research task is stored as "task:<id>", so one selection serves methods and tasks.
+  function methodTaskOf(key) {
+    const data = methodMapData();
+    if (!data || !key || !key.startsWith("task:")) return null;
+    return (data.tasks || []).find((t) => `task:${t.id}` === key) || null;
+  }
+
+  // Hub layout (like Peacethinking's CORA core graph): one circle per research task with its methods
+  // around it at fixed angles, starting at the top, in id order. Same catalogue, same picture.
+  // Wide: tasks in a grid of two or three cells. Narrow: one task per row, its methods in rows of
+  // three below. Every label is wrapped to the room it has, so nothing leaves the map.
+  function methodHubLayout(tasks, width, vertical) {
+    const S = METHOD_NODE;
+    const pad = 12;
+    const at = new Map();
+    const hubs = new Map();
+    const maxChars = new Map();
+    const maxLines = new Map();
+    const LABEL_BELOW = S + 14 + 4 * 13; // up to three label lines plus "Planned"
+    let height;
+    if (!vertical) {
+      const cols = Math.max(1, Math.min(3, Math.floor((width - 2 * pad) / HUB_CELL_MIN)));
+      const cellW = (width - 2 * pad) / cols;
+      const CAPTION = 24;
+      const above = HUB_RING + S + 8;
+      const cellH = CAPTION + above + HUB_RING + LABEL_BELOW + 16;
+      tasks.forEach((t, i) => {
+        const top = pad + Math.floor(i / cols) * cellH;
+        const hub = { x: pad + cellW * ((i % cols) + 0.5), y: top + CAPTION + above };
+        hub.caption = { x: 0, y: top + 14 - hub.y, anchor: "middle", lines: wrapWords(t.name, Math.floor((cellW - 12) / 7.2), 1) };
+        hubs.set(t.id, hub);
+        const n = t.methods.length;
+        const angles = n === 1 ? [180] : n === 2 ? [270, 90] : t.methods.map((_, k) => (360 * k) / n);
+        const chord = n >= 3 ? 2 * HUB_RING * Math.sin(Math.PI / n) : 2 * HUB_RING;
+        t.methods.forEach((id, k) => {
+          const a = (angles[k] * Math.PI) / 180;
+          const dx = HUB_RING * Math.sin(a);
+          at.set(id, { x: hub.x + dx, y: hub.y - HUB_RING * Math.cos(a) });
+          // A label is as wide as the gap to its neighbours and, at the sides, to the cell's edge.
+          const room = Math.min(chord - 12, 96, 2 * (cellW / 2 - Math.abs(dx)) - 6);
+          maxChars.set(id, Math.max(8, Math.floor(room / 6.2)));
+          maxLines.set(id, Math.abs(dx) < 12 && angles[k] < 90 ? 2 : 3); // above the circle: room for two
+        });
+      });
+      height = Math.round(pad + Math.ceil(tasks.length / cols) * cellH);
+    } else {
+      const PER_ROW = 3;
+      const cellW = (width - 2 * pad) / PER_ROW;
+      const ROW_H = S + LABEL_BELOW + 12;
+      let top = pad;
+      tasks.forEach((t) => {
+        const hub = { x: pad + HUB_R + 2, y: top + HUB_R + 2 };
+        const captionX = HUB_R + 10;
+        hub.caption = { x: captionX, y: 5, anchor: "start", lines: wrapWords(t.name, Math.floor((width - pad - hub.x - captionX) / 7.2), 2) };
+        if (hub.caption.lines.length > 1) hub.caption.y = -2;
+        hubs.set(t.id, hub);
+        t.methods.forEach((id) => maxChars.set(id, Math.max(8, Math.floor((cellW - 8) / 6.2))));
+        let y = hub.y + HUB_R + 16 + S;
+        for (let r = 0; r < t.methods.length; r += PER_ROW) {
+          t.methods.slice(r, r + PER_ROW).forEach((id, i) => at.set(id, { x: pad + cellW * (i + 0.5), y }));
+          y += ROW_H;
+        }
+        top = y - ROW_H + LABEL_BELOW + 18;
+      });
+      height = Math.round(top);
+    }
+    return { at, hubs, maxChars, maxLines, height };
+  }
+
+  function renderMethodHubs(svg, data, width, vertical) {
+    const S = METHOD_NODE;
+    const tasks = data.tasks;
+    const byId = new Map(data.methods.map((m) => [m.id, m]));
+    const { at, hubs, maxChars, maxLines, height } = methodHubLayout(tasks, width, vertical);
+    const lines = new Map(data.methods.map((m) => [m.id, wrapWords(m.short, maxChars.get(m.id) || 12, maxLines.get(m.id) || 3)]));
+    svg.setAttribute("height", String(height));
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+    const sel = state.methodSelected;
+    const selTask = methodTaskOf(sel);
+    const near = new Set(sel ? [sel] : []);
+    if (selTask) selTask.methods.forEach((id) => near.add(id));
+    if (byId.has(sel)) {
+      near.add(`task:${byId.get(sel).task}`);
+      (data.edges || []).forEach((e) => {
+        if (e.source === sel) near.add(e.target);
+        if (e.target === sel) near.add(e.source);
+      });
+    }
+    svg.classList.toggle("has-selection", Boolean(sel));
+
+    let markup = `<defs><marker id="mm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mm-arrow-head" d="M 0 1 L 10 5 L 0 9 z" /></marker>
+      <marker id="mm-arrow-near" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mm-arrow-head is-near" d="M 0 1 L 10 5 L 0 9 z" /></marker></defs>`;
+    // Spokes: a task and its methods (wide layout only; narrow rows are grouped by their place).
+    if (!vertical) {
+      tasks.forEach((t) => {
+        const h = hubs.get(t.id);
+        t.methods.forEach((id) => {
+          const p = at.get(id);
+          const dx = p.x - h.x, dy = p.y - h.y, len = Math.hypot(dx, dy) || 1;
+          const isNear = Boolean(sel) && (sel === `task:${t.id}` || sel === id);
+          // A method straight above its task has its label on the spoke: stop the spoke below it.
+          const m = byId.get(id);
+          const labelH = 14 + (lines.get(id).length + (m.status === "planned" ? 1 : 0)) * 13 - 6;
+          const endGap = Math.abs(dx) < 12 && dy < 0 ? S + labelH : S + 3;
+          if (len - endGap < HUB_R + 6) return; // the label fills the gap to the task's circle
+          markup += `<line class="mm-spoke${isNear ? " is-near" : ""}" x1="${(h.x + (dx / len) * (HUB_R + 2)).toFixed(1)}" y1="${(h.y + (dy / len) * (HUB_R + 2)).toFixed(1)}" x2="${(p.x - (dx / len) * endGap).toFixed(1)}" y2="${(p.y - (dy / len) * endGap).toFixed(1)}" />`;
+        });
+      });
+    }
+    // "Feeds into" only for the selected method: drawn for all 22 methods, the curves cross the whole
+    // map and hide the groups. The card lists them too ("Feeds into", "Fed by").
+    (data.edges || []).forEach((e) => {
+      const a = at.get(e.source), b = at.get(e.target);
+      if (!a || !b || !sel || (e.source !== sel && e.target !== sel)) return;
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const sx = a.x + ux * (S + 3), sy = a.y + uy * (S + 3);
+      const tx = b.x - ux * (S + 5), ty = b.y - uy * (S + 5);
+      const bend = Math.min(60, len * 0.18);
+      const cx = (sx + tx) / 2 - uy * bend, cy = (sy + ty) / 2 + ux * bend;
+      markup += `<path class="mm-edge is-near" d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)}" marker-end="url(#mm-arrow-near)"><title>${esc(`${byId.get(e.source).short} feeds into ${byId.get(e.target).short}`)}</title></path>`;
+    });
+    // Each task's circle first, then its methods, so the keyboard walks task by task.
+    tasks.forEach((t) => {
+      const h = hubs.get(t.id);
+      const key = `task:${t.id}`;
+      const nPlanned = t.methods.filter((id) => byId.get(id).status === "planned").length;
+      const label = `Research task: ${t.name}, ${t.methods.length} ${t.methods.length === 1 ? "method" : "methods"}${nPlanned ? `, ${nPlanned} planned` : ""}`;
+      markup += `<g class="graph-node method-node is-hub${key === sel ? " is-selected" : ""}${near.has(key) ? " is-near" : ""}" data-method-id="${esc(key)}" tabindex="0" role="button" aria-pressed="${key === sel}" aria-label="${esc(label)}" transform="translate(${h.x.toFixed(1)}, ${h.y.toFixed(1)})">`;
+      markup += `<title>${esc(`${t.name}: ${t.purpose}`)}</title>`;
+      markup += `<circle class="gn-halo" r="${HUB_R + 7}" /><circle class="mm-shape mm-hub-shape" r="${HUB_R}" />`;
+      markup += `<text class="mm-hub-count" y="4.5" text-anchor="middle">${t.methods.length}</text>`;
+      h.caption.lines.forEach((ln, i) => {
+        markup += `<text class="mm-hub-caption" x="${h.caption.x}" y="${(h.caption.y + i * 15).toFixed(1)}" text-anchor="${h.caption.anchor}">${esc(ln)}</text>`;
+      });
+      markup += `</g>`;
+      t.methods.forEach((id) => {
+        const m = byId.get(id);
+        if (m) markup += methodNodeMarkup(m, at.get(id), lines.get(id), "catalogue", sel, near);
+      });
+    });
+    svg.innerHTML = markup;
+  }
+
+  // One method node: square = runs by itself, circle = guided; filled with its count when it fires.
+  function methodNodeMarkup(m, p, lines, mode, sel, near) {
+    const S = METHOD_NODE;
+    const square = m.kind === "runs_by_itself";
+    const fired = mode === "project" && m.fired;
+    const planned = m.status === "planned";
+    const cls = `graph-node method-node${square ? " is-square" : " is-round"}${fired ? " is-fired" : ""}${planned ? " is-planned" : ""}${m.id === sel ? " is-selected" : ""}${near.has(m.id) ? " is-near" : ""}`;
+    let markup = `<g class="${cls}" data-method-id="${esc(m.id)}" tabindex="0" role="button" aria-pressed="${m.id === sel}" aria-label="${esc(methodNodeLabel(m, mode))}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">`;
+    markup += `<title>${esc(`${m.name}: ${m.purpose}`)}</title>`;
+    markup += square
+      ? `<rect class="gn-halo" x="${-S - 7}" y="${-S - 7}" width="${2 * S + 14}" height="${2 * S + 14}" rx="12" /><rect class="mm-shape" x="${-S}" y="${-S}" width="${2 * S}" height="${2 * S}" rx="8" />`
+      : `<circle class="gn-halo" r="${S + 7}" /><circle class="mm-shape" r="${S}" />`;
+    if (fired) markup += `<text class="mm-count" y="4.5" text-anchor="middle">${m.fire_count > 99 ? "99+" : m.fire_count}</text>`;
+    lines.forEach((ln, i) => {
+      markup += `<text class="gn-label" y="${(S + 14 + i * 13).toFixed(1)}" text-anchor="middle">${esc(ln)}</text>`;
+    });
+    if (planned) markup += `<text class="mm-planned" y="${(S + 14 + lines.length * 13).toFixed(1)}" text-anchor="middle">Planned</text>`;
+    return markup + `</g>`;
   }
 
   function renderMethodLegend(mode) {
@@ -4357,15 +4514,17 @@
     const icon = (inner) => `<svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">${inner}</svg>`;
     const sq = (cls) => icon(`<rect class="mm-shape" x="-8" y="-8" width="16" height="16" rx="4" />`).replace("<svg", `<svg class="method-leg ${cls}"`);
     const ci = (cls) => icon(`<circle class="mm-shape" r="8" />`).replace("<svg", `<svg class="method-leg ${cls}"`);
+    const hubs = mode === "catalogue" && ((methodMapData() || {}).tasks || []).length > 0;
     box.innerHTML = `<div class="legend-row">
+      ${hubs ? `<span class="leg-item">${icon(`<circle class="mm-shape mm-hub-shape" r="9" />`)}<span>Large circle: a research task, with the number of methods around it that help with it</span></span>` : ""}
       <span class="leg-item">${sq("")}<span class="term" data-term="selfrun">Runs by itself</span></span>
       <span class="leg-item">${ci("")}<span class="term" data-term="guided">Guided</span></span>
       ${mode === "project" ? `<span class="leg-item">${ci("is-fired")}<span>Filled, with a count: <span class="term" data-term="fires">fires</span> for this project</span></span>` : ""}
       <span class="leg-item">${ci("is-planned")}<span>Dashed: planned, not built yet</span></span>
-      <span class="leg-item"><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line class="mm-edge" x1="1" y1="5" x2="22" y2="5" /><path class="mm-arrow-head" d="M21 1.5 L27 5 L21 8.5 z" /></svg><span>Feeds into</span></span>
+      <span class="leg-item"><svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><line class="mm-edge" x1="1" y1="5" x2="22" y2="5" /><path class="mm-arrow-head" d="M21 1.5 L27 5 L21 8.5 z" /></svg><span>Feeds into${hubs ? " (shown for the method you select)" : ""}</span></span>
       <span class="leg-item">${icon(`<circle class="gn-legend-halo" r="9" /><circle class="mm-shape" r="5" />`)}<span>Blue halo: what you selected</span></span>
     </div>
-    <p class="muted legend-hint">Click a method to see its card. Click empty space or press Esc to see the whole map again.</p>`;
+    <p class="muted legend-hint">Click a ${hubs ? "task or a method" : "method"} to see its card. Click empty space or press Esc to see the whole map again.</p>`;
   }
 
   const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -4401,10 +4560,12 @@
     else badge = `<span class="badge badge-muted">Built</span>`;
     const demo = data.demo && data.demo.counts && data.demo.counts[m.id];
     const demoWord = data.demo && data.demo.vaults && data.demo.vaults.length > 1 ? "Demo projects" : "Demo project";
+    const task = (data.tasks || []).find((t) => t.id === m.task);
     const glossary = m.term && GLOSSARY[m.term] ? `<dt>Key word</dt><dd><span class="term" data-term="${esc(m.term)}">${esc(GLOSSARY[m.term][0])}</span></dd>` : "";
     const facts = `<dl class="fact-list">
         <dt>Kind</dt><dd><span class="term" data-term="${esc(kind.term)}">${esc(kind.title)}</span></dd>
         <dt>Research step</dt><dd>${esc(METHOD_STEP_WORDS[m.step] || m.step)}</dd>
+        ${task ? `<dt>Helps with</dt><dd>${mode === "catalogue" ? `<button type="button" class="link-btn" data-method-select="task:${esc(task.id)}">${esc(task.name)}</button>` : esc(task.name)}</dd>` : ""}
         ${glossary}
         <dt>Source</dt><dd>${esc(m.source)}${m.source_checked ? "" : ` <span class="muted">(reference not yet checked against the original)</span>`}</dd>
         <dt>Roadmap item</dt><dd><button type="button" class="link-btn" data-goto-view="project" title="Open the roadmap, where this item is listed">${esc(m.feature)}</button></dd>
@@ -4442,17 +4603,35 @@
       </div>`;
   }
 
+  function methodTaskCardHtml(t, data) {
+    const byId = new Map(data.methods.map((m) => [m.id, m]));
+    const nPlanned = t.methods.filter((id) => (byId.get(id) || {}).status === "planned").length;
+    const chips = t.methods.map((id) => `<button type="button" class="chip-link" data-method-select="${esc(id)}">${esc((byId.get(id) || { short: id }).short)}</button>`).join(" ");
+    return `<div class="method-card" data-method-card="task:${esc(t.id)}">
+        <span class="badge badge-muted">Research task</span>
+        <h3>${esc(t.name)}</h3>
+        <p class="muted">${esc(t.purpose)}</p>
+        <div class="section-label">Methods for this task</div>
+        <div class="method-chips">${chips}</div>
+        <p class="muted">${t.methods.length - nPlanned} built${nPlanned ? `, ${nPlanned} planned` : ""}. Click a method to see when it helps.</p>
+      </div>`;
+  }
+
   function renderMethodInspector() {
     const data = methodMapData();
     const m = data && state.methodSelected ? data.methods.find((x) => x.id === state.methodSelected) : null;
+    const t = !m && methodMode() === "catalogue" ? methodTaskOf(state.methodSelected) : null;
     const box = $("methodInspectorContent");
-    $("methodInspectorEmpty").classList.toggle("hidden", Boolean(m));
-    box.classList.toggle("hidden", !m);
-    if (!m) { box.innerHTML = ""; return; }
-    box.innerHTML = methodCardHtml(m, methodMode(), data);
+    $("methodInspectorEmpty").classList.toggle("hidden", Boolean(m || t));
+    $("methodInspectorHint").textContent = methodMode() === "catalogue"
+      ? "Click a research task or a method on the map to see what it is for and when it helps."
+      : "Click a method on the map to see what it does and why it fired for this project, or what would make it fire.";
+    box.classList.toggle("hidden", !(m || t));
+    if (!m && !t) { box.innerHTML = ""; return; }
+    box.innerHTML = m ? methodCardHtml(m, methodMode(), data) : methodTaskCardHtml(t, data);
     box.querySelectorAll("[data-method-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.methodClaim)));
     box.querySelectorAll("[data-method-select]").forEach((b) => b.addEventListener("click", () => selectMethod(b.dataset.methodSelect)));
-    const next = box.querySelector("[data-method-next]");
+    const next = m && box.querySelector("[data-method-next]");
     if (next) next.addEventListener("click", () => runMethodNextStep(m));
   }
 

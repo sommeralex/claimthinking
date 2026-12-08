@@ -5,6 +5,7 @@
   "kind": "runs_by_itself",
   "status": "built",
   "step": "hypotheses",
+  "task": "compare",
   "purpose": "Ranks hypotheses that answer the same question by how much checked evidence contradicts them.",
   "when_to_use": "When two or more hypotheses try to answer the same question.",
   "source": "Heuer, R. J. (1999). Psychology of Intelligence Analysis, chapter 8. CIA Center for the Study of Intelligence.",

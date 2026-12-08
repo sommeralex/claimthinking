@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "built",
   "step": "hypotheses",
+  "task": "state",
   "purpose": "You write the observation that would prove the hypothesis wrong, with something measurable and a threshold.",
   "when_to_use": "For every new hypothesis, before you look for support.",
   "source": "Popper, K. (1959). The Logic of Scientific Discovery. Hutchinson.",

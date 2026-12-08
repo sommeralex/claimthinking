@@ -1098,6 +1098,22 @@
 
 ---
 
+## 2026-12-07 — Method map next: group by research task like the CORA core graph, then the number checks, then an animation from real results
+
+- **Date:** 2026-12-07
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `method-map`, `visualization`, `owner-decision`, `cora`, `CT-B85`
+- **User Prompt / Core Idea:** The owner likes the CORA core graph of Peacethinking (one hub per topic with its items around it) and wants the method map to read the same way. Order chosen (option A, by impact for researchers, AGENTS.md §6.1): (1) group methods by research task and draw the catalogue mode as hubs; (2) build the two planned number checks, p-value recheck and GRIM test; (3) an animation that shows methods lighting up.
+- **Synthesis & Architectural Implications:**
+  - **Hubs only in the catalogue mode.** "All methods" answers "what can I do for this task?", so grouping by task fits. "This project" keeps the flow layout, because there the order (what feeds into what) is the message.
+  - **Copy the idea, not the code.** Peacethinking draws CORA with React Flow and framer-motion; Claimthinking is plain JS and SVG without a build step, so the hub layout is rebuilt with deterministic angles (methods sorted by id), never a force simulation that moves between visits.
+  - **Hubs are nodes too** (AGENTS.md §4.6): focusable, with a card that names the task and lists its methods.
+  - **The animation must come from the engine.** Every lit node must match a real trigger result on staged copies of the demo vault; a hand-made sequence would show firings that never happen. In the Studio there is no permanent animation (§4.1), only a one-time glow for methods that newly fire after "Run Checks Again".
+  - **Constraint kept:** every method needs a trigger from project facts. Overview-only entries stay rejected (option C), so the hubs do not turn the map into an encyclopedia.
+- **Status / Linked Files:** `planned` → step 1 starts on `feat/ct-b85-task-hubs`; CT-B85, coordinate step 3 with CT-B90. Reference (read only): Peacethinking `app/[locale]/cora-core/`.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

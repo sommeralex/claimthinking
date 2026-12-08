@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "planned",
   "step": "hypotheses",
+  "task": "compare",
   "purpose": "You estimate in plain numbers how likely each quote would be if each hypothesis were true, and update your belief.",
   "when_to_use": "When a quote speaks for one competing hypothesis and against another, so it can tell them apart.",
   "source": "Fairfield, T., & Charman, A. E. (2022). Social Inquiry and Bayesian Inference. Cambridge University Press.",

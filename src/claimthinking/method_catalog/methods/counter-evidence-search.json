@@ -5,6 +5,7 @@
   "kind": "guided",
   "status": "built",
   "step": "collect",
+  "task": "test",
   "purpose": "You search your documents for what would speak against the hypothesis, then record that you searched.",
   "when_to_use": "For every hypothesis you want to call more than untested.",
   "source": "Platt, J. R. (1964). Strong inference. Science, 146(3642), 347-353.",

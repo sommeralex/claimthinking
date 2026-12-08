@@ -593,6 +593,12 @@ path.gn-note { fill: #ddd6fe; stroke: #4c1d95; stroke-width: 1.4; }
 .mm-planned { fill: var(--muted); font-size: 11px; font-style: italic; pointer-events: none; }
 .mm-edge { fill: none; stroke: var(--graph-ink); stroke-width: 1.4; }
 .mm-edge.is-near { stroke: var(--accent); stroke-width: 2.2; }
+.mm-shape.mm-hub-shape { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.mm-hub-count { fill: var(--accent); font-size: var(--fs-2); font-weight: 700; pointer-events: none; }
+.mm-hub-caption { fill: var(--ink); font-size: var(--fs-2); font-weight: 700; paint-order: stroke; stroke: var(--bg-surface); stroke-width: 3px; stroke-linejoin: round; }
+.mm-spoke { stroke: var(--accent); stroke-opacity: 0.35; stroke-width: 1.4; }
+.mm-spoke.is-near { stroke-opacity: 1; stroke-width: 2; }
+#methodMapSvg.has-selection .mm-spoke:not(.is-near) { opacity: 0.3; }
 .mm-arrow-head { fill: var(--graph-ink); }
 .mm-arrow-head.is-near { fill: var(--accent); }
 .method-card h3 { margin: var(--space-2) 0 var(--space-1); }
