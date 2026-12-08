@@ -207,7 +207,7 @@ await evaluate(`location.hash = "#home"`);
 await sleep(900);
 const homeEdges = await evaluate(`(() => {
   const out = [];
-  document.querySelectorAll("#view-home .scrolly-metrics-row, #view-home .scrolly-stage, #view-home .home-block").forEach((el) => {
+  document.querySelectorAll("#view-home .scrolly-hero, #view-home .scrolly-stage, #view-home .home-block").forEach((el) => {
     const r = el.getBoundingClientRect();
     if (r.width) out.push([el.className.split(" ").slice(0, 2).join("."), Math.round(r.left), Math.round(r.right)]);
   });

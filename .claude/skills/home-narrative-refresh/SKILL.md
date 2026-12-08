@@ -1,6 +1,6 @@
 ---
 name: home-narrative-refresh
-description: Refresh the Home page narrative (hero motto, lead, metric chips, chapter pitches) in plain language for researchers when 20 or more commits have landed since the home-narrative-sync anchor in docs/FEATURES.md, or after a major milestone (CLAUDE.md §5.6). Advances the anchor afterwards.
+description: Refresh the Home page narrative (hero motto, lead, chapter pitches) in plain language for researchers when 20 or more commits have landed since the home-narrative-sync anchor in docs/FEATURES.md, or after a major milestone (CLAUDE.md §5.6). Advances the anchor afterwards.
 ---
 
 # home-narrative-refresh
@@ -27,11 +27,11 @@ Only features with status `verified` or `released` may be promoted on Home. `bui
 
 Where the text lives:
 - Hero: `.scrolly-headline`, `.scrolly-lead` and the start buttons in `src/claimthinking/viz/ui/index.html` (the kicker line was removed in CT-B18 to stay within the word budget).
-- Metric chips: `#homeLiveMetrics` in `app.js`.
+- No metric chips above the story (owner, 2026-12-08): every figure stands inside its chapter (`pillText`), where it is explained.
 - Chapters: `buildHomeChapters()` in `app.js`.
 - README tagline (line under `# Claimthinking`).
 
-The motto is **"Every hypothesis, tested on every page."** (IDEA_LOG 2026-12-05). Keep it unless the researcher decides otherwise; adapt the lead and chips around it. The three pillars the Home page must carry: hypotheses (own, collaborators', AI's) laid over one or many documents; word-for-word verification with contradictions weighted first; local-first AI with frontier models only by choice.
+The motto is **"Every hypothesis, tested on every page."** (IDEA_LOG 2026-12-05). Keep it unless the researcher decides otherwise; adapt the lead and chapters around it. The three pillars the Home page must carry: hypotheses (own, collaborators', AI's) laid over one or many documents; word-for-word verification with contradictions weighted first; local-first AI with frontier models only by choice.
 
 Rules: the first screen stays within the verify-ui word budget (visible words above the fold); every number has a noun and a one-line meaning; no unexplained abbreviations (TLP, ACH, num_ctx, MoE) in headings; one primary visual per screen; long detail goes into `<details>`. Run the `plain-language-pass` skill on the result.
 

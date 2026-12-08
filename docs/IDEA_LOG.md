@@ -1114,6 +1114,27 @@
 
 ---
 
+## 2026-12-08 — Who does the synthesis of research? Download on Home, a replay of two researchers, a business example
+
+- **Date:** 2026-12-08
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `home`, `onboarding`, `core-message`, `animation`, `demo-project`, `business-example`, `abcthinking`, `owner-request`
+- **User Prompt / Core Idea:** Four requests, in the owner's order of impact:
+  1. **Download and start.** A visitor of the website asks "where do I download it and how do I start it?" Today the answer is hidden in Settings (an install accordion) and in the footer's GitHub link. Home should say it.
+  2. **The core message.** The question the whole project must answer is: *who does the synthesis of research: only the large AI companies, or research groups together, in a controlled network?* Researchers get a tool that combines local and cloud AI, and they are better protected against their work being used for announced breakthroughs without credit. Business decisions are a by-product.
+  3. **An animation** like Peacethinking's cleaning-rota example: two researchers upload documents; researcher 1 writes a hypothesis; researcher 2 later adds more documents to the same project; the local AI proposes hypotheses; one is refuted by the evidence, one holds.
+  4. **A business example.** Hypothesis: "AI/LLM tools for employees plus consultants called in now and then cannot replace analyst firms such as Gartner, IDC and Forrester (at least in IT)." Background: a company cancelled its Gartner subscription without a replacement. It should become a Claimthinking demo project with a falsification condition and rival hypotheses, and a conflict dossier on abcthinking shown in its graph next to the geopolitical dossier from the Afghanistan repository.
+- **Synthesis & Architectural Implications:**
+  - **Install: two instructions disagreed, and both had a trap.** Settings and `DEPLOYMENT.md` said `pip install "claimthinking[pdf] @ git+…"`; the offline guide said `git clone` plus `PYTHONPATH=src`. The pip line fails silently with the pip 21.2 that ships with the Python 3.9 of macOS's command line tools (it installs an empty package named `UNKNOWN`) and leaves out the example project (`init --with-demo` cannot find `examples/`, CT-B20). The `PYTHONPATH` way skips `pypdf`, so PDF uploads fail with "pypdf is required". One way now everywhere: clone, a virtual environment with a current pip, `pip install -e ".[pdf]"`, `claimthinking serve`. It keeps the example project, the tests and the PDF reader, and it does not touch the system Python.
+  - **The download block appears only on the public website.** Someone who sees the local Studio already runs it; telling them "run it on your computer" there would only confuse.
+  - **Story before numbers (owner follow-up, same day).** "Shouldn't our scroll story come first, before example numbers nobody understands?" Yes: the four number tiles under the hero showed figures of the example project without saying what they mean, and one ("95% score") did not even name the model. The tiles were removed; every figure now stands inside the chapter that explains it. Still open in the story itself: the last chapter shows developer details (commit hash, "SQLite FTS5 (0 chunks)"), which belongs to the CT-B92 rewrite.
+  - **The core message is a claim about named companies (AGENTS.md §2.7, §6.3).** Saying that OpenAI, Google or Anthropic do not credit researchers is a factual claim. Proposed to the owner: (A, recommended) ask it as the open question it is and show our mechanism (quotes with source, page and author; local by default; a recorded decision before anything goes to the cloud), no company names; (B) names only with cited, documented cases; (C) names without sources, advised against. The Home scroll story waits for this decision.
+  - **The animation must be a replay, not a drawing (§2.2, §2.7).** A drawn sequence could show a refutation that never happens. Plan: a small demo project in which the scenario really happens (real quotes, real checks, the refuted hypothesis really contradicted by a quote added later), replayed step by step, labelled as a demo, AI hypotheses labelled as AI synthesis. This is the same mechanism as CT-B90 (explainer animation) and CT-B85 step 3 (methods lighting up from engine results): one replay engine, three stories.
+  - **Business example: analyst firms are named only neutrally.** Gartner, IDC and Forrester appear as the subject of the hypothesis; no claim about their quality, prices or methods without a source. Cross-repository work in `abcthinking.com`, `Afghanistan` and `structured-consulting-simulation` is read-only until the owner says go.
+- **Status / Linked Files:** CT-B91 (download on Home, `in_progress`), CT-B92 (core message, waits for the owner), CT-B93 (replay of two researchers, waits for the owner), CT-B94 (business example, waits for the owner); related CT-B20, CT-B90, CT-B85. [`docs/OFFLINE_GUIDE.md`](OFFLINE_GUIDE.md), [`docs/DEPLOYMENT.md`](DEPLOYMENT.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

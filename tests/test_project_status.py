@@ -173,10 +173,14 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertIn('id="homeComparisonTable"', html)
         self.assertIn('id="homeTechDetails"', html)
         self.assertIn("Every hypothesis,", html)
-        # Third Home pillar (local-first AI, cloud only by choice), carried by a number tile and chapter 03.
-        self.assertIn("restricted to local AI", js)
-        self.assertIn("shown in this copy", js)
+        # Third Home pillar (local-first AI, cloud only by choice), carried by chapter 03. No number tiles above
+        # the story (owner, 2026-12-08): every figure stands in the chapter that explains it.
+        self.assertIn("stay on this computer", js)
         self.assertIn("Cloud AI joins only when you choose", js)
+        self.assertNotIn("homeLiveMetrics", html + js)
+        # The public website says where to download the app and how to start it (CT-B91).
+        self.assertIn('id="homeRunLocal"', html)
+        self.assertIn('pip install -e ".[pdf]"', html)
         self.assertIn('id="spaceContextBar"', html)
         self.assertIn('id="consequenceSvg"', html)
         self.assertIn('id="copilotWarmupBtn"', html)

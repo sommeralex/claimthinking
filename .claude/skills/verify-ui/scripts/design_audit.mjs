@@ -547,6 +547,28 @@ if (snapshot) {
   })()`);
   if (!handedOff) findings.push({ rule: "snapshot-ai", el: "Local key setup", where: "settings/handoff", detail: "the local handoff must open key entry and check models without generating text" });
 }
+// "Download and run it on your computer" (CT-B91): only on the public website, with the one install way
+// and the guide link; at 390 px the commands scroll inside their box, never the page.
+await evaluate(`location.hash = "#home"`);
+await sleep(700);
+const runLocal = await evaluate(`(() => {
+  const block = document.getElementById("homeRunLocal");
+  const cmds = document.getElementById("homeRunLocalCommands").textContent;
+  return { visible: block.checkVisibility(),
+    guide: document.getElementById("homeRunLocalGuide").href,
+    oneWay: cmds.includes('pip install -e ".[pdf]"') && cmds.includes(".venv/bin/claimthinking serve"),
+    pageOverflow: document.documentElement.scrollWidth > window.innerWidth };
+})()`);
+if (snapshot) {
+  if (!runLocal.visible) findings.push({ rule: "run-local", el: "Home download block", where: "home/390", detail: "the public website must say how to download and start the app" });
+  if (!runLocal.guide.endsWith("/docs/OFFLINE_GUIDE.md") || !runLocal.oneWay) findings.push({ rule: "run-local", el: "Home download block", where: "home/390", detail: "commands must be the one install way and link docs/OFFLINE_GUIDE.md" });
+  if (runLocal.pageOverflow) findings.push({ rule: "run-local", el: "Home download block", where: "home/390", detail: "the page scrolls sideways" });
+  await evaluate(`document.getElementById("homeRunLocal").scrollIntoView({ block: "center" })`);
+  await sleep(300);
+  await shot("audit-home-run-local-390");
+} else if (runLocal.visible) {
+  findings.push({ rule: "run-local", el: "Home download block", where: "home/390", detail: "the local Studio already runs on this computer; hide the download block" });
+}
 ws.close();
 proc.kill();
 

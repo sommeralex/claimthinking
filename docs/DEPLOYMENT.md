@@ -16,17 +16,20 @@ and who else can reach the app.
 ## 1. Your computer
 
 ```bash
-pip install "claimthinking[pdf] @ git+https://github.com/sommeralex/claimthinking"
-claimthinking serve            # serves http://127.0.0.1:8765
+git clone https://github.com/sommeralex/claimthinking.git && cd claimthinking
+python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip install -e ".[pdf]"
+.venv/bin/claimthinking serve   # serves http://127.0.0.1:8765
 ```
 
-Use a current pip (`python3 -m pip install --upgrade pip`): old pip versions (such as 21.2 bundled
-with Xcode's Python 3.9) install an empty package named `UNKNOWN`.
+This is the one install way used everywhere (Home, Settings, [`OFFLINE_GUIDE.md`](OFFLINE_GUIDE.md),
+which also has the Windows lines). The pip upgrade inside `.venv` matters: old pip versions (such as
+21.2 bundled with Xcode's Python 3.9) install an empty package named `UNKNOWN`. `[pdf]` adds `pypdf`,
+without which PDF uploads fail. The clone keeps the example project and the tests next to the app.
 
 - Without `--vault`, your documents go into `~/Claimthinking` (or the folder in `CLAIMTHINKING_VAULT`).
   The folder is created on first start. It is never inside the program folder, so an upload can
   never end up in a Git commit of Claimthinking itself.
-- To look at the example project: `claimthinking --vault <program folder>/examples/exoplanet_vault serve`.
+- To look at the example project: `.venv/bin/claimthinking --vault examples/exoplanet_vault serve`.
   The app then warns that uploads there sit in the program's Git working tree.
 - The app only listens on `127.0.0.1`, so nobody else on your network can open it.
 
@@ -51,7 +54,7 @@ Studio, open **Settings → Where your data is stored → Technical details** to
 ### Use Ollama from the local Studio
 
 1. Start Ollama on your computer and make sure it has a model installed. Run `ollama list` to check.
-2. Leave Ollama running, start Claimthinking with `claimthinking serve`, and open
+2. Leave Ollama running, start Claimthinking with `.venv/bin/claimthinking serve`, and open
    [the local Studio](http://127.0.0.1:8765/#settings) in your browser.
 3. Check Local AI in Settings, then choose an installed model in Ask AI.
 
