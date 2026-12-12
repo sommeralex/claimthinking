@@ -10,6 +10,8 @@ from pathlib import Path
 
 from record_demo_ai_run import SPACE, VAULT, round1_copy
 
+from review_demo_case import review_inputs, validate_result
+
 from claimthinking.hypothesis_provenance import resolve_source_refs
 from claimthinking.linter import lint_vault
 from claimthinking.methods import evaluate_methods
@@ -157,7 +159,7 @@ def build_replay():
             shutil.copyfile(SPACE_DIR / name, staged_space / name)
         prepare_hypotheses(final)
         second_round = snapshot(final)
-    return {
+    replay = {
         "version": 1,
         "subject": "Demo Freight Ltd",
         "stages": {"first_round": first_round, "ai_run": ai_round, "second_round": second_round},
@@ -169,6 +171,16 @@ def build_replay():
         # deliberately outside the comparison matrix and never becomes a vault link.
         "proposal_review": {"proposal": "P-003", "quote": "C-104"},
     }
+
+    review = json.loads((SPACE_DIR / "replay/ai_review_round2.json").read_text(encoding="utf-8"))
+    inputs = review_inputs(replay)
+    if json.loads(review["messages"][1]["content"]) != inputs:
+        raise ValueError("The recorded review does not match the evidence.")
+    if validate_result(inputs, review["raw_answer"]) != review["result"]:
+        raise ValueError("The recorded quote IDs do not match the model output.")
+    replay["recorded_review"] = {key: review[key] for key in
+                                 ("model", "model_digest", "recorded_at", "hardware", "seconds", "result")}
+    return replay
 
 
 if __name__ == "__main__":

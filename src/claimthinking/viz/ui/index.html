@@ -241,6 +241,7 @@
 
         <section class="home-block hidden" id="homeReplay" aria-labelledby="homeReplayHeading">
           <h2 class="home-block-title" id="homeReplayHeading">Could AI replace an analyst subscription?</h2>
+          <button class="btn btn-secondary" data-goto-view="case">Present this case step by step</button>
           <div class="replay-story">
             <div class="replay-steps" id="replaySteps"></div>
             <div class="replay-sticky" id="replaySticky"></div>
@@ -317,6 +318,8 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         </div>
       </section>
 
+      <section class="view" id="view-case" aria-label="Fictional analyst case"></section>
+
       <!-- VIEW 1: HYPOTHESIS CONSTELLATION & TIMELINE + INSPECTOR -->
       <section class="view" id="view-constellation">
         <div class="view-toolbar">
@@ -361,7 +364,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <button class="info-btn" data-info-key="constellation" aria-label="About the Evidence Map">i</button>
           </div>
         </div>
-        <p class="view-subtitle">Click a shape or a line to see where it comes from, click it again to open the page. Drag a shape to move it. Click empty space or press Esc to see the whole map again.</p>
+        <p class="view-subtitle">Choose a shape, then Follow links to explore its connections. Select it twice to open the source. Press Esc to return.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
@@ -376,6 +379,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                 <button class="icon-btn" id="graphFullscreenExitBtn" aria-label="Leave full screen" title="Leave full screen">✕</button>
               </div>
               <div class="graph-scope hidden" id="graphScopeLine" role="status" aria-live="polite"></div>
+              <div id="linkedItems" class="hidden" role="group" aria-label="Direct connections"></div>
               <svg id="constellationSvg" width="100%" aria-label="Map of documents, quotes, hypotheses and notes"></svg>
               <div class="graph-legend" id="graphLegend"></div>
             </div>

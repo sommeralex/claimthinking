@@ -33,6 +33,7 @@
     selectedNodeId: null,
     selectedEdgeKey: null, // a selected link (CT-B38); a node and a link are never selected together
     graphEdges: [],
+    graphTrail: [],
     activeView: "home",
     homeChapter: 0,
     submode: "graph",
@@ -173,7 +174,7 @@
   }
   const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
 
-  const VALID_VIEWS = ["home", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help", "about"];
+  const VALID_VIEWS = ["home", "case", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help", "about"];
 
   // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
   const GLOSSARY = {
@@ -360,6 +361,7 @@
       state.isSnapshot = true;
       state.workspace = JSON.parse(snapshotText);
     }
+    if (state.workspace?.start_view === "case" && !location.hash) history.replaceState(null, "", "#case");
     initTheme();
     bindNavigation();
     $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
@@ -790,6 +792,7 @@
       });
     };
     const setArrange = (mode) => {
+      state.graphTrail = [];
       state.graphArrange = mode === "documents" ? "documents" : "hypotheses";
       localStorage.setItem("ct-graph-arrange", state.graphArrange);
       loadPinnedPositions();
@@ -802,6 +805,7 @@
     });
 
     $("resetLayoutBtn").addEventListener("click", () => {
+      state.graphTrail = [];
       state.nodePositions.clear();
       state.pinnedNodes = new Set();
       try { localStorage.removeItem(graphPosKey()); } catch (_) { /* nothing saved */ }
@@ -1698,6 +1702,7 @@
     renderSpaceBar();
     populateHypothesisFilter();
     renderHomeView();
+    renderCase();
     renderConstellationGraph();
     // The map opens unhighlighted; a selection is only kept if it still exists (CT-B35).
     const allIds = new Set([...(ws.graph.nodes || []).map((n) => n.id), ...(ws.annotations || []).map((a) => a.id)]);
@@ -2184,6 +2189,127 @@
         if (selected) openReplayItem(replay, scene, selected);
       }
     };
+  }
+
+  // The recorded case is independent of the current vault and any practice uploads.
+  let caseStep = 0;
+  let practiceSpace = "";
+  let importedSamples = false;
+
+  function renderCase() {
+    const replay = state.workspace.home_replay;
+    const root = $("view-case");
+    if (!replay?.recorded_review) {
+      root.textContent = "The fictional case is available in the example project.";
+      return;
+    }
+    const scenes = replayScenes(replay);
+    const first = scenes[0].stage, last = scenes[3].stage;
+    const review = replay.recorded_review;
+    const proof = (id, label) => `<button class="btn btn-secondary" data-replay-source="${esc(id)}">${esc(label || REPLAY_LABELS[id])}</button>`;
+    const model = (run) => `<p class="case-model">Recorded locally · ${esc(run.model)} · ${run.seconds} s</p>
+      <details class="learn-more"><summary>About this run</summary><p>${esc(run.recorded_at)} · ${esc(run.hardware)}</p>
+      <p>${replayTerm("sha256", "Model fingerprint")} · ${esc(run.model_digest)}</p></details>`;
+    const steps = [
+      { name: "Documents", title: "Can AI replace our analyst subscription?",
+        text: "The board plans to cancel its IT analyst subscription. Staff would use an AI assistant, internal records and occasional consultants.",
+        body: `<div class="form-actions">${proof("demofreight_memo2024", "Board decision")}${proof("demofreight_aiplan2025", "AI rollout plan")}</div>
+          <blockquote class="hc-excerpt">${esc(first.claims["C-102"].quote)}</blockquote>${proof("C-102", "See the verified quote on page 1")}`,
+        extra: state.isSnapshot ? "Read-only copy · The two documents are included." : `<div data-practice></div>` },
+      { name: "Rival ideas", title: "What would rule out full replacement?",
+        text: first.hypotheses["H-102"].falsification_criterion, scene: 0,
+        extra: proof("H-102", "Open the original test") },
+      { name: "AI proposal", title: "Qwen spots a risk in negotiations",
+        text: "The local model saw two ideas and two verified quotes. It predicted worse contract terms before seeing the year-one review.",
+        scene: 1, extra: model(replay.recorded_run) + proof("P-003", "Read the prediction") },
+      { name: "AI check", title: "Which passages meet the test?",
+        text: "Qwen picked passages from five new quotes using the original test. Claimthinking verified their wording against the pages.",
+        extra: model(review),
+        body: `<div class="form-actions">${proof("demofreight_review2026")}${proof("demofreight_survey2026")}</div>
+        <h3>AI selection · Two counterexamples</h3>
+        ${review.result.counterexamples.map(id => `<blockquote class="hc-excerpt">${esc(last.claims[id].quote)}</blockquote>${proof(id, id + " · Open proof")}`).join("")}
+        <h3>Useful for a narrower task</h3>${review.result.partial_success.map(id => proof(id, id + " · " + last.claims[id].title)).join("")}` },
+      { name: "Decision", title: "Keep AI for routine work. Retain outside sources.",
+        text: "AI handled 18 of 23 vendor questions without outside help. One smaller discount alone cannot tell us why it fell.",
+        scene: 3, extra: `<p>Researcher B marked full replacement as refuted. Three quotes count against it, including a further concern about peer comparisons.</p>
+         ${proof("H-102", "Compare versions 1 and 2")}` },
+    ];
+    const step = steps[caseStep];
+    const scene = scenes[step.scene ?? (caseStep === 0 ? 0 : 3)];
+    const final = caseStep === steps.length - 1;
+    const inProject = state.workspace.active_space?.id === "analyst-subscription";
+    root.innerHTML = `<div class="view-toolbar"><h2>Demo Freight · Fictional case</h2>
+      <div class="segmented case-nav" role="group" aria-label="Case steps">${steps.map((s, i) => `<button class="seg-btn${i === caseStep ? " active" : ""}" data-case-step="${i}" aria-pressed="${i === caseStep}">${i+1} ${s.name}</button>`).join("")}</div></div>
+      <article class="card case-stage">
+        <div class="case-copy"><span class="badge badge-info">Step ${caseStep+1} of ${steps.length}</span>
+          <h2 tabindex="-1">${step.title}</h2><p>${esc(step.text)}</p>${step.extra}
+        </div>
+        <div class="case-evidence">${step.body || replayGraphMarkup(replay, scene)}</div>
+      </article>
+      <div class="form-actions case-actions">
+        <button class="btn btn-secondary" data-case-step="${Math.max(0,caseStep-1)}" ${caseStep ? "" : "disabled"}>Back</button>
+        ${final ? `${inProject ? '<button class="btn btn-secondary" data-case-map>Explore the evidence map</button>' : ""}
+          <button class="btn btn-primary" data-case-save>Save decision as Markdown</button>` :
+          `<button class="btn btn-primary" data-case-step="${caseStep+1}">Next · ${steps[caseStep+1].name}</button>`}
+      </div>`;
+    bindReplayPanel(root, replay, scene);
+    root.querySelectorAll("[data-case-step]").forEach(b => b.onclick = () => {
+      caseStep = Number(b.dataset.caseStep);
+      renderCase();
+      root.querySelector("h2[tabindex]").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
+    const practice = root.querySelector("[data-practice]");
+    if (practice) {
+      practice.innerHTML = `${importedSamples ? "" : '<button class="btn btn-secondary" data-upload>Upload both to a new local project</button>'}
+        <p class="muted" role="status">${importedSamples ? "Both files uploaded." : "Optional practice copy. The next steps replay the prepared case."}</p>
+        ${practiceSpace ? `<a class="btn btn-secondary" href="?space=${encodeURIComponent(practiceSpace)}#dms" target="_blank" rel="noopener">View uploads in a new tab</a>` : ""}`;
+      const button = practice.querySelector("button");
+      if (button) button.onclick = () => runBusy(button, "Uploading…", async () => {
+        root.querySelectorAll("[data-case-step]").forEach(b => b.disabled = true);
+        try {
+          const researcher = $("activeUserInput").value.trim() || "researcher";
+          if (!practiceSpace) {
+            const created = await apiPost("/api/spaces", { name: "Demo Freight practice", researcher });
+            practiceSpace = created.space.id;
+          }
+          const files = Object.entries(first.papers).map(([id, p]) => ({
+            filename: id + ".txt", title: p.title, text: Object.values(p.pages).join("\n\n"),
+          }));
+          const res = await apiPost("/api/ingest/upload", { files, space_id: practiceSpace, tlp: "TLP:CLEAR", researcher });
+          const failed = res.results.find(r => r.status !== "ok");
+          if (failed || res.results.length !== files.length) throw new Error(failed?.error || "Some files are missing.");
+          importedSamples = true;
+          renderCase();
+        } catch (error) {
+          practice.querySelector("[role=status]").textContent = error.message;
+          root.querySelectorAll("[data-case-step]").forEach(b => b.disabled = false);
+        }
+      });
+    }
+    root.querySelector("[data-case-map]")?.addEventListener("click", () => {
+      switchView("constellation");
+      document.querySelector('[data-submode="graph"]').click();
+      showWholeGraph();
+      state.graphTrail = ["H-102"];
+      selectNode("H-102");
+    });
+    root.querySelector("[data-case-save]")?.addEventListener("click", () => {
+      const h = last.hypotheses["H-102"];
+      const lines = ["# Demo Freight · Fictional decision record", h.statement, h.falsification_criterion,
+        `Version ${h.version} · ${h.status} · ${h.last_edited_by} · ${h.updated_at}`, h.change_note,
+        "## Researcher comparison", ...last.comparison.ranking.map(r => `${r.hypothesis_id} · ${r.title} · ${r.contradictions} against · ${r.status}`),
+        "## AI synthesis · recorded locally", replay.recorded_run.proposals["P-003"].statement,
+        "Possible counterexamples · " + review.result.counterexamples.join(", "), "Partial success · " + review.result.partial_success.join(", "),
+        ...[replay.recorded_run, review].map(r => [r.model, r.model_digest, r.recorded_at, r.hardware, r.seconds + " s"].join(" · ")),
+        "## Verified evidence", ...Object.entries(last.claims).map(([id,c]) =>
+          `### ${id} · ${c.source} · page ${c.page}\n\n> ${c.quote}\n\nSHA-256 ${last.papers[c.source].sha256}`)];
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([lines.join("\n\n")], { type: "text/markdown" }));
+      a.download = "Demo-Freight-H-102.md";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
   }
 
   function renderReplay(replay) {
@@ -2762,8 +2888,54 @@
     box.querySelector(".legend-more").addEventListener("toggle", (ev) => { state.legendMoreOpen = ev.target.open; });
   }
 
+  // Follow one hop at a time without moving any of the user's pinned nodes.
+  function renderLinkedItems(nodes, edges, sel) {
+    const panel = $("linkedItems");
+    if (!sel) state.graphTrail = [];
+    const active = state.graphTrail.length > 0;
+    panel.classList.toggle("hidden", !active);
+    $("constellationSvg").classList.toggle("hidden", active);
+    $("graphLegend").classList.toggle("hidden", active || !state.showLegend);
+    if (!active) { panel.replaceChildren(); return; }
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    state.graphTrail = state.graphTrail.filter(id => byId.has(id));
+    const links = edges.filter(e => e.source === sel || e.target === sel);
+    const kind = { paper: "Document", hypothesis: "Hypothesis", claim: "Quote", note: "Note", concept: "Concept" };
+    const node = byId.get(sel);
+    const title = n => esc(n.metadata?.title || n.label || n.id);
+    const previous = state.graphTrail.at(-2);
+    panel.innerHTML = `<div class="link-focus">
+        <button class="btn btn-secondary" data-follow-open aria-pressed="true">
+          <span>${kind[node.type]} · ${esc(sel)}</span><strong>${title(node)}</strong>
+          <span>Open source</span>
+        </button>
+        ${previous ? `<button class="btn btn-ghost" data-follow-back>Back to ${esc(previous)}</button>` : ""}
+      </div>
+      <div class="link-branches">${links.map(e => {
+        const other = byId.get(e.source === sel ? e.target : e.source);
+        const style = edgeStyle(e);
+        const label = `${e.source} ${style.word} ${e.target}`;
+        return `<button class="btn btn-secondary" data-follow="${esc(other.id)}" data-kind="${style.key}">
+          <span>${esc(label)}</span><strong>${title(other)}</strong></button>`;
+      }).join("") || "<p>No direct links are visible.</p>"}</div>
+      <div class="muted link-key">Choose a linked item to follow it. Green lines support the idea. Dashed red lines count against it. Grey lines show other links.</div>`;
+    panel.onclick = event => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.hasAttribute("data-follow-open")) {
+        if (node.type === "concept") openModal(node.label, esc(state.workspace.concepts.find(c => c.id === sel)?.body || ""));
+        else runBusy(button, "Opening…", () => openNodeSource(sel));
+        return;
+      }
+      if (button.hasAttribute("data-follow-back")) state.graphTrail.pop();
+      selectNode(button.dataset.follow || previous);
+      panel.querySelector("[data-follow-open]")?.focus({ preventScroll: true });
+    };
+  }
+
   function renderConstellationGraph() {
     const svg = $("constellationSvg");
+    if (!state.graphTrail.length || !state.selectedNodeId) svg.classList.remove("hidden");
     const container = $("graphContainer");
     const full = container.classList.contains("is-expanded") || document.fullscreenElement === container;
     const rect = svg.getBoundingClientRect();
@@ -2858,6 +3030,7 @@
     svg.innerHTML = markup;
     state.graphEdges = edges;
     renderGraphLegend(nodes, edges);
+    renderLinkedItems(nodes, edges, sel);
     renderGraphScope(sel, near, selEdge);
   }
 
@@ -3018,11 +3191,20 @@
     const parts = [];
     if (state.focusHyp !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.focusHyp)} and the evidence around it are shown.</span>`);
     if (state.tlpFilter !== "ALL") parts.push(`<span><strong>Filter:</strong> only ${esc(state.tlpFilter)} items are shown.</span>`);
-    if (sel) parts.push(`<span><strong>Highlight:</strong> ${esc(sel)} and the ${near.size - 1} ${near.size - 1 === 1 ? "item" : "items"} directly linked to it; the rest is faded.</span>`);
+    if (sel && state.graphTrail.length) {
+      parts.push(`<span><strong>${esc(sel)}</strong> · ${near.size-1} directly linked</span>`);
+    } else if (sel) parts.push(`<span><strong>Highlight:</strong> ${esc(sel)} and the ${near.size - 1} ${near.size - 1 === 1 ? "item" : "items"} directly linked to it; the rest is faded.</span>`);
     if (selEdge) parts.push(`<span><strong>Highlight:</strong> the link “${esc(selEdge.source)} ${esc(edgeStyle(selEdge).word)} ${esc(selEdge.target)}” and its two ends; the rest is faded.</span>`);
     box.classList.toggle("hidden", !parts.length);
     if (!parts.length) { box.innerHTML = ""; return; }
-    box.innerHTML = `${parts.join(" ")}<button type="button" class="btn btn-secondary btn-sm" id="graphShowAllBtn">Show whole map</button>`;
+    const follow = sel && !state.graphTrail.length && near.size > 1
+      ? '<button class="btn btn-secondary" data-follow-start>Follow links</button>' : "";
+    box.innerHTML = `${parts.join(" ")}${follow}<button type="button" class="btn btn-secondary btn-sm" id="graphShowAllBtn">Show whole map</button>`;
+    box.querySelector("[data-follow-start]")?.addEventListener("click", () => {
+      state.graphTrail = [sel];
+      renderConstellationGraph();
+      $("linkedItems").querySelector("[data-follow-open]").focus({ preventScroll: true });
+    });
     box.querySelector("#graphShowAllBtn").addEventListener("click", showWholeGraph); // created here, so not via $() (that is for ids in index.html)
   }
 
@@ -3122,6 +3304,7 @@
   }
 
   function selectNode(nodeId) {
+    if (state.graphTrail.length && state.graphTrail.at(-1) !== nodeId) state.graphTrail.push(nodeId);
     state.selectedNodeId = nodeId;
     state.selectedEdgeKey = null;
     renderConstellationGraph();
@@ -3190,10 +3373,10 @@
   function openNodeSource(nodeId) {
     const ws = state.workspace;
     if (ws.hypotheses.some((h) => h.id === nodeId)) { const b = document.querySelector(`#inspectorContent [data-hyp-card="${CSS.escape(nodeId)}"]`); if (b) b.click(); return; }
-    if (ws.claims.some((c) => c.id === nodeId)) { openClaimProofModal(nodeId); return; }
-    if (ws.papers.some((p) => p.id === nodeId)) { openDocumentReaderModal(nodeId, 1, ""); return; }
+    if (ws.claims.some((c) => c.id === nodeId)) return openClaimProofModal(nodeId);
+    if (ws.papers.some((p) => p.id === nodeId)) return openDocumentReaderModal(nodeId, 1, "");
     const a = (ws.annotations || []).find((x) => x.id === nodeId);
-    if (a) openDocumentReaderModal(a.source, a.page || 1, "", { openNote: a.id });
+    if (a) return openDocumentReaderModal(a.source, a.page || 1, "", { openNote: a.id });
   }
 
   function renderNoteInspector(a) {

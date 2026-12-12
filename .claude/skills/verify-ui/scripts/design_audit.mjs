@@ -300,6 +300,36 @@ for (const theme of ["light", "dark"]) {
     }
     if (theme === "light") await shot(`audit-${view}`);
   }
+  // CT-B97: walk the recorded case without creating any uploads or downloading a file.
+  await evaluate('location.hash = "#case"');
+  await sleep(220);
+  for (const step of [0, 1, 2, 3, 4, 0]) {
+    const ready = await evaluate(`(() => {
+      const button = document.querySelector('.case-nav [data-case-step="${step}"]');
+      if (!button) return false;
+      button.click();
+      return document.querySelector('.case-nav [aria-pressed=true]')?.dataset.caseStep === "${step}" &&
+        !!document.querySelector("#view-case.active .case-evidence");
+    })()`);
+    if (!ready) findings.push({ rule: "case-steps", el: "Case", where: theme, detail: "Missing step " + step });
+    await run("#view-case", theme + "/case-" + step);
+  }
+  await evaluate('location.hash = "#constellation"');
+  await sleep(220);
+  const followed = await evaluate(`(() => {
+    const key = () => new KeyboardEvent("keydown", {key:"Enter", bubbles:true});
+    document.querySelector('#constellationSvg [data-node-id="H-001"]')?.dispatchEvent(key());
+    document.querySelector("[data-follow-start]")?.click();
+    const item = document.querySelector("#linkedItems [data-follow]");
+    if (!item || !item.checkVisibility() || item.getBoundingClientRect().height < 38) return false;
+    item.click();
+    document.querySelector("[data-follow-back]")?.click();
+    return document.querySelector("#linkedItems [data-follow-open]")?.textContent.includes("H-001");
+  })()`);
+  if (!followed) findings.push({rule: "follow-links", el: "Evidence Map", where: theme, detail: "Follow a link and return"});
+  await run("#linkedItems", theme + "/follow-links");
+  await shot(theme + "-follow-links");
+  await evaluate('document.querySelector("#graphShowAllBtn")?.click()');
   // Forms that only appear on demand: the hypothesis editor.
   await evaluate(`location.hash = "#ach"`);
   await sleep(800);

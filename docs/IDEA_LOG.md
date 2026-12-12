@@ -1233,6 +1233,20 @@
 
 ---
 
+## 2026-12-12 — Let local AI find a counterexample that a researcher can inspect
+
+- **Date:** 2026-12-12
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B97`, `CT-B98`, `local-ai`, `evidence-map`
+- **User Prompt / Core Idea:** Show several documents, competing ideas, an AI proposal and a check, then preserve the decision. Make the graph easier to navigate for a live audience.
+- **Synthesis & Architectural Implications:**
+  - Give Qwen a narrow second task. It receives the original test and five verified quotes without the decision or evidence links. Only IDs in the input can be returned. The researcher decides. The recorded review selected two direct counterexamples, while the researchers linked three opposing quotes. One renewal cannot establish the cause of the discount change.
+  - Only fictional public text goes to local Ollama in the recording script. Reject other endpoints before sending. The live practice upload posts the two public sample texts to a fresh project on the same Studio server. The decision download uses the public replay alone. Opening a replay never triggers inference.
+  - Follow links isolates one step at a time without moving pinned nodes. Keep an offline copy for presentations and label the practice upload separately so it is clear which evidence is prepared.
+- **Status / Linked Files:** `built_local` · [review recording](../examples/exoplanet_vault/spaces/analyst-subscription/replay/ai_review_round2.json), [offline builder](../scripts/build_case_demo.py), [Studio](../src/claimthinking/viz/ui/app.js), CT-B97 and CT-B98.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
