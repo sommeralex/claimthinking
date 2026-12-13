@@ -33,7 +33,7 @@
         </div>
       </a>
 
-      <nav class="nav-tabs" role="tablist" aria-label="Research workflow">
+      <nav id="topbarWorkflow" class="nav-tabs" role="tablist" aria-label="Research workflow">
         <button class="nav-tab active" data-view="home" role="tab" aria-selected="true" title="What this platform does and why">Home</button>
         <button class="nav-tab" data-view="dms" role="tab" aria-selected="false" title="Step 1: add PDFs, open and read documents, search your whole library"><span class="nav-step">1<svg class="ui-icon" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span>Collect &amp; Read</button>
         <button class="nav-tab" data-view="ach" role="tab" aria-selected="false" title="Step 2: write, change and compare your hypotheses"><span class="nav-step">2<svg class="ui-icon" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13.5 L8 9.2 L10 13.5 Z"/><path d="M2.5 10.5 L13.5 6.8"/><circle cx="3.8" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></svg></span>Hypotheses</button>
@@ -59,8 +59,17 @@
         <button type="button" class="nav-tab nav-settings" data-view="help" title="Explanations of the words used here and how the research steps fit together">Help</button>
         <button type="button" class="nav-tab nav-settings" data-view="settings" data-also="benchmarks" title="Is local AI working, which model for which task, background jobs, editor connection, where data is stored">Settings</button>
         <details class="topbar-menu" id="topbarMenu">
-          <summary class="btn btn-secondary btn-sm">Tools ▾</summary>
+          <summary class="btn btn-secondary btn-sm">
+            <span class="topbar-tools-label">Tools ▾</span>
+            <span class="topbar-mobile-label">
+              <svg class="ui-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11m-11 4h11m-11 4h11"/></svg>
+              Menu
+            </span>
+          </summary>
           <div class="topbar-menu-popover">
+            <div class="topbar-mobile-nav" id="topbarMobileNav">
+              <div class="menu-section-label">Research workflow</div>
+            </div>
             <div class="menu-section-label">Researcher Profile</div>
             <div class="menu-row">
               <span class="badge badge-info" id="osBadge">macOS</span>
