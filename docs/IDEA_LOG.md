@@ -1245,3 +1245,13 @@
   - The comparison session (`opus-ct-b48`, working on §7) could not be reached; its branch had not touched the "Runs On" row, so the change was made on `feat/roadmap-and-guide-comparison`. Merging may still conflict if that session edits the row later.
 - **Status / Linked Files:** [`TEAM_AI_REQUIREMENTS.md`](TEAM_AI_REQUIREMENTS.md) §7 decisions; CT-B66, CT-B67 notes; CT-014 gap; [`FEATURES.md`](FEATURES.md) §7 "Runs On" and "How to Install".
 
+
+
+## 2026-12-13 — Mobile navigation without a wrapped toolbar
+
+- **Date:** 2026-12-13
+- **Active Model:** OpenAI ChatGPT
+- **Topic / Tags:** `mobile`, `navigation`, `accessibility`, `public demo`
+- **User Prompt / Core Idea:** Make Claimthinking’s menu usable on phones.
+- **Synthesis / Architectural Implication:** Collapse workflow navigation and tools into one touch-friendly disclosure below 961 px. Reuse the same buttons so selection, text, history and deep links cannot drift between mobile and desktop. Keep the privacy indicator visible.
+- **Status / Linked Files:** CT-069; [feature tracker](FEATURES.md) and [UI guidelines](UI_GUIDELINES.md). Production is unchanged pending explicit release.

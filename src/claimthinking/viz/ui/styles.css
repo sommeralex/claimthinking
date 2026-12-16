@@ -1489,6 +1489,60 @@ button.privacy-chip:hover {
   min-height: var(--control-h);
 }
 .topbar-menu summary::-webkit-details-marker { display: none; }
+.topbar-mobile-label, .topbar-mobile-nav { display: none; }
+
+@media (max-width: 960px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: var(--space-1) var(--space-2);
+  }
+  .topbar .brand { min-height: 44px; }
+  .topbar > .nav-tabs { grid-column: 1 / -1; }
+  .topbar-actions { display: contents; }
+  .topbar-actions > :is(.privacy-chip, .jobs-pill, .global-bench-pill) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .topbar .topbar-menu {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    width: auto;
+  }
+  .topbar .topbar-menu summary { min-height: 44px; }
+  .topbar-tools-label { display: none; }
+  .topbar-mobile-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .topbar .topbar-menu-popover {
+    right: var(--space-3);
+    width: min(335px, calc(100vw - 2 * var(--space-3)));
+    max-height: min(65vh, 30rem);
+    max-height: min(65svh, 30rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .topbar-mobile-nav, .topbar-mobile-nav .nav-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .topbar-mobile-nav > :is(.menu-section-label, .nav-tabs) { grid-column: 1 / -1; }
+  .topbar-mobile-nav .nav-tab {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: var(--space-2);
+    font-size: var(--fs-2);
+    white-space: normal;
+    text-align: left;
+  }
+  .topbar-menu-popover .menu-item-btn, .topbar-menu-popover .seg-btn { min-height: 44px; }
+}
+
 .topbar-menu-popover {
   position: absolute;
   right: 0;

@@ -448,17 +448,20 @@ for (const width of [320, 390, 720]) {
       const box = el.getBoundingClientRect();
       return box.width > 0 && box.left >= -1 && box.right <= viewport + 1;
     };
-    const nav = document.querySelector(".nav-tabs");
-    const tabs = [...nav.querySelectorAll("button")];
-    if (nav.scrollWidth > nav.clientWidth + 1 ||
-        tabs.some((tab) => !fits(tab) || tab.offsetHeight < 38)) issues.push("workflow tabs fit and can be tapped");
-    tabs.at(-1).click();
-    if (location.hash !== "#radar") issues.push("workflow tabs still navigate");
-    tabs[0].click();
     const menu = document.getElementById("topbarMenu");
-    menu.querySelector("summary").click();
-    if (!fits(menu.querySelector(".topbar-menu-popover"))) issues.push("Tools menu fits");
-    menu.open = false;
+    const trigger = menu.querySelector("summary");
+    const nav = document.getElementById("topbarWorkflow");
+    const tabs = [...nav.querySelectorAll("button")];
+    if (!fits(trigger) || trigger.offsetHeight < 44 || nav.checkVisibility()) issues.push("the collapsed menu has a touch-size trigger");
+    trigger.click();
+    if (!menu.open || !fits(menu.querySelector(".topbar-menu-popover"))) issues.push("the open menu fits");
+    if (nav.scrollWidth > nav.clientWidth + 1 ||
+        tabs.some((tab) => !fits(tab) || tab.offsetHeight < 44)) issues.push("workflow tabs fit and can be tapped");
+    tabs.at(-1).click();
+    if (location.hash !== "#radar" || menu.open || document.activeElement !== trigger) issues.push("choosing a workflow tab navigates, closes the menu and restores focus");
+    trigger.click();
+    tabs[0].click();
+    if (location.hash !== "#home") issues.push("Home is reachable from the mobile menu");
     const table = document.getElementById("homeComparisonTable");
     table.querySelectorAll("details[open]").forEach((detail) => { detail.open = false; });
     const heading = () => [...table.querySelectorAll("thead th")].filter((el) => el.checkVisibility());
