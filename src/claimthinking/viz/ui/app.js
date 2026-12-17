@@ -4008,7 +4008,7 @@
           ${r.excerpt ? `<div class="hc-excerpt">${esc(r.excerpt)}<span class="muted"> (text from the archived page)</span></div>` : ""}
           ${!r.found ? `<div class="muted" style="font-size:12px;">⚠️ This document is not in the project (anymore).</div>` : !r.locator_valid ? `<div class="muted" style="font-size:12px;">⚠️ This page or paragraph does not exist in the archived text.</div>` : ""}
         </div>
-        <div class="hc-ref-actions">${r.found ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(r.paper_id)}" data-hc-page="${esc(r.page || 1)}">Open</button>` : ""}</div>
+        <div class="hc-ref-actions">${r.found ? `<button type="button" class="btn btn-ghost btn-sm" data-hc-doc="${esc(r.paper_id)}" data-hc-page="${esc(r.page || 1)}" data-hc-para="${esc(r.paragraph || "")}"${r.page ? " data-hc-flash" : ""} title="Open the document at this place">Show in document</button>` : ""}</div>
       </div>`).join("") || `<p class="muted" style="font-size:12px;">No document references. Add them in the editor or with <em>Reference</em> in the reader.</p>`;
     const relChips = (ids) => (ids || []).map((x) => `<button type="button" class="chip-link" data-hyp-card="${esc(x)}">${esc(x)}</button>`).join(" ") || `<span class="muted">none</span>`;
     const t = h.toulmin || {};
@@ -4058,7 +4058,8 @@
 
     const mb = $("modalBody");
     mb.querySelectorAll("[data-hc-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.hcClaim)));
-    mb.querySelectorAll("[data-hc-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.hcDoc, Number(b.dataset.hcPage || 1), "")));
+    mb.querySelectorAll("[data-hc-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.hcDoc, Number(b.dataset.hcPage || 1), "",
+      b.hasAttribute("data-hc-flash") ? { focusHypothesis: h.id, flashRef: { page: Number(b.dataset.hcPage), paragraph: b.dataset.hcPara ? Number(b.dataset.hcPara) : null } } : {})));
     mb.querySelector("[data-hc-edit]").addEventListener("click", () => {
       closeModal();
       switchView("ach");
@@ -6576,7 +6577,127 @@
     return { html: out, matchedClaims };
   }
 
-  async function renderPdfJsStage(stageHost, paper, pageNum, scale, pageClaims, onSelectPdfText) {
+  /* ---------------- CT-B99: hypotheses visible on the PDF page ----------------
+     The reader numbers paragraphs from the archived text (¶1, ¶2 …). Here each paragraph is found
+     again in the PDF's text layer (letters only, so line breaks and spacing do not matter) and gets
+     a box on the page. A box is drawn when a hypothesis points at that paragraph, with a flag that
+     opens the hypothesis; while a hypothesis is being placed, every box is a place to drop it.
+     A hypothesis that points at the whole page gets a flag at the top of the page and a frame. */
+  const squash = (t) => normPdfMatch(t).replace(/[^a-z0-9]/g, "");
+  function locateInSpans(spans, text) {
+    // spans: text-layer spans; returns the spans that hold `text`, or [] if it is not on the page.
+    let full = "";
+    const owner = [];
+    spans.forEach((sp) => {
+      const s = squash(sp.textContent);
+      for (let i = 0; i < s.length; i++) owner.push(sp);
+      full += s;
+    });
+    const want = squash(text);
+    if (want.length < 4) return [];
+    let start = full.indexOf(want);
+    let end = start === -1 ? -1 : start + want.length;
+    if (start === -1 && want.length > 60) {
+      // Hyphenation or a stray character can break a long paragraph: match its head and tail.
+      const head = want.slice(0, 40), tail = want.slice(-40);
+      start = full.indexOf(head);
+      const t = start === -1 ? -1 : full.indexOf(tail, start + head.length);
+      end = t === -1 ? -1 : t + tail.length;
+      if (end === -1 || end - start > want.length * 1.6) return [];
+    }
+    if (start === -1) return [];
+    return [...new Set(owner.slice(start, end))];
+  }
+  function drawPdfAnchors(pageWrap, spans, anchors) {
+    const base = pageWrap.getBoundingClientRect();
+    const zoom = base.width / (pageWrap.offsetWidth || base.width || 1);
+    const flagRow = (items, cls) => items.map(({ h, r }) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `pdf-ref-flag ${cls}`;
+      b.dataset.hypCard = h.id;
+      b.dataset.noBusy = "";
+      b.textContent = h.id;
+      b.title = `${h.id} · ${h.title}${r.note ? ` — ${r.note}` : ""}. Click to open the hypothesis.`;
+      b.setAttribute("aria-label", `${h.id} points here: ${h.title}. Open the hypothesis.`);
+      return b; // the document-wide click handler opens [data-hyp-card]
+    });
+    const flash = anchors.flash || null;
+    // Whole page
+    if (anchors.canWrite) {
+      pageWrap.dataset.placeTarget = "page";
+      pageWrap.dataset.dropHint = `Whole ${anchors.part || "page"}`;
+    }
+    if ((anchors.pageRefs || []).length) {
+      pageWrap.classList.add("has-page-ref");
+      const bar = document.createElement("div");
+      bar.className = "pdf-page-flags";
+      const label = document.createElement("span");
+      label.textContent = "Whole page:";
+      bar.appendChild(label);
+      flagRow(anchors.pageRefs, "is-page").forEach((b) => bar.appendChild(b));
+      pageWrap.appendChild(bar);
+    }
+    if (flash && flash.page && !flash.paragraph) {
+      pageWrap.classList.add("is-just-placed");
+      setTimeout(() => pageWrap.classList.remove("is-just-placed"), 2400);
+    }
+    // Paragraphs
+    let flashed = null;
+    (anchors.paragraphs || []).forEach((pText, pIdx) => {
+      const refs = anchors.refsByPara.get(pIdx) || [];
+      if (!refs.length && !anchors.canWrite) return;
+      const hit = locateInSpans(spans, pText);
+      if (!hit.length) return;
+      let l = Infinity, t = Infinity, r = -Infinity, btm = -Infinity;
+      hit.forEach((sp) => {
+        const q = sp.getBoundingClientRect();
+        if (!q.width && !q.height) return;
+        l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); btm = Math.max(btm, q.bottom);
+      });
+      if (!Number.isFinite(l)) return;
+      const pad = 4;
+      const zone = document.createElement("div");
+      // Flags sit in the left margin; on a page with a narrow margin they go inside the box.
+      zone.className = `pdf-para-zone${refs.length ? " has-ref" : ""}${(l - base.left) / zoom < 64 ? " flags-inside" : ""}`;
+      zone.dataset.paraIdx = String(pIdx);
+      zone.style.left = `${(l - base.left) / zoom - pad}px`;
+      zone.style.top = `${(t - base.top) / zoom - pad}px`;
+      zone.style.width = `${(r - l) / zoom + pad * 2}px`;
+      zone.style.height = `${(btm - t) / zoom + pad * 2}px`;
+      if (anchors.canWrite) {
+        zone.dataset.placeTarget = "paragraph";
+        zone.dataset.dropHint = `Paragraph ${pIdx + 1}`;
+      }
+      if (refs.length) {
+        zone.title = refs.map(({ h, r: ref }) => `${h.id} · ${h.title}${ref.note ? ` — ${ref.note}` : ""}`).join("\n");
+        const flags = document.createElement("div");
+        flags.className = "pdf-para-flags";
+        const num = document.createElement("span");
+        num.className = "pdf-para-num";
+        num.textContent = `¶${pIdx + 1}`;
+        flags.appendChild(num);
+        flagRow(refs, "").forEach((b) => flags.appendChild(b));
+        zone.appendChild(flags);
+      }
+      pageWrap.appendChild(zone);
+      if (flash && flash.paragraph === pIdx + 1) flashed = zone;
+    });
+    if (flashed) {
+      flashed.classList.add("is-just-placed");
+      flashed.scrollIntoView({ block: "center" });
+      setTimeout(() => flashed.classList.remove("is-just-placed"), 2400);
+    }
+  }
+  // The paragraph of the page that holds a passage marked in the PDF (index), or -1.
+  function paragraphOfSelection(paragraphs, text) {
+    const want = squash(text);
+    if (want.length < 4) return -1;
+    const head = want.slice(0, 40);
+    return paragraphs.findIndex((p) => squash(p).includes(head));
+  }
+
+  async function renderPdfJsStage(stageHost, paper, pageNum, scale, pageClaims, onSelectPdfText, anchors = null) {
     const seq = ++_pdfRenderSeq;
     stageHost.innerHTML = `<div class="muted" style="color:#e5e7eb;padding:24px;">Loading open-source Mozilla PDF.js viewer…</div>`;
     try {
@@ -6689,6 +6810,8 @@
           pageWrap.appendChild(pin);
         }
       });
+
+      if (anchors) drawPdfAnchors(pageWrap, spans, anchors);
 
       pageWrap.addEventListener("mouseup", () => {
         const selText = (window.getSelection() ? window.getSelection().toString() : "").trim();
@@ -6804,7 +6927,7 @@
     }
     state.workspace = res.workspace;
     renderAll();
-    await ctx.reopen();
+    await ctx.reopen({ flashRef: { page: ref.page, paragraph: ref.paragraph } });
     const mb = $("modalBody");
     const placed = ref.paragraph
       ? mb.querySelector(`[data-place-target="paragraph"][data-para-idx="${ref.paragraph - 1}"]`)
@@ -6999,7 +7122,8 @@
     const focusHyp = opts.focusHypothesis || "ALL";
 
     const hypLinks = collectPaperHypLinks(paper, ws);
-    const allLinkedHypIds = [...new Set(hypLinks.map((l) => l.hypothesis_id))];
+    const refHypIds = (ws.hypotheses || []).filter((h) => (h.source_refs || []).some((r) => r.paper_id === paper.id)).map((h) => h.id);
+    const allLinkedHypIds = [...new Set([...hypLinks.map((l) => l.hypothesis_id), ...refHypIds])].sort();
     const linkedClaimsAll = (ws.claims || []).filter((c) => c.source === paper.id);
     const pageClaims = linkedClaimsAll.filter((c) => {
       if ((c.page || 1) !== curPgObj.page) return false;
@@ -7027,11 +7151,15 @@
     const supOrigin = [...groupedHyps.values()].filter((g) => g.relation === "supports");
     const conOrigin = [...groupedHyps.values()].filter((g) => g.relation === "contradicts");
 
+    // Hypotheses that point at a place in this document (CT-056 references), for the ribbon.
+    const ribbonRefs = (ws.hypotheses || []).flatMap((h) => (h.source_refs || []).filter((r) => r.paper_id === paper.id && r.page).map((r) => ({ h, r })))
+      .sort((a, b) => (a.r.page - b.r.page) || ((a.r.paragraph || 0) - (b.r.paragraph || 0)));
     const originRibbonHtml = `
       <div class="reader-hyp-ribbon">
         <div class="reader-hyp-row">
-          <span style="font-size:12px;font-weight:700;">Document Hypothesis Map:</span>
-          ${!supOrigin.length && !conOrigin.length ? `<span class="muted" style="font-size:12px;">No hypotheses linked to this paper yet. Use <strong>Use this paragraph</strong> next to any paragraph below.</span>` : ""}
+          <span style="font-size:12px;font-weight:700;">Hypotheses in this document:</span>
+          ${!supOrigin.length && !conOrigin.length && !ribbonRefs.length ? `<span class="muted" style="font-size:12px;">None yet. Drag a hypothesis from the row below onto a paragraph, or mark text in the PDF.</span>` : ""}
+          ${ribbonRefs.map(({ h, r }) => `<button type="button" class="badge badge-info ref-jump" style="border:none;cursor:pointer;" data-jump-ref-pg="${esc(r.page)}" data-jump-ref-para="${esc(r.paragraph || "")}" title="${esc(`${h.id} · ${h.title} is based on ${PART.toLowerCase()} ${r.page}${r.paragraph ? `, paragraph ${r.paragraph}` : ""}${r.note ? ` — ${r.note}` : ""}`)}">${esc(h.id)} · ${PART === "Section" ? "§" : "p."}${esc(r.page)}${r.paragraph ? ` ¶${esc(r.paragraph)}` : ""}</button>`).join("")}
           ${supOrigin.map((g) => `<button type="button" class="badge badge-success" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to supporting passage on p.${g.firstPage}">+ ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
           ${conOrigin.map((g) => `<button type="button" class="badge badge-danger" style="border:none;cursor:pointer;" data-jump-hyp="${esc(g.hypothesis_id)}" data-jump-pg="${g.firstPage}" data-jump-q="${esc(g.firstQuote)}" title="Jump to contradicting passage on p.${g.firstPage}">− ${esc(g.hypothesis_id)} · ${esc(g.hypothesis_title.slice(0, 26))} (p.${[...g.pages].sort((a,b)=>a-b).join(",")})</button>`).join("")}
         </div>
@@ -7059,7 +7187,7 @@
       const isFocused = highlightQuote && pText.toLowerCase().includes(highlightQuote.slice(0, 28).toLowerCase());
       const hasSup = matchedClaims.some((c) => (c.supports || []).length > 0);
       const hasCon = matchedClaims.some((c) => (c.contradicts || []).length > 0);
-      const cardCls = `reader-passage-card${hasSup ? " has-sup" : ""}${hasCon ? " has-con" : ""}`;
+      const cardCls = `reader-passage-card${hasSup ? " has-sup" : ""}${hasCon ? " has-con" : ""}${paraRefs.length ? " has-ref" : ""}`;
       const badgeLinks = matchedClaims
         .filter((c) => c.id !== "FOCUS")
         .map((c) => {
@@ -7135,8 +7263,11 @@
     const selectionBarHtml = canWrite ? `
       <div class="selection-bar hidden" data-selection-bar>
         <span class="muted" data-selection-preview></span>
+        <button type="button" class="btn btn-secondary btn-sm" data-sel-link>Link to a hypothesis…</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sel-newhyp>New hypothesis from this</button>
         <button type="button" class="btn btn-secondary btn-sm" data-sel-quote>Quote it as evidence…</button>
         <button type="button" class="btn btn-secondary btn-sm" data-sel-note>Add a note…</button>
+        <div class="selection-link-form hidden" data-sel-link-box></div>
       </div>` : "";
     const imagePaneHtml = isImage ? `
       <div class="image-reader">
@@ -7176,7 +7307,7 @@
         </div>
         <div class="pdf-viewer-shell" data-pdf-stage></div>
         ${selectionBarHtml}
-        <div class="muted" style="font-size:12px;margin-top:4px;">Tip: mark a passage in the PDF to quote it as evidence or to add a note.</div>
+        <div class="muted" style="font-size:12px;margin-top:4px;">Tip: mark a passage in the PDF to link it to a hypothesis, start a new one, quote it as evidence or add a note.</div>
       </div>`;
 
     // CT-B42: a heading for the page shown, which is also where a hypothesis is dropped to point at
@@ -7221,7 +7352,7 @@
       : fmt.unit === "section"
         ? `<div class="reader-help"><strong>This ${esc(fmt.label)} has no fixed pages,</strong> so it is split into sections at its headings and places are given as section numbers (§). <em>Use this paragraph</em> starts a hypothesis, quotes it as evidence, marks it as a basis or adds a note.</div>`
         : hasPdf
-      ? `<div class="reader-help"><strong>Link this document to a hypothesis:</strong> select text in the PDF to quote it as evidence, or switch to the text view and use <em>Use this paragraph</em> to start a new hypothesis, quote it, or mark it as a basis.</div>`
+      ? `<div class="reader-help"><strong>Link this document to a hypothesis:</strong> drag a hypothesis onto a paragraph in the PDF, or mark text in the PDF and choose <em>Link to a hypothesis</em>. Blue boxes and flags in the PDF show where hypotheses point; a blue frame means the whole page.</div>`
       : paper.has_pdf && state.isSnapshot
         ? `<div class="reader-help"><strong>You are reading the text taken from the PDF.</strong> The PDF itself opens only in the app on your own computer; this online demo shows its text, page by page, with the same quotes.</div>`
       : `<div class="reader-help"><strong>You are reading the extracted text</strong> because no PDF file is attached to this document. <em>Use this paragraph</em> next to each paragraph starts a new hypothesis there, saves a word-for-word quote as evidence, or marks the paragraph, page or document as a basis. ${canAttachPdf ? "To see the original layout, use <em>+ Add the PDF for this document</em> above: the text and its verified quotes stay unchanged." : ""}</div>`;
@@ -7273,7 +7404,7 @@
     };
 
     // ---- Notes (CT-052): one form for paragraph, passage, image box and whole document.
-    const reopenReader = () => openDocumentReaderModal(paper.id, curPgObj.page, "", { ...opts, mode: readerMode === "image" ? undefined : readerMode, scale: pdfScale, focusHypothesis: focusHyp });
+    const reopenReader = (extra = {}) => openDocumentReaderModal(paper.id, curPgObj.page, "", { ...opts, flashRef: null, mode: readerMode === "image" ? undefined : readerMode, scale: pdfScale, focusHypothesis: focusHyp, ...extra });
     const placeContext = { paperId: paper.id, page: curPgObj.page, part, reopen: reopenReader };
     bindPlaceTray(mb, placeContext);
     let pendingNote = null;
@@ -7349,10 +7480,24 @@
     const showSelectionChoice = (text) => {
       if (!selBar) return;
       pendingSelection = text;
-      selBar.querySelector("[data-selection-preview]").textContent = `Marked: “${text.slice(0, 80)}${text.length > 80 ? "…" : ""}”`;
+      const idx = paragraphOfSelection(paragraphs, text);
+      selBar.querySelector("[data-selection-preview]").textContent = `Marked in ${part} ${curPgObj.page}${idx >= 0 ? `, paragraph ${idx + 1}` : ""}: “${text.slice(0, 80)}${text.length > 80 ? "…" : ""}”`;
+      const box = selBar.querySelector("[data-sel-link-box]");
+      box.classList.add("hidden");
+      box.innerHTML = "";
       selBar.classList.remove("hidden");
     };
     if (selBar) {
+      // The marked passage is matched to its paragraph in the archived text, so the reference
+      // points at page and paragraph like everywhere else; if no paragraph matches, at the page.
+      selBar.querySelector("[data-sel-link]").addEventListener("click", () => {
+        const idx = paragraphOfSelection(paragraphs, pendingSelection);
+        openRefForm(selBar.querySelector("[data-sel-link-box]"), idx >= 0 ? idx : null);
+      });
+      selBar.querySelector("[data-sel-newhyp]").addEventListener("click", () => {
+        const idx = paragraphOfSelection(paragraphs, pendingSelection);
+        startHypothesisAt(idx >= 0 ? idx : null);
+      });
       selBar.querySelector("[data-sel-quote]").addEventListener("click", () => { selBar.classList.add("hidden"); openPinWithText(pendingSelection); });
       selBar.querySelector("[data-sel-note]").addEventListener("click", () => { selBar.classList.add("hidden"); openNoteForm({ page: curPgObj.page, exact: pendingSelection }); });
     }
@@ -7470,7 +7615,17 @@
     if (hasPdf && (readerMode === "split" || readerMode === "pdf")) {
       const stageHost = mb.querySelector("[data-pdf-stage]");
       if (stageHost) {
-        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => showSelectionChoice(selQuote));
+        const refsByPara = new Map();
+        refsHere.filter(({ h, r }) => r.page === curPgObj.page && r.paragraph && (focusHyp === "ALL" || h.id === focusHyp))
+          .forEach((x) => refsByPara.set(x.r.paragraph - 1, [...(refsByPara.get(x.r.paragraph - 1) || []), x]));
+        renderPdfJsStage(stageHost, paper, curPgObj.page, pdfScale, pageClaims, (selQuote) => showSelectionChoice(selQuote), {
+          paragraphs,
+          refsByPara,
+          pageRefs: refsHere.filter(({ h, r }) => r.page === curPgObj.page && !r.paragraph && (focusHyp === "ALL" || h.id === focusHyp)),
+          canWrite,
+          part,
+          flash: opts.flashRef || null,
+        });
       }
       mb.querySelectorAll("[data-pdf-zoom]").forEach((zb) => {
         zb.addEventListener("click", () => {
@@ -7497,6 +7652,13 @@
       });
     }
 
+    mb.querySelectorAll("[data-jump-ref-pg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const pg = Number(btn.dataset.jumpRefPg || 1);
+        const para = btn.dataset.jumpRefPara ? Number(btn.dataset.jumpRefPara) : null;
+        openDocumentReaderModal(paper.id, pg, "", { ...opts, mode: readerMode, scale: pdfScale, focusHypothesis: focusHyp, flashRef: { page: pg, paragraph: para } });
+      });
+    });
     mb.querySelectorAll("[data-jump-hyp]").forEach((btn) => {
       btn.addEventListener("click", () => {
         openDocumentReaderModal(paper.id, Number(btn.dataset.jumpPg || 1), btn.dataset.jumpQ || "", {
@@ -7561,19 +7723,19 @@
       const d = b.closest("details");
       if (d) d.open = false;
     }));
+    function startHypothesisAt(idx) {
+      const ref = { paper_id: paper.id, page: curPgObj.page, paragraph: idx === null ? null : idx + 1, note: "" };
+      closeModal();
+      switchView("ach");
+      activateAchSubTab("ach-hypotheses");
+      openHypEditor(null);
+      if (paper.tlp) $("hypEditTlp").value = paper.tlp === "TLP:AMBER" ? "TLP:RED" : paper.tlp;
+      renderRefRows([ref]);
+      $("hypEditStatusMsg").textContent = `Based on ${paper.id} p.${curPgObj.page}${idx === null ? "" : ` ¶${idx + 1}`}. Write the statement and what would prove it wrong.`;
+      $("hypEditTitle").focus();
+    }
     mb.querySelectorAll("[data-new-hyp-para]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.newHypPara || 0);
-        const ref = { paper_id: paper.id, page: curPgObj.page, paragraph: idx + 1, note: "" };
-        closeModal();
-        switchView("ach");
-        activateAchSubTab("ach-hypotheses");
-        openHypEditor(null);
-        if (paper.tlp) $("hypEditTlp").value = paper.tlp === "TLP:AMBER" ? "TLP:RED" : paper.tlp;
-        renderRefRows([ref]);
-        $("hypEditStatusMsg").textContent = `Based on ${paper.id} p.${curPgObj.page} ¶${idx + 1}. Write the statement and what would prove it wrong.`;
-        $("hypEditTitle").focus();
-      });
+      btn.addEventListener("click", () => startHypothesisAt(Number(btn.dataset.newHypPara || 0)));
     });
     mb.querySelectorAll("[data-pin-para]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -7581,40 +7743,42 @@
         openPinWithText(paragraphs[idx] || curPgObj.text);
       });
     });
-    mb.querySelectorAll("[data-ref-para]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.refPara);
-        const cardEl = btn.closest(".reader-passage-card");
-        if (!cardEl || cardEl.querySelector(".ref-inline-form")) return;
-        const own = (ws.hypotheses || []).filter((h) => !h.readonly_ref);
-        if (!own.length) {
-          showToast("There is no hypothesis yet. Choose 'Start a new hypothesis here' in the same menu.", "info");
-          return;
-        }
-        const form = document.createElement("form");
-        form.className = "ref-inline-form";
-        form.innerHTML = `
-          <span class="muted" style="font-size:12px;">Mark page ${curPgObj.page}, paragraph ${idx + 1} as a basis of:</span>
-          <select required aria-label="Hypothesis">${own.map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("")}</select>
-          <input type="text" placeholder="why? (optional note)" aria-label="Note" />
-          <label class="checkbox-inline" title="Point at the page or the whole document instead of this paragraph"><select aria-label="Precision"><option value="paragraph">this paragraph</option><option value="page">whole page</option><option value="document">whole document</option></select></label>
-          <button type="submit" class="btn btn-primary btn-sm">Save</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-ref-cancel>Cancel</button>`;
-        cardEl.appendChild(form);
-        form.querySelector("[data-ref-cancel]").addEventListener("click", () => form.remove());
-        form.addEventListener("submit", async (ev) => {
-          ev.preventDefault();
-          const [hypSel, precSel] = form.querySelectorAll("select");
-          const level = precSel.value;
-          const ref = {
-            paper_id: paper.id,
-            page: level === "document" ? null : curPgObj.page,
-            paragraph: level === "paragraph" ? idx + 1 : null,
-            note: form.querySelector("input[type=text]").value.trim(),
-          };
-          await saveHypothesisRef(hypSel.value, ref, form.querySelector("button[type=submit]"), placeContext);
-        });
+    // One small form to make a hypothesis point at a paragraph (idx), or at the page when idx is null.
+    function openRefForm(host, idx) {
+      if (!host || host.querySelector(".ref-inline-form")) return;
+      const own = (ws.hypotheses || []).filter((h) => !h.readonly_ref);
+      if (!own.length) {
+        showToast("There is no hypothesis yet. Choose 'New hypothesis from this' or 'Start a new hypothesis here' first.", "info");
+        return;
+      }
+      const form = document.createElement("form");
+      form.className = "ref-inline-form";
+      form.innerHTML = `
+        <span class="muted" style="font-size:12px;">${idx === null ? `${PART} ${curPgObj.page}` : `${PART} ${curPgObj.page}, paragraph ${idx + 1}`} is a basis of:</span>
+        <select required aria-label="Hypothesis">${own.map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}</option>`).join("")}</select>
+        <input type="text" placeholder="why? (optional note)" aria-label="Note" />
+        <label class="checkbox-inline" title="Point at the page or the whole document instead"><select aria-label="Precision">${idx === null ? "" : `<option value="paragraph">this paragraph</option>`}<option value="page">whole ${part}</option><option value="document">whole document</option></select></label>
+        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-ref-cancel>Cancel</button>`;
+      host.appendChild(form);
+      host.classList.remove("hidden");
+      form.querySelector("[data-ref-cancel]").addEventListener("click", () => form.remove());
+      form.querySelector("select").focus();
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const [hypSel, precSel] = form.querySelectorAll("select");
+        const level = precSel.value;
+        const ref = {
+          paper_id: paper.id,
+          page: level === "document" ? null : curPgObj.page,
+          paragraph: level === "paragraph" && idx !== null ? idx + 1 : null,
+          note: form.querySelector("input[type=text]").value.trim(),
+        };
+        await saveHypothesisRef(hypSel.value, ref, form.querySelector("button[type=submit]"), placeContext);
       });
+    }
+    mb.querySelectorAll("[data-ref-para]").forEach((btn) => {
+      btn.addEventListener("click", () => openRefForm(btn.closest(".reader-passage-card"), Number(btn.dataset.refPara)));
     });
     mb.querySelectorAll("[data-para-copilot]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -7676,6 +7840,14 @@
 
     const focusedCard = mb.querySelector("[data-para-focused='1']");
     if (focusedCard) focusedCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (opts.flashRef && opts.flashRef.paragraph) {
+      const card = mb.querySelector(`.reader-passage-card[data-para-idx="${opts.flashRef.paragraph - 1}"]`);
+      if (card) {
+        card.classList.add("is-just-placed");
+        card.scrollIntoView({ block: "nearest" });
+        setTimeout(() => card.classList.remove("is-just-placed"), 2400);
+      }
+    }
   }
 
   function populateCopilotModels() {

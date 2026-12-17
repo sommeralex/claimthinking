@@ -1850,6 +1850,64 @@ details.scrolly-nerdy-toggle > summary {
 }
 .pdf-margin-pin.sup { background: var(--good); }
 .pdf-margin-pin.con { background: var(--bad); }
+/* CT-B99: hypotheses that point at a paragraph or a page, drawn on the PDF page. The page is
+   always white paper, so these colours are fixed and do not follow the theme. */
+.pdf-para-zone {
+  position: absolute;
+  z-index: 3;
+  border-radius: 4px;
+  pointer-events: none; /* text in the PDF stays selectable */
+}
+.pdf-para-zone.has-ref {
+  background: rgba(37, 99, 235, 0.07);
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+.is-placing .pdf-para-zone { pointer-events: auto; }
+.pdf-para-flags {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  margin-right: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: auto;
+}
+.pdf-para-zone.flags-inside .pdf-para-flags { right: 4px; top: 4px; margin-right: 0; flex-direction: row; }
+.pdf-para-num { font-size: var(--fs-1); font-weight: 700; color: #2563eb; line-height: 1.2; }
+.pdf-ref-flag {
+  padding: 1px 6px;
+  border: none;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.pdf-ref-flag:hover, .pdf-ref-flag:focus-visible { background: #1d4ed8; outline: 2px solid #93c5fd; outline-offset: 1px; }
+.pdf-page-stage.has-page-ref { box-shadow: 0 0 0 3px #2563eb, 0 6px 20px rgba(0, 0, 0, 0.32); }
+.pdf-page-flags {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e3a8a;
+  font-size: var(--fs-1);
+  font-weight: 600;
+}
+.reader-passage-card.has-ref { box-shadow: inset 3px 0 0 var(--accent); }
+.selection-link-form { flex-basis: 100%; }
 .textLayer .ct-pdf-hl-sup { background: rgba(5, 150, 105, 0.30); border-bottom: 2px solid #059669; border-radius: 2px; cursor: pointer; }
 .textLayer .ct-pdf-hl-con { background: rgba(220, 38, 38, 0.28); border-bottom: 2px solid #dc2626; border-radius: 2px; cursor: pointer; }
 .textLayer .ct-pdf-hl-cand { background: rgba(217, 119, 6, 0.28); border-bottom: 2px solid #d97706; border-radius: 2px; cursor: pointer; }
