@@ -3,7 +3,7 @@
   "name": "GRIM test: is this mean possible?",
   "short": "GRIM test",
   "kind": "runs_by_itself",
-  "status": "planned",
+  "status": "built",
   "step": "check",
   "task": "numbers",
   "purpose": "Checks whether a reported mean can come from the reported number of whole-number answers, for example on a 1 to 7 scale.",
@@ -20,6 +20,5 @@
   },
   "term": "grim",
   "feature": "CT-B85",
-  "planned_note": "The check is not built yet. Until then, the quote is listed here so you can check the mean by hand.",
   "source_checked": false
 }

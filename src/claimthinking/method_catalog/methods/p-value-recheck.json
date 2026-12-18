@@ -3,10 +3,10 @@
   "name": "Recompute reported p-values",
   "short": "Recompute p-values",
   "kind": "runs_by_itself",
-  "status": "planned",
+  "status": "built",
   "step": "check",
   "task": "numbers",
-  "purpose": "Recomputes the p-value from the test statistic and degrees of freedom a paper reports, and flags a p-value that does not match.",
+  "purpose": "Recomputes p-values for common reported test statistics, allowing for rounding and showing when the test direction affects the check.",
   "when_to_use": "When a quote reports a test result such as t(28) = 2.10, p = .045.",
   "source": "Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S., & Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985-2013). Behavior Research Methods, 48(4), 1205-1226.",
   "feeds_into": [
@@ -20,6 +20,5 @@
   },
   "term": "pcheck",
   "feature": "CT-B85",
-  "planned_note": "The recomputation is not built yet. Until then, the quote is listed here so you can check the numbers by hand.",
   "source_checked": false
 }
