@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- This page works offline and never loads or sends anything: no scripts, fonts or images from
+     elsewhere, and no form posts. Answers leave only as a file the reviewer saves and sends. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'" />
+<meta name="referrer" content="no-referrer" />
+<title>Review request · Claimthinking</title>
+<style>
+  :root {
+    --fs-1: 12px; --fs-2: 13px; --fs-3: 15px; --fs-4: 17px; --fs-5: 22px;
+    --r-control: 8px; --r-box: 12px; --control-h: 38px;
+    --bg: #f6f7f9; --surface: #ffffff; --sunken: #eef1f5; --border: #d8dee6;
+    --ink: #111827; --ink-2: #374151; --muted: #5b6472; --accent: #2563eb; --accent-ink: #ffffff;
+    --good: #047857; --good-soft: rgba(5,150,105,.12); --bad: #b91c1c; --bad-soft: rgba(220,38,38,.10);
+    --warn: #b45309; --warn-soft: rgba(217,119,6,.12); --accent-soft: rgba(37,99,235,.09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b101b; --surface: #111827; --sunken: #1a2334; --border: #263248;
+      --ink: #f3f4f6; --ink-2: #d1d5db; --muted: #a3acb9; --accent: #60a5fa; --accent-ink: #0b101b;
+      --good: #34d399; --good-soft: rgba(52,211,153,.14); --bad: #f87171; --bad-soft: rgba(248,113,113,.14);
+      --warn: #fbbf24; --warn-soft: rgba(251,191,36,.14); --accent-soft: rgba(96,165,250,.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-3)/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 120px; }
+  h1 { font-size: var(--fs-5); margin: 0 0 4px; line-height: 1.3; }
+  h2 { font-size: var(--fs-4); margin: 0 0 8px; line-height: 1.35; }
+  h3 { font-size: var(--fs-3); margin: 16px 0 6px; }
+  p { margin: 0 0 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: var(--fs-2); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-box); padding: 20px; margin: 16px 0; }
+  .message { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: var(--r-control); white-space: pre-wrap; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { background: var(--sunken); border-radius: var(--r-control); padding: 10px 12px; font-size: var(--fs-2); counter-increment: s; }
+  .steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: var(--fs-1); margin-right: 6px; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
+  .field > span { font-weight: 600; font-size: var(--fs-2); }
+  input[type=text], textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-control); padding: 8px 10px; min-height: var(--control-h); width: 100%; }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus-visible, textarea:focus-visible, button:focus-visible, label.choice:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hyp-id { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-2); color: var(--muted); }
+  .statement { font-size: var(--fs-4); margin: 6px 0 10px; }
+  .wrong-if { background: var(--warn-soft); border-radius: var(--r-control); padding: 8px 12px; font-size: var(--fs-2); }
+  .ev { border-top: 1px solid var(--border); padding: 10px 0; }
+  .ev:first-of-type { border-top: none; }
+  .badge { display: inline-block; font-size: var(--fs-1); font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+  .b-for { background: var(--good-soft); color: var(--good); }
+  .b-against { background: var(--bad-soft); color: var(--bad); }
+  .b-check { background: var(--sunken); color: var(--ink-2); font-weight: 600; }
+  blockquote { margin: 6px 0; padding: 6px 12px; border-left: 3px solid var(--border); color: var(--ink-2); font-style: italic; }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; font-weight: 600; font-size: var(--fs-2); min-height: var(--control-h); display: flex; align-items: center; }
+  .verdicts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border: none; padding: 0; margin: 8px 0; }
+  .verdicts legend { font-weight: 600; font-size: var(--fs-2); margin-bottom: 6px; }
+  label.choice { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-h); border: 1px solid var(--border); border-radius: var(--r-control); padding: 6px 8px; cursor: pointer; font-size: var(--fs-2); font-weight: 600; text-align: center; }
+  label.choice input { position: absolute; opacity: 0; pointer-events: none; }
+  label.choice.is-on { border-color: var(--accent); background: var(--accent-soft); }
+  label.choice[data-v=holds].is-on { border-color: var(--good); background: var(--good-soft); }
+  label.choice[data-v=fails].is-on { border-color: var(--bad); background: var(--bad-soft); }
+  label.choice[data-v=doubtful].is-on { border-color: var(--warn); background: var(--warn-soft); }
+  button { font: inherit; font-weight: 600; min-height: var(--control-h); border-radius: var(--r-control); padding: 0 16px; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.link { border: none; background: none; color: var(--accent); padding: 0 4px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); }
+  .bar-in { max-width: 860px; margin: 0 auto; padding: 12px 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .done { background: var(--good-soft); border-radius: var(--r-control); padding: 10px 14px; }
+  .new-hyp { border: 1px dashed var(--border); border-radius: var(--r-control); padding: 12px; margin: 10px 0; position: relative; }
+  .new-hyp .remove { position: absolute; top: 6px; right: 6px; }
+  .hidden { display: none !important; }
+  @media (max-width: 640px) { .steps, .two { grid-template-columns: 1fr; } .verdicts { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main id="app"><p>Loading…</p></main>
+<div class="bar"><div class="bar-in">
+  <span id="progress" class="small muted" aria-live="polite"></span>
+  <span><button type="button" class="primary" id="saveBtn">Save my answers</button></span>
+</div></div>
+<script id="review-data" type="application/json">__REVIEW_DATA__</script>
+<script>
+(() => {
+  "use strict";
+  const data = JSON.parse(document.getElementById("review-data").textContent);
+  const KEY = "ct-review-" + data.invitation_id;
+  const can = (x) => (data.allow || []).includes(x);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) { saved = {}; }
+  const state = {
+    name: saved.name || data.to || "",
+    role: saved.role || data.role || "",
+    general: saved.general || "",
+    answers: saved.answers || {},
+    newHyps: Array.isArray(saved.newHyps) ? saved.newHyps : [],
+  };
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) { /* private mode: answers still go into the file */ } updateProgress(); };
+
+  const place = (p) => p.page ? `page ${p.page}${p.paragraph ? `, paragraph ${p.paragraph}` : ""}` : "the whole document";
+  const hypCard = (h) => {
+    const a = state.answers[h.id] || {};
+    const ev = (h.evidence || []).map((e) => `
+      <div class="ev">
+        <span class="badge ${e.relation === "contradicts" ? "b-against" : "b-for"}">${e.relation === "contradicts" ? "Speaks against it" : "Speaks for it"}</span>
+        <span class="badge b-check">${e.verified ? "Quote checked word for word" : "Quote not checked"}</span>
+        <div>${esc(e.statement)}</div>
+        ${e.quote ? `<blockquote>“${esc(e.quote)}”</blockquote>` : ""}
+        <div class="small muted">${esc(e.source_title)}${e.page ? `, page ${esc(e.page)}` : ""}</div>
+      </div>`).join("");
+    const places = (h.places || []).map((p) => `
+      <div class="ev">
+        <div class="small"><strong>${esc(p.paper_title)}</strong>, ${esc(place(p))}${p.note ? ` · <span class="muted">${esc(p.note)}</span>` : ""}</div>
+        ${p.excerpt ? `<blockquote>${esc(p.excerpt)}</blockquote>` : ""}
+      </div>`).join("");
+    return `
+      <section class="card" data-hyp="${esc(h.id)}" aria-labelledby="t-${esc(h.id)}">
+        <div class="hyp-id">${esc(h.id)}</div>
+        <h2 id="t-${esc(h.id)}">${esc(h.title)}</h2>
+        <p class="statement">${esc(h.statement)}</p>
+        <div class="wrong-if"><strong>It would be proven wrong if:</strong> ${h.falsification_criterion ? esc(h.falsification_criterion) : "<em>the author has not said yet. You may suggest it in your comment.</em>"}</div>
+        ${ev ? `<h3>Quotes from the sources (${(h.evidence || []).length})</h3>${ev}` : `<p class="small muted" style="margin-top:12px;">No quotes are linked to it yet.</p>`}
+        ${places ? `<details${ev ? "" : " open"}><summary>Text it is based on (${(h.places || []).length})</summary>${places}</details>` : ""}
+        <h3>Your view</h3>
+        ${can("assess") ? `
+        <fieldset class="verdicts" role="radiogroup">
+          <legend>Does it hold up?</legend>
+          ${(data.verdicts || []).map((v) => `<label class="choice${a.verdict === v.value ? " is-on" : ""}" data-v="${esc(v.value)}"><input type="radio" name="v-${esc(h.id)}" value="${esc(v.value)}"${a.verdict === v.value ? " checked" : ""} />${esc(v.label)}</label>`).join("")}
+        </fieldset>` : ""}
+        ${can("comment") ? `
+        <label class="field"><span>Why? What is missing or wrong? <span class="muted">(optional)</span></span>
+          <textarea data-f="comment" maxlength="4000" placeholder="For example: the quote on page 4 is about a different sample.">${esc(a.comment || "")}</textarea></label>
+        <label class="field"><span>A source the author should look at <span class="muted">(optional)</span></span>
+          <input type="text" data-f="source_hint" maxlength="300" value="${esc(a.source_hint || "")}" placeholder="Title, link or DOI" /></label>` : ""}
+      </section>`;
+  };
+  const newHypForm = (nh, i) => `
+    <div class="new-hyp" data-nh="${i}">
+      <button type="button" class="link remove" data-nh-remove="${i}" aria-label="Remove this hypothesis">Remove</button>
+      <label class="field"><span>Short title</span><input type="text" data-nf="title" maxlength="160" value="${esc(nh.title || "")}" /></label>
+      <label class="field"><span>Your hypothesis: what do you think is the case?</span><textarea data-nf="statement" maxlength="2000">${esc(nh.statement || "")}</textarea></label>
+      <label class="field"><span>What would prove it wrong?</span><textarea data-nf="falsification_criterion" maxlength="1000" placeholder="An observation or result that would clearly show it is not true.">${esc(nh.falsification_criterion || "")}</textarea></label>
+      <label class="field"><span>Why do you think so? <span class="muted">(optional)</span></span><textarea data-nf="why" maxlength="2000">${esc(nh.why || "")}</textarea></label>
+    </div>`;
+
+  function render() {
+    const hyps = data.hypotheses || [];
+    document.getElementById("app").innerHTML = `
+      <header class="card">
+        <div class="small muted">Review request${data.project ? ` · ${esc(data.project)}` : ""}</div>
+        <h1>${esc(data.from || "A colleague")} asks for your view on ${hyps.length === 1 ? "one hypothesis" : `${hyps.length} hypotheses`}</h1>
+        ${data.message ? `<div class="message">${esc(data.message)}</div>` : ""}
+        <ol class="steps">
+          <li>Read each hypothesis and the quotes it rests on.</li>
+          <li>${can("assess") ? "Say whether it holds up" : "Comment on it"}${can("propose") ? ", and add your own hypothesis if you see another explanation" : ""}.</li>
+          <li>Press <strong>Save my answers</strong> and send the file to ${esc(data.from || "the sender")}.</li>
+        </ol>
+        <details><summary>What is a hypothesis here, and is this page safe?</summary>
+          <p class="small">A <strong>hypothesis</strong> is an assumption someone wants to test before relying on it, for example before a decision. A good one says what would prove it wrong. Your honest doubt is the most useful answer.</p>
+          <p class="small">This page works without internet and sends nothing anywhere. What you type stays in this browser until you save it as a file. Only the hypotheses, quotes and text passages you see here were put into it.</p>
+        </details>
+        <div class="two">
+          <label class="field"><span>Your name</span><input type="text" id="who" maxlength="120" value="${esc(state.name)}" autocomplete="name" /></label>
+          <label class="field"><span>Your role or field <span class="muted">(optional)</span></span><input type="text" id="role" maxlength="160" value="${esc(state.role)}" placeholder="e.g., Head of procurement, astrophysicist" /></label>
+        </div>
+      </header>
+      ${hyps.map(hypCard).join("") || `<div class="card">This request contains no hypotheses.</div>`}
+      ${can("propose") ? `
+      <section class="card" aria-labelledby="t-new">
+        <h2 id="t-new">Do you see another explanation?</h2>
+        <p class="small muted">Add your own hypothesis. The author decides whether to take it into the project; it is then credited to you.</p>
+        <div id="newHyps">${state.newHyps.map(newHypForm).join("")}</div>
+        <button type="button" id="addHyp">Add a hypothesis</button>
+      </section>` : ""}
+      ${can("comment") ? `
+      <section class="card"><label class="field"><span>Anything else you want to tell ${esc(data.from || "the author")}? <span class="muted">(optional)</span></span>
+        <textarea id="general" maxlength="4000">${esc(state.general)}</textarea></label></section>` : ""}
+      <div id="doneBox" class="done hidden" role="status"></div>`;
+    bind();
+    updateProgress();
+  }
+
+  function bind() {
+    const app = document.getElementById("app");
+    app.querySelector("#who").addEventListener("input", (e) => { state.name = e.target.value; persist(); });
+    app.querySelector("#role").addEventListener("input", (e) => { state.role = e.target.value; persist(); });
+    const gen = app.querySelector("#general");
+    if (gen) gen.addEventListener("input", (e) => { state.general = e.target.value; persist(); });
+    app.querySelectorAll("section[data-hyp]").forEach((sec) => {
+      const hid = sec.dataset.hyp;
+      const ans = () => (state.answers[hid] = state.answers[hid] || {});
+      sec.querySelectorAll("input[type=radio]").forEach((r) => r.addEventListener("change", () => {
+        ans().verdict = r.value;
+        sec.querySelectorAll("label.choice").forEach((l) => l.classList.toggle("is-on", l.dataset.v === r.value));
+        persist();
+      }));
+      sec.querySelectorAll("[data-f]").forEach((f) => f.addEventListener("input", () => { ans()[f.dataset.f] = f.value; persist(); }));
+    });
+    const add = app.querySelector("#addHyp");
+    if (add) add.addEventListener("click", () => {
+      state.newHyps.push({});
+      persist();
+      render();
+      const last = document.querySelector(`[data-nh="${state.newHyps.length - 1}"] input`);
+      if (last) last.focus();
+    });
+    app.querySelectorAll("[data-nh]").forEach((box) => {
+      const i = Number(box.dataset.nh);
+      box.querySelectorAll("[data-nf]").forEach((f) => f.addEventListener("input", () => { state.newHyps[i][f.dataset.nf] = f.value; persist(); }));
+    });
+    app.querySelectorAll("[data-nh-remove]").forEach((b) => b.addEventListener("click", () => {
+      state.newHyps.splice(Number(b.dataset.nhRemove), 1);
+      persist();
+      render();
+    }));
+  }
+
+  function answered() {
+    return (data.hypotheses || []).filter((h) => {
+      const a = state.answers[h.id] || {};
+      return a.verdict || (a.comment || "").trim() || (a.source_hint || "").trim();
+    }).length;
+  }
+  function updateProgress() {
+    const n = (data.hypotheses || []).length;
+    const extra = state.newHyps.filter((x) => (x.statement || "").trim()).length;
+    document.getElementById("progress").textContent = `${answered()} of ${n} answered${extra ? ` · ${extra} own hypothesis${extra === 1 ? "" : "es"}` : ""} · saved in this browser`;
+  }
+
+  document.getElementById("saveBtn").addEventListener("click", () => {
+    if (!state.name.trim()) {
+      const who = document.getElementById("who");
+      who.focus();
+      who.setAttribute("aria-invalid", "true");
+      document.getElementById("progress").textContent = "Please write your name first, so the author knows who answered.";
+      return;
+    }
+    const out = {
+      format: "claimthinking-review-answers",
+      version: 1,
+      invitation_id: data.invitation_id,
+      answer_key: data.answer_key,
+      reviewer: { name: state.name.trim(), role: state.role.trim() },
+      submitted_at: new Date().toISOString(),
+      general_comment: state.general.trim(),
+      assessments: (data.hypotheses || []).map((h) => ({ hypothesis_id: h.id, ...(state.answers[h.id] || {}) }))
+        .filter((a) => a.verdict || (a.comment || "").trim() || (a.source_hint || "").trim()),
+      new_hypotheses: state.newHyps.filter((x) => (x.statement || "").trim()),
+    };
+    const slug = state.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "reviewer";
+    const fileName = `answers-${data.invitation_id}-${slug}.json`;
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    const box = document.getElementById("doneBox");
+    box.innerHTML = `<strong>Saved as ${esc(fileName)}</strong> (usually in your Downloads folder). Send this file to ${esc(data.from || "the sender")} by email or chat. If you change your answers later, save again and send the new file.`;
+    box.classList.remove("hidden");
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  render();
+})();
+</script>
+</body>
+</html>

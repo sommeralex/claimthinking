@@ -49,3 +49,22 @@ class HomeReplayTests(unittest.TestCase):
         self.assertNotIn("P-003", last["hypotheses"])
         self.assertTrue(all(row["hypothesis_id"].startswith("H-") for row in last["comparison"]["ranking"]))
         self.assertTrue(last["claims"]["C-104"]["verified"])
+
+    def test_local_review_cannot_copy_the_researchers_verdict_or_invent_ids(self):
+        from unittest.mock import Mock, patch
+        with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+            from review_demo_case import review, review_inputs, validate_result
+        replay = json.loads(REPLAY.read_text(encoding="utf-8"))
+        inputs = review_inputs(replay)
+        self.assertEqual(set(inputs), {"statement", "test", "quotes"})
+        self.assertEqual(set(inputs["quotes"]), {"C-103", "C-104", "C-105", "C-106", "C-107"})
+        self.assertEqual(replay["recorded_review"]["result"],
+                         {"counterexamples": ["C-104", "C-105"], "partial_success": ["C-103"]})
+        for bad in (["C-999"], ["C-101"], ["C-103", "C-103"], ["C-104"], "C-105"):
+            with self.assertRaises(ValueError):
+                validate_result(inputs, json.dumps({"counterexamples": bad, "partial_success": ["C-104"]}))
+        ask = Mock()
+        with patch.dict("os.environ", OLLAMA_BASE_URL="https://off-device.invalid"):
+            with self.assertRaises(ValueError):
+                review(replay, "qwen4:35b-a3b", ask)
+        ask.assert_not_called()

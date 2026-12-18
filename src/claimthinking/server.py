@@ -102,6 +102,7 @@ from .sessions import (
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
+from . import reviews as review_loop
 from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
@@ -473,6 +474,9 @@ def _assemble_workspace_payload(
         "annotations": load_annotations(space_dir, exclude_tlp_red=exclude_tlp_red, paper_ids=set(vault.papers)),
         "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
         "mcp_inbox": list_inbox_tasks(vault_dir),
+        # CT-B99: AI challenges, review invitations and answers, decisions. Exports carry only AI
+        # challenges of shared hypotheses; reviewer names, comments and decisions stay local.
+        "reviews": review_loop.load_reviews(space_dir, vault, for_export=is_export or exclude_tlp_red),
         "project_status": get_project_status_payload(vault_dir),
     }
 
@@ -1195,6 +1199,26 @@ def make_handler(vault_dir: Path):
                 )
                 return
 
+            if path == "/api/reviews/file":
+                space_id = (qs.get("space") or ["default"])[0]
+                inv_id = (qs.get("id") or [""])[0]
+                try:
+                    vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                    package = review_loop.build_review_package(vault, space_dir, inv_id, project_name=str(space_meta.get("name") or ""))
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                    return
+                except review_loop.ReviewInputError as exc:
+                    self._send_json(409, {"error": str(exc)})
+                    return
+                html = review_loop.render_review_file(package, (_UI_DIR / "review.html").read_text(encoding="utf-8"))
+                who = re.sub(r"[^a-zA-Z0-9_-]+", "-", package["to"]).strip("-")[:40] or "reviewer"
+                self._send_bytes(200, html.encode("utf-8"), "text/html; charset=utf-8", {
+                    "Content-Disposition": f'attachment; filename="review-{inv_id}-{who}.html"',
+                    "X-Content-Type-Options": "nosniff",
+                })
+                return
+
             if path == "/api/export/html":
                 space_id = (qs.get("space") or ["default"])[0]
                 shareable = (qs.get("shareable") or ["0"])[0] == "1"
@@ -1216,6 +1240,88 @@ def make_handler(vault_dir: Path):
                 return
 
             self._send_json(404, {"error": f"Not found: {path}"})
+
+        def _handle_review_post(self, path: str, body: Dict[str, Any]) -> None:
+            """CT-B99: AI challenge, invitations, answers and decisions. Every write rebuilds the workspace."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "researcher")[:120]
+            try:
+                vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            except KeyError:
+                self._send_json(404, {"error": f"Unknown project '{space_id}'."})
+                return
+            out: Dict[str, Any] = {}
+            try:
+                if path == "/api/reviews/challenge":
+                    hid = str(body.get("hypothesis_id") or "")
+                    result = review_loop.challenge_hypothesis(vault, space_dir, hid, model=str(body.get("model") or ""), requested_by=user)
+                    record_agent_event(
+                        vault_dir=vault_dir, researcher=user, action="challenge_hypothesis",
+                        prompt_summary=f"[{space_id}] Challenge {hid}", agent_client="web-ui",
+                        model_id=result["model"], tlp=result["tlp"],
+                        verified_outcome="no_usable_answer" if result["unusable_answer"] else "challenge_checked",
+                    )
+                    out = result
+                elif path == "/api/reviews/challenge/answer":
+                    out = {"challenge": review_loop.answer_challenge(space_dir, str(body.get("id") or ""), str(body.get("answer") or ""), user)}
+                elif path == "/api/reviews/invite":
+                    inv = review_loop.create_invitation(
+                        vault, space_dir,
+                        reviewer_name=str(body.get("reviewer_name") or ""),
+                        reviewer_role=str(body.get("reviewer_role") or ""),
+                        message=str(body.get("message") or ""),
+                        hypothesis_ids=[str(x) for x in (body.get("hypothesis_ids") or [])],
+                        allow=[str(x) for x in (body.get("allow") or [])],
+                        researcher=user,
+                        lab_level_ok=body.get("lab_level_ok") is True,
+                    )
+                    record_agent_event(
+                        vault_dir=vault_dir, researcher=user, action="review_invitation",
+                        prompt_summary=f"[{space_id}] {inv['id']}: review file for {', '.join(inv['hypothesis_ids'])}",
+                        agent_client="web-ui", model_id="deterministic", tlp=inv["shared_level"], verified_outcome="file_created",
+                    )
+                    out = {"invitation": {k: v for k, v in inv.items() if k != "answer_key_sha256"},
+                           "file_url": f"/api/reviews/file?space={urllib.parse.quote(space_id, safe='')}&id={inv['id']}"}
+                elif path == "/api/reviews/close":
+                    out = {"invitation": review_loop.close_invitation(space_dir, str(body.get("id") or ""), user)}
+                elif path == "/api/reviews/import":
+                    rsp = review_loop.import_answers(vault, space_dir, body.get("answers"), user)
+                    out = {"response": rsp}
+                elif path == "/api/reviews/decide":
+                    rsp, saved = review_loop.decide_item(
+                        vault, space_dir, str(body.get("response_id") or ""), int(body.get("item") or 0),
+                        str(body.get("decision") or ""), user,
+                        edits=body.get("edits") if isinstance(body.get("edits"), dict) else None, space_id=space_id,
+                    )
+                    out = {"response": rsp, "hypothesis": saved}
+                elif path == "/api/reviews/decision":
+                    out = {"decision": review_loop.record_decision(
+                        vault, space_dir,
+                        question=str(body.get("question") or ""), decision=str(body.get("decision") or ""),
+                        researcher=user, rests_on=[str(x) for x in (body.get("rests_on") or [])],
+                        rationale=str(body.get("rationale") or ""), open_risks=str(body.get("open_risks") or ""),
+                        next_steps=str(body.get("next_steps") or ""), revisit_if=str(body.get("revisit_if") or ""),
+                    )}
+                else:
+                    self._send_json(404, {"error": f"Not found: {path}"})
+                    return
+            except review_loop.ReviewInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+                return
+            except ModelCallRefused as exc:
+                self._send_json(403, {"code": "privacy_refused", "error": str(exc)})
+                return
+            except ModelCallFailed as exc:
+                self._send_json(502, {"code": "model_failed", "error": str(exc)})
+                return
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+                return
+            except (ValueError, PermissionError) as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            out["workspace"] = build_workspace_payload(vault_dir, space_id=space_id)
+            self._send_json(200, out)
 
         def _handle_post(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -1545,6 +1651,10 @@ def make_handler(vault_dir: Path):
                     self._send_json(403, {"error": str(exc)})
                 except Exception as exc:
                     self._send_json(400, {"error": str(exc)})
+                return
+
+            if parsed.path.startswith("/api/reviews/"):
+                self._handle_review_post(parsed.path, body)
                 return
 
             if parsed.path == "/api/synthesis/propose":

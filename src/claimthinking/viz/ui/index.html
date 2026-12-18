@@ -42,6 +42,7 @@
           <span class="nav-step">4<svg class="ui-icon" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 L13 4.2 V8.2 C13 11.4 10.7 13.4 8 14.3 C5.3 13.4 3 11.4 3 8.2 V4.2 Z"/><path d="M5.7 8.2 L7.3 9.8 L10.5 6.4"/></svg></span>Check <span class="nav-pill" id="linterBadge">0</span>
         </button>
         <button class="nav-tab" data-view="radar" role="tab" aria-selected="false" title="Step 5: let colleagues challenge your hypotheses, plan next steps"><span class="nav-step">5<svg class="ui-icon" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 H9.5 V9.5 H5.5 L3 11.5 V9.5 H2.5 Z"/><path d="M9.5 6.5 H13.5 V11.5 H12 V13.2 L10 11.5 H7.5"/></svg></span>Challenge &amp; Team</button>
+        <button class="nav-tab" data-view="decide" role="tab" aria-selected="false" title="Step 6: see where each hypothesis stands and record a decision"><span class="nav-step">6<svg class="ui-icon" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5 V13.5"/><path d="M3 5 H13"/><path d="M3 5 L1.5 9 H4.5 Z"/><path d="M13 5 L11.5 9 H14.5 Z"/><path d="M5.5 13.5 H10.5"/></svg></span>Decide</button>
       </nav>
 
       <div class="topbar-actions">
@@ -256,6 +257,7 @@
             <p id="workflowSceneName" class="sr-only" aria-live="polite"></p>
             <div id="workflowStage" class="workflow-stage"></div>
           </section>
+          <button class="btn btn-secondary" data-goto-view="case">Present this case step by step</button>
           <div class="replay-story">
             <div class="replay-steps" id="replaySteps"></div>
             <div class="replay-sticky" id="replaySticky"></div>
@@ -332,6 +334,8 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         </div>
       </section>
 
+      <section class="view" id="view-case" aria-label="Fictional analyst case"></section>
+
       <!-- VIEW 1: HYPOTHESIS CONSTELLATION & TIMELINE + INSPECTOR -->
       <section class="view" id="view-constellation">
         <div class="view-toolbar">
@@ -376,7 +380,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <button class="info-btn" data-info-key="constellation" aria-label="About the Evidence Map">i</button>
           </div>
         </div>
-        <p class="view-subtitle">Click a shape or a line to see where it comes from, click it again to open the page. Drag a shape to move it. Click empty space or press Esc to see the whole map again.</p>
+        <p class="view-subtitle">Choose a shape, then Follow links to explore its connections. Select it twice to open the source. Press Esc to return.</p>
 
         <div class="split-workspace">
           <div class="canvas-panel">
@@ -391,6 +395,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                 <button class="icon-btn" id="graphFullscreenExitBtn" aria-label="Leave full screen" title="Leave full screen">✕</button>
               </div>
               <div class="graph-scope hidden" id="graphScopeLine" role="status" aria-live="polite"></div>
+              <div id="linkedItems" class="hidden" role="group" aria-label="Direct connections"></div>
               <svg id="constellationSvg" width="100%" aria-label="Map of documents, quotes, hypotheses and notes"></svg>
               <div class="graph-legend" id="graphLegend"></div>
             </div>
@@ -916,21 +921,63 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         <div class="view-toolbar">
           <div>
             <div class="toolbar-group">
-              <h2><svg class="ui-icon view-heading-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5 H14 V13.5 H8.5 L4.5 16.5 V13.5 H3.5 Z"/><path d="M14 9 H20.5 V17 H18.5 V19.5 L15.5 17 H10"/></svg>Team Collaboration, Next Research Steps &amp; Cost Guard</h2>
-              <button class="info-btn" data-info-key="collab" aria-label="About Team Collaboration">i</button>
+              <h2><svg class="ui-icon view-heading-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5 H14 V13.5 H8.5 L4.5 16.5 V13.5 H3.5 Z"/><path d="M14 9 H20.5 V17 H18.5 V19.5 L15.5 17 H10"/></svg>Challenge &amp; Team</h2>
+              <button class="info-btn" data-info-key="collab" aria-label="About Challenge and Team">i</button>
             </div>
-            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Optionally collaborative: share notes, delegate tasks to your active IDE subscription (€0 extra API cost), connect Cross-Project Bridges, and audit every step.</p>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Let an AI and other people test your <span class="term" data-term="hypothesis">hypotheses</span> before you rely on them.</p>
           </div>
         </div>
 
         <div class="sub-tabs" id="collabSubTabs">
-          <button class="sub-tab active" data-subpanel="collab-inbox" title="Send tasks to your active IDE subscription + team notes">1. Subscription Tasks &amp; Notes</button>
-          <button class="sub-tab" data-subpanel="collab-radar" title="Open problems to publish next + multi-agent safety rule">2. Research Gaps &amp; Cost Guard</button>
-          <button class="sub-tab" data-subpanel="collab-audit" title="Prompt history, Terms-of-Service policy & Peacethinking/Quotethinking links">3. Activity Log &amp; External Tools</button>
+          <button class="sub-tab active" data-subpanel="collab-reviews" title="Ask people to review your hypotheses, check their answers, let AI challenge a hypothesis">Reviews &amp; AI challenge</button>
+          <button class="sub-tab" data-subpanel="collab-inbox" title="Send tasks to your active IDE subscription + team notes">Team tasks &amp; notes</button>
+          <button class="sub-tab" data-subpanel="collab-radar" title="Open problems to publish next + multi-agent safety rule">Research gaps &amp; cost guard</button>
+          <button class="sub-tab" data-subpanel="collab-audit" title="Prompt history, Terms-of-Service policy & Peacethinking/Quotethinking links">Activity log</button>
         </div>
-        <p class="subtab-hint">Use <strong>1. Subscription Tasks</strong> to run work with existing tokens, <strong>2. Research Gaps</strong> to plan papers, or <strong>3. Activity Log</strong> to audit compliance.</p>
 
-        <div class="sub-panel active" id="collab-inbox">
+        <div class="sub-panel active" id="collab-reviews">
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Ask people to review</h3>
+                <button type="button" class="btn btn-primary btn-sm" id="reviewInviteBtn">Invite someone…</button>
+              </div>
+              <details class="learn-more"><summary>How does a review work?</summary>
+                <ol class="plain-steps">
+                  <li>Choose hypotheses and a person. You get a <strong>review file</strong> (one web page) to send by email or chat.</li>
+                  <li>They open it in any browser, without an account and without internet, judge each hypothesis, comment and may add their own.</li>
+                  <li>They send back an <strong>answer file</strong>. Import it below. Nothing enters your project until you accept it.</li>
+                </ol>
+                <p class="muted">Private items (TLP:RED) are never put into a review file. Lab-level items only after you confirm it for that person.</p>
+              </details>
+              <div id="reviewInvitationsList" class="review-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h3>Answers to check</h3>
+                <span class="badge badge-muted" id="reviewPendingBadge">0 waiting</span>
+              </div>
+              <label class="review-drop" id="reviewDrop">
+                <input type="file" id="reviewImportInput" accept=".json,application/json" class="visually-hidden" />
+                <span><strong>Import an answer file</strong> · drop it here or choose it</span>
+              </label>
+              <div id="reviewResponsesList" class="review-list"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3>AI challenge</h3>
+              <span class="badge badge-violet"><span class="term" data-term="ai-synthesis">AI synthesis</span> · not evidence</span>
+            </div>
+            <div class="form-actions review-challenge-bar">
+              <label class="field"><span>Hypothesis to challenge</span><select id="challengeHypSelect"></select></label>
+              <button type="button" class="btn btn-ai" id="challengeRunBtn">Challenge with AI</button>
+            </div>
+            <div id="challengeList" class="review-list"></div>
+          </div>
+        </div>
+
+        <div class="sub-panel" id="collab-inbox">
           <div class="two-col-grid">
             <div class="card">
               <div class="card-header">
@@ -1054,6 +1101,39 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
       </section>
 
       <!-- VIEW 7: PROJECT STATUS & LIVE GIT PROGRESS -->
+      <section class="view" id="view-decide">
+        <div class="view-toolbar">
+          <div>
+            <div class="toolbar-group">
+              <h2><svg class="ui-icon view-heading-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 V20.5"/><path d="M4.5 7 H19.5"/><path d="M4.5 7 L2.5 13 H6.5 Z"/><path d="M19.5 7 L17.5 13 H21.5 Z"/><path d="M8 20.5 H16"/></svg>Decide</h2>
+              <button class="info-btn" data-info-key="decide" aria-label="About Decide">i</button>
+            </div>
+            <p class="view-subtitle" style="margin-top:4px;margin-bottom:0;">Where each hypothesis stands, what is still open, and what you decided.</p>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-secondary" id="decideDownloadBtn">Download the brief</button>
+            <button type="button" class="btn btn-primary" id="decideRecordBtn">Record a decision…</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Where the hypotheses stand</h3><span class="badge badge-muted" id="decideCountBadge"></span></div>
+          <div id="decideStandings"></div>
+          <details class="learn-more"><summary>How is this order made?</summary>
+            <p>Like the <span class="term" data-term="ach">Hypothesis Matrix</span>: first the hypotheses with the fewest checked quotes against them, then those with more quotes for them. A quote against weighs more than a quote for, because supporting evidence is easy to find for almost any idea. Reviewers' views and AI challenges are shown next to it but do not change the order: they are opinions, not evidence.</p>
+          </details>
+        </div>
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header"><h3>What is still open</h3><span class="badge badge-warn" id="decideOpenBadge"></span></div>
+            <ul id="decideOpenList" class="decide-open"></ul>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Decisions</h3></div>
+            <div id="decideHistory" class="review-list"></div>
+          </div>
+        </div>
+      </section>
+
       <section class="view" id="view-project">
         <div class="view-toolbar">
           <div>

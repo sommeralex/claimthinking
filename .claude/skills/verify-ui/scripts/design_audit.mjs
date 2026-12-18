@@ -300,6 +300,36 @@ for (const theme of ["light", "dark"]) {
     }
     if (theme === "light") await shot(`audit-${view}`);
   }
+  // CT-B97: walk the recorded case without creating any uploads or downloading a file.
+  await evaluate('location.hash = "#case"');
+  await sleep(220);
+  for (const step of [0, 1, 2, 3, 4, 0]) {
+    const ready = await evaluate(`(() => {
+      const button = document.querySelector('.case-nav [data-case-step="${step}"]');
+      if (!button) return false;
+      button.click();
+      return document.querySelector('.case-nav [aria-pressed=true]')?.dataset.caseStep === "${step}" &&
+        !!document.querySelector("#view-case.active .case-evidence");
+    })()`);
+    if (!ready) findings.push({ rule: "case-steps", el: "Case", where: theme, detail: "Missing step " + step });
+    await run("#view-case", theme + "/case-" + step);
+  }
+  await evaluate('location.hash = "#constellation"');
+  await sleep(220);
+  const followed = await evaluate(`(() => {
+    const key = () => new KeyboardEvent("keydown", {key:"Enter", bubbles:true});
+    document.querySelector('#constellationSvg [data-node-id="H-001"]')?.dispatchEvent(key());
+    document.querySelector("[data-follow-start]")?.click();
+    const item = document.querySelector("#linkedItems [data-follow]");
+    if (!item || !item.checkVisibility() || item.getBoundingClientRect().height < 38) return false;
+    item.click();
+    document.querySelector("[data-follow-back]")?.click();
+    return document.querySelector("#linkedItems [data-follow-open]")?.textContent.includes("H-001");
+  })()`);
+  if (!followed) findings.push({rule: "follow-links", el: "Evidence Map", where: theme, detail: "Follow a link and return"});
+  await run("#linkedItems", theme + "/follow-links");
+  await shot(theme + "-follow-links");
+  await evaluate('document.querySelector("#graphShowAllBtn")?.click()');
   // Forms that only appear on demand: the hypothesis editor.
   await evaluate(`location.hash = "#ach"`);
   await sleep(800);
@@ -372,6 +402,9 @@ for (const theme of ["light", "dark"]) {
     ["combine", `location.hash = "#ach"; setTimeout(() => document.getElementById("combineHypothesesBtn").click(), 600)`],
     ["proposal", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypProposals [data-open-proposal]").click(), 600)`],
     ["edit-proposal", `location.hash = "#ach"; setTimeout(() => { document.querySelector("#hypProposals [data-open-proposal]").click(); setTimeout(() => document.querySelector("#modalBody [data-proposal-edit]").click(), 300); }, 600)`],
+    // CT-B99: review invitation and decision record (the static demo says why it cannot open them).
+    ["invite-reviewer", `location.hash = "#radar"; setTimeout(() => document.getElementById("reviewInviteBtn").click(), 600)`],
+    ["record-decision", `location.hash = "#decide"; setTimeout(() => document.getElementById("decideRecordBtn").click(), 600)`],
   ];
   for (const [label, open] of dialogs) {
     await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("toastRegion").replaceChildren()`);
@@ -453,7 +486,7 @@ for (const width of [320, 390, 720]) {
     if (nav.scrollWidth > nav.clientWidth + 1 ||
         tabs.some((tab) => !fits(tab) || tab.offsetHeight < 38)) issues.push("workflow tabs fit and can be tapped");
     tabs.at(-1).click();
-    if (location.hash !== "#radar") issues.push("workflow tabs still navigate");
+    if (location.hash !== "#decide") issues.push("workflow tabs still navigate"); // last step: 6 Decide (CT-B99)
     tabs[0].click();
     const menu = document.getElementById("topbarMenu");
     menu.querySelector("summary").click();

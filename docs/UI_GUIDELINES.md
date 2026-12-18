@@ -59,6 +59,9 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] workflow-player** An animated walkthrough provides playback controls and manual steps.
   At 390 px the completed form and all controls fit without clipping. Buttons stay at least 38 px
   high. Reduced motion keeps the steps readable without starting playback.
+- **[audit] case-steps, follow-links** The five presentation steps use one segmented control and
+  keep the source beside the question. Follow links shows direct neighbours, labels each relation
+  in words and gives a way back to the previous selection. Each linked item is at least 38 px tall.
 - **Word budget [verify-ui]** At most 150 visible words above the fold at 1440×900, which is about
   40 s of reading at 238 words per minute (Brysbaert 2019). Longer text goes into `ⓘ` or
   `details.learn-more`.
@@ -133,6 +136,16 @@ Use the shared pattern. Do not build your own:
 - **[audit] dialog-close** The close control is an icon button (`.icon-btn`, "×") with
   `aria-label="Close"`. Esc closes the dialog too.
 - A dialog that asks for input ends with `.form-actions` (Cancel + one primary).
+
+- Dialogs that create something for another person (the review invitation, CT-B99) say on the
+  next screen what happens next in numbered steps, with the one download as the primary button.
+- **The review file** (`viz/ui/review.html`) is a separate page that is sent to other people. It
+  has no access to the app's stylesheet, so it carries its own copy of the tokens (five font sizes,
+  two radii, 38 px controls) and follows the same rules; it is checked by `tests/test_reviews.py`,
+  not by the audit.
+- **Marks on the PDF page** (hypothesis boxes and flags, CT-B99) use fixed colours, not theme
+  colours, because the page is always white paper. Blue means "a hypothesis points here", like the
+  dotted *based on* line on the Evidence Map.
 
 ## 6. Explanations
 

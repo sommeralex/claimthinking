@@ -1,0 +1,31 @@
+{
+  "model": "qwen4:35b-a3b",
+  "recorded_at": "2026-12-12T09:33:18.639782+00:00",
+  "seconds": 12.5,
+  "messages": [
+    {
+      "role": "system",
+      "content": "Review a fictional business hypothesis. Return JSON only, like {\"counterexamples\":[\"C-123\"],\"partial_success\":[\"C-456\"]}. Select only quote IDs that directly meet the stated falsification test as counterexamples. Separately select IDs showing useful performance on a limited task as partial_success. Omit indirect evidence. Use empty arrays if needed. Do not infer causation."
+    },
+    {
+      "role": "user",
+      "content": "{\"statement\": \"The AI assistant with the internal knowledge base, plus consultants hired case by case, fully replaces the analyst subscription.\", \"test\": \"After the switch, a measurable loss appears: a worse negotiation result, or a request for an external source that cannot be met.\", \"quotes\": {\"C-103\": \"Of 23 vendor selection questions in the first year, 18 were answered with the AI assistant and the internal knowledge base without outside help.\", \"C-104\": \"At the renewal of the cloud contract we had no market price comparison and agreed a discount of 6 percent. At the previous renewal, with benchmark data from the analyst subscription, the discount was 17 percent.\", \"C-105\": \"The audit committee asked twice for an independent external source for the choice of the new ERP vendor. We could not provide one.\", \"C-106\": \"84 employees answered. 71 percent said the AI assistant was good enough for their technical questions.\", \"C-107\": \"The most frequent complaint was missing information about what comparable companies choose and pay.\"}}"
+    }
+  ],
+  "result": {
+    "counterexamples": [
+      "C-104",
+      "C-105"
+    ],
+    "partial_success": [
+      "C-103"
+    ]
+  },
+  "raw_answer": "{\"counterexamples\":[\"C-104\",\"C-105\"],\"partial_success\":[\"C-103\"]}",
+  "usage": {
+    "prompt_eval_count": 341,
+    "eval_count": 25
+  },
+  "hardware": "Darwin, arm64, Mac16,7, Apple M4 Pro, 48 GB RAM",
+  "model_digest": "8669a5d169d3bcf633bb3b7fa6e2cfde3ec41d81468e213e4a1738958d256d91"
+}

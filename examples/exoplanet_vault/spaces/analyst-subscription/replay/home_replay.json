@@ -1247,5 +1247,21 @@
   "proposal_review": {
     "proposal": "P-003",
     "quote": "C-104"
+  },
+  "recorded_review": {
+    "model": "qwen4:35b-a3b",
+    "model_digest": "8669a5d169d3bcf633bb3b7fa6e2cfde3ec41d81468e213e4a1738958d256d91",
+    "recorded_at": "2026-12-12T09:33:18.639782+00:00",
+    "hardware": "Darwin, arm64, Mac16,7, Apple M4 Pro, 48 GB RAM",
+    "seconds": 12.5,
+    "result": {
+      "counterexamples": [
+        "C-104",
+        "C-105"
+      ],
+      "partial_success": [
+        "C-103"
+      ]
+    }
   }
 }
