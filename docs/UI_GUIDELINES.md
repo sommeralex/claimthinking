@@ -134,6 +134,16 @@ Use the shared pattern. Do not build your own:
   `aria-label="Close"`. Esc closes the dialog too.
 - A dialog that asks for input ends with `.form-actions` (Cancel + one primary).
 
+- Dialogs that create something for another person (the review invitation, CT-B99) say on the
+  next screen what happens next in numbered steps, with the one download as the primary button.
+- **The review file** (`viz/ui/review.html`) is a separate page that is sent to other people. It
+  has no access to the app's stylesheet, so it carries its own copy of the tokens (five font sizes,
+  two radii, 38 px controls) and follows the same rules; it is checked by `tests/test_reviews.py`,
+  not by the audit.
+- **Marks on the PDF page** (hypothesis boxes and flags, CT-B99) use fixed colours, not theme
+  colours, because the page is always white paper. Blue means "a hypothesis points here", like the
+  dotted *based on* line on the Evidence Map.
+
 ## 6. Explanations
 
 - Every technical term is a `<span class="term" data-term>` with a glossary entry (CLAUDE.md §4.5).

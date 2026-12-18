@@ -4088,7 +4088,6 @@
     const r = reviewsOf();
     const ws = state.workspace || {};
     const snap = state.isSnapshot;
-    ["reviewInviteBtn", "challengeRunBtn"].forEach((id) => { const b = $(id); if (b) b.disabled = snap; });
     $("reviewDrop").classList.toggle("hidden", snap);
     // Invitations
     const invs = [...(r.invitations || [])].reverse();
@@ -4310,9 +4309,9 @@
           ${d.next_steps ? `<p><strong>Next steps:</strong> ${esc(d.next_steps)}</p>` : ""}${d.revisit_if ? `<p><strong>Revisit if:</strong> ${esc(d.revisit_if)}</p>` : ""}</details>
       </div>`;
     }).join("") : `<p class="muted">No decision recorded yet.</p>`;
-    $("decideRecordBtn").disabled = state.isSnapshot;
   }
   function openDecisionDialog() {
+    if (state.isSnapshot) { showToast("Decisions are recorded in the app on your own computer; this online demo is read-only.", "info"); return; }
     const rows = decideRows();
     const last = (reviewsOf().decisions || []).slice(-1)[0];
     openModal("Record a decision", `

@@ -1301,3 +1301,21 @@
   - The comparison session (`opus-ct-b48`, working on §7) could not be reached; its branch had not touched the "Runs On" row, so the change was made on `feat/roadmap-and-guide-comparison`. Merging may still conflict if that session edits the row later.
 - **Status / Linked Files:** [`TEAM_AI_REQUIREMENTS.md`](TEAM_AI_REQUIREMENTS.md) §7 decisions; CT-B66, CT-B67 notes; CT-014 gap; [`FEATURES.md`](FEATURES.md) §7 "Runs On" and "How to Install".
 
+---
+
+## 2026-12-18 — From Document to Decision: PDF Anchors, AI Challenge, Offline Review Files, 6 Decide (CT-B99)
+
+- **Date:** 2026-12-17 (request) / 2026-12-18 (built)
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `digital-experience`, `business-users`, `collaboration`, `privacy`, `pdf`, `decision`, `review`
+- **User Prompt / Core Idea:** The owner (away, unattended session) asked that this use case be very good from a digital-experience view: a user uploads documents, formulates hypotheses about the whole document or a paragraph or page and sees that reference visually in the PDF; lets AI challenge the hypotheses or invites outside people to verify or comment on them or to add their own; and in the end can make good decisions or develop the knowledge work further. Target group: scientists and, explicitly, ordinary business decision-makers facing complex problems.
+- **Synthesis / Architectural Implication:**
+  - **Gaps found before building:** references to a page or paragraph were invisible in the PDF (only quotes were highlighted); marked PDF text could not start or link a hypothesis; there was no way to invite anyone (CT-B01/B04 planned, blocked on sign-in); *Challenge & Team* opened on developer tools ("Hybrid MCP Task Inbox", "Cost Guard"), which a business user cannot read; nothing turned the evidence into a decision.
+  - **Serious trade-off: no review links into the app.** The app has no sign-in, and `CLAIMTHINKING_ALLOW_NETWORK=1` exposes every API, private items included. A guest link would require exactly that. Chosen instead: a **self-contained offline review file** (one HTML page, strict CSP, no requests) plus an **answer file** that is imported and quarantined. It works in all three ways to run the app, needs no accounts, and carries only what the researcher chose. Online links stay with CT-B14/CT-B01.
+  - **Privacy follows AGENTS.md §2.4:** TLP:RED hypotheses, quotes and text from private documents never go into a review file; TLP:AMBER only by a decision recorded in the invitation for that named person. Exports never carry reviewer names, answers or decisions.
+  - **AI proposes, code checks, the human decides** (as CT-050): AI challenges are AI synthesis with check notes, never evidence; reviewer answers are opinions in quarantine; accepted new hypotheses start `untested` and need a falsification condition.
+  - **New step 6 Decide** (an information-architecture change the owner has not approved yet): ACH-style order, opinions beside but not inside the ranking, open points, decision records with a status snapshot that flags a decision when its ground changes, and a Markdown brief that separates verified evidence from opinions and AI synthesis.
+  - **Found while testing:** the review file named the sender "admin" (the operating-system user); the invite dialog now asks for the name the reviewer will see. The design audit assumed the last workflow tab is *Challenge & Team*; it now expects *Decide*.
+  - **Open:** online review links (CT-B14/CT-B01), a live-model run of the AI challenge, a business wording option ("assumption" for "hypothesis"), and whether *6 Decide* should stay a separate step.
+- **Status / Linked Files:** CT-B99 and CT-B06 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/reviews.py`, `src/claimthinking/viz/ui/review.html`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `src/claimthinking/server.py`, `tests/test_reviews.py`, `.claude/skills/verify-ui/scripts/design_audit.mjs`, [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
+

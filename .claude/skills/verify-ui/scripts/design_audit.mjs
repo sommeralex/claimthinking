@@ -402,6 +402,9 @@ for (const theme of ["light", "dark"]) {
     ["combine", `location.hash = "#ach"; setTimeout(() => document.getElementById("combineHypothesesBtn").click(), 600)`],
     ["proposal", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypProposals [data-open-proposal]").click(), 600)`],
     ["edit-proposal", `location.hash = "#ach"; setTimeout(() => { document.querySelector("#hypProposals [data-open-proposal]").click(); setTimeout(() => document.querySelector("#modalBody [data-proposal-edit]").click(), 300); }, 600)`],
+    // CT-B99: review invitation and decision record (the static demo says why it cannot open them).
+    ["invite-reviewer", `location.hash = "#radar"; setTimeout(() => document.getElementById("reviewInviteBtn").click(), 600)`],
+    ["record-decision", `location.hash = "#decide"; setTimeout(() => document.getElementById("decideRecordBtn").click(), 600)`],
   ];
   for (const [label, open] of dialogs) {
     await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("toastRegion").replaceChildren()`);
@@ -483,7 +486,7 @@ for (const width of [320, 390, 720]) {
     if (nav.scrollWidth > nav.clientWidth + 1 ||
         tabs.some((tab) => !fits(tab) || tab.offsetHeight < 38)) issues.push("workflow tabs fit and can be tapped");
     tabs.at(-1).click();
-    if (location.hash !== "#radar") issues.push("workflow tabs still navigate");
+    if (location.hash !== "#decide") issues.push("workflow tabs still navigate"); // last step: 6 Decide (CT-B99)
     tabs[0].click();
     const menu = document.getElementById("topbarMenu");
     menu.querySelector("summary").click();

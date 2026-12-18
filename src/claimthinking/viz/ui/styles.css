@@ -1855,7 +1855,7 @@ details.scrolly-nerdy-toggle > summary {
 .pdf-para-zone {
   position: absolute;
   z-index: 3;
-  border-radius: 4px;
+  border-radius: var(--r-control);
   pointer-events: none; /* text in the PDF stays selectable */
 }
 .pdf-para-zone.has-ref {
@@ -3180,7 +3180,7 @@ body:has(#view-case.active) .ask-ai-fab { display: none; }
 .challenge-answer { margin-top: var(--space-2); padding: var(--space-2); background: var(--bg-surface); border-radius: var(--r-control); font-size: var(--fs-2); }
 .hc-challenge-status:empty { display: none; }
 .decide-table { width: 100%; border-collapse: collapse; font-size: var(--fs-2); }
-.decide-table th, .decide-table td { text-align: left; padding: var(--space-2); border-bottom: 1px solid var(--border); vertical-align: top; }
+.decide-table th, .decide-table td { text-align: left; padding: var(--space-2); border-bottom: 1px solid var(--border); vertical-align: middle; }
 .decide-table th { color: var(--muted); font-weight: 600; }
 .decide-open { margin: 0; padding-left: var(--space-4); font-size: var(--fs-2); }
 .decide-open li { margin-bottom: var(--space-1); }
