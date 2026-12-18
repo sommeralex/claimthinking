@@ -241,6 +241,21 @@
 
         <section class="home-block hidden" id="homeReplay" aria-labelledby="homeReplayHeading">
           <h2 class="home-block-title" id="homeReplayHeading">Could AI replace an analyst subscription?</h2>
+          <section class="card workflow-player" aria-labelledby="workflowHeading">
+            <div class="workflow-player-header">
+              <h3 id="workflowHeading">Watch the research workflow</h3>
+              <span class="muted" id="workflowLabel">Demo · Fictional company</span>
+            </div>
+            <div class="workflow-controls">
+              <button type="button" class="btn btn-primary" id="workflowPlay" aria-controls="workflowStage">Play animation</button>
+              <button type="button" class="btn btn-ghost" id="workflowRestart">Start over</button>
+              <progress id="workflowProgress" value="0" max="1" aria-label="Animation progress"></progress>
+            </div>
+            <p id="workflowMotionNote" class="muted" hidden>Choose a step to read it without motion.</p>
+            <div id="workflowChapters" class="workflow-chapters" role="group" aria-label="Animation steps"></div>
+            <p id="workflowSceneName" class="sr-only" aria-live="polite"></p>
+            <div id="workflowStage" class="workflow-stage"></div>
+          </section>
           <div class="replay-story">
             <div class="replay-steps" id="replaySteps"></div>
             <div class="replay-sticky" id="replaySticky"></div>

@@ -581,6 +581,20 @@ if (!replayFits) findings.push({ rule: "replay-targets", el: "Replay graph", whe
 await evaluate(`document.querySelector(".replay-final")?.scrollIntoView({ block: "center" })`);
 await sleep(250);
 await shot("audit-home-replay-390");
+const workflowFits = await evaluate(`(() => {
+  const player = document.querySelector(".workflow-player");
+  const stage = document.getElementById("workflowStage");
+  document.querySelector("#workflowChapters button:nth-child(2)")?.click();
+  const fields = [...stage.querySelectorAll(".workflow-field")];
+  const buttons = [...player.querySelectorAll("button:not([hidden])")];
+  player.scrollIntoView({block: "start"});
+  return player.checkVisibility() && player.scrollWidth <= player.clientWidth + 1 &&
+    fields.length === 2 && fields.every((field) => field.scrollWidth <= field.clientWidth + 1) &&
+    buttons.length >= 5 && buttons.every((button) => button.getBoundingClientRect().height >= 38);
+})()`);
+if (!workflowFits) findings.push({ rule: "workflow-player", el: "Animated walkthrough", where: "home/390", detail: "the stage and its controls must fit, including a completed form" });
+await sleep(250);
+await shot("audit-home-workflow-390");
 ws.close();
 proc.kill();
 

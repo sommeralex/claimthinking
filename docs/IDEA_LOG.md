@@ -1247,6 +1247,31 @@
 
 ---
 
+## 2026-12-08 — Show the research actions in an animation on Home
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B90`, `CT-B93`, `home`, `animation`
+- **User Prompt / Core Idea:** Show someone writing and checking hypotheses and uploading documents in an actual animation.
+- **Synthesis & Architectural Implications:**
+  - The walkthrough uses a 45-second playback timeline. Document cards visibly move into the drop area, the saved hypothesis and its test appear as typed text, and quote checks resolve into results. Each scene is also selectable as a still.
+  - Reuse the archived analyst-subscription project, the recorded model response and the engine checks behind CT-B93. The story is a reenactment and playback makes no writes to the app. Each separate source stays available through the existing scroll replay below the player.
+  - Playback starts with a deliberate click. Reduced motion opens the outcome and allows reading each completed scene. The proposed missing-sock story remains a separate scenario.
+- **Status / Linked Files:** CT-B90 `verified`. [Home player](../src/claimthinking/viz/ui/app.js), [interaction checks](../.claude/skills/verify-ui/scripts/check_ui.mjs), [plan](METHOD_TOOLKIT_PLAN.md).
+
+---
+
+## 2026-12-08 — Animated typing follows the punctuation
+
+- **Date:** 2026-12-08
+- **Active Model:** GPT-6 Codex
+- **Topic / Tags:** `CT-B90`, `animation`, `typing`, `release`
+- **User Prompt / Core Idea:** Pause briefly after commas and periods so the animated typing feels natural, then commit and deploy the update to Vercel.
+- **Synthesis & Architectural Implications:** Reserve 140 ms after commas and 240 ms after periods in the demo text. Keep the existing field and scene durations by distributing the remaining time among the letters. The browser check measures both pauses from the displayed text across controlled playback frames.
+- **Status / Linked Files:** CT-B90 `released` in `c5f9f6b`. [Public app](https://claimthinking.vercel.app/), [playback code](../src/claimthinking/viz/ui/app.js), [timing check](../.claude/skills/verify-ui/scripts/check_ui.mjs).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

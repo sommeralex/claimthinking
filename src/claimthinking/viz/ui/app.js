@@ -35,6 +35,7 @@
     graphEdges: [],
     activeView: "home",
     homeChapter: 0,
+    workflowPlayback: null,
     submode: "graph",
     focusHyp: "ALL",
     tlpFilter: "ALL",
@@ -505,6 +506,7 @@
 
   function applyActiveViewUI(view, syncHash = true) {
     state.activeView = view;
+    if (view !== "home") state.workflowPlayback?.pause();
     document.querySelectorAll(".nav-tab").forEach((b) => {
       const match = b.dataset.view === view || (b.dataset.also || "").split(" ").includes(view);
       b.classList.toggle("active", match);
@@ -2186,9 +2188,261 @@
     };
   }
 
+  const WORKFLOW_MOTION = {
+    arrive: [
+      { opacity: 0, transform: "translateY(12px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ],
+    upload: [
+      { opacity: 0, transform: "translate(-110%, -30px) rotate(-5deg)" },
+      { opacity: 1, offset: 0.18 },
+      { opacity: 1, transform: "translate(0, 0) rotate(0)" },
+    ],
+    scan: [
+      { opacity: 0, transform: "translateX(-100%)" },
+      { opacity: 1, offset: 0.1 },
+      { opacity: 1, offset: 0.8 },
+      { opacity: 0, transform: "translateX(310%)" },
+    ],
+  };
+
+  function workflowMotion(kind, at, duration = 400) {
+    return `data-workflow-motion="${kind}" data-at="${at}" data-duration="${duration}"`;
+  }
+
+  function workflowUpload(documents, added) {
+    return `
+      <div class="workflow-upload">
+        <div>
+          <p class="workflow-label">On this computer</p>
+          <ul class="workflow-file-list">
+            ${documents.map((title) => `<li><span aria-hidden="true">▤</span> ${esc(title)}</li>`).join("")}
+          </ul>
+        </div>
+        <div class="workflow-dropzone">
+          <p class="workflow-label">Add documents</p>
+          <p class="workflow-drop-label">Drop files here</p>
+          <ul class="workflow-file-list">
+            ${documents.map((title, index) => `<li ${workflowMotion("upload", 1100 + index * 1900, 950)}>
+              <span aria-hidden="true">✓</span> ${esc(title)}</li>`).join("")}
+          </ul>
+        </div>
+      </div>
+      <p class="workflow-confirm" ${workflowMotion("arrive", 5100)}>${added} documents added</p>`;
+  }
+
+  function workflowTypedText(value, at, duration) {
+    return `<span class="sr-only">${esc(value)}</span><span aria-hidden="true" data-workflow-type="${esc(value)}"
+      data-at="${at}" data-duration="${duration}"></span>`;
+  }
+
+  function workflowTypingTrack(element) {
+    const letters = Array.from(element.dataset.workflowType);
+    const duration = Number(element.dataset.duration);
+    const pauses = letters.map((letter) => letter === "," ? 140 : letter === "." ? 240 : 0);
+    const pauseTotal = pauses.reduce((sum, pause) => sum + pause, 0);
+    // Keep room for the keystrokes, even when a short field contains many punctuation marks.
+    const pauseBudget = Math.min(pauseTotal, duration / 2);
+    const pauseScale = pauseTotal ? pauseBudget / pauseTotal : 0;
+    const interval = (duration - pauseBudget) / Math.max(1, letters.length);
+    let time = 0;
+    const reveals = pauses.map((pause) => {
+      const reveal = time + interval;
+      time = reveal + pause * pauseScale;
+      return reveal;
+    });
+    return { element, letters, reveals, duration, at: Number(element.dataset.at) };
+  }
+
+  function workflowAnimationScenes(replay) {
+    const { first_round: first, second_round: last } = replay.stages;
+    const model = replay.recorded_run;
+    const hypothesis = first.hypotheses["H-102"];
+    const firstDocs = Object.keys(first.papers);
+    const laterDocs = Object.keys(last.papers).filter((id) => !first.papers[id]);
+    const docName = (id) => REPLAY_LABELS[id] || { demofreight_memo2024: "Board memo", demofreight_aiplan2025: "AI rollout plan" }[id] || last.papers[id].title;
+    const review = last.comparison.ranking.find((item) => item.hypothesis_id === "H-102");
+    const proof = last.claims[replay.proposal_review.quote];
+    return [
+      {
+        label: "Add documents", view: "Collect & Read", who: "Researcher A", time: 7500,
+        html: workflowUpload(firstDocs.map(docName), first.counts.documents),
+      },
+      {
+        label: "Write a hypothesis", view: "Hypotheses", who: "Researcher A", time: 13500,
+        html: `
+          <div class="workflow-editor">
+            <h4>New ${replayTerm("hypothesis", "hypothesis")}</h4>
+            <p class="workflow-label">What might be true?</p>
+            <div class="workflow-field">${workflowTypedText(hypothesis.statement, 900, 4000)}</div>
+            <p class="workflow-label">${replayTerm("falsification", "What would prove it wrong?")}</p>
+            <div class="workflow-field">${workflowTypedText(hypothesis.falsification_criterion, 5300, 4000)}</div>
+            <div class="workflow-actions">
+              <span class="workflow-demo-action">Save hypothesis</span>
+              <span class="workflow-confirm" ${workflowMotion("arrive", 9800)}>Saved · ${hypothesis.version === 1 ? "First version" : "Updated version"}</span>
+            </div>
+          </div>`,
+      },
+      {
+        label: "Ask local AI", view: "Hypotheses", who: "Recorded local AI run", time: 6500,
+        html: `
+          <div class="workflow-ai-card">
+            <p class="workflow-label">${replayTerm("ai-synthesis", "AI synthesis")}</p>
+            <p>${esc(model.model)} · ${model.seconds} seconds when recorded</p>
+            <div class="workflow-scan"><span ${workflowMotion("scan", 480, 2000)}></span></div>
+            <div class="workflow-result" ${workflowMotion("arrive", 2700)}>
+              <strong>Negotiation risk</strong>
+              <p>The model proposed that negotiation results would get worse.</p>
+            </div>
+          </div>`,
+      },
+      {
+        label: "Add later evidence", view: "Collect & Read", who: "Researcher B", time: 7500,
+        html: workflowUpload(laterDocs.map(docName), last.counts.documents - first.counts.documents),
+      },
+      {
+        label: "Check the evidence", view: "Check", who: "Researcher B", time: 10000,
+        html: `
+          <div class="workflow-ai-card">
+            <p class="workflow-label">Verify against the archived pages</p>
+            <div class="workflow-scan"><span ${workflowMotion("scan", 550, 1700)}></span></div>
+            <div class="workflow-result" ${workflowMotion("arrive", 2450)}>
+              <strong>${last.counts.verified_quotes} quotes verified word for word</strong>
+              <p>${esc(docName(proof.source))} · page ${proof.page}</p>
+              <blockquote>${esc(proof.quote)}</blockquote>
+            </div>
+            <div class="workflow-result" ${workflowMotion("arrive", 4100)}>
+              <strong>Full replacement · ${esc(review.status)}</strong>
+              <p>${review.contradictions} verified quotes count against it.</p>
+            </div>
+            <div class="workflow-result" ${workflowMotion("arrive", 5650)}>
+              <strong>Replacement falls short · ${esc(last.hypotheses["H-101"].status)}</strong>
+              <p>The sources include evidence for and against this idea.</p>
+            </div>
+          </div>`,
+      },
+    ];
+  }
+
+  function createWorkflowPlayback(replay) {
+    const scenes = workflowAnimationScenes(replay);
+    const starts = [];
+    let total = 0;
+    scenes.forEach((scene) => { starts.push(total); total += scene.time; });
+
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stage = $("workflowStage");
+    const play = $("workflowPlay");
+    const restart = $("workflowRestart");
+    const progress = $("workflowProgress");
+    const buttons = scenes.map((scene, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-secondary workflow-chapter";
+      button.setAttribute("aria-controls", stage.id);
+      button.textContent = scene.label;
+      button.addEventListener("click", () => select(index));
+      return button;
+    });
+    $("workflowChapters").replaceChildren(...buttons);
+    progress.max = total;
+    $("workflowLabel").textContent = `${total / 1000} seconds · Demo · Fictional company`;
+
+    let current = -1;
+    let elapsed = 0;
+    let startedAt = 0;
+    let frame = 0;
+    let animations = [];
+    let typing = [];
+
+    function show(time, complete = false) {
+      const index = scenes.findIndex((scene, i) => time < starts[i] + scene.time);
+      const next = index === -1 ? scenes.length - 1 : index;
+      const scene = scenes[next];
+      if (next !== current) {
+        current = next;
+        stage.dataset.scene = String(next);
+        stage.innerHTML = `
+          <div class="workflow-stage-bar"><strong>${esc(scene.view)}</strong><span>${esc(scene.who)}</span></div>
+          <div class="workflow-stage-body">${scene.html}</div>`;
+        $("workflowSceneName").textContent = scene.label;
+        buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === next)));
+        animations.forEach(({ animation }) => animation.cancel());
+        animations = [...stage.querySelectorAll("[data-workflow-motion]")].map((element) => {
+          const duration = Number(element.dataset.duration);
+          const animation = element.animate(WORKFLOW_MOTION[element.dataset.workflowMotion], { duration, fill: "both", easing: "ease-out" });
+          animation.pause();
+          return { animation, duration, at: Number(element.dataset.at) };
+        });
+        typing = [...stage.querySelectorAll("[data-workflow-type]")].map(workflowTypingTrack);
+      }
+      const localTime = complete ? scene.time : time - starts[next];
+      for (const { animation, at, duration } of animations) {
+        animation.currentTime = Math.max(0, Math.min(duration, localTime - at));
+      }
+      for (const { element, letters, reveals, at, duration } of typing) {
+        const typedFor = localTime - at;
+        const nextLetter = reveals.findIndex((reveal) => reveal > typedFor);
+        const text = letters.slice(0, nextLetter < 0 ? letters.length : nextLetter).join("");
+        if (element.textContent !== text) element.textContent = text;
+        element.toggleAttribute("data-typing", typedFor > 0 && typedFor < duration);
+      }
+      progress.value = time;
+    }
+
+    function syncControls() {
+      play.hidden = motionPreference.matches;
+      play.textContent = frame ? "Pause animation" : elapsed >= total ? "Replay animation" : elapsed > 0 ? "Resume animation" : "Play animation";
+      restart.hidden = motionPreference.matches || (!frame && elapsed === 0);
+      progress.hidden = motionPreference.matches;
+      $("workflowMotionNote").hidden = !motionPreference.matches;
+    }
+
+    function pause() {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      syncControls();
+    }
+
+    function tick(now) {
+      elapsed = Math.min(total, Math.max(0, now - startedAt));
+      show(elapsed);
+      if (elapsed < total) frame = requestAnimationFrame(tick);
+      else pause();
+    }
+
+    function start() {
+      if (motionPreference.matches) return;
+      if (elapsed >= total) elapsed = 0;
+      startedAt = performance.now() - elapsed;
+      frame = requestAnimationFrame(tick);
+      syncControls();
+    }
+
+    function select(index) {
+      pause();
+      elapsed = starts[index];
+      show(elapsed, true);
+      syncControls();
+    }
+
+    play.addEventListener("click", () => { if (frame) pause(); else start(); });
+    restart.addEventListener("click", () => { pause(); elapsed = 0; show(elapsed); start(); });
+    motionPreference.addEventListener("change", () => select(motionPreference.matches ? scenes.length - 1 : current));
+    document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+    stage.addEventListener("focusin", pause);
+    if (motionPreference.matches) select(scenes.length - 1);
+    else { show(0); syncControls(); }
+    return { pause };
+  }
+
   function renderReplay(replay) {
     $("homeReplay").classList.toggle("hidden", !replay);
-    if (!replay) return null;
+    if (!replay) {
+      state.workflowPlayback?.pause();
+      return null;
+    }
+    if (!state.workflowPlayback) state.workflowPlayback = createWorkflowPlayback(replay);
     const scenes = replayScenes(replay);
     const steps = $("replaySteps");
     const sticky = $("replaySticky");

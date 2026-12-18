@@ -403,7 +403,13 @@ The methods themselves (Bayes, ACH, process tracing) are ideas and not protected
 
 **Owner, 2026-12-07.** Peacethinking has self-running demos (`DemoPlayer` in `app/components/demo/`). The first demo, "Sonja and Alex", plays a flat-share argument over the cleaning rota; "Klopapier-Konflikt" (the toilet paper conflict) is a humorous one. In the same way, a short self-running animation should show how Claimthinking works. Quotethinking gets the same, centred on making a playlist (recorded there as WEB-457).
 
-**Proposed story (the owner decides): "The missing sock".** An everyday mystery everyone knows:
+**First walkthrough, 2026-12-08.** The owner asked to see the actions themselves. The Home player
+animates the fictional analyst-subscription project already used by the CT-B93 replay. In 45
+seconds it shows the document drops, written hypothesis and its proof test, the recorded AI
+proposal and the quote checks. The archived replay supports the results and links back to their
+sources. Playback uses a single clock and also offers direct reading of each chapter.
+
+**Proposed story for a separate humorous walkthrough: "The missing sock".** An everyday mystery everyone knows:
 
 1. **Three hypotheses:** the washing machine eats socks; they get lost when sorting; a flatmate borrows them.
 2. **Evidence with quotes:** a fictional manual page and a laundry log. The quote check catches a wrong quote: someone claims "the manual says the drum *never* loses items", but the page says "rarely".

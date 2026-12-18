@@ -56,6 +56,9 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] replay-targets** A scroll story can pair its steps with a sticky graph. On phones each
   graph follows its step. Graph buttons keep their labels and stay within the graph at 390 px, with
   targets at least 38 px tall. Reduced motion presents a single final graph.
+- **[audit] workflow-player** An animated walkthrough provides playback controls and manual steps.
+  At 390 px the completed form and all controls fit without clipping. Buttons stay at least 38 px
+  high. Reduced motion keeps the steps readable without starting playback.
 - **Word budget [verify-ui]** At most 150 visible words above the fold at 1440×900, which is about
   40 s of reading at 238 words per minute (Brysbaert 2019). Longer text goes into `ⓘ` or
   `details.learn-more`.
