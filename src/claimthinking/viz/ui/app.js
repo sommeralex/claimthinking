@@ -19,8 +19,14 @@
       "Contrasts curated reference profiles against live measured runs executed on your local Ollama instance (e.g., qwen4:35b-a3b) to show where local MoE models shine and where deterministic verifiers remain essential.",
     dms:
       "Step 1 of your research. Add documents, search them word for word, and open them in the reader to link paragraphs to hypotheses. Search shows only quotes that were found word-for-word; if nothing matches it says so instead of guessing. Every upload is logged and keeps a fingerprint (SHA-256) of the original file.",
-    collab:
-      "ToS-safe multi-researcher collaboration across Windows, Linux, macOS, and Docker: queue tasks for your own active subscription MCP session or local Ollama, share whiteboard notes, and audit every prompt.",
+    collab: [
+      "Step 5: test your hypotheses before you rely on them.",
+      "Reviews & AI challenge: send a review file to colleagues, experts or decision-makers (no account, works offline), import their answers and accept or reject each one; or let an AI play the critic of one hypothesis. The other tabs hold team tasks for AI in your code editor, research gaps and the activity log.",
+    ],
+    decide: [
+      "Step 6: where each hypothesis stands, what is still open, and what you decided.",
+      "The order follows the Hypothesis Matrix: checked quotes against a hypothesis weigh more than quotes for it. Next to it you see what reviewers said and which AI objections are still unanswered; both are opinions, not evidence. Record a decision with the hypotheses it rests on, the reasons, open risks and when to revisit it. The app keeps the status of every hypothesis at that moment, so it can tell you later when the ground under a decision has changed.",
+    ],
     project: [
       "What is built, what is still missing, and what changed recently.",
       "Roadmap shows progress by topic and lets you filter the list. Select a total to see the entries behind it. Built shows which features have been verified. Original guide vs. today compares Matthias Frenzl's guide with the platform. Additional ideas from Matthias and Git changes show how the project has evolved.",
@@ -174,7 +180,7 @@
   }
   const notesFor = (paperId) => ((state.workspace && state.workspace.annotations) || []).filter((a) => a.source === paperId);
 
-  const VALID_VIEWS = ["home", "case", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "project", "settings", "help", "about"];
+  const VALID_VIEWS = ["home", "case", "constellation", "ach", "linter", "benchmarks", "dms", "radar", "decide", "project", "settings", "help", "about"];
 
   // Plain-language glossary. Any element with data-term="key" opens its explanation on click.
   const GLOSSARY = {
@@ -197,6 +203,9 @@
     mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
     annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
+    review: ["Review file", "One web page you send to a colleague, an expert or a decision-maker, asking for their view on some hypotheses.", "It holds only the hypotheses you chose, their quotes and the text they are based on; private items are never in it. The person opens it in any browser, without an account and without internet, says whether each hypothesis holds up, comments, may add own hypotheses, and saves an answer file for you. You import it under 5 Challenge & Team; each answer waits until you accept or reject it."],
+    challenge: ["AI challenge", "An AI plays the critic of one hypothesis: the strongest objection, other explanations, what would change your mind.", "It is AI synthesis, not evidence. Code removes citations of findings that are not linked to the hypothesis. Write your answer next to each challenge; unanswered challenges stay on the list of open points in 6 Decide."],
+    decision: ["Decision record", "What you decided, which hypotheses it rests on, why, and what would make you revisit it.", "The app keeps the status of every hypothesis at the moment of the decision. When a hypothesis it rests on changes later (for example from supported to contested), 6 Decide marks the decision for review."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -555,7 +564,8 @@
       ["ach", "2 Hypotheses · Write, change and compare"],
       ["constellation", "3 Evidence Map · See how documents, quotes and hypotheses link"],
       ["linter", "4 Check · Quotes, falsification conditions, units"],
-      ["radar", "5 Challenge & Team · Colleagues, tasks, next steps"],
+      ["radar", "5 Challenge & Team · Reviews, AI challenge, team tasks"],
+      ["decide", "6 Decide · Where hypotheses stand, decisions"],
       ["settings", "Settings · Local AI, models, jobs, editor, storage"],
       ["help", "Help · Words used here, research steps, about"],
       ["benchmarks", "AI Model Guide · Local vs. frontier models"],
@@ -708,6 +718,7 @@
   }
 
   function bindControls() {
+    bindReviewControls();
     document.addEventListener("click", (e) => {
       const termEl = e.target.closest && e.target.closest("[data-term]");
       if (termEl) {
@@ -1714,6 +1725,8 @@
     renderBenchmarksView();
     renderDMSView();
     renderRadarAndTrafficView();
+    renderReviewsView();
+    renderDecideView();
     renderProjectView();
     if (!state.isSnapshot) {
       restoreCopilotSessionsFromWorkspace();
@@ -3973,6 +3986,405 @@
     return "whole document";
   }
 
+  /* ---------------- CT-B99: reviews by people, AI challenge, decisions ----------------
+     Review files go out as one offline web page; answers come back as a file and wait in a
+     quarantine until the researcher accepts or rejects each item. AI challenges are AI synthesis,
+     never evidence. Decisions keep the status of every hypothesis at that moment. */
+  const VERDICT_TEXT = { holds: "Holds up", doubtful: "Doubtful", fails: "Does not hold up", cannot_judge: "Cannot judge" };
+  const VERDICT_BADGE = { holds: "badge-success", doubtful: "badge-warn", fails: "badge-danger", cannot_judge: "badge-muted" };
+  const POINT_TEXT = { objection: "Strongest objection", alternative: "Other explanation", change_mind: "What would change your mind", weak_point: "Weak point", question: "Question for reviewers" };
+  const reviewsOf = () => (state.workspace && state.workspace.reviews) || { challenges: [], invitations: [], responses: [], decisions: [] };
+  const me = () => ($("activeUserInput") && $("activeUserInput").value.trim()) || "researcher";
+  const spaceId = () => state.activeSpaceId || "default";
+  const hypTitle = (hid) => { const h = ((state.workspace || {}).hypotheses || []).find((x) => x.id === hid); return h ? h.title : hid; };
+
+  // Accepted reviewer views and challenges for one hypothesis.
+  function reviewFacts(hid) {
+    const r = reviewsOf();
+    const views = [];
+    let pending = 0;
+    (r.responses || []).forEach((rsp) => (rsp.items || []).forEach((it) => {
+      if (it.kind !== "assessment" || it.hypothesis_id !== hid) return;
+      if (it.status === "accepted") views.push({ ...it, reviewer: rsp.reviewer_name, role: rsp.reviewer_role, rsp: rsp.id });
+      if (it.status === "pending") pending++;
+    }));
+    const challenges = (r.challenges || []).filter((c) => c.hypothesis_id === hid).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return { views, pending, challenges, openChallenges: challenges.filter((c) => c.status !== "answered") };
+  }
+
+  function challengeHtml(ch, withAnswer = true) {
+    return `<div class="challenge" data-challenge="${esc(ch.id)}">
+      <div class="challenge-head">
+        <strong>${esc(ch.id)}</strong> <span class="muted">on ${esc(ch.hypothesis_id)} · ${fmtDate(ch.created_at)} · ${esc(ch.model || "AI")}${ch.model_on_this_computer ? " on this computer" : ""}</span>
+        <span class="badge ${ch.status === "answered" ? "badge-success" : "badge-warn"}">${ch.status === "answered" ? "answered" : "open"}</span>
+      </div>
+      <ul class="challenge-points">${(ch.points || []).map((p) => `<li><span class="challenge-kind">${esc(POINT_TEXT[p.kind] || p.kind)}</span> ${esc(p.text)}${(p.cited_claims || []).length ? ` <span class="muted">(${p.cited_claims.map(esc).join(", ")})</span>` : ""}</li>`).join("")}</ul>
+      ${(ch.check_notes || []).length ? `<details class="learn-more"><summary>Checked by code: ${ch.check_notes.length} correction${ch.check_notes.length === 1 ? "" : "s"}</summary><ul>${ch.check_notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+      ${ch.answer ? `<div class="challenge-answer"><span class="muted">Answer by ${esc(ch.answered_by)} · ${fmtDate(ch.answered_at)}</span><div>${esc(ch.answer)}</div></div>` : ""}
+      ${withAnswer && !state.isSnapshot ? `<details class="learn-more challenge-reply"><summary>${ch.answer ? "Change your answer" : "Answer this challenge"}</summary>
+        <form class="form-stack" data-challenge-answer="${esc(ch.id)}">
+          <label class="field"><span>Your answer</span><textarea rows="3" maxlength="4000" placeholder="e.g., We checked the blue filter: same depth within 1 sigma (C-001).">${esc(ch.answer || "")}</textarea></label>
+          <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save answer</button></div>
+        </form></details>` : ""}
+    </div>`;
+  }
+  function bindChallengeAnswers(root, after) {
+    root.querySelectorAll("[data-challenge-answer]").forEach((f) => f.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const btn = f.querySelector("button[type=submit]");
+      await runBusy(btn, "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/reviews/challenge/answer", { space_id: spaceId(), id: f.dataset.challengeAnswer, answer: f.querySelector("textarea").value, researcher: me() });
+          state.workspace = res.workspace;
+          renderAll();
+          showToast(`Saved your answer to ${f.dataset.challengeAnswer}.`, "success");
+          if (after) after();
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    }));
+  }
+
+  async function runChallenge(hid, btn, after, statusEl = null) {
+    if (state.isSnapshot) { showToast("The AI challenge needs the app on your own computer.", "info"); return; }
+    const out = statusEl || $("challengeList")?.querySelector("[data-challenge-status]") || null;
+    await runBusy(btn, "Asking the model…", async () => {
+      try {
+        const res = await apiPost("/api/reviews/challenge", { space_id: spaceId(), hypothesis_id: hid, model: chosenModel(), researcher: me() });
+        state.workspace = res.workspace;
+        renderAll();
+        if (res.unusable_answer) {
+          const msg = `The model (${res.model}) gave no usable challenge after ${res.seconds} s. Nothing was saved. Try again or choose another model in Ask AI.`;
+          if (out) out.textContent = msg;
+          showToast(msg, "warn");
+        } else {
+          showToast(`${res.challenge.id}: ${res.challenge.points.length} points from ${res.model} in ${res.seconds} s. Checked by code; it is not evidence.`, "success");
+          if (after) after(res.challenge);
+        }
+      } catch (err) {
+        if (out) out.textContent = err.message;
+        showToast(err.message, "error");
+      }
+    });
+  }
+
+  // The part of the hypothesis card that shows how others and the AI tested it.
+  function hypothesisReviewSectionHtml(h) {
+    const f = reviewFacts(h.id);
+    const views = f.views.map((v) => `<div class="hc-ref"><span class="badge ${VERDICT_BADGE[v.verdict] || "badge-muted"}">${esc(VERDICT_TEXT[v.verdict] || "Comment")}</span>
+        <div class="hc-ref-body"><strong>${esc(v.reviewer)}</strong>${v.role ? ` <span class="muted">· ${esc(v.role)}</span>` : ""}${v.comment ? `<div>${esc(v.comment)}</div>` : ""}${v.source_hint ? `<div class="muted" style="font-size:12px;">Suggested source: ${esc(v.source_hint)}</div>` : ""}</div></div>`).join("");
+    const latest = f.challenges[0];
+    return `<div class="hc-section"><div class="section-label">Tested by others</div>
+        ${views || `<p class="muted" style="font-size:12px;margin:0;">No reviewer's view accepted yet.</p>`}
+        ${f.pending ? `<p style="font-size:12px;margin:6px 0 0;"><button type="button" class="link-btn" data-goto-view="radar">${f.pending} answer${f.pending === 1 ? "" : "s"} from reviewers wait for your decision</button></p>` : ""}
+      </div>
+      <div class="hc-section"><div class="section-label"><span class="term" data-term="challenge">AI challenge</span> <span class="badge badge-violet">not evidence</span></div>
+        ${latest ? challengeHtml(latest) : `<p class="muted" style="font-size:12px;margin:0;">Not challenged yet.</p>`}
+        ${f.challenges.length > 1 ? `<p class="muted" style="font-size:12px;">${f.challenges.length - 1} earlier challenge${f.challenges.length === 2 ? "" : "s"} in 5 Challenge &amp; Team.</p>` : ""}
+      </div>`;
+  }
+
+  function renderReviewsView() {
+    if (!$("reviewInvitationsList")) return;
+    const r = reviewsOf();
+    const ws = state.workspace || {};
+    const snap = state.isSnapshot;
+    ["reviewInviteBtn", "challengeRunBtn"].forEach((id) => { const b = $(id); if (b) b.disabled = snap; });
+    $("reviewDrop").classList.toggle("hidden", snap);
+    // Invitations
+    const invs = [...(r.invitations || [])].reverse();
+    $("reviewInvitationsList").innerHTML = snap
+      ? `<p class="muted">Reviews are kept only in the app on your own computer; this read-only copy does not show who was asked.</p>`
+      : invs.length
+        ? invs.map((inv) => {
+            const answers = (r.responses || []).filter((x) => x.invitation_id === inv.id).length;
+            return `<div class="review-row">
+              <div class="review-row-main"><strong>${esc(inv.reviewer_name)}</strong>${inv.reviewer_role ? ` <span class="muted">· ${esc(inv.reviewer_role)}</span>` : ""}
+                <div class="muted" style="font-size:12px;">${esc(inv.id)} · ${(inv.hypothesis_ids || []).map(esc).join(", ")} · ${fmtDate(inv.created_at)} · ${answers} answer file${answers === 1 ? "" : "s"}${(inv.private_left_out || []).length ? ` · left out as private: ${inv.private_left_out.map(esc).join(", ")}` : ""}</div></div>
+              <span class="badge ${inv.status === "open" ? "badge-info" : "badge-muted"}">${inv.status === "open" ? "open" : "closed"}</span>
+              ${inv.status === "open" ? `${inv.file_available ? `<a class="btn btn-secondary btn-sm" href="/api/reviews/file?space=${encodeURIComponent(spaceId())}&id=${encodeURIComponent(inv.id)}" download>Review file</a>` : ""}
+                <button type="button" class="btn btn-ghost btn-sm" data-inv-close="${esc(inv.id)}" title="No more answers are taken in for this invitation">Close</button>` : ""}
+            </div>`;
+          }).join("")
+        : `<p class="muted">Nobody invited yet. A reviewer can be a colleague, an outside expert or the person who has to decide.</p>`;
+    $("reviewInvitationsList").querySelectorAll("[data-inv-close]").forEach((b) => b.addEventListener("click", async () => {
+      if (!window.confirm(`Close ${b.dataset.invClose}? Answer files for it can no longer be imported.`)) return;
+      await runBusy(b, "Closing…", async () => {
+        try {
+          const res = await apiPost("/api/reviews/close", { space_id: spaceId(), id: b.dataset.invClose, researcher: me() });
+          state.workspace = res.workspace; renderAll(); showToast(`Closed ${b.dataset.invClose}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    }));
+    // Answers
+    const resps = [...(r.responses || [])].reverse();
+    const waiting = resps.reduce((n, x) => n + (x.items || []).filter((i) => i.status === "pending").length, 0);
+    $("reviewPendingBadge").textContent = `${waiting} waiting`;
+    $("reviewPendingBadge").className = `badge ${waiting ? "badge-warn" : "badge-muted"}`;
+    $("reviewResponsesList").innerHTML = resps.length ? resps.map((rsp) => `
+      <div class="review-response">
+        <div class="review-row-main"><strong>${esc(rsp.reviewer_name)}</strong>${rsp.reviewer_role ? ` <span class="muted">· ${esc(rsp.reviewer_role)}</span>` : ""}
+          <div class="muted" style="font-size:12px;">${esc(rsp.id)} for ${esc(rsp.invitation_id)} · answered ${fmtDate(rsp.submitted_at || rsp.imported_at)}${rsp.reviewer_name !== rsp.invited_name && rsp.invited_name ? ` · invited as ${esc(rsp.invited_name)}` : ""}</div></div>
+        ${rsp.general_comment ? `<div class="quote-box">${esc(rsp.general_comment)}</div>` : ""}
+        ${(rsp.check_notes || []).length ? `<details class="learn-more"><summary>Left out by the check: ${rsp.check_notes.length}</summary><ul>${rsp.check_notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+        ${(rsp.items || []).map((it) => `<div class="review-item" data-item-row="${esc(rsp.id)}:${it.n}">
+          ${it.kind === "assessment"
+            ? `<div><span class="badge ${VERDICT_BADGE[it.verdict] || "badge-muted"}">${esc(VERDICT_TEXT[it.verdict] || "Comment")}</span> <button type="button" class="chip-link" data-hyp-card="${esc(it.hypothesis_id)}">${esc(it.hypothesis_id)}</button> ${esc(hypTitle(it.hypothesis_id))}
+                ${it.comment ? `<div>${esc(it.comment)}</div>` : ""}${it.source_hint ? `<div class="muted" style="font-size:12px;">Suggested source: ${esc(it.source_hint)}</div>` : ""}</div>`
+            : `<div><span class="badge badge-info">New hypothesis</span> <strong>${esc(it.title)}</strong><div>${esc(it.statement)}</div>
+                <div class="muted" style="font-size:12px;">Proven wrong if: ${it.falsification_criterion ? esc(it.falsification_criterion) : "<em>not given: you add it before accepting</em>"}${it.why ? ` · Why: ${esc(it.why)}` : ""}</div>
+                ${it.hypothesis_id ? `<button type="button" class="chip-link" data-hyp-card="${esc(it.hypothesis_id)}">now ${esc(it.hypothesis_id)}</button>` : ""}</div>`}
+          <div class="review-item-actions">${it.status === "pending" && !snap
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-item-decide="reject" data-rsp="${esc(rsp.id)}" data-n="${it.n}">Reject</button><button type="button" class="btn btn-primary btn-sm" data-item-decide="accept" data-rsp="${esc(rsp.id)}" data-n="${it.n}" data-kind="${esc(it.kind)}" data-has-test="${it.falsification_criterion ? "1" : ""}">Accept</button>`
+            : `<span class="badge ${it.status === "accepted" ? "badge-success" : it.status === "rejected" ? "badge-muted" : "badge-warn"}">${esc(it.status)}</span>`}</div>
+        </div>`).join("")}
+      </div>`).join("") : `<p class="muted">No answers yet.</p>`;
+    $("reviewResponsesList").querySelectorAll("[data-item-decide]").forEach((b) => b.addEventListener("click", () => decideReviewItem(b)));
+    // AI challenge
+    const sel = $("challengeHypSelect");
+    const prev = sel.value;
+    sel.innerHTML = (ws.hypotheses || []).map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}${h.tlp === "TLP:RED" ? " (private: local AI only)" : ""}</option>`).join("");
+    if (prev) sel.value = prev;
+    const chs = [...(r.challenges || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    $("challengeList").innerHTML = `<div class="muted" data-challenge-status aria-live="polite"></div>` + (chs.length ? chs.map((c) => challengeHtml(c)).join("") : `<p class="muted">No AI challenge yet. It uses the local AI chosen in Ask AI; private items never leave this computer.</p>`);
+    bindChallengeAnswers($("challengeList"));
+  }
+
+  async function decideReviewItem(b) {
+    const decision = b.dataset.itemDecide;
+    const body = { space_id: spaceId(), response_id: b.dataset.rsp, item: Number(b.dataset.n), decision, researcher: me() };
+    if (decision === "accept" && b.dataset.kind === "new_hypothesis" && !b.dataset.hasTest) {
+      const test = window.prompt("What would prove this hypothesis wrong? A hypothesis can only be accepted with a falsification condition.");
+      if (!test || !test.trim()) return;
+      body.edits = { falsification_criterion: test.trim() };
+    }
+    await runBusy(b, decision === "accept" ? "Accepting…" : "Rejecting…", async () => {
+      try {
+        const res = await apiPost("/api/reviews/decide", body);
+        state.workspace = res.workspace;
+        renderAll();
+        showToast(res.hypothesis ? `Accepted as ${res.hypothesis.id} (untested), credited to the reviewer.` : `${decision === "accept" ? "Accepted" : "Rejected"} item ${body.item} of ${body.response_id}.`, "success");
+      } catch (err) { showToast(err.message, "error"); }
+    });
+  }
+
+  async function importReviewAnswers(file) {
+    if (!file) return;
+    const drop = $("reviewDrop");
+    let answers;
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error("This file is too large for an answer file (more than 2 MB).");
+      answers = JSON.parse(await file.text());
+    } catch (err) {
+      showToast(err instanceof SyntaxError ? `${file.name} is not an answer file (it is not readable JSON).` : err.message, "error");
+      return;
+    }
+    await runBusy(drop, "Checking the answers…", async () => {
+      try {
+        const res = await apiPost("/api/reviews/import", { space_id: spaceId(), answers, researcher: me() });
+        state.workspace = res.workspace;
+        renderAll();
+        const n = (res.response.items || []).length;
+        showToast(`Imported ${res.response.id} from ${res.response.reviewer_name}: ${n} answer${n === 1 ? "" : "s"} wait for your decision.${(res.response.check_notes || []).length ? ` ${res.response.check_notes.length} left out by the check.` : ""}`, "success");
+      } catch (err) { showToast(err.message, "error"); }
+    });
+  }
+
+  function openInviteDialog(preselect = []) {
+    if (state.isSnapshot) { showToast("Invitations need the app on your own computer.", "info"); return; }
+    const hyps = ((state.workspace || {}).hypotheses || []);
+    const pre = new Set(preselect.length ? preselect : hyps.filter((h) => h.tlp !== "TLP:RED").map((h) => h.id));
+    openModal("Invite someone to review", `
+      <form id="inviteForm" class="form-stack">
+        <div class="two-col-grid">
+          <label class="field"><span>Name</span><input type="text" name="name" maxlength="120" required placeholder="e.g., Dr. Maria Rivera" /></label>
+          <label class="field"><span>Role or field <span class="muted">(optional)</span></span><input type="text" name="role" maxlength="160" placeholder="e.g., Head of procurement" /></label>
+        </div>
+        <fieldset class="field"><legend>Which <span class="term" data-term="hypothesis">hypotheses</span>?</legend>
+          <div class="pick-list">${hyps.map((h) => `<label class="pick-row"><input type="checkbox" name="hyp" value="${esc(h.id)}" data-tlp="${esc(h.tlp)}" ${h.tlp === "TLP:RED" ? "disabled" : pre.has(h.id) ? "checked" : ""} />
+            <span><span class="mono">${esc(h.id)}</span> ${esc(h.title)}${h.tlp === "TLP:RED" ? ` <span class="badge badge-danger">Private · never in a review file</span>` : h.tlp === "TLP:AMBER" ? ` <span class="badge badge-warn">My lab</span>` : ""}</span></label>`).join("")}</div>
+        </fieldset>
+        <fieldset class="field"><legend>What may they do?</legend>
+          <label class="checkbox-inline"><input type="checkbox" name="allow" value="assess" checked /> Say whether each hypothesis holds up</label>
+          <label class="checkbox-inline"><input type="checkbox" name="allow" value="comment" checked /> Comment and suggest sources</label>
+          <label class="checkbox-inline"><input type="checkbox" name="allow" value="propose" checked /> Add their own hypotheses</label>
+        </fieldset>
+        <label class="field"><span>Your name, as they will see it</span><input type="text" name="sender" maxlength="120" required value="${esc(me() === "researcher" ? "" : me())}" placeholder="e.g., Anna Berg, Strategy team" /></label>
+        <label class="field"><span>Message <span class="muted">(optional, shown at the top)</span></span><textarea name="message" rows="3" maxlength="2000" placeholder="e.g., We decide next month whether to renew. Where do you see the weakest point?"></textarea></label>
+        <label class="checkbox-inline hidden" data-amber-confirm><input type="checkbox" name="amber" /> <span>I decide that this person may see the items marked <strong>My lab</strong>. This is recorded in the invitation.</span></label>
+        <details class="learn-more"><summary>What goes into the review file?</summary>
+          <p>The chosen hypotheses with what would prove them wrong, their quotes (marked checked or not checked) and the text of the pages and paragraphs they are based on. Never: private items, quotes or text from private documents, your notes, other hypotheses, or the PDF files. The file works offline and sends nothing anywhere.</p>
+        </details>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-invite-cancel>Cancel</button><button type="submit" class="btn btn-primary">Create the review file</button></div>
+      </form>`, false, "form");
+    const mb = $("modalBody");
+    const form = mb.querySelector("#inviteForm");
+    const amber = mb.querySelector("[data-amber-confirm]");
+    const sync = () => amber.classList.toggle("hidden", !Array.from(form.querySelectorAll("input[name=hyp]:checked")).some((i) => i.dataset.tlp === "TLP:AMBER"));
+    form.querySelectorAll("input[name=hyp]").forEach((i) => i.addEventListener("change", sync));
+    sync();
+    mb.querySelector("[data-invite-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const btn = form.querySelector("button[type=submit]");
+      await runBusy(btn, "Creating…", async () => {
+        try {
+          const res = await apiPost("/api/reviews/invite", {
+            space_id: spaceId(), researcher: String(fd.get("sender") || "").trim() || me(),
+            reviewer_name: String(fd.get("name") || ""), reviewer_role: String(fd.get("role") || ""),
+            message: String(fd.get("message") || ""), hypothesis_ids: fd.getAll("hyp").map(String),
+            allow: fd.getAll("allow").map(String), lab_level_ok: fd.get("amber") === "on",
+          });
+          state.workspace = res.workspace;
+          renderAll();
+          const inv = res.invitation;
+          $("modalTitle").textContent = `Review file for ${inv.reviewer_name} is ready`;
+          mb.innerHTML = `<div class="form-stack">
+            <p><strong>1.</strong> Download the review file and send it to ${esc(inv.reviewer_name)} by email or chat.</p>
+            <p><a class="btn btn-primary" href="${esc(res.file_url)}" download>Download the review file</a></p>
+            <p><strong>2.</strong> ${esc(inv.reviewer_name)} opens it in a browser, answers and sends back an answer file.</p>
+            <p><strong>3.</strong> Import that file in <em>5 Challenge &amp; Team → Reviews &amp; AI challenge</em>. You decide about each answer.</p>
+            ${(inv.private_left_out || []).length ? `<p class="muted">Left out because private: ${inv.private_left_out.map(esc).join(", ")}.</p>` : ""}
+            <div class="form-actions"><button type="button" class="btn btn-secondary" data-invite-done>Done</button></div></div>`;
+          mb.querySelector("[data-invite-done]").addEventListener("click", closeModal);
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+
+  /* ---------------- 6 Decide ---------------- */
+  function decideRows() {
+    const ws = state.workspace || {};
+    const claims = new Map((ws.claims || []).map((c) => [c.id, c]));
+    const counts = (ids) => (ids || []).map((id) => claims.get(id)).filter((c) => c && c.verified && c.status !== "rejected").length;
+    return (ws.hypotheses || []).map((h) => {
+      const f = reviewFacts(h.id);
+      const tally = {};
+      f.views.forEach((v) => { if (v.verdict) tally[v.verdict] = (tally[v.verdict] || 0) + 1; });
+      return { h, against: counts(h.contradicting_claims), forr: counts(h.supporting_claims), tally, f };
+    }).sort((a, b) => (a.against - b.against) || (b.forr - a.forr) || a.h.id.localeCompare(b.h.id));
+  }
+  function decideOpenPoints(rows) {
+    const out = [];
+    rows.forEach(({ h, f }) => {
+      if (!h.falsification_criterion) out.push({ hid: h.id, text: "says nothing about what would prove it wrong" });
+      if (h.status === "untested") out.push({ hid: h.id, text: "nobody has searched for evidence against it yet (untested)" });
+      if (f.openChallenges.length) out.push({ hid: h.id, text: `${f.openChallenges.length} AI challenge${f.openChallenges.length === 1 ? "" : "s"} not answered` });
+      if (f.pending) out.push({ hid: h.id, text: `${f.pending} reviewer answer${f.pending === 1 ? "" : "s"} wait for your decision` });
+    });
+    (state.workspace.claims || []).filter((c) => !c.verified && c.status !== "rejected" && ((c.supports || []).length || (c.contradicts || []).length))
+      .forEach((c) => out.push({ hid: (c.supports || [])[0] || (c.contradicts || [])[0], text: `quote ${c.id} is not verified word for word` }));
+    return out;
+  }
+  function changedSince(d) {
+    const now = new Map(((state.workspace || {}).hypotheses || []).map((h) => [h.id, h.status]));
+    return (d.rests_on || []).filter((hid) => d.status_snapshot && d.status_snapshot[hid] && now.get(hid) !== d.status_snapshot[hid])
+      .map((hid) => `${hid}: ${d.status_snapshot[hid]} → ${now.get(hid) || "removed"}`);
+  }
+  function renderDecideView() {
+    if (!$("decideStandings")) return;
+    const rows = decideRows();
+    $("decideCountBadge").textContent = `${rows.length} hypotheses`;
+    $("decideStandings").innerHTML = rows.length ? `<div class="table-scroll"><table class="decide-table">
+      <thead><tr><th>Hypothesis</th><th>Status</th><th title="Quotes verified word for word">For</th><th title="Quotes verified word for word">Against</th><th>Reviewers</th><th>AI challenge</th></tr></thead>
+      <tbody>${rows.map(({ h, against, forr, tally, f }) => `<tr>
+        <td><button type="button" class="chip-link" data-hyp-card="${esc(h.id)}">${esc(h.id)}</button> ${esc(h.title)}${h.tlp === "TLP:RED" ? ` <span class="badge badge-danger">Private</span>` : ""}</td>
+        <td><span class="badge ${hypStatusBadgeClass(h.status)}">${esc(h.status)}</span></td>
+        <td>${forr}</td><td>${against ? `<strong class="text-bad">${against}</strong>` : "0"}</td>
+        <td>${Object.keys(tally).length ? Object.entries(tally).map(([v, n]) => `<span class="badge ${VERDICT_BADGE[v]}">${n} ${esc(VERDICT_TEXT[v])}</span>`).join(" ") : `<span class="muted">none yet</span>`}${f.pending ? ` <span class="muted">(${f.pending} waiting)</span>` : ""}</td>
+        <td>${f.challenges.length ? (f.openChallenges.length ? `<span class="badge badge-warn">${f.openChallenges.length} open</span>` : `<span class="badge badge-success">answered</span>`) : `<span class="muted">not yet</span>`}</td>
+      </tr>`).join("")}</tbody></table></div>` : `<p class="muted">No hypotheses yet. Write them in 2 Hypotheses.</p>`;
+    const open = decideOpenPoints(rows);
+    $("decideOpenBadge").textContent = `${open.length}`;
+    $("decideOpenList").innerHTML = open.length ? open.map((o) => `<li><button type="button" class="chip-link" data-hyp-card="${esc(o.hid)}">${esc(o.hid)}</button> ${esc(o.text)}</li>`).join("") : `<li class="muted">Nothing open that the app can see.</li>`;
+    const decs = [...(reviewsOf().decisions || [])].reverse();
+    $("decideHistory").innerHTML = state.isSnapshot ? `<p class="muted">Decisions are kept only in the app on your own computer.</p>` : decs.length ? decs.map((d) => {
+      const changed = changedSince(d);
+      return `<div class="review-response">
+        <div class="muted" style="font-size:12px;">${esc(d.id)} · ${fmtDate(d.decided_at)} · ${esc(d.decided_by)}</div>
+        <div><strong>${esc(d.question)}</strong></div><div>${esc(d.decision)}</div>
+        ${(d.rests_on || []).length ? `<div style="font-size:12px;">Rests on ${d.rests_on.map((x) => `<button type="button" class="chip-link" data-hyp-card="${esc(x)}">${esc(x)}</button>`).join(" ")}</div>` : ""}
+        ${changed.length ? `<div class="decide-alert">The ground has changed since this decision: ${changed.map(esc).join("; ")}. Revisit it.</div>` : ""}
+        <details class="learn-more"><summary>Reasons, risks, next steps</summary>
+          ${d.rationale ? `<p><strong>Why:</strong> ${esc(d.rationale)}</p>` : ""}${d.open_risks ? `<p><strong>Open risks:</strong> ${esc(d.open_risks)}</p>` : ""}
+          ${d.next_steps ? `<p><strong>Next steps:</strong> ${esc(d.next_steps)}</p>` : ""}${d.revisit_if ? `<p><strong>Revisit if:</strong> ${esc(d.revisit_if)}</p>` : ""}</details>
+      </div>`;
+    }).join("") : `<p class="muted">No decision recorded yet.</p>`;
+    $("decideRecordBtn").disabled = state.isSnapshot;
+  }
+  function openDecisionDialog() {
+    const rows = decideRows();
+    const last = (reviewsOf().decisions || []).slice(-1)[0];
+    openModal("Record a decision", `
+      <form id="decisionForm" class="form-stack">
+        <label class="field"><span>Question</span><input type="text" name="question" maxlength="500" required value="${esc(last ? last.question : "")}" placeholder="e.g., Do we renew the analyst subscription?" /></label>
+        <label class="field"><span>What you decided</span><textarea name="decision" rows="2" maxlength="2000" required></textarea></label>
+        <fieldset class="field"><legend>Which hypotheses does it rest on?</legend><div class="pick-list">${rows.map(({ h }) => `<label class="pick-row"><input type="checkbox" name="rests" value="${esc(h.id)}" /><span><span class="mono">${esc(h.id)}</span> ${esc(h.title)} <span class="badge ${hypStatusBadgeClass(h.status)}">${esc(h.status)}</span></span></label>`).join("")}</div></fieldset>
+        <label class="field"><span>Why <span class="muted">(optional)</span></span><textarea name="rationale" rows="2" maxlength="4000"></textarea></label>
+        <label class="field"><span>Open risks <span class="muted">(optional)</span></span><textarea name="risks" rows="2" maxlength="4000"></textarea></label>
+        <label class="field"><span>Next steps <span class="muted">(optional)</span></span><textarea name="next" rows="2" maxlength="4000"></textarea></label>
+        <label class="field"><span>Revisit if <span class="muted">(optional)</span></span><input type="text" name="revisit" maxlength="1000" placeholder="e.g., H-002 becomes contested, or by 1 June" /></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-dec-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save the decision</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#decisionForm");
+    $("modalBody").querySelector("[data-dec-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/reviews/decision", { space_id: spaceId(), researcher: me(), question: fd.get("question"), decision: fd.get("decision"),
+            rests_on: fd.getAll("rests"), rationale: fd.get("rationale"), open_risks: fd.get("risks"), next_steps: fd.get("next"), revisit_if: fd.get("revisit") });
+          state.workspace = res.workspace;
+          closeModal();
+          renderAll();
+          showToast(`Saved ${res.decision.id}. The status of every hypothesis at this moment is kept with it.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function downloadDecisionBrief() {
+    const ws = state.workspace || {};
+    const rows = decideRows();
+    const last = (reviewsOf().decisions || []).slice(-1)[0];
+    const claims = new Map((ws.claims || []).map((c) => [c.id, c]));
+    const L = [`# Decision brief: ${(ws.active_space && ws.active_space.name) || "project"}`, "", `Made with Claimthinking on ${new Date().toISOString().slice(0, 10)}.`, ""];
+    if (last) L.push(`## Last decision (${last.id}, ${String(last.decided_at).slice(0, 10)})`, "", `**Question:** ${last.question}`, "", `**Decision:** ${last.decision}`, "", ...(last.rationale ? [`**Why:** ${last.rationale}`, ""] : []), ...(last.open_risks ? [`**Open risks:** ${last.open_risks}`, ""] : []), ...(last.next_steps ? [`**Next steps:** ${last.next_steps}`, ""] : []));
+    L.push("## Verified evidence", "", "Quotes found word for word on the cited page by code.", "");
+    rows.forEach(({ h }) => {
+      L.push(`### ${h.id} · ${h.title} (${h.status})`, "", h.statement, "", `Proven wrong if: ${h.falsification_criterion || "(not stated)"}`, "");
+      [["for", h.supporting_claims], ["against", h.contradicting_claims]].forEach(([rel, ids]) => (ids || []).forEach((id) => {
+        const c = claims.get(id);
+        if (c && c.verified) L.push(`- ${rel}: “${c.quote}” (${c.source}, p. ${c.page || 1}, ${c.id})`);
+      }));
+      L.push("");
+    });
+    L.push("## Opinions and AI synthesis (not evidence)", "");
+    rows.forEach(({ h, f }) => {
+      f.views.forEach((v) => L.push(`- ${h.id}, ${v.reviewer}: ${VERDICT_TEXT[v.verdict] || "comment"}${v.comment ? ` — ${v.comment}` : ""}`));
+      f.challenges.slice(0, 1).forEach((c) => (c.points || []).forEach((p) => L.push(`- ${h.id}, AI (${c.model}) · ${POINT_TEXT[p.kind] || p.kind}: ${p.text}`)));
+    });
+    L.push("", "## Still open", "", ...decideOpenPoints(rows).map((o) => `- ${o.hid}: ${o.text}`), "");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([L.join("\n")], { type: "text/markdown" }));
+    a.download = `decision-brief-${spaceId()}.md`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    showToast(`Downloaded ${a.download}. Private items are included: check it before you share it.`, "info");
+  }
+  function bindReviewControls() {
+    if (!$("reviewInviteBtn")) return;
+    $("reviewInviteBtn").addEventListener("click", () => openInviteDialog([]));
+    $("reviewImportInput").addEventListener("change", (e) => { importReviewAnswers(e.target.files[0]); e.target.value = ""; });
+    const drop = $("reviewDrop");
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("is-over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("is-over"); importReviewAnswers(e.dataTransfer.files[0]); });
+    $("challengeRunBtn").addEventListener("click", (e) => runChallenge($("challengeHypSelect").value, e.currentTarget));
+    $("decideRecordBtn").addEventListener("click", openDecisionDialog);
+    $("decideDownloadBtn").addEventListener("click", downloadDecisionBrief);
+  }
+
   function openHypothesisCard(hid, versionIdx = null) {
     const ws = state.workspace || { hypotheses: [], claims: [], papers: [] };
     const h = (ws.hypotheses || []).find((x) => x.id === hid);
@@ -4040,6 +4452,7 @@
         <div class="hc-section"><div class="section-label"><span class="term" data-term="falsification">Proven wrong if</span></div>${h.falsification_criterion ? esc(h.falsification_criterion) : `<span class="badge badge-danger">missing</span> <span class="muted">Without it the idea cannot be tested.</span>`}</div>
         <div class="hc-section"><div class="section-label">Evidence (quoted claims)</div>${evidence}</div>
         <div class="hc-section"><div class="section-label">Based on these documents</div>${refs}</div>
+        ${hypothesisReviewSectionHtml(h)}
         <div class="hc-section hc-rel"><div><span class="muted">Depends on</span> ${relChips(h.depends_on)}</div><div><span class="muted">Conflicts with</span> ${relChips(h.conflicts_with)}</div></div>
         <details class="disclosure"><summary><span>Argument structure (Toulmin)</span></summary>
           <dl class="hc-toulmin">
@@ -4053,7 +4466,10 @@
           <button type="button" class="btn btn-primary btn-sm" data-hc-edit="${esc(h.id)}">${isOwn ? "Edit" : "Clone into this project"}</button>
           <button type="button" class="btn btn-secondary btn-sm" data-hc-conseq="${esc(h.id)}">What depends on it?</button>
           <button type="button" class="btn btn-ai btn-sm" data-hc-ai="${esc(h.id)}">${uiIconSvg("ai_spark", "ui-icon-ai", 15)}<span>Ask AI about it</span></button>
+          ${state.isSnapshot ? "" : `<button type="button" class="btn btn-ai btn-sm" data-hc-challenge="${esc(h.id)}">${uiIconSvg("ai_spark", "ui-icon-ai", 15)}<span>Challenge with AI</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" data-hc-invite="${esc(h.id)}"${h.tlp === "TLP:RED" ? ' disabled title="Private hypotheses are never put into a review file"' : ""}>Invite a reviewer…</button>`}
         </div>
+        <div class="muted hc-challenge-status" data-challenge-status aria-live="polite"></div>
       </div>`, true);
 
     const mb = $("modalBody");
@@ -4076,6 +4492,11 @@
       closeModal();
       openCopilotForTarget("hypothesis", h.id, 1);
     });
+    const chBtn = mb.querySelector("[data-hc-challenge]");
+    if (chBtn) chBtn.addEventListener("click", () => runChallenge(h.id, chBtn, () => openHypothesisCard(h.id), mb.querySelector(".hc-challenge-status")));
+    const invBtn = mb.querySelector("[data-hc-invite]");
+    if (invBtn) invBtn.addEventListener("click", () => openInviteDialog([h.id]));
+    bindChallengeAnswers(mb, () => openHypothesisCard(h.id));
     if (!state.isSnapshot) loadHypothesisHistory(h.id, versionIdx);
   }
 
