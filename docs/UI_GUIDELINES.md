@@ -50,7 +50,7 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
   edges. Home is one centered 1240 px column; every other view spans the full stage width.
 - **[audit] card-gap** Stacked cards are 16 px apart.
 - The footer ends the page. Space for floating buttons belongs to `.main-stage`, not below the footer.
-- **[audit] mobile-layout** Workflow tabs wrap on narrow screens. The Home comparison fits the
+- **[audit] mobile-layout** On narrow screens one Menu holds workflow tabs, Help, Settings and other tools. Targets are at least 44 px, the menu fits and scrolls inside the viewport, and desktop tabs stay visible. The Home comparison fits the
   viewport with Claimthinking and an optional tool selected from **Compare with**. Check at 320,
   390 and 720 px, including expanded feature details and the two floating actions.
 - **[audit] replay-targets** A scroll story can pair its steps with a sticky graph. On phones each

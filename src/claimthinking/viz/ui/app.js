@@ -588,8 +588,39 @@
   }
 
   function bindNavigation() {
+    const menu = $("topbarMenu");
+    const menuTrigger = menu.querySelector("summary");
+    const mobileNav = $("topbarMobileNav");
+    const mobile = window.matchMedia("(max-width: 960px)");
+    const workflow = [$("topbarWorkflow"), ...document.querySelectorAll(".topbar-actions > .nav-settings")];
+    const slots = workflow.map((node) => {
+      const slot = document.createComment("Desktop navigation position");
+      node.before(slot);
+      return slot;
+    });
+    function syncNavigationLayout() {
+      const focus = document.activeElement;
+      const focusedWorkflow = workflow.some((node) => node === focus || node.contains(focus));
+      menu.open = false;
+      workflow.forEach((node, i) => {
+        if (mobile.matches) mobileNav.append(node);
+        else slots[i].after(node);
+      });
+      if (focusedWorkflow) (mobile.matches ? menuTrigger : focus).focus({ preventScroll: true });
+    }
+    syncNavigationLayout();
+    if (mobile.addEventListener) mobile.addEventListener("change", syncNavigationLayout);
+    else mobile.addListener(syncNavigationLayout);
+
     document.querySelectorAll(".nav-tab").forEach((btn) => {
-      btn.addEventListener("click", () => applyActiveViewUI(btn.dataset.view, true));
+      btn.addEventListener("click", () => {
+        const closeMobileMenu = mobile.matches && mobileNav.contains(btn) && menu.open;
+        applyActiveViewUI(btn.dataset.view, true);
+        if (closeMobileMenu) {
+          menu.open = false;
+          menuTrigger.focus({ preventScroll: true });
+        }
+      });
     });
 
     $("brandHomeBtn").addEventListener("click", (e) => {
@@ -679,7 +710,12 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        if ($("topbarMenu")) $("topbarMenu").open = false;
+        if (menu.open && menu.contains(e.target)) {
+          menu.open = false;
+          menuTrigger.focus({ preventScroll: true });
+          return;
+        }
+        menu.open = false;
         if (!$("modalBackdrop").classList.contains("hidden")) {
           closeModal();
         } else {

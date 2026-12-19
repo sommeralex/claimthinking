@@ -11,14 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install runtime dependencies
-        run: python -m pip install --upgrade pip && pip install -e .
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip && pip install -e '.[pdf]'
       - name: Verify Studio JS syntax
         run: node --check src/claimthinking/viz/ui/app.js
       - name: Run full offline test suite

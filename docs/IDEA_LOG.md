@@ -1366,6 +1366,17 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-13 — Mobile navigation without a wrapped toolbar
+
+- **Date:** 2026-12-13
+- **Active Model:** OpenAI ChatGPT
+- **Topic / Tags:** `mobile`, `navigation`, `accessibility`, `public demo`
+- **User Prompt / Core Idea:** Make Claimthinking’s menu usable on phones.
+- **Synthesis / Architectural Implication:** Collapse workflow navigation and tools into one touch-friendly disclosure below 961 px. Reuse the same buttons so selection, text, history and deep links cannot drift between mobile and desktop. Keep the privacy indicator visible.
+- **Status / Linked Files:** CT-069; [feature tracker](FEATURES.md) and [UI guidelines](UI_GUIDELINES.md). Production is unchanged pending explicit release.
+
+---
+
 ## 2026-12-18 — From Document to Decision: PDF Anchors, AI Challenge, Offline Review Files, 6 Decide (CT-B99)
 
 - **Date:** 2026-12-17 (request) / 2026-12-18 (built)
@@ -1381,4 +1392,3 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Found while testing:** the review file named the sender "admin" (the operating-system user); the invite dialog now asks for the name the reviewer will see. The design audit assumed the last workflow tab is *Challenge & Team*; it now expects *Decide*.
   - **Open:** online review links (CT-B14/CT-B01), a live-model run of the AI challenge, a business wording option ("assumption" for "hypothesis"), and whether *6 Decide* should stay a separate step.
 - **Status / Linked Files:** CT-B99 and CT-B06 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/reviews.py`, `src/claimthinking/viz/ui/review.html`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `src/claimthinking/server.py`, `tests/test_reviews.py`, `.claude/skills/verify-ui/scripts/design_audit.mjs`, [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
-
