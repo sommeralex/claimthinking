@@ -2459,7 +2459,8 @@
     }
 
     function tick(now) {
-      elapsed = Math.min(total, Math.max(0, now - startedAt));
+      // A frame's timestamp can lie just before the click that started playback: never run backwards.
+      elapsed = Math.min(total, Math.max(elapsed, now - startedAt));
       show(elapsed);
       if (elapsed < total) frame = requestAnimationFrame(tick);
       else pause();
