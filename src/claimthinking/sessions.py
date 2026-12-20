@@ -308,11 +308,13 @@ def append_turn_to_session(
     timing: Dict[str, Any],
     context_window: Dict[str, Any],
     compaction: Optional[Dict[str, Any]] = None,
+    source_search: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Persist user turn + assistant reply + latest context metrics onto disk.
 
     `compaction` (optional) = {"summary": str, "upto": int, "turns": int} replaces the running
-    summary of older turns produced by auto-compaction.
+    summary of older turns produced by auto-compaction. `source_search` says whether the documents
+    could be searched for this answer, so that a reloaded chat still shows it.
     """
     sess = load_session(space_dir, session_id, space_id=space_id, model=model, create_if_missing=True)
     now = datetime.now(timezone.utc).isoformat()
@@ -333,6 +335,7 @@ def append_turn_to_session(
             "model": model,
             "timing": timing,
             "context_window": context_window,
+            **({"source_search": source_search} if source_search else {}),
         }
     )
     sess["messages"] = msgs

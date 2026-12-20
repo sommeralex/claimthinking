@@ -1731,6 +1731,14 @@ details.scrolly-nerdy-toggle > summary {
 .copilot-msg.assistant.is-offline {
   border-left: 3px dashed var(--warn);
 }
+.copilot-source-note { white-space: normal; margin: 4px 0 8px; }
+.copilot-source-note.is-failed {
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--r-control);
+  background: var(--bg-sunken);
+}
+.copilot-source-note .btn { display: block; margin-top: 8px; }
 .doc-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .doc-page-gap { color: var(--muted); padding: 0 2px; }
 .doc-page-jump { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2); color: var(--ink-2); }
@@ -1929,6 +1937,7 @@ details.scrolly-nerdy-toggle > summary {
   pointer-events: auto;
 }
 .pdf-para-zone.flags-inside .pdf-para-flags { right: 4px; top: 4px; margin-right: 0; flex-direction: row; }
+.pdf-para-zone.flags-right .pdf-para-flags { right: auto; left: 100%; margin: 0 0 0 4px; align-items: flex-start; }
 .pdf-para-num { font-size: var(--fs-1); font-weight: 700; color: #2563eb; line-height: 1.2; }
 .pdf-ref-flag {
   padding: 1px 6px;

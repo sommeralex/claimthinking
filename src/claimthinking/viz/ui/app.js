@@ -7304,8 +7304,8 @@
      opens the hypothesis; while a hypothesis is being placed, every box is a place to drop it.
      A hypothesis that points at the whole page gets a flag at the top of the page and a frame. */
   const squash = (t) => normPdfMatch(t).replace(/[^a-z0-9]/g, "");
-  function locateInSpans(spans, text) {
-    // spans: text-layer spans; returns the spans that hold `text`, or [] if it is not on the page.
+  // All letters of the page in the order of the PDF's text layer, and the span each one belongs to.
+  function spanIndex(spans) {
     let full = "";
     const owner = [];
     spans.forEach((sp) => {
@@ -7313,20 +7313,51 @@
       for (let i = 0; i < s.length; i++) owner.push(sp);
       full += s;
     });
+    return { full, owner, taken: new Set(), cursor: 0 };
+  }
+  // The spans that hold `text`, or [] if it is not on the page. Called in reading order: the same
+  // words twice on a page (a table header) are two places, so a place is given out only once.
+  function locateInSpans(index, text) {
+    const { full, owner, taken } = index;
     const want = squash(text);
     if (want.length < 4) return [];
-    let start = full.indexOf(want);
+    const places = (needle) => {
+      const out = [];
+      for (let i = full.indexOf(needle); i !== -1; i = full.indexOf(needle, i + 1)) if (!taken.has(i)) out.push(i);
+      return out;
+    };
+    const next = (found) => found.find((i) => i >= index.cursor) ?? found[0] ?? -1;
+    let start = next(places(want));
     let end = start === -1 ? -1 : start + want.length;
     if (start === -1 && want.length > 60) {
       // Hyphenation or a stray character can break a long paragraph: match its head and tail.
       const head = want.slice(0, 40), tail = want.slice(-40);
-      start = full.indexOf(head);
+      start = next(places(head));
       const t = start === -1 ? -1 : full.indexOf(tail, start + head.length);
       end = t === -1 ? -1 : t + tail.length;
-      if (end === -1 || end - start > want.length * 1.6) return [];
+      if (end === -1 || end - start > want.length * 1.6) start = -1;
     }
-    if (start === -1) return [];
-    return [...new Set(owner.slice(start, end))];
+    if (start !== -1) {
+      for (let i = start; i < end; i++) taken.add(i);
+      index.cursor = end;
+      return [...new Set(owner.slice(start, end))];
+    }
+    // Some PDFs store a page row by row across its columns. The archived text keeps the line
+    // breaks, so the paragraph is found line by line; most of it must be there.
+    const lines = String(text).split("\n").map(squash).filter((l) => l.length >= 4);
+    if (lines.length < 2) return [];
+    const total = lines.reduce((n, l) => n + l.length, 0);
+    const hit = [], used = [];
+    let got = 0;
+    lines.forEach((l) => {
+      const at = places(l);
+      if (at.length !== 1) return; // not there, or not clear which one
+      for (let i = at[0]; i < at[0] + l.length; i++) { hit.push(owner[i]); used.push(i); }
+      got += l.length;
+    });
+    if (got < total * 0.8) return [];
+    used.forEach((i) => taken.add(i));
+    return [...new Set(hit)];
   }
   function drawPdfAnchors(pageWrap, spans, anchors) {
     const base = pageWrap.getBoundingClientRect();
@@ -7364,10 +7395,13 @@
     }
     // Paragraphs
     let flashed = null;
+    const index = spanIndex(spans);
+    const textBoxes = spans.map((sp) => sp.getBoundingClientRect());
+    const hits = (anchors.paragraphs || []).map((pText) => locateInSpans(index, pText));
     (anchors.paragraphs || []).forEach((pText, pIdx) => {
       const refs = anchors.refsByPara.get(pIdx) || [];
       if (!refs.length && !anchors.canWrite) return;
-      const hit = locateInSpans(spans, pText);
+      const hit = hits[pIdx];
       if (!hit.length) return;
       let l = Infinity, t = Infinity, r = -Infinity, btm = -Infinity;
       hit.forEach((sp) => {
@@ -7378,8 +7412,12 @@
       if (!Number.isFinite(l)) return;
       const pad = 4;
       const zone = document.createElement("div");
-      // Flags sit in the left margin; on a page with a narrow margin they go inside the box.
-      zone.className = `pdf-para-zone${refs.length ? " has-ref" : ""}${(l - base.left) / zoom < 64 ? " flags-inside" : ""}`;
+      // Flags sit in the margin, left if it is free, else right (the right column of a page); where
+      // both are narrow or hold text they go inside the box.
+      const room = 64 * zoom;
+      const free = (from, to) => from >= base.left && to <= base.right && !textBoxes.some((q) => q.left < to && q.right > from && q.top < btm && q.bottom > t);
+      const side = !refs.length || free(l - room, l - 1) ? "" : free(r + 1, r + 52 * zoom) ? " flags-right" : " flags-inside";
+      zone.className = `pdf-para-zone${refs.length ? " has-ref" : ""}${side}`;
       zone.dataset.paraIdx = String(pIdx);
       zone.style.left = `${(l - base.left) / zoom - pad}px`;
       zone.style.top = `${(t - base.top) / zoom - pad}px`;
@@ -9052,7 +9090,7 @@
     }
     const priv = countPrivateItems(state.workspace || {});
     const sp = (state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "my project";
-    const transcript = msgs.slice(-12).map((m) => `${m.role === "user" ? "Me" : "Local model"}: ${m.text.replace(/\n\n\[Time:[^\]]*\]$/, "")}`).join("\n\n");
+    const transcript = msgs.slice(-12).map((m) => `${m.role === "user" ? "Me" : m.sourceSearch && m.sourceSearch.status === "failed" ? "Local model (answered without my documents, the search failed)" : "Local model"}: ${m.text.replace(/\n\n\[Time:[^\]]*\]$/, "")}`).join("\n\n");
     const prompt = `I am working on a research project ("${sp}"). A local AI model helped me so far, but I need deeper reasoning.\n\nPlease: (1) check the local model's answers for errors, (2) answer my last question more thoroughly, (3) say clearly what you are unsure about. Do not invent quotes or citations; ask me for the source text instead.\n\nConversation so far:\n\n${transcript}`;
     openModal("Continue in a frontier model", `
       <p class="muted" style="margin-top:0;">This copies your recent chat as a ready-to-paste prompt for Claude, ChatGPT, Gemini or similar. Nothing is sent automatically.</p>
@@ -9103,6 +9141,7 @@
         source: m.source || "",
         timing: m.timing,
         context_window: m.context_window,
+        sourceSearch: m.source_search,
       }));
     } else {
       state.activeSessionId = null;
@@ -9166,6 +9205,7 @@
       source: m.source || "",
       timing: m.timing,
       context_window: m.context_window,
+      sourceSearch: m.source_search,
     }));
     renderCopilotMessages();
     renderCopilotContextMeter(sess.last_context_metrics || null);
@@ -9268,22 +9308,47 @@
     $("copilotCtxDetail").textContent = notes.join(" · ");
   }
 
+  /* An answer without its sources says so, at the answer itself, and offers the way back. */
+  function sourceSearchNote(msgs, i) {
+    const m = msgs[i];
+    const ss = m.role === "user" ? null : m.sourceSearch;
+    if (!ss || (ss.status !== "failed" && ss.status !== "nothing_found")) return "";
+    if (ss.status === "nothing_found") {
+      return `<p class="copilot-source-note muted">Your documents were searched: nothing in them matched this question.</p>`;
+    }
+    const question = i > 0 && msgs[i - 1].role === "user" ? msgs[i - 1].text : "";
+    const retry = i === msgs.length - 1 && question && !state.isSnapshot
+      ? `<button type="button" class="btn btn-sm" data-ask-again="${esc(question)}">Ask again</button>` : "";
+    return `<div class="copilot-source-note is-failed" role="status"><strong>Your documents were not searched for this answer.</strong> ${esc(ss.reason || "")} They may still say something about your question.${retry}</div>`;
+  }
+
   function renderCopilotMessages() {
     const msgs = state.copilotMessages || [];
     $("copilotMessagesBox").innerHTML = msgs.length
-      ? msgs.map((m) => {
+      ? msgs.map((m, i) => {
           const offline = m.role !== "user" && m.source && !String(m.source).startsWith("ollama:");
           const who = m.role === "user" ? "You" : offline ? "Offline summary (no AI model reached)" : "Claimthinking AI";
-          return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${esc(m.text)}</div>`;
+          return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${sourceSearchNote(msgs, i)}${esc(m.text)}</div>`;
         }).join("")
       : `<div class="muted" style="font-size:13px;padding:6px;">Start asking about hypotheses, papers, PDFs, consequences, or code — your multi-turn session persists automatically across page reloads.</div>`;
-    $("copilotMessagesBox").scrollTop = $("copilotMessagesBox").scrollHeight;
+    const box = $("copilotMessagesBox");
+    box.scrollTop = box.scrollHeight;
+    // The notice stands above the answer: scrolling to the end would hide it in a long answer.
+    const note = box.querySelector(".copilot-msg:last-child > .copilot-source-note.is-failed");
+    if (note) box.scrollTop += note.parentElement.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }
 
-  function appendCopilotMessage(role, text, source) {
-    state.copilotMessages.push({ role, text, source: source || "" });
+  function appendCopilotMessage(role, text, source, sourceSearch) {
+    state.copilotMessages.push({ role, text, source: source || "", sourceSearch });
     renderCopilotMessages();
   }
+
+  document.addEventListener("click", (e) => {
+    const again = e.target.closest("[data-ask-again]");
+    if (!again || $("copilotSubmitBtn").disabled) return;
+    $("copilotInput").value = again.dataset.askAgain;
+    $("copilotInput").form.requestSubmit();
+  });
 
   async function submitCopilotChat(e) {
     e.preventDefault();
@@ -9343,7 +9408,7 @@
         state.workspace.copilot_sessions = res.sessions;
         state.copilotSessions = res.sessions;
       }
-      appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "");
+      appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "", res.source_search);
       renderCopilotSessionBar();
       renderCopilotContextMeter(res.context_window || null);
       if (res.ollama_status) renderOllamaStatusPills(res.ollama_status);

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+from . import pdf_layout
 from .dms import _append_dms_audit, extract_pdf_pages
 from .doc_formats import IMAGE_SIGNATURES, IMAGE_SUFFIXES
 from .models import PageText
@@ -300,6 +301,12 @@ def describe_ingested(doc: Any, suffix: str, renamed_from: Optional[str] = None)
         w = text_layer_warning(pages)
         if w:
             warnings.append(w)
+        elif not pdf_layout.available():
+            warnings.append(
+                "Paragraphs were not recognised, so a hypothesis can point to a page of this PDF but not to a "
+                "paragraph. The program part 'pypdfium2' is missing. Install Claimthinking again as described in "
+                "Settings; PDFs you add after that have paragraphs."
+            )
     elif suffix in IMAGE_SUFFIXES:
         warnings.append("An image has no text to quote. Open it in the reader and draw a box on it to add a note.")
     elif not any((p.text or "").strip() for p in pages):

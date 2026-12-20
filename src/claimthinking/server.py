@@ -105,7 +105,7 @@ from .synthesis import SynthesisInputError, decide as decide_proposal, load_prop
 from . import reviews as review_loop
 from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
-from .corpus import deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
+from .corpus import NOTHING_RETRIEVED, SourceSearchError, deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
 from .digests import EXTRACTIVE_METHOD, digest_status, load_digests, page_fingerprint
 from . import devmode
 from .jobs import get_job_manager
@@ -547,6 +547,21 @@ def _build_copilot_context(
         vault, space_meta, repo_root, target_type, target_id, target_page, mode, message, proposed_hypothesis
     )
     return "\n\n".join(x for x in (stable, focus) if x), tlp_lvl
+
+
+def _model_failure_reason(exc: Exception, model: str) -> str:
+    """Why the local model gave no answer, and what to do, in one or two plain sentences."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    name = exc.__class__.__name__
+    if status == 404:
+        return f"The model '{model}' is not installed. Choose another model or install it in Settings."
+    if status in (401, 403):
+        return "The local AI program refused the request. Check its key in Settings."
+    if "Timeout" in name and "Connect" not in name:
+        return f"The model '{model}' did not answer within 2 minutes. Ask again, or choose a smaller model."
+    if "Connect" in name:
+        return "The local AI program (Ollama) is not running. Start it and ask again; Settings shows how."
+    return f"The model '{model}' could not answer ({f'HTTP {status}' if status else name}). Ask again or choose another model."
 
 
 def _build_copilot_context_parts(
@@ -2220,7 +2235,18 @@ def make_handler(vault_dir: Path):
                     proposed_hypothesis=proposed_hyp,
                     stable_budget_tokens=int(ctx_limit * 0.35),
                 )
-                retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15))
+                source_search: Dict[str, Any] = {"status": "found"}
+                try:
+                    retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15))
+                    if not retrieval or retrieval == NOTHING_RETRIEVED:
+                        source_search = {"status": "nothing_found"}
+                except SourceSearchError as exc:
+                    source_search = {"status": "failed", "reason": str(exc)}
+                    retrieval = (
+                        "SOURCE SEARCH FAILED: the documents of this project could not be searched for this "
+                        "question. Say so in your first sentence. Do not say that the documents contain nothing "
+                        "about it, and do not cite a page that is not quoted in this context."
+                    )
                 if retrieval:
                     focus_context = "\n\n".join(x for x in (focus_context, retrieval) if x)
                 full_context = "\n\n".join(x for x in (stable_context, focus_context) if x)
@@ -2329,6 +2355,7 @@ def make_handler(vault_dir: Path):
                 )
 
                 reply_text = ""
+                no_answer_reason = ""
                 source_mode = "deterministic_offline_advisor"
                 timing: Dict[str, Any] = {}
                 measured_prompt_tokens: Optional[int] = None
@@ -2365,8 +2392,11 @@ def make_handler(vault_dir: Path):
                         }
                         if reply_text:
                             source_mode = f"ollama:{model}"
-                    except Exception:
+                        else:
+                            no_answer_reason = f"The model '{model}' returned an empty answer. Ask again or choose another model."
+                    except Exception as exc:
                         reply_text = ""
+                        no_answer_reason = _model_failure_reason(exc, model)
 
                 if not reply_text:
                     hyp_lines = [
@@ -2383,7 +2413,8 @@ def make_handler(vault_dir: Path):
                             "Blocked: this space contains TLP:RED items and OLLAMA_BASE_URL points to a non-local host "
                             f"({endpoint}). Point it at localhost to get live answers."
                             if endpoint_blocked
-                            else "Tip: Start local Ollama (`ollama serve`) or click 'Warm Up' to generate live reflections over your hypotheses, papers, and codebase."
+                            else no_answer_reason
+                            or "No model was asked, because offline mode is on or the Python package 'requests' is missing."
                         )
                     )
 
@@ -2415,6 +2446,7 @@ def make_handler(vault_dir: Path):
                     timing=timing,
                     context_window=context_window,
                     compaction=compaction,
+                    source_search=source_search,
                 )
 
                 researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
@@ -2434,6 +2466,7 @@ def make_handler(vault_dir: Path):
                     {
                         "source": source_mode,
                         "reply": reply_text,
+                        "source_search": source_search,
                         "session": updated_session,
                         "sessions": list_sessions(space_dir, space_id=space_meta["id"]),
                         "context_window": context_window,

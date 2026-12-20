@@ -1410,3 +1410,19 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **CI did not run on `main`**, only on pull requests and feature branches; it does now.
   - **Open:** `retrieve_for_question` hides any search error, so the assistant would answer without sources and not say so. On the fictional business demo both models object that the evidence is fictional, which is correct but weakens the demo.
 - **Status / Linked Files:** CT-B99, CT-037 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{reviews.py,search.py}`, `src/claimthinking/viz/ui/app.js`, `tests/{test_reviews.py,test_search_and_graph.py}`, `.github/workflows/ci.yml`.
+
+## 2026-12-20 — Can the sources be trusted: failed searches are shown, PDF paragraphs are exact (CT-B61)
+
+- **Date:** 2026-12-20
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `assistant`, `provenance`, `pdf`, `paragraphs`, `two-column`, `measured`, `pypdfium2`
+- **User Prompt / Core Idea:** Do the two open points that decide whether a source can be trusted: the assistant that answers without its sources and does not say so, and paragraph-exact text from PDFs.
+- **Synthesis / Architectural Implication:**
+  - **"Could not look" is not "found nothing".** When the document search fails, the assistant still answers, but the model is told, the notice stands above the answer with the reason and *Ask again*, and it is stored with the chat, so it is still there after a reload. A damaged search index is built again from the documents; a locked one is never deleted. When the model itself gives no answer, the reason is named (not running, not installed, too slow) instead of a general tip.
+  - **Present in the page is not visible.** The first version passed every check for the notice and still scrolled it out of sight in the small chat box. Only the screenshot showed it. The check now asks whether the notice is inside the visible part.
+  - **A page was one paragraph.** `pypdf` gives no gaps between paragraphs, so every uploaded PDF page counted as one paragraph and a hypothesis could in fact only point at a page. The demo hid this, because its text was written by hand with paragraphs.
+  - **Positions instead of drawing order.** A PDF may draw its text in any order. Columns are found by the gap that most lines respect; a page number printed in that gap, a table inside a column and a repeated table header each broke an earlier version and now have a test or a measured case.
+  - **Why paragraphs are not joined across columns:** the box in the PDF would cover both columns. A paragraph that goes on counts as two, as at a page break.
+  - **Old documents stay as they are.** Reading them again would move paragraph numbers and could break quotes that were checked against the old text.
+  - **A sleeping computer looks like a hanging program.** Two browser checks seemed stuck; the power log showed idle sleep. Long checks now run under `caffeinate -i`.
+- **Status / Linked Files:** CT-B61, CT-B60 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{pdf_layout.py,dms.py,corpus.py,server.py,sessions.py,uploads.py}`, `src/claimthinking/viz/ui/{app.js,styles.css}`, `tests/{test_pdf_layout.py,test_assistant_sources.py}`.

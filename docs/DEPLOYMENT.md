@@ -24,7 +24,7 @@ python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip in
 This is the one install way used everywhere (Home, Settings, [`OFFLINE_GUIDE.md`](OFFLINE_GUIDE.md),
 which also has the Windows lines). The pip upgrade inside `.venv` matters: old pip versions (such as
 21.2 bundled with Xcode's Python 3.9) install an empty package named `UNKNOWN`. `[pdf]` adds `pypdf`,
-without which PDF uploads fail. The clone keeps the example project and the tests next to the app.
+without which PDF uploads fail, and `pypdfium2`, which finds columns and paragraphs. The clone keeps the example project and the tests next to the app.
 
 - Without `--vault`, your documents go into `~/Claimthinking` (or the folder in `CLAIMTHINKING_VAULT`).
   The folder is created on first start. It is never inside the program folder, so an upload can
