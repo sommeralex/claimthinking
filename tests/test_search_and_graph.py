@@ -1,4 +1,6 @@
+import sqlite3
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -42,6 +44,37 @@ class TestSearchAndGraph(unittest.TestCase):
         timeline = vault.get_chronological_timeline("H-002")
         years = [item["year"] for item in timeline]
         self.assertEqual(years, sorted(years))
+
+    def test_two_jobs_can_build_the_same_new_index_at_once(self):
+        # A background index job and a deep search both start on a project without an index.
+        vault = load_vault(DEMO_VAULT)
+        papers, claims = list(vault.papers.values()), list(vault.claims.values())
+        for _ in range(15):
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "index.sqlite"
+                start, errors, results = threading.Barrier(4), [], []
+
+                def build():
+                    start.wait()
+                    try:
+                        results.append(SearchIndex(path).sync(papers, claims))
+                    except Exception as exc:  # noqa: BLE001 - the test reports every failure
+                        errors.append(repr(exc))
+
+                threads = [threading.Thread(target=build) for _ in range(4)]
+                for t in threads:
+                    t.start()
+                for t in threads:
+                    t.join()
+                self.assertEqual(errors, [])
+                self.assertEqual(sum(r["added"] for r in results), len(papers) + len(claims))
+                conn = sqlite3.connect(str(path))
+                try:
+                    counts = [conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("chunks", "chunks_fts", "embeddings")]
+                finally:
+                    conn.close()
+                self.assertEqual(len(set(counts)), 1, counts)
+                self.assertTrue(SearchIndex(path).search("photocenter centroid shifted").found)
 
     def test_search_index_rebuild_and_zero_hit_refusal(self):
         vault = load_vault(DEMO_VAULT)

@@ -126,66 +126,76 @@ class SearchIndex:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
+    # Jobs, requests, the CLI and the MCP server may use one index at the same time: a writer waits
+    # this long for its turn instead of failing with "database is locked".
+    LOCK_WAIT_SECONDS = 60.0
+
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
+        conn = sqlite3.connect(str(self.db_path), timeout=self.LOCK_WAIT_SECONDS)
         conn.row_factory = sqlite3.Row
         return conn
 
     SCHEMA_VERSION = "2"
 
+    _SCHEMA = (
+        """
+        CREATE TABLE IF NOT EXISTS chunks (
+            chunk_id TEXT PRIMARY KEY,
+            doc_type TEXT NOT NULL,
+            doc_id TEXT NOT NULL,
+            citation_key TEXT NOT NULL,
+            page INTEGER,
+            tlp TEXT NOT NULL,
+            text TEXT NOT NULL,
+            quote TEXT NOT NULL,
+            verified INTEGER NOT NULL DEFAULT 0,
+            verification_status TEXT NOT NULL,
+            claim_status TEXT,
+            metadata_json TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+            chunk_id UNINDEXED,
+            text,
+            quote,
+            citation_key,
+            tokenize = 'unicode61'
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS embeddings (
+            chunk_id TEXT PRIMARY KEY,
+            embedding_model TEXT NOT NULL,
+            vector_blob BLOB NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS doc_fingerprints (
+            doc_key TEXT PRIMARY KEY,
+            fingerprint TEXT NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks (doc_type, doc_id)",
+    )
+
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            # One write transaction for the check and the change. Not executescript(): it commits
+            # first, so a second job could drop tables the first one is already filling.
+            conn.execute("BEGIN IMMEDIATE")
             conn.execute("CREATE TABLE IF NOT EXISTS index_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             row = conn.execute("SELECT value FROM index_meta WHERE key = 'schema_version'").fetchone()
             if row is None or row["value"] != self.SCHEMA_VERSION:
                 # The index is disposable: drop anything from an older layout and rebuild lazily.
-                conn.executescript(
-                    """
-                    DROP TABLE IF EXISTS chunks;
-                    DROP TABLE IF EXISTS chunks_fts;
-                    DROP TABLE IF EXISTS embeddings;
-                    DROP TABLE IF EXISTS doc_fingerprints;
-                    """
-                )
+                for table in ("chunks", "chunks_fts", "embeddings", "doc_fingerprints"):
+                    conn.execute(f"DROP TABLE IF EXISTS {table}")
                 conn.execute(
                     "INSERT OR REPLACE INTO index_meta (key, value) VALUES ('schema_version', ?)",
                     (self.SCHEMA_VERSION,),
                 )
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS chunks (
-                    chunk_id TEXT PRIMARY KEY,
-                    doc_type TEXT NOT NULL,
-                    doc_id TEXT NOT NULL,
-                    citation_key TEXT NOT NULL,
-                    page INTEGER,
-                    tlp TEXT NOT NULL,
-                    text TEXT NOT NULL,
-                    quote TEXT NOT NULL,
-                    verified INTEGER NOT NULL DEFAULT 0,
-                    verification_status TEXT NOT NULL,
-                    claim_status TEXT,
-                    metadata_json TEXT NOT NULL
-                );
-                CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-                    chunk_id UNINDEXED,
-                    text,
-                    quote,
-                    citation_key,
-                    tokenize = 'unicode61'
-                );
-                CREATE TABLE IF NOT EXISTS embeddings (
-                    chunk_id TEXT PRIMARY KEY,
-                    embedding_model TEXT NOT NULL,
-                    vector_blob BLOB NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS doc_fingerprints (
-                    doc_key TEXT PRIMARY KEY,
-                    fingerprint TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks (doc_type, doc_id);
-                """
-            )
+            for statement in self._SCHEMA:
+                conn.execute(statement)
 
     def rebuild(self, papers: List[PaperDocument], claims: List[Claim]) -> Dict[str, int]:
         """Drop and rebuild the entire search index deterministically from plain-text files."""
@@ -233,6 +243,9 @@ class SearchIndex:
         Re-indexing every page on every query does not scale past a few hundred papers; a
         fingerprint per paper / claim makes unchanged documents free. Commits every 25 documents
         so a cancelled or crashed sync keeps what it already finished.
+
+        Several syncs may run at once. Each batch is one write transaction, and every document's
+        fingerprint is read again inside it, so work another sync has finished is not repeated.
         """
         stats = {"added": 0, "updated": 0, "removed": 0, "unchanged": 0, "paper_pages": 0, "claims": 0, "cancelled": 0}
         wanted: Dict[str, Tuple[str, Any, str]] = {}
@@ -243,6 +256,7 @@ class SearchIndex:
         fp_suffix = f"|{self.embedder.model_name}"
 
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing = {r["doc_key"]: r["fingerprint"] for r in conn.execute("SELECT doc_key, fingerprint FROM doc_fingerprints")}
             for key in sorted(set(existing) - set(wanted)):
                 doc_type, doc_id = key.split(":", 1)
@@ -257,7 +271,12 @@ class SearchIndex:
                 if should_cancel and should_cancel():
                     stats["cancelled"] = 1
                     break
-                is_new = key not in existing
+                if not conn.in_transaction:  # a new batch starts: another sync may have written meanwhile
+                    conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT fingerprint FROM doc_fingerprints WHERE doc_key = ?", (key,)).fetchone()
+                if row is not None and row["fingerprint"] == fp + fp_suffix:
+                    stats["unchanged"] += 1
+                    continue
                 self._delete_doc(conn, doc_type, obj.id)
                 if doc_type == "paper_page":
                     stats["paper_pages"] += self._index_paper(conn, obj)
@@ -268,7 +287,7 @@ class SearchIndex:
                     "INSERT OR REPLACE INTO doc_fingerprints (doc_key, fingerprint) VALUES (?, ?)",
                     (key, fp + fp_suffix),
                 )
-                stats["added" if is_new else "updated"] += 1
+                stats["added" if row is None else "updated"] += 1
                 if n % 25 == 0:
                     conn.commit()
                 if progress:
