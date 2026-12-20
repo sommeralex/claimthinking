@@ -205,7 +205,7 @@
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
     annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
     review: ["Review file", "One web page you send to a colleague, an expert or a decision-maker, asking for their view on some hypotheses.", "It holds only the hypotheses you chose, their quotes and the text they are based on; private items are never in it. The person opens it in any browser, without an account and without internet, says whether each hypothesis holds up, comments, may add own hypotheses, and saves an answer file for you. You import it under 5 Challenge & Team; each answer waits until you accept or reject it."],
-    challenge: ["AI challenge", "An AI plays the critic of one hypothesis: the strongest objection, other explanations, what would change your mind.", "It is AI synthesis, not evidence. Code removes citations of findings that are not linked to the hypothesis. Write your answer next to each challenge; unanswered challenges stay on the list of open points in 6 Decide."],
+    challenge: ["AI challenge", "An AI plays the critic of one hypothesis: the strongest objection, other explanations, and which result would settle the question.", "It is AI synthesis, not evidence. Code removes citations of findings that are not linked to the hypothesis. Write your answer next to each challenge; unanswered challenges stay on the list of open points in 6 Decide."],
     decision: ["Decision record", "What you decided, which hypotheses it rests on, why, and what would make you revisit it.", "The app keeps the status of every hypothesis at the moment of the decision. When a hypothesis it rests on changes later (for example from supported to contested), 6 Decide marks the decision for review."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
@@ -2459,7 +2459,8 @@
     }
 
     function tick(now) {
-      elapsed = Math.min(total, Math.max(0, now - startedAt));
+      // A frame's timestamp can lie just before the click that started playback: never run backwards.
+      elapsed = Math.min(total, Math.max(elapsed, now - startedAt));
       show(elapsed);
       if (elapsed < total) frame = requestAnimationFrame(tick);
       else pause();
@@ -4282,7 +4283,7 @@
      never evidence. Decisions keep the status of every hypothesis at that moment. */
   const VERDICT_TEXT = { holds: "Holds up", doubtful: "Doubtful", fails: "Does not hold up", cannot_judge: "Cannot judge" };
   const VERDICT_BADGE = { holds: "badge-success", doubtful: "badge-warn", fails: "badge-danger", cannot_judge: "badge-muted" };
-  const POINT_TEXT = { objection: "Strongest objection", alternative: "Other explanation", change_mind: "What would change your mind", weak_point: "Weak point", question: "Question for reviewers" };
+  const POINT_TEXT = { objection: "Strongest objection", alternative: "Other explanation", change_mind: "What would settle it", weak_point: "Weak point", question: "Question for reviewers" };
   const reviewsOf = () => (state.workspace && state.workspace.reviews) || { challenges: [], invitations: [], responses: [], decisions: [] };
   const me = () => ($("activeUserInput") && $("activeUserInput").value.trim()) || "researcher";
   const spaceId = () => state.activeSpaceId || "default";
@@ -4302,13 +4303,21 @@
     return { views, pending, challenges, openChallenges: challenges.filter((c) => c.status !== "answered") };
   }
 
+  // Finding IDs in an AI challenge open the quote itself, so every point can be checked at its source.
+  function challengePointHtml(p) {
+    const known = new Set((state.workspace.claims || []).map((c) => c.id));
+    const link = (id) => known.has(id) ? `<button type="button" class="link-btn" data-challenge-claim="${esc(id)}" title="Open the quote">${esc(id)}</button>` : esc(id);
+    const more = (p.cited_claims || []).filter((id) => !new RegExp(`\\b${id}\\b`).test(p.text));
+    return `<li><span class="challenge-kind">${esc(POINT_TEXT[p.kind] || p.kind)}:</span> ${esc(p.text).replace(/\bC-\d{3,}\b/g, link)}${more.length ? ` <span class="muted">(${more.map(link).join(", ")})</span>` : ""}</li>`;
+  }
+
   function challengeHtml(ch, withAnswer = true) {
     return `<div class="challenge" data-challenge="${esc(ch.id)}">
       <div class="challenge-head">
         <strong>${esc(ch.id)}</strong> <span class="muted">on ${esc(ch.hypothesis_id)} · ${fmtDate(ch.created_at)} · ${esc(ch.model || "AI")}${ch.model_on_this_computer ? " on this computer" : ""}</span>
         <span class="badge ${ch.status === "answered" ? "badge-success" : "badge-warn"}">${ch.status === "answered" ? "answered" : "open"}</span>
       </div>
-      <ul class="challenge-points">${(ch.points || []).map((p) => `<li><span class="challenge-kind">${esc(POINT_TEXT[p.kind] || p.kind)}</span> ${esc(p.text)}${(p.cited_claims || []).length ? ` <span class="muted">(${p.cited_claims.map(esc).join(", ")})</span>` : ""}</li>`).join("")}</ul>
+      <ul class="challenge-points">${(ch.points || []).map(challengePointHtml).join("")}</ul>
       ${(ch.check_notes || []).length ? `<details class="learn-more"><summary>Checked by code: ${ch.check_notes.length} correction${ch.check_notes.length === 1 ? "" : "s"}</summary><ul>${ch.check_notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
       ${ch.answer ? `<div class="challenge-answer"><span class="muted">Answer by ${esc(ch.answered_by)} · ${fmtDate(ch.answered_at)}</span><div>${esc(ch.answer)}</div></div>` : ""}
       ${withAnswer && !state.isSnapshot ? `<details class="learn-more challenge-reply"><summary>${ch.answer ? "Change your answer" : "Answer this challenge"}</summary>
@@ -4319,6 +4328,7 @@
     </div>`;
   }
   function bindChallengeAnswers(root, after) {
+    root.querySelectorAll("[data-challenge-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.challengeClaim)));
     root.querySelectorAll("[data-challenge-answer]").forEach((f) => f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const btn = f.querySelector("button[type=submit]");

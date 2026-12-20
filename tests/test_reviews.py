@@ -25,7 +25,7 @@ UI = Path(__file__).resolve().parents[1] / "src" / "claimthinking" / "viz" / "ui
 CHALLENGE_ANSWER = json.dumps({
     "strongest_objection": "The centroid shift in C-404 would point to a blend.",
     "alternative_explanations": ["A background eclipsing binary.", ""],
-    "what_would_change_my_mind": "Speckle imaging without any companion.",
+    "decisive_test": "Against: a companion within 2 arcsec. For: speckle imaging without any companion.",
     "weak_points": [{"text": "Only one season of data.", "cited_claims": ["C-001", "C-999"]}],
     "questions_for_reviewers": ["Is the depth the same in all filters?"],
 })

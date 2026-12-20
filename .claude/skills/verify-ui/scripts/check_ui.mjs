@@ -296,12 +296,15 @@ const typingPauses = await evaluate(`(() => {
   let lastChange = 0;
   let comma = 0;
   let period = 0;
+  let jumped = false;
   // Drive the real playback UI with a controlled frame clock so scheduling jitter cannot hide a pause.
   window.requestAnimationFrame = (callback) => { frame = callback; return 1; };
   window.cancelAnimationFrame = () => {};
   try {
     const start = performance.now();
     play.click();
+    frame(start - 2); // a frame stamped just before the click must not show the previous scene
+    jumped = document.getElementById("workflowStage").dataset.scene !== "1";
     for (let time = 0; time <= 5200; time += 10) {
       frame(start + time);
       const text = field.textContent;
@@ -320,8 +323,9 @@ const typingPauses = await evaluate(`(() => {
     window.requestAnimationFrame = request;
     window.cancelAnimationFrame = cancel;
   }
-  return { comma, period };
+  return { comma, period, jumped };
 })()`);
+if (typingPauses?.jumped) problems.push("[interaction/home-animation] Play jumped back to the previous scene");
 if (!(typingPauses?.comma >= 140 && typingPauses.period >= 220 && typingPauses.period > typingPauses.comma)) {
   problems.push(`[interaction/home-animation] punctuation pauses: ${JSON.stringify(typingPauses)}`);
 }

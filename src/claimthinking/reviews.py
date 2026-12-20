@@ -3,7 +3,7 @@
 Three things a researcher or a decision-maker needs after writing hypotheses:
 
 1. **AI challenge.** A model plays the critic of one hypothesis: the strongest objection, other
-   explanations, what would change the author's mind, weak points, questions for reviewers. Code
+   explanations, a test that would settle it, weak points, questions for reviewers. Code
    checks the answer before anyone sees it: findings it cites must exist in the project (cited IDs
    that do not are removed and listed), empty points are dropped, lengths are capped. The result is
    AI synthesis, never evidence; it is stored with model, place of processing and privacy level, and
@@ -259,12 +259,12 @@ Rules:
 - Be concrete and short: one or two sentences per point.
 - "strongest_objection": the single best reason the hypothesis may be wrong.
 - "alternative_explanations": other explanations for the same observations (1 to 3).
-- "what_would_change_my_mind": an observation or result that would clearly settle it.
+- "decisive_test": one observation or test that would settle the question. Say first which result would count AGAINST the hypothesis, then which result would support it.
 - "weak_points": gaps in the evidence, each with the finding IDs it concerns (may be empty).
 - "questions_for_reviewers": questions an outside expert should answer (1 to 3).
 
 Answer with JSON only, in this form:
-{"strongest_objection": "...", "alternative_explanations": ["..."], "what_would_change_my_mind": "...", "weak_points": [{"text": "...", "cited_claims": ["C-001"]}], "questions_for_reviewers": ["..."]}"""
+{"strongest_objection": "...", "alternative_explanations": ["..."], "decisive_test": "Against: ... For: ...", "weak_points": [{"text": "...", "cited_claims": ["C-001"]}], "questions_for_reviewers": ["..."]}"""
 
 
 def build_challenge_messages(ctx: Dict[str, Any], rivals: List[Tuple[str, str]]) -> List[Dict[str, str]]:
@@ -334,7 +334,7 @@ def check_challenge(data: Dict[str, Any], vault: ResearchVault, allowed_ids: set
     add("objection", data.get("strongest_objection"))
     for alt in (data.get("alternative_explanations") or [])[:3] if isinstance(data.get("alternative_explanations"), list) else [data.get("alternative_explanations")]:
         add("alternative", alt)
-    add("change_mind", data.get("what_would_change_my_mind"))
+    add("change_mind", data.get("decisive_test"))
     weak = data.get("weak_points") or []
     for w in weak[:4] if isinstance(weak, list) else []:
         if isinstance(w, dict):
