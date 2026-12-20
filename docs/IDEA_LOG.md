@@ -1392,3 +1392,20 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Found while testing:** the review file named the sender "admin" (the operating-system user); the invite dialog now asks for the name the reviewer will see. The design audit assumed the last workflow tab is *Challenge & Team*; it now expects *Decide*.
   - **Open:** online review links (CT-B14/CT-B01), a live-model run of the AI challenge, a business wording option ("assumption" for "hypothesis"), and whether *6 Decide* should stay a separate step.
 - **Status / Linked Files:** CT-B99 and CT-B06 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/reviews.py`, `src/claimthinking/viz/ui/review.html`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `src/claimthinking/server.py`, `tests/test_reviews.py`, `.claude/skills/verify-ui/scripts/design_audit.mjs`, [`UI_GUIDELINES.md`](UI_GUIDELINES.md).
+
+---
+
+## 2026-12-20 — Two live models play the critic, and the index survives two jobs at once (CT-B99, CT-037)
+
+- **Date:** 2026-12-20
+- **Active Model:** Claude Opus 5.5
+- **Topic / Tags:** `ai-challenge`, `local-ai`, `measured`, `prompt-wording`, `search-index`, `ci`
+- **User Prompt / Core Idea:** Test the AI challenge with a real local model (`qwen4:35b-a3b`), also with Muse Glimmer 1.5 on Ollama, and fix the search error found under Linux together with the CI.
+- **Synthesis / Architectural Implication:**
+  - **Measured local runs** (Ollama 0.40.25, Apple M4 Pro, 48 GB, models one after the other, seven demo hypotheses, two runs each): `qwen4:35b-a3b` (digest 8669a5d169d3) median 21 s, range 13–32 s; `muse-glimmer-1.5:latest` (digest 48d59e0e5f2d) median 64 s, range 45–93 s. All 28 answers had the required form and cited only linked findings. About 12–18 GB were swapped out, so both may be faster on a free machine.
+  - **A question with two meanings.** The prompt asked "what would change my mind" and the app showed "What would change your mind". The models often answered as the critic and named what would *confirm* the hypothesis (H-004: four of four answers). The prompt now asks for one decisive test, with the result against the hypothesis first and the result for it second; all eight answers after the change did this. Hand-written test answers could not have shown it.
+  - **Evidence must be one click away.** The strongest objection named findings only as plain text in 23 of 28 answers. Finding IDs in a challenge now open the quote.
+  - **A disposable index still needs one writer at a time.** Two syncs on a new index could drop and fill tables at once (`UNIQUE constraint failed: embeddings.chunk_id`). Schema creation and each sync batch are now one write transaction, and fingerprints are read again inside it.
+  - **CI did not run on `main`**, only on pull requests and feature branches; it does now.
+  - **Open:** `retrieve_for_question` hides any search error, so the assistant would answer without sources and not say so. On the fictional business demo both models object that the evidence is fictional, which is correct but weakens the demo.
+- **Status / Linked Files:** CT-B99, CT-037 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{reviews.py,search.py}`, `src/claimthinking/viz/ui/app.js`, `tests/{test_reviews.py,test_search_and_graph.py}`, `.github/workflows/ci.yml`.
