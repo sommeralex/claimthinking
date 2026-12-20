@@ -7,6 +7,7 @@ large corpus (search hits + relevant digests + drill-down pointers) instead of e
 from __future__ import annotations
 
 import re
+import sqlite3
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -19,6 +20,12 @@ from .sessions import estimate_tokens
 from .thematic import build_thematic_links
 
 LocalCheck = Callable[[str], bool]
+
+NOTHING_RETRIEVED = "RETRIEVAL: Nothing found above the evidence threshold for this question."
+
+
+class SourceSearchError(RuntimeError):
+    """The documents could not be searched. The message is a plain sentence for the researcher."""
 
 
 def index_path(space_dir: Path) -> Path:
@@ -100,6 +107,22 @@ def _best_passages(paper: PaperDocument, pages: List[int], terms: List[str], lim
     return out[:limit]
 
 
+def _search_repairing(query: str, vault: ResearchVault, space_dir: Path, limit: int) -> Any:
+    """Index search. A damaged index file is thrown away and built again from the documents, once."""
+    path = index_path(space_dir)
+    for attempt in (1, 2):
+        try:
+            idx = SearchIndex(path)
+            idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+            return idx.search(query, limit=limit)
+        except sqlite3.DatabaseError as exc:
+            # OperationalError (locked, disk full, no permission) is not damage: the file stays.
+            if attempt == 2 or type(exc) is not sqlite3.DatabaseError:
+                raise
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                Path(f"{path}{suffix}").unlink(missing_ok=True)
+
+
 def deep_search(
     query: str,
     vault: ResearchVault,
@@ -114,9 +137,7 @@ def deep_search(
     the topic is treated in depth on specific pages. Every passage returned is verbatim source
     text with a page locator (canonical evidence), never a model paraphrase.
     """
-    idx = SearchIndex(index_path(space_dir))
-    idx.sync(list(vault.papers.values()), list(vault.claims.values()))
-    direct = idx.search(query, limit=limit)
+    direct = _search_repairing(query, vault, space_dir, limit)
     direct_hits = [h for h in (direct.evidenced_hits + direct.unverified_hits)]
     hit_papers = {h.doc_id for h in direct_hits if h.doc_type == "paper_page"}
 
@@ -148,13 +169,28 @@ def deep_search(
     }
 
 
+def _search_failure_reason(exc: Exception) -> str:
+    text = str(exc).lower()
+    if isinstance(exc, sqlite3.OperationalError) and "locked" in text:
+        return "The search index is busy with another task. Try again in a moment."
+    if "full" in text or getattr(exc, "errno", None) == 28:
+        return "There is no space left on this computer to build the search index."
+    if isinstance(exc, PermissionError) or "readonly" in text or "unable to open" in text:
+        return "The search index in the project folder cannot be written. Check the folder's access rights."
+    return f"The search stopped with an unexpected error ({exc.__class__.__name__})."
+
+
 def retrieve_for_question(
     question: str,
     vault: ResearchVault,
     space_dir: Path,
     budget_tokens: int,
 ) -> str:
-    """Token-budgeted retrieval context for the AI Assistant's current question."""
+    """Token-budgeted retrieval context for the AI Assistant's current question.
+
+    Raises `SourceSearchError` when the search itself fails: an answer without its sources must
+    say so, and must not look like "your documents contain nothing on this".
+    """
     if budget_tokens <= 0 or not question.strip():
         return ""
     parts: List[str] = []
@@ -171,8 +207,8 @@ def retrieve_for_question(
 
     try:
         res = deep_search(question, vault, space_dir, limit=6)
-    except Exception:
-        return ""
+    except Exception as exc:
+        raise SourceSearchError(_search_failure_reason(exc)) from exc
     if res["direct_hits"]:
         _add("RETRIEVED SOURCE PASSAGES FOR THIS QUESTION (verbatim, cite as [id p.N]):")
         for h in res["direct_hits"]:
@@ -194,5 +230,5 @@ def retrieve_for_question(
             if _add(digests[pid].to_prompt_text(max_points=3)):
                 shown += 1
     if not parts:
-        return "RETRIEVAL: Nothing found above the evidence threshold for this question."
+        return NOTHING_RETRIEVED
     return "\n".join(parts)

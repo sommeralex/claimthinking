@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Install core optional scientific/PDF dependencies cleanly across linux/amd64 and linux/arm64
-RUN pip install --no-cache-dir pypdf PyYAML requests
+RUN pip install --no-cache-dir pypdf pypdfium2 PyYAML requests
 
 COPY pyproject.toml README.md LICENSE ./
 COPY src/ ./src/

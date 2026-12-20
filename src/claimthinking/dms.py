@@ -18,8 +18,9 @@ import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
+from . import pdf_layout
 from .doc_formats import FORMATS_BY_SUFFIX, IMAGE_SUFFIXES
 from .models import DMSMetadata, PageText, PaperDocument, ProvenanceRecord, TLPLevel
 from .utils import dump_frontmatter, parse_frontmatter, repair_mojibake, sha256_bytes, sha256_text
@@ -46,17 +47,34 @@ def parse_tlp(raw: Any, default: TLPLevel = TLPLevel.CLEAR) -> TLPLevel:
 
 
 def extract_pdf_pages(pdf_path: Path) -> List[PageText]:
-    """Extract canonical page-indexed text from a PDF file with mojibake repair."""
+    """Text of every PDF page, paragraphs separated by a blank line (see `read_pdf`)."""
+    return read_pdf(pdf_path)[0]
+
+
+def read_pdf(pdf_path: Path) -> Tuple[List[PageText], str]:
+    """Text of every PDF page, paragraphs separated by a blank line, and the tool that read it.
+
+    Paragraphs and columns come from `pdf_layout` (pypdfium2). Without it, or when it cannot read
+    the file, pypdf gives the words of the page as one paragraph.
+    """
+    if pdf_layout.available():
+        try:
+            found = pdf_layout.extract_paragraph_pages(Path(pdf_path))
+            if any(found):
+                pages = [PageText(page=n, text=repair_mojibake("\n\n".join(p))) for n, p in enumerate(found, start=1)]
+                return pages, pdf_layout.engine_name()
+        except Exception:  # damaged or encrypted: pypdf may still read it, or says what is wrong
+            pass
     if PdfReader is None:
         raise RuntimeError(
             "pypdf is required to extract text from binary PDFs (pip install pypdf)."
         )
     reader = PdfReader(str(pdf_path))
-    pages: List[PageText] = []
+    pages = []
     for idx, page in enumerate(reader.pages, start=1):
         raw_text = page.extract_text() or ""
         pages.append(PageText(page=idx, text=repair_mojibake(raw_text)))
-    return pages
+    return pages, "pypdf, without paragraphs"
 
 
 def extract_latex_sections(tex_path: Path) -> List[PageText]:
@@ -278,6 +296,7 @@ def ingest_document_to_vault(
     source_format = source_format or "text/markdown"
 
     original_rel = ""
+    text_by = ""
     if source_path is not None:
         source_path = Path(source_path)
         raw_sha = sha256_bytes(source_path.read_bytes())
@@ -285,7 +304,7 @@ def ingest_document_to_vault(
         fmt = FORMATS_BY_SUFFIX.get(suffix)
         source_format = fmt.mime if fmt else "text/plain"
         if suffix == ".pdf":
-            extracted_pages = extract_pdf_pages(source_path)
+            extracted_pages, text_by = read_pdf(source_path)
             pdfs_dir = vault_dir / "papers" / "_pdfs"
             pdfs_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source_path, pdfs_dir / f"{citation_key}.pdf")
@@ -348,7 +367,11 @@ def ingest_document_to_vault(
         record_id=citation_key,
         tlp=tlp.value,
         sha256=raw_sha,
-        details={"source_format": source_format, "pages": len(extracted_pages)},
+        details={
+            "source_format": source_format,
+            "pages": len(extracted_pages),
+            **({"text_by": text_by} if text_by else {}),
+        },
     )
 
     return load_paper_markdown(out_file)
