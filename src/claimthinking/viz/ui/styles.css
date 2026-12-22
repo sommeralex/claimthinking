@@ -801,7 +801,8 @@ body.graph-expanded { overflow: hidden; }
 .ach-rank-card.leading { border-color: var(--good); box-shadow: 0 0 0 1px var(--good); }
 .ach-rank-card.eliminated { border-color: var(--bad); opacity: 0.9; }
 
-.table-scroll { overflow-x: auto; }
+/* relative: hidden labels inside a wide table (position: absolute) scroll with it, not with the page. */
+.table-scroll { overflow-x: auto; position: relative; }
 .ach-table, .data-table {
   width: 100%;
   border-collapse: collapse;

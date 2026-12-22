@@ -105,6 +105,16 @@
       <button type="button" class="icon-btn" id="appUpdateCloseBtn" aria-label="Hide this message" title="Hide">✕</button>
     </div>
 
+    <!-- CT-B53: the open project is the example inside the program folder -->
+    <div class="app-update-banner hidden" id="exampleProjectBanner" role="status">
+      <span class="app-update-text">You are looking at the <strong>example project</strong>. It lies inside the program folder, so keep your own documents out of it.</span>
+      <details class="learn-more" id="exampleProjectHelp">
+        <summary>Open your own folder</summary>
+        <p>Stop the app and start it without <code>--vault</code>: <code>python3 -m claimthinking serve</code>. It then opens the folder <code>Claimthinking</code> in your home folder and creates it if needed. Another folder: <code>python3 -m claimthinking --vault /path/to/your/folder serve</code>, or set <code>CLAIMTHINKING_VAULT</code>.</p>
+      </details>
+      <button type="button" class="icon-btn" id="exampleProjectCloseBtn" aria-label="Hide this message" title="Hide until the page is opened again">✕</button>
+    </div>
+
     <div class="scrolly-progress-track" id="scrollyProgressTrack">
       <div class="scrolly-progress-fill" id="scrollyProgressFill"></div>
     </div>

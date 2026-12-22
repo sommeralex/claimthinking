@@ -60,6 +60,12 @@ from .dms import (
 )
 from .annotations import create_annotation, delete_annotation, load_annotations, update_annotation
 from .doc_formats import describe_document_format
+from .example_project import (
+    EXAMPLE_VAULT,
+    UPLOAD_CONFIRM_CODE,
+    UPLOAD_CONFIRM_MESSAGE,
+    is_example_project,
+)
 from .graph import ResearchVault, load_vault
 from .hypothesis_provenance import list_versions, resolve_source_refs
 from .hypotheses_mgr import (
@@ -170,8 +176,7 @@ def build_workspace_payload(
         vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
     )
     if include_copilot_sessions:
-        example_vault = Path(__file__).resolve().parents[2] / "examples" / "exoplanet_vault"
-        payload["home_replay"] = load_demo_replay(example_vault)
+        payload["home_replay"] = load_demo_replay(EXAMPLE_VAULT)
     if not include_copilot_sessions:
         vault_path = Path(vault_dir)
         roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]
@@ -434,6 +439,7 @@ def _assemble_workspace_payload(
     is_export = not include_copilot_sessions
     return {
         "vault_root": "" if is_export else str(vault_dir),
+        "is_example_project": not is_export and is_example_project(vault_dir),
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
         "ollama_status": {} if is_export else get_ollama_runtime_status(model="qwen4:35b-a3b"),
@@ -851,6 +857,13 @@ def make_handler(vault_dir: Path):
                 "thematic_links": build_thematic_links(vault),
                 "workspace": build_workspace_payload(vault_dir, space_id=space_id),
             }
+
+        def _example_upload_refused(self, body: Dict[str, Any]) -> bool:
+            """Answer 409 when a file would land in the example project without a confirmation (CT-B53)."""
+            if not is_example_project(vault_dir) or body.get("example_project_ok") is True:
+                return False
+            self._send_json(409, {"code": UPLOAD_CONFIRM_CODE, "error": UPLOAD_CONFIRM_MESSAGE})
+            return True
 
         def _guarded(self, handler: Any) -> None:
             """Answer every request, even when the handler crashes.
@@ -1841,6 +1854,8 @@ def make_handler(vault_dir: Path):
                 if not files:
                     self._send_json(400, {"error": "No files supplied"})
                     return
+                if self._example_upload_refused(body):
+                    return
                 space_id = str(body.get("space_id") or "default")
                 try:
                     space_dir, space_meta = resolve_space_dir(vault_dir, space_id)
@@ -1959,6 +1974,8 @@ def make_handler(vault_dir: Path):
                 return
 
             if parsed.path == "/api/papers/attach_pdf":
+                if self._example_upload_refused(body):
+                    return
                 space_id = str(body.get("space_id") or "default")
                 paper_id = str(body.get("id") or "")
                 try:

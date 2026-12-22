@@ -376,6 +376,10 @@
     bindNavigation();
     $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
     $("appRestartMenuBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
+    $("exampleProjectCloseBtn").addEventListener("click", () => {
+      state.exampleBannerHidden = true;
+      $("exampleProjectBanner").classList.add("hidden");
+    });
     $("appUpdateCloseBtn").addEventListener("click", () => {
       sessionStorage.setItem("ct-update-dismissed", $("appUpdateBanner").dataset.key || "");
       $("appUpdateBanner").classList.add("hidden");
@@ -1744,6 +1748,7 @@
     $("tlpRedCount").textContent = String(priv.total);
     $("tlpRedLabel").textContent = priv.total === 1 ? "private item" : "private items";
     $("privacyShieldChip").title = `${priv.total} item(s) marked private (TLP:RED): ${priv.breakdown}. Only AI on this computer may read them; they are never sent to cloud AI. Click for details.`;
+    $("exampleProjectBanner").classList.toggle("hidden", !ws.is_example_project || Boolean(state.exampleBannerHidden));
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
@@ -2576,7 +2581,8 @@
           const files = Object.entries(first.papers).map(([id, p]) => ({
             filename: id + ".txt", title: p.title, text: Object.values(p.pages).join("\n\n"),
           }));
-          const res = await apiPost("/api/ingest/upload", { files, space_id: practiceSpace, tlp: "TLP:CLEAR", researcher });
+          // Two fictional documents of the example itself, so no confirmation is needed (CT-B53).
+          const res = await apiPost("/api/ingest/upload", { files, space_id: practiceSpace, tlp: "TLP:CLEAR", researcher, example_project_ok: true });
           const failed = res.results.find(r => r.status !== "ok");
           if (failed || res.results.length !== files.length) throw new Error(failed?.error || "Some files are missing.");
           importedSamples = true;
@@ -6514,6 +6520,18 @@
     box.querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, 1, "")));
   }
 
+  // CT-B53: files added to the example project land inside the program folder. The server refuses
+  // them without this confirmation; asking first saves sending a large file for nothing.
+  function confirmExampleUpload() {
+    state.exampleUploadConfirmed = false; // true only after a real answer, so an old page cannot claim one
+    if (!(state.workspace && state.workspace.is_example_project)) return true;
+    state.exampleUploadConfirmed = window.confirm(
+      "This is the example project inside the program folder. Files you add here lie next to the public program code and could be published by mistake.\n\nAdd them here anyway?"
+    );
+    return state.exampleUploadConfirmed;
+  }
+  const EXAMPLE_NOT_ADDED = "Not added: this is the example project. Open your own folder first (see the note at the top of the page).";
+
   // Send one file. On "no answer" wait for the app (up to 30 s) and try once more by itself;
   // after that the row offers "Try again".
   async function sendUploadRow(r, rows, tlp) {
@@ -6529,6 +6547,7 @@
           space_id: state.activeSpaceId || "default",
           tlp,
           refresh: false,
+          example_project_ok: Boolean(state.exampleUploadConfirmed),
           researcher: $("activeUserInput").value.trim() || "researcher",
         }, (f) => {
           r.pct = f;
@@ -6620,6 +6639,15 @@
       const problem = clientCheckFile(r.file);
       if (problem) { r.state = "rejected"; r.note = problem; } else toSend.push(i);
     });
+    if (toSend.length && !confirmExampleUpload()) {
+      toSend.forEach((i) => { rows[i].state = "rejected"; rows[i].note = EXAMPLE_NOT_ADDED; });
+      $("uploadResultBox").classList.add("hidden");
+      state.exampleBannerHidden = false; // the note names the way out, so show it again
+      $("exampleProjectBanner").classList.remove("hidden");
+      $("exampleProjectHelp").open = true;
+      renderUploadProgress(rows);
+      return;
+    }
     renderUploadProgress(rows);
     await runUploadRows(rows, toSend);
   }
@@ -6686,6 +6714,7 @@
   async function attachPdfToDocument(paperId, file, reopenReader) {
     const problem = clientCheckFile(file, true);
     if (problem) { showToast(`Not added: ${problem}`, "error"); return; }
+    if (!confirmExampleUpload()) { showToast(EXAMPLE_NOT_ADDED, "warn"); return; }
     showToast(`Adding ${file.name} to ${paperId}…`);
     try {
       const b64 = await readFileBase64(file);
@@ -6694,6 +6723,7 @@
         id: paperId,
         filename: file.name,
         content_base64: b64,
+        example_project_ok: Boolean(state.exampleUploadConfirmed),
         researcher: $("activeUserInput").value.trim() || "researcher",
       });
       if (status >= 400) { showToast(`PDF not added: ${(json && json.error) || status}`, "error"); return; }

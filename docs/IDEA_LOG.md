@@ -1426,3 +1426,19 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Old documents stay as they are.** Reading them again would move paragraph numbers and could break quotes that were checked against the old text.
   - **A sleeping computer looks like a hanging program.** Two browser checks seemed stuck; the power log showed idle sleep. Long checks now run under `caffeinate -i`.
 - **Status / Linked Files:** CT-B61, CT-B60 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{pdf_layout.py,dms.py,corpus.py,server.py,sessions.py,uploads.py}`, `src/claimthinking/viz/ui/{app.js,styles.css}`, `tests/{test_pdf_layout.py,test_assistant_sources.py}`.
+
+---
+
+## 2026-12-22 — The example project is guarded in both directions, and checks bring their own server (CT-B53, CT-B49)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `privacy`, `example-project`, `verify-ui`, `parallel-sessions`, `mobile`
+- **User Prompt / Core Idea:** Take on the work packages an agent can finish alone. Chosen by impact and by needing no owner decision: first the P1 rows on private uploads (CT-B53) and on checks that test the wrong server (CT-B49), because every later check depends on them.
+- **Synthesis / Architectural Implication:**
+  - **A second way out nobody had listed.** `claimthinking init --with-demo` copied the example folder as it was, with uploads, chats and indices. A rule in a skill file did not stop agents from copying it either; now there is one function that copies it, and the script, the CLI and the browser checks use it.
+  - **Confirm, not forbid** (informed choice, AGENTS.md section 2.4): an upload into the example is possible after a clear question. The server refuses without the answer, so a page opened before a restart cannot skip it; the browser sends "confirmed" only when it really asked.
+  - **Any program folder counts, not only the running one.** With several worktrees, the app of one can open the example of another.
+  - **A check that starts its own server can be split.** One run used to be one long chain on one server; 17 independent parts now run side by side. Splitting showed one check that silently relied on a node an earlier check had selected.
+  - **Found on the way:** at 390 px, *Collect & Read* and *Hypotheses* were wider than the screen. Labels for screen readers inside wide tables were positioned against the page instead of the table's scroll box. No check looked at these views on a phone.
+- **Status / Linked Files:** CT-B53, CT-B49 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{example_project.py,cli.py,server.py}`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `scripts/demo_vault_copy.py`, `.claude/skills/verify-ui/`, `tests/test_example_project.py`.

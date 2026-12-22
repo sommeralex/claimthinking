@@ -1,5 +1,5 @@
 // Headless UI check for the Claimthinking Web Visualization Studio.
-// Usage: node check_ui.mjs <base-url> <out-dir>
+// Usage: node check_ui.mjs <out-dir>  (own server, see own_server.mjs; or: <base-url> <out-dir>)
 // Visits every nav view in light and dark theme, opens the Copilot drawer, and reports
 // console errors, uncaught exceptions, HTTP >= 400 responses and horizontal overflow.
 // Exit code 1 if anything was found. Needs Node >= 22 (global WebSocket) and Chrome/Chromium.
@@ -7,12 +7,11 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { serverFromArgs, startApp } from "./own_server.mjs";
 
-const [BASE, OUT] = process.argv.slice(2);
-if (!BASE || !OUT) {
-  console.error("usage: node check_ui.mjs <base-url> <out-dir>");
-  process.exit(2);
-}
+const { base: BASE, out: OUT, ownsServer, only, part } = await serverFromArgs("check_ui.mjs", {
+  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "check"], // the blocks `if (part(...))` below
+});
 mkdirSync(OUT, { recursive: true });
 
 function findChrome() {
@@ -142,7 +141,21 @@ eventHooks.push((m) => {
 const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
 if (!views.length) problems.push("[load] no views (section.view) found");
 
-for (const theme of ["light", "dark"]) {
+const expect = async (label, expr) => {
+  const ok = await evaluate(expr);
+  if (!ok) problems.push(`[interaction] ${label}`);
+};
+const expectEventually = async (label, expr) => {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (await evaluate(expr)) return;
+    await sleep(150);
+  }
+  problems.push(`[interaction] ${label}`);
+};
+const wordCounts = {};
+const WORD_BUDGET = 150; // words above the fold, see "Information density" below
+
+for (const theme of ["light", "dark"].filter((t) => part(`views-${t}`))) {
   await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
   await sleep(400);
   for (const view of views) {
@@ -167,13 +180,19 @@ for (const theme of ["light", "dark"]) {
   await sleep(300);
 }
 
+// Every part below starts as after the walk through the views: dark theme, 1440 x 900. The blocks are
+// not indented, so that the history of the checks inside them stays readable.
+await evaluate(`document.querySelector('#themeChoice [data-theme-choice="dark"]').click()`);
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await sleep(400);
+
+if (part("home")) {
 // Information density (CLAUDE.md §4.1, CT-B18): count the words a first-time researcher sees on the
 // first screen (1440 x 900, scrolled to the top, closed accordions and graph labels not counted).
 // Budget: 150 words. Adults read English non-fiction silently at about 238 words per minute
 // (Brysbaert 2019, J. Memory and Language 109, meta-analysis), so 150 words take about 40 seconds:
 // the most a first screen may ask before the researcher can act. Views not reworked yet carry a
 // higher cap that may only go down (they are listed as open work in CT-B18); never raise a cap.
-const WORD_BUDGET = 150;
 const WORD_CAPS_NOT_REWORKED = { linter: 190, settings: 240 };
 const countVisibleWords = `(() => {
   const root = document.querySelector(".view.active"); if (!root) return -1;
@@ -192,7 +211,6 @@ const countVisibleWords = `(() => {
   return n;
 })()`;
 await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-const wordCounts = {};
 for (const view of views) {
   where = `density/${view}`;
   await evaluate(`location.hash = "#${view}"`);
@@ -233,17 +251,6 @@ await evaluate(`window.scrollTo(0, 0)`);
 
 // Interaction checks (CLAUDE.md §4.6-4.7): graph nodes are clickable and sync with the cards,
 // hypotheses open as smart cards, terms open explanations, the reader numbers paragraphs.
-const expect = async (label, expr) => {
-  const ok = await evaluate(expr);
-  if (!ok) problems.push(`[interaction] ${label}`);
-};
-const expectEventually = async (label, expr) => {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if (await evaluate(expr)) return;
-    await sleep(150);
-  }
-  problems.push(`[interaction] ${label}`);
-};
 where = "interaction/home-animation";
 await evaluate('location.hash = "#home"; document.documentElement.dataset.theme = "light"');
 await sleep(600);
@@ -446,6 +453,9 @@ await sleep(300);
 await expect("capability and Claimthinking stay in place while the other tools scroll", `(() => { const sc = document.getElementById("homeComparisonTable").parentElement; const box = sc.getBoundingClientRect(); const a = document.querySelector("#homeComparisonTable thead .usp-stick-1").getBoundingClientRect(); const b = document.querySelector("#homeComparisonTable thead .usp-stick-2").getBoundingClientRect(); return sc.scrollLeft > 0 && Math.abs(a.left - box.left) < 2 && Math.abs(b.left - a.right) < 2; })()`);
 await shot("interaction-comparison-scrolled");
 await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = ""; sc.scrollLeft = 0; sc.dispatchEvent(new Event("scroll")); })()`);
+}
+
+if (part("map")) {
 where = "interaction/consequence";
 await evaluate(`location.hash = "#ach"`);
 await sleep(800);
@@ -632,7 +642,14 @@ await sleep(300);
 await expect("an app without a version check is named as older, with the terminal command instead of a button", `!document.getElementById("appUpdateBanner").classList.contains("hidden") && document.getElementById("appRestartBtn").classList.contains("hidden") && document.getElementById("appRestartHelp").open`);
 await evaluate(`(() => { window.fetch = window.__realFetch; document.getElementById("appUpdateCloseBtn").click(); })()`);
 await expect("the banner can be hidden", `document.getElementById("appUpdateBanner").classList.contains("hidden")`);
+}
+
+if (part("notes")) {
 where = "interaction/image-notes";
+await evaluate(`location.hash = "#constellation"`);
+await sleep(1200);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "s42_lightcurve"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
 await evaluate(`document.querySelector("#inspectorContent [data-open-doc]").click()`);
 await sleep(1500);
 await expect("an image document opens as an image with its note boxes", `(() => { const img = document.querySelector("#modalBody .image-stage img"); return !!img && img.complete && img.naturalWidth > 0 && document.querySelectorAll("#modalBody .note-box").length >= 1; })()`);
@@ -755,6 +772,9 @@ await sleep(1500);
 await overflowCheck();
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+}
+
+if (part("work")) {
 // 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
 where = "interaction/hypothesis-list";
 await evaluate(`location.hash = "#ach"`);
@@ -989,6 +1009,9 @@ await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
 await sleep(200);
 await expect("no control is left busy after combining", `!document.querySelector(".is-busy")`);
 
+}
+
+if (part("check")) {
 where = "interaction/check-plots";
 await evaluate(`location.hash = "#linter"`);
 await sleep(900);
@@ -1154,10 +1177,59 @@ for (const width of [1280, 1440, 1920]) {
   await shot(`layout-${width}`);
 }
 
+// The example project inside a program folder (CT-B53): the page says so, and a file is added only
+// after a real answer. Needs an own second app, so it is left out for a server started elsewhere.
+if (ownsServer) {
+  where = "interaction/example-project";
+  await expect("an own folder shows no example-project note", `document.getElementById("exampleProjectBanner").classList.contains("hidden")`);
+  const example = await startApp({ asExample: true });
+  let answer = false;
+  const asked = [];
+  eventHooks.push((m) => {
+    if (m.method !== "Page.javascriptDialogOpening") return;
+    asked.push(m.params.message);
+    send("Page.handleJavaScriptDialog", { accept: answer });
+  });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${example.base}#dms` });
+  await sleep(3000);
+  await evaluate(`localStorage.setItem("ct-ai-autowake", "0")`);
+  await expect("the page says that this is the example project", `document.getElementById("exampleProjectBanner").checkVisibility() && /example project/.test(document.getElementById("exampleProjectBanner").textContent)`);
+  await overflowCheck();
+  await shot("interaction-example-banner");
+  const addFile = `(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["My unpublished idea."], "private-idea.txt", { type: "text/plain" }));
+    const input = document.getElementById("multiFileInput");
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+  })()`;
+  await evaluate(`document.getElementById("exampleProjectCloseBtn").click()`);
+  await evaluate(addFile);
+  await sleep(1200);
+  if (asked.length !== 1 || !/published by mistake/.test(asked[0])) problems.push(`[${where}] adding a file must ask once and name the risk, got ${JSON.stringify(asked)}`);
+  await expect("answering No adds nothing, says so, and shows the way out", `/Not added/.test(document.querySelector("#uploadProgressList .up-row").textContent) && document.getElementById("exampleProjectBanner").checkVisibility() && document.getElementById("exampleProjectHelp").open`);
+  const papers = async () => (await (await fetch(`${example.base}api/workspace`)).json()).papers.map((p) => p.id);
+  if ((await papers()).includes("private-idea")) problems.push(`[${where}] the file was stored although the answer was No`);
+  await shot("interaction-example-refused");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(400);
+  await evaluate(`window.scrollTo(0, 0)`);
+  await overflowCheck();
+  await shot("interaction-example-390");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  answer = true;
+  await evaluate(addFile);
+  await sleep(3000);
+  await expect("answering Yes adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent)`);
+  if (asked.length !== 2) problems.push(`[${where}] every new upload must ask again, asked ${asked.length} times`);
+}
+}
+
 ws.close();
 proc.kill();
-console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
-console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check/method-map interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
+if (Object.keys(wordCounts).length) console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
+console.log(only ? `Checked part "${only}". Screenshots: ${OUT}` : `Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check/method-map interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
 if (problems.length) {
   console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));
   process.exit(1);

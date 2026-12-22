@@ -1,5 +1,5 @@
 // Design-guideline audit for the Claimthinking Web Visualization Studio (docs/UI_GUIDELINES.md).
-// Usage: node design_audit.mjs <base-url> <out-dir>
+// Usage: node design_audit.mjs [--demo] <out-dir>  (own server, see own_server.mjs; or: <base-url> <out-dir>)
 // Visits every nav view in light and dark theme with all accordions open, plus the menus, dialogs and
 // the assistant drawer, and checks the measurable rules of the guideline on what is actually rendered.
 // Exit code 1 if any rule is broken. Needs Node >= 22 and Chrome/Chromium (same as check_ui.mjs).
@@ -7,12 +7,9 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { serverFromArgs } from "./own_server.mjs";
 
-const [BASE, OUT] = process.argv.slice(2);
-if (!BASE || !OUT) {
-  console.error("usage: node design_audit.mjs <base-url> <out-dir>");
-  process.exit(2);
-}
+const { base: BASE, out: OUT, only, part } = await serverFromArgs("design_audit.mjs", { demo: true, parts: ["light-views", "light-dialogs", "dark-views", "dark-dialogs", "phone"] });
 mkdirSync(OUT, { recursive: true });
 
 function findChrome() {
@@ -281,9 +278,10 @@ if (views.length < 5) {
   console.error(`DESIGN AUDIT FAILED: only ${views.length} views found at ${BASE}. Is the app running there?`);
   process.exit(2);
 }
-for (const theme of ["light", "dark"]) {
+for (const theme of ["light", "dark"].filter((t) => part(`${t}-views`) || part(`${t}-dialogs`))) {
   await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
   await sleep(400);
+  if (part(`${theme}-views`)) { // block not indented on purpose, as below
   for (const view of views) {
     await evaluate(`location.hash = "#${view}"`);
     await sleep(900);
@@ -330,6 +328,8 @@ for (const theme of ["light", "dark"]) {
   await run("#linkedItems", theme + "/follow-links");
   await shot(theme + "-follow-links");
   await evaluate('document.querySelector("#graphShowAllBtn")?.click()');
+  }
+  if (!part(`${theme}-dialogs`)) continue;
   // Forms that only appear on demand: the hypothesis editor.
   await evaluate(`location.hash = "#ach"`);
   await sleep(800);
@@ -426,6 +426,9 @@ for (const theme of ["light", "dark"]) {
   }
   await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 }
+// Project overview, narrow screens and the public page's setup guide (block not indented on purpose).
+if (part("phone")) {
+await evaluate(`document.querySelector('#themeChoice [data-theme-choice="dark"]').click()`);
 await evaluate(`location.hash = "#project"`);
 await sleep(700);
 const projectFailures = await evaluate(`(() => {
@@ -631,6 +634,7 @@ const workflowFits = await evaluate(`(() => {
 if (!workflowFits) findings.push({ rule: "workflow-player", el: "Animated walkthrough", where: "home/390", detail: "the stage and its controls must fit, including a completed form" });
 await sleep(250);
 await shot("audit-home-workflow-390");
+}
 ws.close();
 proc.kill();
 
@@ -647,7 +651,7 @@ for (const k of byKey.keys()) {
   byRule[r] = (byRule[r] || 0) + 1;
 }
 writeFileSync(join(OUT, "design-audit.txt"), [...byKey.entries()].map(([k, w]) => `${k} | ${[...w].join(", ")}`).join("\n") + "\n");
-console.log(`Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 4 method cards + 13 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
+console.log(only ? `Design audit, part "${only}". Full list: ${join(OUT, "design-audit.txt")}` : `Design audit: ${views.length} views x 2 themes (all sub-tabs, accordions open) + Tools menu + assistant + hypothesis editor + 4 method cards + 13 dialogs. Full list: ${join(OUT, "design-audit.txt")}`);
 if (notOpened.size) console.log(`Dialogs not available here, so not checked: ${[...notOpened].join("; ")}`);
 if (byKey.size) {
   console.log(`GUIDELINE VIOLATIONS (${byKey.size} distinct): ` + Object.entries(byRule).map(([r, n]) => `${r} ${n}`).join(", "));
