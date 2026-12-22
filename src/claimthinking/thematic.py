@@ -17,6 +17,7 @@ from .ollama_http import ollama_request
 from .graph import ResearchVault
 from .models import TLPLevel
 from .meaning import find_meaning_model, split_passages
+from .privacy import strictest_tlp
 from .search import LocalHashEmbedder, cosine_similarity
 from .stores import JsonFileNoSQLStore, SQLiteVectorStore
 from .verifier import verify_quote_against_paper
@@ -237,6 +238,7 @@ def propose_claims_with_local_ollama(
 
     hyp_list = "\n".join(f"- {h.id}: {h.title}" for h in sorted(vault.hypotheses.values(), key=lambda x: x.id))
     pages_txt = "\n\n".join(f"[Page {pg.page}]\n{pg.text}" for pg in paper.pages[:4])
+    tlp = strictest_tlp([paper.tlp, *(h.tlp for h in vault.hypotheses.values())])  # both are in the prompt
 
     prompt = (
         f"Extract up to 2 atomic scientific claims from paper '{paper.id}'.\n"
@@ -260,6 +262,7 @@ def propose_claims_with_local_ollama(
                 {"role": "user", "content": prompt},
             ],
         },
+        tlp=tlp,
         timeout=90,
     )
     resp.raise_for_status()

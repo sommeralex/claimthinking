@@ -150,7 +150,7 @@ def build_llm_digest(
     endpoint: str,
     timeout: int = 180,
 ) -> Digest:
-    """Local-model digest. The caller MUST have checked that `endpoint` is allowed for the paper's TLP.
+    """Local-model digest. Raises `ModelCallRefused` if the paper may not be sent to `endpoint`.
 
     The page map always comes from the deterministic builder (exact page numbers); the model only
     rewrites the summary and key points from a condensed view of the document.
@@ -177,6 +177,7 @@ def build_llm_digest(
             "options": {"temperature": 0.1, "num_predict": 500},
             "messages": [{"role": "user", "content": prompt}],
         },
+        tlp=paper.tlp,
         timeout=timeout,
     )
     resp.raise_for_status()

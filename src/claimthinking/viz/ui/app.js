@@ -9205,7 +9205,7 @@
       $("sysCheckResult").innerHTML = `
         <ul class="check-list">
           <li>${ok ? "✅" : "❌"} Ollama at <code>${esc(r.ollama_endpoint)}</code> ${ok ? `answered in ${r.ping_ms} ms` : "did not answer. Install it from ollama.com and start it with <code>ollama serve</code>."}</li>
-          <li>${r.endpoint_is_local ? "✅ Runs on this computer: private items may be used." : "⚠️ Not on this computer: private (TLP:RED) items will not be sent there."}</li>
+          <li>${r.endpoint_is_local ? "✅ Runs on this computer: private items may be used." : "⚠️ Not on this computer: only public items will be sent there."}</li>
           <li>${models.length ? `✅ ${models.length} model(s) installed: ${models.map((m) => esc(m.name)).join(", ")}` : "❌ No models installed. Example: <code>ollama pull qwen4:35b-a3b</code>"}</li>
           ${hw ? `<li>${hw.ok ? `✅ ${esc(hw.model)} replied “${esc(hw.reply)}” in ${hw.seconds} s${hw.load_seconds ? ` (${hw.load_seconds} s of that was loading the model into memory)` : ""}` : `❌ ${esc(hw.model)} failed: ${esc(hw.error)}`}</li>` : ""}
         </ul>`;

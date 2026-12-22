@@ -32,7 +32,11 @@ except ImportError:  # pragma: no cover
 
 
 def parse_tlp(raw: Any, default: TLPLevel = TLPLevel.CLEAR) -> TLPLevel:
-    """Normalize arbitrary TLP inputs ('RED', 'TLP:RED', etc.) to TLPLevel."""
+    """Normalize arbitrary TLP inputs ('RED', 'TLP:RED', etc.) to TLPLevel.
+
+    `default` is only for a missing label. A label that cannot be read counts as private: a typing
+    mistake must never make a document public.
+    """
     if isinstance(raw, TLPLevel):
         return raw
     if not raw:
@@ -40,10 +44,12 @@ def parse_tlp(raw: Any, default: TLPLevel = TLPLevel.CLEAR) -> TLPLevel:
     norm = str(raw).strip().upper()
     if not norm.startswith("TLP:"):
         norm = f"TLP:{norm}"
+    if norm == "TLP:WHITE":
+        return TLPLevel.CLEAR  # its name before TLP 2.0
     for level in TLPLevel:
         if level.value == norm:
             return level
-    return default
+    return TLPLevel.RED
 
 
 def extract_pdf_pages(pdf_path: Path) -> List[PageText]:

@@ -295,6 +295,8 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
 
     def test_ollama_runtime_status_mocked_warm_vs_cold(self):
         class FakeResp:
+            status_code = 200
+
             def __init__(self, data):
                 self._data = data
 
@@ -484,6 +486,8 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
 
                 # 3. Turn 2 with mocked Ollama verifies full prior history + num_ctx forwarded AND real token metrics recorded
                 class FakeChatResp:
+                    status_code = 200
+
                     def raise_for_status(self):
                         return None
 
@@ -498,7 +502,7 @@ class TestSpacesConsequencesAndCopilot(unittest.TestCase):
 
                 captured_payload = {}
 
-                def _fake_post(url, json=None, timeout=None):
+                def _fake_post(url, json=None, **_):
                     captured_payload["url"] = url
                     captured_payload["json"] = json
                     return FakeChatResp()
@@ -625,6 +629,8 @@ class CopilotSessionHistoryTests(unittest.TestCase):
             calls = []
 
             class Resp:
+                status_code = 200
+
                 def __init__(self, body):
                     self.body = body
 
@@ -634,7 +640,7 @@ class CopilotSessionHistoryTests(unittest.TestCase):
                 def json(self):
                     return self.body
 
-            def _fake_post(url, json=None, timeout=None):
+            def _fake_post(url, json=None, **_):
                 calls.append(json)
                 if url.endswith("/api/show"):
                     return Resp({"model_info": {"qwen3moe.context_length": 32768}})
@@ -695,7 +701,7 @@ class CopilotSessionHistoryTests(unittest.TestCase):
                 server.server_close()
             self.assertEqual(chat_calls, [])
             self.assertEqual(out["source"], "deterministic_offline_advisor")
-            self.assertIn("non-local host", out["reply"])
+            self.assertIn("not on this computer", out["reply"])
 
     def test_html_export_never_embeds_chat_transcripts(self):
         from claimthinking.server import build_workspace_payload

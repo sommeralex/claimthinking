@@ -11,16 +11,15 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from .digests import Digest, build_digests, build_llm_digest, drilldown_candidates, load_digests
+from .digests import Digest, build_digests, build_extractive_digest, build_llm_digest, drilldown_candidates, load_digests
 from .graph import ResearchVault
 from .jobs import JobContext
-from .models import PaperDocument, TLPLevel
+from .models import PaperDocument
 from .meaning import find_meaning_model
+from .privacy import ModelCallRefused
 from .search import SearchIndex
 from .sessions import estimate_tokens
 from .thematic import build_thematic_links
-
-LocalCheck = Callable[[str], bool]
 
 NOTHING_RETRIEVED = "RETRIEVAL: Nothing found above the evidence threshold for this question."
 
@@ -74,22 +73,17 @@ def run_digests(
     mode: str,
     model: str,
     endpoint: str,
-    is_local_endpoint: LocalCheck,
     rebuild_all: bool = False,
 ) -> Dict[str, Any]:
     llm = None
     skipped_for_privacy: List[str] = []
     if mode == "llm":
-        local = is_local_endpoint(endpoint)
-
         def llm(paper: PaperDocument) -> Digest:
-            # TLP firewall: only CLEAR/GREEN papers may go to a non-local model endpoint.
-            if not local and paper.tlp not in (TLPLevel.CLEAR, TLPLevel.GREEN):
+            try:
+                return build_llm_digest(paper, model=model, endpoint=endpoint)
+            except ModelCallRefused:
                 skipped_for_privacy.append(paper.id)
-                from .digests import build_extractive_digest
-
                 return build_extractive_digest(paper)
-            return build_llm_digest(paper, model=model, endpoint=endpoint)
 
     res = build_digests(
         space_dir,
@@ -101,6 +95,12 @@ def run_digests(
     )
     res["mode"] = mode
     res["skipped_for_privacy"] = skipped_for_privacy
+    if skipped_for_privacy:
+        n = len(skipped_for_privacy)
+        res["note"] = (
+            f"Done. {n} document{'' if n == 1 else 's'} summarized without AI: not public, and the chosen AI "
+            "is not on this computer."
+        )
     return res
 
 

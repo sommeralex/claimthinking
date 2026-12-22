@@ -5,6 +5,8 @@ description: Privacy review for any change that sends data out of the process or
 
 # tlp-guard
 
+**AI calls have one door.** Every request with text goes through `ollama_request` / `open_ollama_request` in `src/claimthinking/ollama_http.py` with `tlp=<strictest level of everything in the prompt>`; the rule itself is `privacy.py`. Only `TLP:CLEAR` leaves this computer. Never add a rule or an address check of your own. `tests/test_privacy_gate.py` fails when a file opens its own connection or when a new function declares its text free of project content.
+
 Run this when a diff touches `requests.`, `urlopen`, `fetch(`, `OLLAMA_BASE_URL`, `build_workspace_payload`, `render_standalone_html`, `scripts/build_vercel_demo.py`, `mcp_server.py`, `connectors/`, or anything that writes files outside `.claimthinking/`.
 
 ## 1. Find every outbound path in the diff
@@ -20,7 +22,7 @@ For each hit, answer in writing:
 |---|---|
 | What content can reach this call? | Name the fields (grounding, quotes, page text, hypothesis statements, chat history). |
 | What is the highest TLP of that content? | Compute it from the data, not from a UI flag. |
-| Is the destination this machine? | RED is allowed if the host is loopback or `host.docker.internal` (see `_is_local_endpoint` in `server.py`), or if the researcher recorded an explicit decision for this item or project and this destination (AGENTS.md §2.4, CT-B84; not built yet, so today: loopback only). Env overrides such as `OLLAMA_BASE_URL` can point anywhere: guard them. A config switch or an agent can never stand in for the researcher's decision. |
+| Is the destination this machine? | RED, AMBER and GREEN are allowed if the text is processed on this computer (`runs_on_this_computer` in `ollama_http.py`: a loopback address or `host.docker.internal`, and not a cloud model that Ollama forwards), or if the researcher recorded an explicit decision for this item or project and this destination (AGENTS.md §2.4, CT-B84; not built yet, so today: loopback only). Env overrides such as `OLLAMA_BASE_URL` can point anywhere: guard them. A config switch or an agent can never stand in for the researcher's decision. |
 | Does the researcher see where it goes? | The destination is shown before the call, and the processing place stays visible (CT-B54). |
 | Is AMBER going to an approved lab endpoint only? | Needs explicit approval and a config switch, never a default. |
 | What happens when the guard blocks? | A visible message, never a silent fallback that still sends. |
@@ -33,7 +35,7 @@ For each hit, answer in writing:
 
 ## 3. Tests
 
-Every new outbound path needs a test that a RED space with a non-local endpoint makes **zero** calls (pattern: `test_tlp_red_space_refuses_non_local_ollama_endpoint` in `tests/test_spaces_consequences_and_copilot.py`). Run `python3 -m unittest discover -s tests -v`.
+Every new outbound path needs a test that a RED space with a non-local endpoint makes **zero** calls (pattern: `OtherComputerTest` in `tests/test_privacy_gate.py`: a real HTTP server under the name of another computer). Run `python3 -m unittest discover -s tests -v`.
 
 ## Output
 
