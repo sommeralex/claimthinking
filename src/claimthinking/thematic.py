@@ -8,6 +8,7 @@ candidate thematic relations in the NoSQL store for visual exploration and human
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -15,7 +16,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from .ollama_http import ollama_request
 from .graph import ResearchVault
 from .models import TLPLevel
-from .search import LocalHashEmbedder, OllamaEmbedder, cosine_similarity
+from .meaning import find_meaning_model, split_passages
+from .search import LocalHashEmbedder, cosine_similarity
 from .stores import JsonFileNoSQLStore, SQLiteVectorStore
 from .verifier import verify_quote_against_paper
 
@@ -37,6 +39,20 @@ def _extract_keywords(text: str) -> set:
     return {t for t in tokens if t not in _STOPWORDS}
 
 
+class _WholeTextEmbedder:
+    """One vector for a long text: the mean of its passages (the model reads about 400 characters)."""
+
+    def __init__(self, model: Any):
+        self.model_name = model.model_name
+        self._model = model
+
+    def embed(self, text: str) -> List[float]:
+        vectors = self._model.embed_many(split_passages(text) or [text or " "])
+        mean = [sum(col) / len(vectors) for col in zip(*vectors)]
+        norm = math.sqrt(sum(v * v for v in mean)) or 1.0
+        return [v / norm for v in mean]
+
+
 def build_thematic_links(
     vault: ResearchVault,
     use_ollama_embeddings: bool = False,
@@ -54,12 +70,10 @@ def build_thematic_links(
     """
     embedder: Any = LocalHashEmbedder()
     if use_ollama_embeddings:
-        try:
-            test_emb = OllamaEmbedder()
-            test_emb.embed("test")
-            embedder = test_emb
-        except Exception:
-            embedder = LocalHashEmbedder()
+        # `embedding_model` in the result names what was used, also when the model is not there.
+        model, _ = find_meaning_model()
+        if model is not None:
+            embedder = _WholeTextEmbedder(model)
 
     vstore = SQLiteVectorStore(vault.root / ".claimthinking" / "vectors.sqlite")
     nosql = JsonFileNoSQLStore(vault.root / ".claimthinking" / "nosql")

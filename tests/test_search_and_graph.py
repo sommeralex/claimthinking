@@ -70,10 +70,11 @@ class TestSearchAndGraph(unittest.TestCase):
                 self.assertEqual(sum(r["added"] for r in results), len(papers) + len(claims))
                 conn = sqlite3.connect(str(path))
                 try:
-                    counts = [conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("chunks", "chunks_fts", "embeddings")]
+                    counts = [conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("chunks", "chunks_fts", "doc_fingerprints")]
                 finally:
                     conn.close()
-                self.assertEqual(len(set(counts)), 1, counts)
+                self.assertEqual(counts[0], counts[1], counts)  # every page once in the word index
+                self.assertEqual(counts[2], len(papers) + len(claims))
                 self.assertTrue(SearchIndex(path).search("photocenter centroid shifted").found)
 
     def test_search_index_rebuild_and_zero_hit_refusal(self):

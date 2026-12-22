@@ -111,7 +111,17 @@ from .synthesis import SynthesisInputError, decide as decide_proposal, load_prop
 from . import reviews as review_loop
 from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
-from .corpus import NOTHING_RETRIEVED, SourceSearchError, deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
+from .corpus import (
+    MEANING_SECONDS_WHILE_WAITING,
+    NOTHING_RETRIEVED,
+    SourceSearchError,
+    deep_search,
+    open_index,
+    retrieve_for_question,
+    run_digests,
+    run_index_sync,
+    run_thematic,
+)
 from .digests import EXTRACTIVE_METHOD, digest_status, load_digests, page_fingerprint
 from . import devmode
 from .jobs import get_job_manager
@@ -851,12 +861,25 @@ def make_handler(vault_dir: Path):
         def _refresh_after_ingest(self, space_id: str) -> Dict[str, Any]:
             """Update the search index and related-document links after new documents arrived."""
             vault, _, space_dir = load_space_vault(vault_dir, space_id)
-            idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-            idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+            idx = open_index(space_dir)
+            idx.sync(list(vault.papers.values()), list(vault.claims.values()), meaning_seconds=MEANING_SECONDS_WHILE_WAITING)
+            self._finish_index_later(space_id, vault, space_dir, idx.method())
             return {
                 "thematic_links": build_thematic_links(vault),
                 "workspace": build_workspace_payload(vault_dir, space_id=space_id),
             }
+
+        def _finish_index_later(self, space_id: str, vault: Any, space_dir: Path, method: Dict[str, Any]) -> None:
+            """Prepare the remaining pages for search by meaning as a visible background job, once."""
+            if not method.get("model") or method["ready"] >= method["total"]:
+                return
+            jobs = get_job_manager(vault_dir)
+            if any(j["kind"] == "index_sync" and j["status"] in ("queued", "running") for j in jobs.list(space_id=space_id)):
+                return
+            jobs.submit(
+                "index_sync", lambda ctx: run_index_sync(ctx, vault, space_dir),
+                title="Update search index", space_id=space_id,
+            )
 
         def _example_upload_refused(self, body: Dict[str, Any]) -> bool:
             """Answer 409 when a file would land in the example project without a confirmation (CT-B53)."""
@@ -1168,16 +1191,18 @@ def make_handler(vault_dir: Path):
                 space_id = (qs.get("space") or ["default"])[0]
                 user = (qs.get("user") or [self.headers.get("X-Claimthinking-User") or ""])[0]
                 vault, _, space_dir = load_space_vault(vault_dir, space_id)
-                idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+                idx = open_index(space_dir)
+                idx.sync(list(vault.papers.values()), list(vault.claims.values()), meaning_seconds=MEANING_SECONDS_WHILE_WAITING)
                 s_res = idx.search(q, maxims=vault.maxims)
+                method = idx.method()
+                self._finish_index_later(space_id, vault, space_dir, method)
                 record_agent_event(
                     vault_dir=vault_dir,
                     researcher=user,
                     action="search_evidence",
                     prompt_summary=q,
                     agent_client="web-ui",
-                    model_id="deterministic-fts5",
+                    model_id=f"fts5+{method['model']}" if method["by_meaning"] else "deterministic-fts5",
                     verified_outcome="found" if s_res.found else "no_hits",
                 )
                 out: Dict[str, Any] = {
@@ -1189,6 +1214,7 @@ def make_handler(vault_dir: Path):
                         "unverified_hits": [asdict(h) for h in s_res.unverified_hits],
                         "synthesis": s_res.synthesis,
                         "maxims_applied": s_res.maxims_applied,
+                        "method": method,
                     }
                 }
                 if probe:
@@ -2253,10 +2279,13 @@ def make_handler(vault_dir: Path):
                     stable_budget_tokens=int(ctx_limit * 0.35),
                 )
                 source_search: Dict[str, Any] = {"status": "found"}
+                method: Dict[str, Any] = {}
                 try:
-                    retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15))
+                    retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15), method=method)
                     if not retrieval or retrieval == NOTHING_RETRIEVED:
                         source_search = {"status": "nothing_found"}
+                    if method and not method["by_meaning"]:
+                        source_search["words_only"] = method["note"]
                 except SourceSearchError as exc:
                     source_search = {"status": "failed", "reason": str(exc)}
                     retrieval = (

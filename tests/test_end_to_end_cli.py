@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import demo_vault  # noqa: F401 - no real model in tests
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = REPO_ROOT / "src"

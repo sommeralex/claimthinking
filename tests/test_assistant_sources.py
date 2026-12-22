@@ -84,7 +84,8 @@ class AssistantSourcesTest(unittest.TestCase):
         self.assertEqual(res["session"]["messages"][-1]["source_search"], res["source_search"])
         # Recovery: the same question again, once the search works.
         res = self.ask(session_id=res["session"]["id"])
-        self.assertEqual(res["source_search"], {"status": "found"})
+        self.assertEqual(res["source_search"]["status"], "found")
+        self.assertIn("switched off", res["source_search"]["words_only"])  # the chat keeps the reason (CT-B60)
         self.assertIn("RETRIEVED SOURCE PASSAGES", self.prompts[-1])
 
     def test_nothing_found_is_not_a_failure(self):

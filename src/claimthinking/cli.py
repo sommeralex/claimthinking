@@ -20,7 +20,7 @@ from .linter import lint_vault
 from .mcp_server import run_stdio_server
 from .models import TLPLevel
 from .radar import evaluate_potential_radar
-from .search import SearchIndex
+from .corpus import open_index
 from .server import build_workspace_payload, serve_vault
 from .viz.exporter import render_standalone_html
 
@@ -167,7 +167,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "search":
         vault = load_vault(args.vault)
-        idx = SearchIndex(args.vault / ".claimthinking" / "index.sqlite")
+        idx = open_index(args.vault)
         idx.sync(list(vault.papers.values()), list(vault.claims.values()))
         res = idx.search(args.query, include_candidates=args.include_candidates, maxims=vault.maxims)
         print(json.dumps({
@@ -177,6 +177,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "evidenced_hits": [asdict(h) for h in res.evidenced_hits],
             "unverified_hits": [asdict(h) for h in res.unverified_hits],
             "synthesis": res.synthesis,
+            "method": res.method,
         }, indent=2))
         return 0
 

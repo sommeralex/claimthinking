@@ -69,7 +69,13 @@ The last line should say `OK`.
    This is the model the project was tested with. It needs a lot of memory (roughly 32 GB of
    RAM or more). On a smaller computer, choose a smaller model from <https://ollama.com/library>
    and select it in Claimthinking under **Settings**.
-3. Check that it runs: `ollama list` shows the model. Ollama listens only on this computer
+3. For search by meaning (a question finds pages that say the same in other words or another
+   language), add a small language model, about 560 MB:
+   ```bash
+   ollama pull paraphrase-multilingual
+   ```
+   Without it the app searches by words only and says so next to the results.
+4. Check that it runs: `ollama list` shows the models. Ollama listens only on this computer
    (`http://localhost:11434`).
 
 ## 4. Start Claimthinking

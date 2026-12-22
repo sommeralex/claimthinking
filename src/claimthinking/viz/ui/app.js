@@ -210,6 +210,7 @@
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
+    meaningsearch: ["Search by meaning", "Finds passages that say the same thing in other words, also across languages.", "A small language model on this computer compares your question with every passage. A German question finds an English page. Your texts stay on this computer. Without the model the app searches by words only and says so."],
     maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
     searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
     shacl: ["Rules for the knowledge graph (SHACL)", "Machine-checkable rules every claim and hypothesis must follow.", "SHACL is a W3C standard for checking linked data, for example 'every hypothesis needs a falsification condition' or 'every claim needs a page'. The Check step runs these rules without AI."],
@@ -1116,7 +1117,14 @@
 
     $("evidenceSearchForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await runSearchUI();
+      // New documents are prepared first, which can take a few seconds (CT-B60).
+      await runBusy(e.currentTarget.querySelector("button[type=submit]"), "Searching…", async () => {
+        try {
+          await runSearchUI();
+        } catch (err) {
+          $("searchResultsContainer").innerHTML = `<div class="quote-box" role="alert">The search did not work: ${esc(err.message)}. Your documents are unchanged. Try again.</div>`;
+        }
+      });
     });
 
     document.querySelectorAll("[data-export-fmt]").forEach((btn) => {
@@ -6282,6 +6290,17 @@
     const res = await apiGet(`/api/search?q=${encodeURIComponent(q)}&probe=${probe ? "1" : "0"}&space=${encodeURIComponent(state.activeSpaceId || "default")}&user=${encodeURIComponent($("activeUserInput").value.trim() || "researcher")}`);
     if (res.collab_audit) { state.workspace.collab_audit = res.collab_audit; renderCollabPanels(); }
     renderSearchPayload(res);
+    const m = res.search.method;
+    if (m && m.model && m.ready < m.total) refreshJobs(); // the rest is prepared in the background: show it
+  }
+
+  // How the search worked (CT-B60): never fall back to words without saying so.
+  function searchMethodLine(m) {
+    if (!m) return "";
+    const term = `<span class="term" data-term="meaningsearch">by meaning</span>`;
+    if (!m.by_meaning) return `<p class="muted search-method">Searched by words only, not ${term}. ${esc(m.note || "The pages are still being prepared for it.")}</p>`;
+    const rest = m.ready < m.total ? ` ${m.ready} of ${m.total} pages and claims are ready for this; the rest was searched by words and is being prepared now.` : "";
+    return `<p class="muted search-method">Searched ${term} and by words, with ${esc(m.model)} on this computer.${rest}</p>`;
   }
 
   function renderSearchPayload(res) {
@@ -6289,7 +6308,7 @@
     const renderHits = (arr) => arr.length
       ? arr.map((h) => `<div class="mini-link-item"><strong>${esc(h.doc_id)} · ${esc(h.citation_key)} p.${esc(h.page)}</strong> <span class="badge ${h.verified ? "badge-success" : "badge-danger"}" title="${h.verified ? "The quote was found word-for-word on this page" : "The quote was NOT found word-for-word on this page"}">${h.verified ? "Quote verified" : "Quote not verified"}</span><div class="quote-box">${esc(h.quote)}</div></div>`).join("")
       : `<div class="quote-box">Nothing found above the evidence threshold.</div>`;
-    let html = `<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
+    let html = `${searchMethodLine(r.method)}<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
     if (res.counter_probe) {
       const cp = res.counter_probe;
       html += `<details class="disclosure"><summary><span>With vs. without your <span class="term" data-term="maxims">method rules</span></span><span class="badge ${cp.order_changed ? "badge-warn" : "badge-info"}">${cp.order_changed ? "Ranking changed" : "Same ranking"}</span></summary><p class="muted" style="font-size:12px;margin:0 0 8px;">${cp.order_changed ? "Your method rules change which results come first. Check that they do not hide inconvenient evidence." : "Your method rules do not change the order of results."}</p><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With method rules</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without method rules</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
@@ -9342,10 +9361,12 @@
   function sourceSearchNote(msgs, i) {
     const m = msgs[i];
     const ss = m.role === "user" ? null : m.sourceSearch;
-    if (!ss || (ss.status !== "failed" && ss.status !== "nothing_found")) return "";
+    if (!ss) return "";
+    const wordsOnly = ss.words_only ? ` Searched by words only, so other wordings may be missed. ${esc(ss.words_only)}` : "";
     if (ss.status === "nothing_found") {
-      return `<p class="copilot-source-note muted">Your documents were searched: nothing in them matched this question.</p>`;
+      return `<p class="copilot-source-note muted">Your documents were searched: nothing in them matched this question.${wordsOnly}</p>`;
     }
+    if (ss.status !== "failed") return wordsOnly ? `<p class="copilot-source-note muted">${wordsOnly.trim()}</p>` : "";
     const question = i > 0 && msgs[i - 1].role === "user" ? msgs[i - 1].text : "";
     const retry = i === msgs.length - 1 && question && !state.isSnapshot
       ? `<button type="button" class="btn btn-sm" data-ask-again="${esc(question)}">Ask again</button>` : "";

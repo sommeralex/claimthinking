@@ -29,7 +29,7 @@ from .inbox import complete_inbox_task, list_inbox_tasks
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .models import TLPLevel
 from .radar import evaluate_potential_radar
-from .search import SearchIndex
+from .corpus import MEANING_SECONDS_WHILE_WAITING, open_index
 from .thematic import build_thematic_links
 from .verifier import verify_quote_against_paper
 
@@ -233,13 +233,18 @@ class ClaimthinkingMCPServer:
     def __init__(self, vault_dir: Path):
         self.vault_dir = Path(vault_dir)
         self.vault: ResearchVault = load_vault(self.vault_dir)
-        self.index = SearchIndex(self.vault_dir / ".claimthinking" / "index.sqlite")
-        self.index.sync(list(self.vault.papers.values()), list(self.vault.claims.values()))
+        self._sync_index()
+
+    def _sync_index(self) -> None:
+        self.index = open_index(self.vault_dir)  # looks again whether the local model is there
+        self.index.sync(
+            list(self.vault.papers.values()), list(self.vault.claims.values()), meaning_seconds=MEANING_SECONDS_WHILE_WAITING
+        )
 
     def refresh_vault(self) -> None:
         """Reload vault files from disk and rebuild index."""
         self.vault = load_vault(self.vault_dir)
-        self.index.sync(list(self.vault.papers.values()), list(self.vault.claims.values()))
+        self._sync_index()
 
     def handle_request(self, req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Process a single JSON-RPC 2.0 message and return a response dict (or None for notifications)."""
@@ -305,6 +310,7 @@ class ClaimthinkingMCPServer:
                 "unverified_hits": [asdict(h) for h in res.unverified_hits],
                 "synthesis": res.synthesis,
                 "maxims_applied": res.maxims_applied,
+                "method": res.method,
             }
         elif name == "verify_quote":
             ckey = str(args.get("citation_key", ""))

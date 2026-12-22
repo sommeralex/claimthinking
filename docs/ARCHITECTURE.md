@@ -13,7 +13,7 @@
    - `concepts/*.md` & `maxims.md`: Domain glossary concepts and methodological maxims separated strictly from truth claims.
 
 2. **Disposable Rebuildable Index (`.claimthinking/index.sqlite`)**
-   - SQLite FTS5 full-text keyword/symbol index + vector embeddings table storing `embedding_model` per vector.
+   - SQLite FTS5 word index, always complete and independent of any AI, + one vector per passage (about 400 characters) from a local embedding model, storing `embedding_model` with version per vector (`meaning.py`). No model, or an Ollama address on another computer: search by words only, and the page says why.
    - Completely disposable: `SearchIndex.rebuild()` regenerates all indices deterministically from plain-text files.
 
 3. **Deterministic Verification & Linter Plane (Zero AI)**

@@ -851,6 +851,36 @@ await send("Fetch.disable");
 await expect("Try again adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent) && /1 document added/.test(document.getElementById("uploadResultBox").textContent)`);
 await shot("interaction-upload-retried");
 
+// Search by meaning (CT-B60): the page always says how it searched. Checks run without a model, so the
+// first answer is by words only, with the reason; a later one is made to look like a search by meaning.
+where = "interaction/search-method";
+const searchFor = (q) => evaluate(`(() => { document.getElementById("searchQueryInput").value = ${JSON.stringify(q)}; document.querySelector("#evidenceSearchForm button[type=submit]").click(); })()`);
+const methodLine = `((document.querySelector("#searchResultsContainer .search-method") || {}).textContent || "")`;
+await searchFor("photocenter centroid");
+await sleep(60);
+await expect("the search button shows that it works", `document.querySelector("#evidenceSearchForm button[type=submit]").getAttribute("aria-busy") === "true"`);
+await expectEventually("a search by words only says so and why", `/by words only.*switched off/.test(${methodLine}) && /kim2025/.test(document.getElementById("searchResultsContainer").textContent)`);
+await evaluate(`document.getElementById("evidenceSearchForm").scrollIntoView({ block: "center" })`);
+await shot("interaction-search-words");
+await sleep(700);
+await searchFor("What is the capital of France?");
+await expectEventually("an unrelated question finds nothing", `document.querySelectorAll("#searchResultsContainer .mini-link-item").length === 0 && /Nothing found/.test(document.getElementById("searchResultsContainer").textContent)`);
+await sleep(700);
+await evaluate(`(() => { window.__searchFetch = window.fetch; window.fetch = async (u, o) => {
+  if (!String(u).includes("/api/search")) return window.__searchFetch(u, o);
+  const data = await (await window.__searchFetch(u, o)).json();
+  data.search.method = { by_meaning: true, model: "canned-model", ready: 12, total: 40, note: "" };
+  return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+}; })()`);
+await searchFor("photocenter centroid");
+await expectEventually("a search by meaning names the model, the place and what is not ready yet", `/by meaning and by words, with canned-model on this computer.*12 of 40/.test(${methodLine})`);
+await sleep(700);
+await evaluate(`window.fetch = (u, o) => String(u).includes("/api/search") ? Promise.reject(new Error("no answer")) : window.__searchFetch(u, o)`);
+await searchFor("photocenter centroid");
+await expectEventually("a failed search says so where the user looks", `/did not work: no answer/.test(document.getElementById("searchResultsContainer").textContent)`);
+await evaluate(`window.fetch = window.__searchFetch`);
+await sleep(700);
+
 // Every control that waits for an answer shows it (CLAUDE.md §4.9). The answers are held back for
 // 1.5 s; nothing here asks the local AI to generate text or load a model (only status pings).
 where = "interaction/busy-feedback";

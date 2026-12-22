@@ -1442,3 +1442,21 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **A check that starts its own server can be split.** One run used to be one long chain on one server; 17 independent parts now run side by side. Splitting showed one check that silently relied on a node an earlier check had selected.
   - **Found on the way:** at 390 px, *Collect & Read* and *Hypotheses* were wider than the screen. Labels for screen readers inside wide tables were positioned against the page instead of the table's scroll box. No check looked at these views on a phone.
 - **Status / Linked Files:** CT-B53, CT-B49 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{example_project.py,cli.py,server.py}`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `scripts/demo_vault_copy.py`, `.claude/skills/verify-ui/`, `tests/test_example_project.py`.
+
+---
+
+## 2026-12-22 — "Nothing found" has to be possible: search by meaning, and small words stop counting (CT-B60)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `search`, `local-ai`, `embeddings`, `measured`, `honest-counting`, `privacy`
+- **User Prompt / Core Idea:** Take on the work packages an agent can finish alone. CT-B60 is named in the tracker as the biggest lever for working offline with AI.
+- **Synthesis / Architectural Implication:**
+  - **The evidence threshold did nothing.** Before the change, "What is the capital of France?" returned eight passages with a best score of 0.72 on the exoplanet project, more than most real questions. A word-counting vector gives every text some similarity, and "what is the of" counted as words of the question.
+  - **The existing model adapter had never worked on a real page.** It failed for every text longer than 128 tokens, and its only live check was the word "test". A check with a toy input proves the connection, not the feature.
+  - **Cut the page, do not truncate it.** The model reads about 400 characters, so a vector for a page would have described its first lines. A short rest at the end of a page is widened backwards: a passage of a few words was "found" for a question about furniture.
+  - **Two halves that do not need each other.** Words are always complete, also without AI. Vectors are kept while Ollama is off. Before, a change of embedder would have indexed everything again, inside a write lock.
+  - **One supported model.** The limit between "found" and "not found" is a measurement for one model, not a constant. Another model needs its own measurement first.
+  - **Rejected:** falling back to words without a word about it; asking an Ollama on another computer (its texts may be private); loading a large chat model for every search (left open as the second look).
+  - **Limits, honestly:** two of twelve fitting questions were still missed ("Wie viel Geld wurde gespart?"), and two of 24 unrelated searches still had a hit ("Mietpreisbremse Berlin" in the business project).
+- **Status / Linked Files:** CT-B60 `in_progress` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{meaning.py,search.py,corpus.py,server.py,cli.py,mcp_server.py,thematic.py,digests.py}`, `src/claimthinking/viz/ui/{app.js,index.html}`, `tests/{test_search_by_meaning.py,demo_vault.py}`.
