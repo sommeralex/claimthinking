@@ -60,6 +60,12 @@ from .dms import (
 )
 from .annotations import create_annotation, delete_annotation, load_annotations, update_annotation
 from .doc_formats import describe_document_format
+from .example_project import (
+    EXAMPLE_VAULT,
+    UPLOAD_CONFIRM_CODE,
+    UPLOAD_CONFIRM_MESSAGE,
+    is_example_project,
+)
 from .graph import ResearchVault, load_vault
 from .hypothesis_provenance import list_versions, resolve_source_refs
 from .hypotheses_mgr import (
@@ -83,6 +89,7 @@ from .uploads import (
 )
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .methods import build_method_map
+from .open_questions import find_open_questions, set_aside as set_question_aside
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
@@ -105,7 +112,17 @@ from .synthesis import SynthesisInputError, decide as decide_proposal, load_prop
 from . import reviews as review_loop
 from .ai_providers import ModelCallFailed, ModelCallRefused
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
-from .corpus import NOTHING_RETRIEVED, SourceSearchError, deep_search, retrieve_for_question, run_digests, run_index_sync, run_thematic
+from .corpus import (
+    MEANING_SECONDS_WHILE_WAITING,
+    NOTHING_RETRIEVED,
+    SourceSearchError,
+    deep_search,
+    open_index,
+    retrieve_for_question,
+    run_digests,
+    run_index_sync,
+    run_thematic,
+)
 from .digests import EXTRACTIVE_METHOD, digest_status, load_digests, page_fingerprint
 from . import devmode
 from .jobs import get_job_manager
@@ -170,8 +187,7 @@ def build_workspace_payload(
         vault_dir, exclude_tlp_red, space_id, include_copilot_sessions, include_page_text
     )
     if include_copilot_sessions:
-        example_vault = Path(__file__).resolve().parents[2] / "examples" / "exoplanet_vault"
-        payload["home_replay"] = load_demo_replay(example_vault)
+        payload["home_replay"] = load_demo_replay(EXAMPLE_VAULT)
     if not include_copilot_sessions:
         vault_path = Path(vault_dir)
         roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]
@@ -434,6 +450,7 @@ def _assemble_workspace_payload(
     is_export = not include_copilot_sessions
     return {
         "vault_root": "" if is_export else str(vault_dir),
+        "is_example_project": not is_export and is_example_project(vault_dir),
         "active_space": active_space,
         "spaces": list_spaces(vault_dir),
         "ollama_status": {} if is_export else get_ollama_runtime_status(model="qwen4:35b-a3b"),
@@ -470,6 +487,9 @@ def _assemble_workspace_payload(
         "thematic_links": load_thematic_links(vault),
         # Pending AI proposals for new hypotheses (CT-050); decided ones stay in the folder only.
         "hypothesis_proposals": load_proposals(space_dir, status="pending", exclude_tlp_red=exclude_tlp_red),
+        # CT-B40: the app asks /api/hypotheses/open-questions when somebody looks, because it reads every
+        # page; an export has no server to ask. What the researcher set aside stays on this computer.
+        "open_questions": {**find_open_questions(vault, space_dir), "set_aside": []} if is_export else None,
         # Notes on documents (CT-052). Notes on documents left out of this payload go with them.
         "annotations": load_annotations(space_dir, exclude_tlp_red=exclude_tlp_red, paper_ids=set(vault.papers)),
         "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
@@ -845,12 +865,32 @@ def make_handler(vault_dir: Path):
         def _refresh_after_ingest(self, space_id: str) -> Dict[str, Any]:
             """Update the search index and related-document links after new documents arrived."""
             vault, _, space_dir = load_space_vault(vault_dir, space_id)
-            idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-            idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+            idx = open_index(space_dir)
+            idx.sync(list(vault.papers.values()), list(vault.claims.values()), meaning_seconds=MEANING_SECONDS_WHILE_WAITING)
+            self._finish_index_later(space_id, vault, space_dir, idx.method())
             return {
                 "thematic_links": build_thematic_links(vault),
                 "workspace": build_workspace_payload(vault_dir, space_id=space_id),
             }
+
+        def _finish_index_later(self, space_id: str, vault: Any, space_dir: Path, method: Dict[str, Any]) -> None:
+            """Prepare the remaining pages for search by meaning as a visible background job, once."""
+            if not method.get("model") or method["ready"] >= method["total"]:
+                return
+            jobs = get_job_manager(vault_dir)
+            if any(j["kind"] == "index_sync" and j["status"] in ("queued", "running") for j in jobs.list(space_id=space_id)):
+                return
+            jobs.submit(
+                "index_sync", lambda ctx: run_index_sync(ctx, vault, space_dir),
+                title="Update search index", space_id=space_id,
+            )
+
+        def _example_upload_refused(self, body: Dict[str, Any]) -> bool:
+            """Answer 409 when a file would land in the example project without a confirmation (CT-B53)."""
+            if not is_example_project(vault_dir) or body.get("example_project_ok") is True:
+                return False
+            self._send_json(409, {"code": UPLOAD_CONFIRM_CODE, "error": UPLOAD_CONFIRM_MESSAGE})
+            return True
 
         def _guarded(self, handler: Any) -> None:
             """Answer every request, even when the handler crashes.
@@ -997,6 +1037,16 @@ def make_handler(vault_dir: Path):
                     self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
                     return
                 self._send_json(200, build_method_map(vault))
+                return
+
+            if path == "/api/hypotheses/open-questions":
+                space_id = (qs.get("space") or ["default"])[0]
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                self._send_json(200, find_open_questions(vault, space_dir))
                 return
 
             if path == "/api/jobs":
@@ -1155,16 +1205,18 @@ def make_handler(vault_dir: Path):
                 space_id = (qs.get("space") or ["default"])[0]
                 user = (qs.get("user") or [self.headers.get("X-Claimthinking-User") or ""])[0]
                 vault, _, space_dir = load_space_vault(vault_dir, space_id)
-                idx = SearchIndex(space_dir / ".claimthinking" / "index.sqlite")
-                idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+                idx = open_index(space_dir)
+                idx.sync(list(vault.papers.values()), list(vault.claims.values()), meaning_seconds=MEANING_SECONDS_WHILE_WAITING)
                 s_res = idx.search(q, maxims=vault.maxims)
+                method = idx.method()
+                self._finish_index_later(space_id, vault, space_dir, method)
                 record_agent_event(
                     vault_dir=vault_dir,
                     researcher=user,
                     action="search_evidence",
                     prompt_summary=q,
                     agent_client="web-ui",
-                    model_id="deterministic-fts5",
+                    model_id=f"fts5+{method['model']}" if method["by_meaning"] else "deterministic-fts5",
                     verified_outcome="found" if s_res.found else "no_hits",
                 )
                 out: Dict[str, Any] = {
@@ -1176,6 +1228,7 @@ def make_handler(vault_dir: Path):
                         "unverified_hits": [asdict(h) for h in s_res.unverified_hits],
                         "synthesis": s_res.synthesis,
                         "maxims_applied": s_res.maxims_applied,
+                        "method": method,
                     }
                 }
                 if probe:
@@ -1714,6 +1767,22 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, result)
                 return
 
+            if parsed.path == "/api/hypotheses/open-questions/set-aside":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "researcher")
+                question_id, undo = str(body.get("id") or ""), body.get("undo") is True
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    set_question_aside(space_dir, question_id, user, undo=undo)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, find_open_questions(vault, space_dir))
+                return
+
             if parsed.path == "/api/synthesis/decide":
                 space_id = str(body.get("space_id") or "default")
                 user = str(body.get("researcher") or "researcher")
@@ -1841,6 +1910,8 @@ def make_handler(vault_dir: Path):
                 if not files:
                     self._send_json(400, {"error": "No files supplied"})
                     return
+                if self._example_upload_refused(body):
+                    return
                 space_id = str(body.get("space_id") or "default")
                 try:
                     space_dir, space_meta = resolve_space_dir(vault_dir, space_id)
@@ -1959,6 +2030,8 @@ def make_handler(vault_dir: Path):
                 return
 
             if parsed.path == "/api/papers/attach_pdf":
+                if self._example_upload_refused(body):
+                    return
                 space_id = str(body.get("space_id") or "default")
                 paper_id = str(body.get("id") or "")
                 try:
@@ -2236,10 +2309,13 @@ def make_handler(vault_dir: Path):
                     stable_budget_tokens=int(ctx_limit * 0.35),
                 )
                 source_search: Dict[str, Any] = {"status": "found"}
+                method: Dict[str, Any] = {}
                 try:
-                    retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15))
+                    retrieval = retrieve_for_question(message, vault, space_dir, budget_tokens=int(ctx_limit * 0.15), method=method)
                     if not retrieval or retrieval == NOTHING_RETRIEVED:
                         source_search = {"status": "nothing_found"}
+                    if method and not method["by_meaning"]:
+                        source_search["words_only"] = method["note"]
                 except SourceSearchError as exc:
                     source_search = {"status": "failed", "reason": str(exc)}
                     retrieval = (

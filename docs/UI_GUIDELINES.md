@@ -169,6 +169,9 @@ Use the shared pattern. Do not build your own:
   muted text on the left, value on the right, `--fs-2`, no table and no badge per fact. Used by the
   link card on the Evidence Map (CT-B38); the design audit opens a quote link card and a based-on
   link card in both themes.
+- A card that asks the researcher something (`.question-card`, *Open questions*) is neutral: title, one
+  question, at most two quotes with their source, the reason in one line, actions on the right. Violet
+  borders stay reserved for AI proposals (`.proposal-card`). Several cards in one panel use secondary buttons.
 - Show a badge only when it differs from the default. For example, the privacy badge appears only
   when an item is not at the project's most common level.
 
@@ -185,15 +188,12 @@ themes and ask:
 ## 9. Running the checks
 
 ```bash
-# App on a throwaway copy of the tracked demo vault (never the owner's server or vault):
-TMP="$(mktemp -d)" && git ls-files -z examples/exoplanet_vault | xargs -0 tar -cf - | tar -xf - -C "$TMP"
-PYTHONPATH=src python3 -m claimthinking --vault "$TMP/examples/exoplanet_vault" serve --port 8798 &
-node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8798/ "$OUT"
+# Everything, side by side. Each part starts and stops its own server on a safe copy of the example project:
+node .claude/skills/verify-ui/scripts/run_all.mjs "$OUT"
 
-# Public website (static demo), built from tracked files only:
-CLAIMTHINKING_DEMO_OUT="$OUT/demo" python3 scripts/build_vercel_demo.py
-(cd "$OUT/demo" && python3 -m http.server 8799 --bind 127.0.0.1 &)
-node .claude/skills/verify-ui/scripts/design_audit.mjs http://127.0.0.1:8799/ "$OUT/audit-demo"
+# Only this audit, on the app and on the public website (static demo, built from tracked files only):
+node .claude/skills/verify-ui/scripts/design_audit.mjs "$OUT/audit"
+node .claude/skills/verify-ui/scripts/design_audit.mjs --demo "$OUT/audit-demo"
 ```
 
 The audit visits every view (also those only reachable from the Tools menu) in light and dark theme, every sub-tab with all accordions open, the

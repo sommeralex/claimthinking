@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .models import PaperDocument
 from .ollama_http import ollama_request
+from .search import search_terms
 from .utils import dump_frontmatter, parse_frontmatter
 
 try:
@@ -310,7 +311,7 @@ def drilldown_candidates(
 
     Returns `[{paper_id, title, pages: [a, b], matched_terms, score}]`, best first.
     """
-    q_terms = set(_tokens(query))
+    q_terms = {w for w in _tokens(query) if search_terms(w)}  # without small words such as "what"
     if not q_terms:
         return []
     out: List[Dict[str, Any]] = []

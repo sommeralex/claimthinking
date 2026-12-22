@@ -15,6 +15,7 @@ from .digests import Digest, build_digests, build_llm_digest, drilldown_candidat
 from .graph import ResearchVault
 from .jobs import JobContext
 from .models import PaperDocument, TLPLevel
+from .meaning import find_meaning_model
 from .search import SearchIndex
 from .sessions import estimate_tokens
 from .thematic import build_thematic_links
@@ -32,14 +33,26 @@ def index_path(space_dir: Path) -> Path:
     return Path(space_dir) / ".claimthinking" / "index.sqlite"
 
 
+# How long somebody who waits for an answer waits for new pages to be prepared for search by
+# meaning. The rest is done by the "Update search index" job; until then those pages are found by words.
+MEANING_SECONDS_WHILE_WAITING = 4.0
+
+
+def open_index(space_dir: Path) -> SearchIndex:
+    """The search index of a project, with search by meaning when this computer can do it."""
+    model, note = find_meaning_model()
+    return SearchIndex(index_path(space_dir), meaning=model, meaning_note=note)
+
+
 def run_index_sync(ctx: JobContext, vault: ResearchVault, space_dir: Path) -> Dict[str, Any]:
-    idx = SearchIndex(index_path(space_dir))
-    return idx.sync(
+    idx = open_index(space_dir)
+    stats = idx.sync(
         list(vault.papers.values()),
         list(vault.claims.values()),
         progress=lambda d, t, m: ctx.progress(d, t, f"Indexing {m}"),
         should_cancel=ctx.should_cancel,
     )
+    return {**stats, "method": idx.method()}
 
 
 def run_thematic(ctx: JobContext, vault: ResearchVault) -> Dict[str, Any]:
@@ -107,13 +120,13 @@ def _best_passages(paper: PaperDocument, pages: List[int], terms: List[str], lim
     return out[:limit]
 
 
-def _search_repairing(query: str, vault: ResearchVault, space_dir: Path, limit: int) -> Any:
+def _search_repairing(query: str, vault: ResearchVault, space_dir: Path, limit: int, meaning_seconds: Optional[float]) -> Any:
     """Index search. A damaged index file is thrown away and built again from the documents, once."""
     path = index_path(space_dir)
     for attempt in (1, 2):
         try:
-            idx = SearchIndex(path)
-            idx.sync(list(vault.papers.values()), list(vault.claims.values()))
+            idx = open_index(space_dir)
+            idx.sync(list(vault.papers.values()), list(vault.claims.values()), meaning_seconds=meaning_seconds)
             return idx.search(query, limit=limit)
         except sqlite3.DatabaseError as exc:
             # OperationalError (locked, disk full, no permission) is not damage: the file stays.
@@ -130,6 +143,7 @@ def deep_search(
     progress: Optional[Callable[[int, int, str], None]] = None,
     should_cancel: Optional[Callable[[], bool]] = None,
     limit: int = 10,
+    meaning_seconds: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Two-pass search: direct index hits, then digest-guided drill-down into page ranges.
 
@@ -137,7 +151,7 @@ def deep_search(
     the topic is treated in depth on specific pages. Every passage returned is verbatim source
     text with a page locator (canonical evidence), never a model paraphrase.
     """
-    direct = _search_repairing(query, vault, space_dir, limit)
+    direct = _search_repairing(query, vault, space_dir, limit, meaning_seconds)
     direct_hits = [h for h in (direct.evidenced_hits + direct.unverified_hits)]
     hit_papers = {h.doc_id for h in direct_hits if h.doc_type == "paper_page"}
 
@@ -166,6 +180,7 @@ def deep_search(
         "drilldown": drill,
         "digests_available": len(digests),
         "papers": len(vault.papers),
+        "method": direct.method,
     }
 
 
@@ -185,11 +200,13 @@ def retrieve_for_question(
     vault: ResearchVault,
     space_dir: Path,
     budget_tokens: int,
+    method: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Token-budgeted retrieval context for the AI Assistant's current question.
 
     Raises `SourceSearchError` when the search itself fails: an answer without its sources must
-    say so, and must not look like "your documents contain nothing on this".
+    say so, and must not look like "your documents contain nothing on this". `method`, if given, is
+    filled with how the search worked (`SearchIndex.method()`).
     """
     if budget_tokens <= 0 or not question.strip():
         return ""
@@ -206,9 +223,11 @@ def retrieve_for_question(
         return True
 
     try:
-        res = deep_search(question, vault, space_dir, limit=6)
+        res = deep_search(question, vault, space_dir, limit=6, meaning_seconds=MEANING_SECONDS_WHILE_WAITING)
     except Exception as exc:
         raise SourceSearchError(_search_failure_reason(exc)) from exc
+    if method is not None:
+        method.update(res.get("method") or {})
     if res["direct_hits"]:
         _add("RETRIEVED SOURCE PASSAGES FOR THIS QUESTION (verbatim, cite as [id p.N]):")
         for h in res["direct_hits"]:

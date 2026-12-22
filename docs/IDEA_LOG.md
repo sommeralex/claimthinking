@@ -1426,3 +1426,56 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Old documents stay as they are.** Reading them again would move paragraph numbers and could break quotes that were checked against the old text.
   - **A sleeping computer looks like a hanging program.** Two browser checks seemed stuck; the power log showed idle sleep. Long checks now run under `caffeinate -i`.
 - **Status / Linked Files:** CT-B61, CT-B60 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{pdf_layout.py,dms.py,corpus.py,server.py,sessions.py,uploads.py}`, `src/claimthinking/viz/ui/{app.js,styles.css}`, `tests/{test_pdf_layout.py,test_assistant_sources.py}`.
+
+---
+
+## 2026-12-22 — The example project is guarded in both directions, and checks bring their own server (CT-B53, CT-B49)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `privacy`, `example-project`, `verify-ui`, `parallel-sessions`, `mobile`
+- **User Prompt / Core Idea:** Take on the work packages an agent can finish alone. Chosen by impact and by needing no owner decision: first the P1 rows on private uploads (CT-B53) and on checks that test the wrong server (CT-B49), because every later check depends on them.
+- **Synthesis / Architectural Implication:**
+  - **A second way out nobody had listed.** `claimthinking init --with-demo` copied the example folder as it was, with uploads, chats and indices. A rule in a skill file did not stop agents from copying it either; now there is one function that copies it, and the script, the CLI and the browser checks use it.
+  - **Confirm, not forbid** (informed choice, AGENTS.md section 2.4): an upload into the example is possible after a clear question. The server refuses without the answer, so a page opened before a restart cannot skip it; the browser sends "confirmed" only when it really asked.
+  - **Any program folder counts, not only the running one.** With several worktrees, the app of one can open the example of another.
+  - **A check that starts its own server can be split.** One run used to be one long chain on one server; 17 independent parts now run side by side. Splitting showed one check that silently relied on a node an earlier check had selected.
+  - **Found on the way:** at 390 px, *Collect & Read* and *Hypotheses* were wider than the screen. Labels for screen readers inside wide tables were positioned against the page instead of the table's scroll box. No check looked at these views on a phone.
+- **Status / Linked Files:** CT-B53, CT-B49 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{example_project.py,cli.py,server.py}`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `scripts/demo_vault_copy.py`, `.claude/skills/verify-ui/`, `tests/test_example_project.py`.
+
+---
+
+## 2026-12-22 — "Nothing found" has to be possible: search by meaning, and small words stop counting (CT-B60)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `search`, `local-ai`, `embeddings`, `measured`, `honest-counting`, `privacy`
+- **User Prompt / Core Idea:** Take on the work packages an agent can finish alone. CT-B60 is named in the tracker as the biggest lever for working offline with AI.
+- **Synthesis / Architectural Implication:**
+  - **The evidence threshold did nothing.** Before the change, "What is the capital of France?" returned eight passages with a best score of 0.72 on the exoplanet project, more than most real questions. A word-counting vector gives every text some similarity, and "what is the of" counted as words of the question.
+  - **The existing model adapter had never worked on a real page.** It failed for every text longer than 128 tokens, and its only live check was the word "test". A check with a toy input proves the connection, not the feature.
+  - **Cut the page, do not truncate it.** The model reads about 400 characters, so a vector for a page would have described its first lines. A short rest at the end of a page is widened backwards: a passage of a few words was "found" for a question about furniture.
+  - **Two halves that do not need each other.** Words are always complete, also without AI. Vectors are kept while Ollama is off. Before, a change of embedder would have indexed everything again, inside a write lock.
+  - **One supported model.** The limit between "found" and "not found" is a measurement for one model, not a constant. Another model needs its own measurement first.
+  - **Rejected:** falling back to words without a word about it; asking an Ollama on another computer (its texts may be private); loading a large chat model for every search (left open as the second look).
+  - **Limits, honestly:** two of twelve fitting questions were still missed ("Wie viel Geld wurde gespart?"), and two of 24 unrelated searches still had a hit ("Mietpreisbremse Berlin" in the business project).
+- **Status / Linked Files:** CT-B60 `in_progress` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{meaning.py,search.py,corpus.py,server.py,cli.py,mcp_server.py,thematic.py,digests.py}`, `src/claimthinking/viz/ui/{app.js,index.html}`, `tests/{test_search_by_meaning.py,demo_vault.py}`.
+
+---
+
+## 2026-12-22 — Open questions: the evidence itself says where a hypothesis is missing (CT-B40)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `hypotheses`, `literature-based-discovery`, `deterministic`, `no-ai`, `combine`
+- **User Prompt / Core Idea:** Go on with the next package. CT-B40 answers the owner's hypothesis of 2026-12-06: researchers most need to work with their knowledge so that new hypotheses can be derived from it.
+- **Synthesis / Architectural Implication:**
+  - **The plan would have shown an empty list.** It built triangles over concepts, but no part of the app creates a concept file. The rule now uses what every project has: quotes that were found word for word.
+  - **Phrases, not words.** On the demo projects, single shared words were mostly noise ("sigma", "percent", "reveals"); two topic words side by side ("transit depth", "vendor selection") were not. Long capitalized words cover German compound nouns.
+  - **Say what is already answered.** H-001 has quotes on both sides, but so does H-101, and there H-103 already accounts for them. Without that check the list would ask questions the researcher has solved. Answered questions stay visible with the reason, so the rule can be followed.
+  - **Finding and wording are separate.** The finder only hands its basis to Combine, which already checks AI proposals and records decisions. There is no second way for an AI text to become a hypothesis.
+  - **Setting aside belongs to the evidence, not to the title.** The id of a question follows from its quotes, so new evidence brings it back.
+  - **A flaky check was a wrong check.** One of 18 browser parts failed on a page nobody had touched. Its screenshot showed the page of another part: both had drawn the same random debugging port, so one had tested the other's browser (a fault of CT-B49, which made the parts run side by side). It could as well have passed for the wrong page. Chrome now picks the port itself and the script reads it from its own profile.
+  - **Neutral cards.** Violet marks AI proposals; these questions come from code.
+  - **Rejected:** ranking by a score (there is no measurement to base one on); showing a phrase that occurs in more than six quotes (it is the topic of the project; it is named, not offered).
+- **Status / Linked Files:** CT-B40 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{open_questions.py,server.py}`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `tests/test_open_questions.py`, `.claude/skills/verify-ui/scripts/{check_ui.mjs,run_all.mjs}`.

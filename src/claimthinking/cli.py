@@ -6,7 +6,6 @@ import argparse
 import ipaddress
 import json
 import os
-import shutil
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -15,17 +14,17 @@ from typing import List, Optional
 from .benchmark import generate_frontier_benchmark_prompt, list_ollama_models, run_live_ollama_benchmark
 from .collab import check_access_mode_policy, detect_runtime_environment, load_agent_audit, record_agent_event
 from .dms import build_dms_manifest, ingest_document_to_vault, parse_tlp
+from .example_project import UPLOAD_CONFIRM_MESSAGE, copy_example_project, is_example_project
 from .graph import load_vault
 from .linter import lint_vault
 from .mcp_server import run_stdio_server
 from .models import TLPLevel
 from .radar import evaluate_potential_radar
-from .search import SearchIndex
+from .corpus import open_index
 from .server import build_workspace_payload, serve_vault
 from .viz.exporter import render_standalone_html
 
 
-REPO_EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 LOOPBACK_NAMES = {"localhost"}
 ALLOW_NETWORK_ENV = "CLAIMTHINKING_ALLOW_NETWORK"
 
@@ -61,14 +60,6 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
-def _is_inside(path: Path, parent: Path) -> bool:
-    try:
-        path.resolve().relative_to(parent.resolve())
-        return True
-    except ValueError:
-        return False
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="claimthinking",
@@ -99,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ingest.add_argument("--authors", nargs="+", default=["Unknown"])
     p_ingest.add_argument("--year", type=int, default=2026)
     p_ingest.add_argument("--tlp", default="TLP:CLEAR")
+    p_ingest.add_argument(
+        "--into-example",
+        action="store_true",
+        help="Confirm that the file may be stored in the example project inside the program folder",
+    )
 
     p_search = sub.add_parser("search", help="Run evidence-backed dual-track search")
     p_search.add_argument("query")
@@ -143,14 +139,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "init":
         target: Path = args.target
         if args.with_demo:
-            demo = Path(__file__).resolve().parents[2] / "examples" / "exoplanet_vault"
-            shutil.copytree(demo, target, dirs_exist_ok=True)
+            try:
+                copy_example_project(target)
+            except FileNotFoundError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
         else:
             _create_vault_skeleton(target)
         print(json.dumps({"initialized": str(target)}))
         return 0
 
     if args.command == "ingest":
+        if is_example_project(args.vault) and not args.into_example:
+            print(f"{UPLOAD_CONFIRM_MESSAGE} To confirm, add --into-example.", file=sys.stderr)
+            return 2
         doc = ingest_document_to_vault(
             vault_dir=args.vault,
             citation_key=args.id,
@@ -165,7 +167,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "search":
         vault = load_vault(args.vault)
-        idx = SearchIndex(args.vault / ".claimthinking" / "index.sqlite")
+        idx = open_index(args.vault)
         idx.sync(list(vault.papers.values()), list(vault.claims.values()))
         res = idx.search(args.query, include_candidates=args.include_candidates, maxims=vault.maxims)
         print(json.dumps({
@@ -175,6 +177,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             "evidenced_hits": [asdict(h) for h in res.evidenced_hits],
             "unverified_hits": [asdict(h) for h in res.unverified_hits],
             "synthesis": res.synthesis,
+            "method": res.method,
         }, indent=2))
         return 0
 
@@ -240,7 +243,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not vault.exists() or not any(vault.iterdir()):
             _create_vault_skeleton(vault)
             print(f"Created a new, empty research folder: {vault}", file=sys.stderr)
-        if _is_inside(vault, REPO_EXAMPLES):
+        if is_example_project(vault):
             print(
                 f"Note: {vault} is an example project inside the program folder. Documents you upload "
                 "here end up in the Git working tree; never commit them. Start without --vault to "

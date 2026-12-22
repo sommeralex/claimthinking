@@ -1,5 +1,5 @@
 // Headless UI check for the Claimthinking Web Visualization Studio.
-// Usage: node check_ui.mjs <base-url> <out-dir>
+// Usage: node check_ui.mjs <out-dir>  (own server, see own_server.mjs; or: <base-url> <out-dir>)
 // Visits every nav view in light and dark theme, opens the Copilot drawer, and reports
 // console errors, uncaught exceptions, HTTP >= 400 responses and horizontal overflow.
 // Exit code 1 if anything was found. Needs Node >= 22 (global WebSocket) and Chrome/Chromium.
@@ -7,12 +7,11 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { connectToChrome, serverFromArgs, startApp } from "./own_server.mjs";
 
-const [BASE, OUT] = process.argv.slice(2);
-if (!BASE || !OUT) {
-  console.error("usage: node check_ui.mjs <base-url> <out-dir>");
-  process.exit(2);
-}
+const { base: BASE, out: OUT, ownsServer, only, part } = await serverFromArgs("check_ui.mjs", {
+  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "questions", "check"], // the blocks `if (part(...))` below
+});
 mkdirSync(OUT, { recursive: true });
 
 function findChrome() {
@@ -38,23 +37,14 @@ if (!chrome) {
   console.error("No Chrome/Chromium found. Set CHROME=/path/to/chrome.");
   process.exit(2);
 }
-const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(OUT, "profile-"));
 const proc = spawn(chrome, [
   "--headless=new", "--disable-gpu", "--disable-renderer-backgrounding",
   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling",
-  `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let ws;
-for (let i = 0; i < 60 && !ws; i++) {
-  try {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const page = list.find((t) => t.type === "page");
-    if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
-  } catch {}
-  if (!ws) await sleep(250);
-}
+const ws = await connectToChrome(profile);
 if (!ws) {
   console.error("Could not connect to Chrome DevTools.");
   proc.kill();
@@ -142,7 +132,21 @@ eventHooks.push((m) => {
 const views = (await evaluate(`[...document.querySelectorAll("section.view[id^='view-']")].map((s) => s.id.slice(5))`)) || []; // every view, also those only reachable from the Tools menu
 if (!views.length) problems.push("[load] no views (section.view) found");
 
-for (const theme of ["light", "dark"]) {
+const expect = async (label, expr) => {
+  const ok = await evaluate(expr);
+  if (!ok) problems.push(`[interaction] ${label}`);
+};
+const expectEventually = async (label, expr) => {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if (await evaluate(expr)) return;
+    await sleep(150);
+  }
+  problems.push(`[interaction] ${label}`);
+};
+const wordCounts = {};
+const WORD_BUDGET = 150; // words above the fold, see "Information density" below
+
+for (const theme of ["light", "dark"].filter((t) => part(`views-${t}`))) {
   await evaluate(`document.querySelector('#themeChoice [data-theme-choice="${theme}"]').click()`);
   await sleep(400);
   for (const view of views) {
@@ -167,13 +171,19 @@ for (const theme of ["light", "dark"]) {
   await sleep(300);
 }
 
+// Every part below starts as after the walk through the views: dark theme, 1440 x 900. The blocks are
+// not indented, so that the history of the checks inside them stays readable.
+await evaluate(`document.querySelector('#themeChoice [data-theme-choice="dark"]').click()`);
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await sleep(400);
+
+if (part("home")) {
 // Information density (CLAUDE.md §4.1, CT-B18): count the words a first-time researcher sees on the
 // first screen (1440 x 900, scrolled to the top, closed accordions and graph labels not counted).
 // Budget: 150 words. Adults read English non-fiction silently at about 238 words per minute
 // (Brysbaert 2019, J. Memory and Language 109, meta-analysis), so 150 words take about 40 seconds:
 // the most a first screen may ask before the researcher can act. Views not reworked yet carry a
 // higher cap that may only go down (they are listed as open work in CT-B18); never raise a cap.
-const WORD_BUDGET = 150;
 const WORD_CAPS_NOT_REWORKED = { linter: 190, settings: 240 };
 const countVisibleWords = `(() => {
   const root = document.querySelector(".view.active"); if (!root) return -1;
@@ -192,7 +202,6 @@ const countVisibleWords = `(() => {
   return n;
 })()`;
 await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-const wordCounts = {};
 for (const view of views) {
   where = `density/${view}`;
   await evaluate(`location.hash = "#${view}"`);
@@ -233,17 +242,6 @@ await evaluate(`window.scrollTo(0, 0)`);
 
 // Interaction checks (CLAUDE.md §4.6-4.7): graph nodes are clickable and sync with the cards,
 // hypotheses open as smart cards, terms open explanations, the reader numbers paragraphs.
-const expect = async (label, expr) => {
-  const ok = await evaluate(expr);
-  if (!ok) problems.push(`[interaction] ${label}`);
-};
-const expectEventually = async (label, expr) => {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if (await evaluate(expr)) return;
-    await sleep(150);
-  }
-  problems.push(`[interaction] ${label}`);
-};
 where = "interaction/home-animation";
 await evaluate('location.hash = "#home"; document.documentElement.dataset.theme = "light"');
 await sleep(600);
@@ -446,6 +444,9 @@ await sleep(300);
 await expect("capability and Claimthinking stay in place while the other tools scroll", `(() => { const sc = document.getElementById("homeComparisonTable").parentElement; const box = sc.getBoundingClientRect(); const a = document.querySelector("#homeComparisonTable thead .usp-stick-1").getBoundingClientRect(); const b = document.querySelector("#homeComparisonTable thead .usp-stick-2").getBoundingClientRect(); return sc.scrollLeft > 0 && Math.abs(a.left - box.left) < 2 && Math.abs(b.left - a.right) < 2; })()`);
 await shot("interaction-comparison-scrolled");
 await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = ""; sc.scrollLeft = 0; sc.dispatchEvent(new Event("scroll")); })()`);
+}
+
+if (part("map")) {
 where = "interaction/consequence";
 await evaluate(`location.hash = "#ach"`);
 await sleep(800);
@@ -632,7 +633,14 @@ await sleep(300);
 await expect("an app without a version check is named as older, with the terminal command instead of a button", `!document.getElementById("appUpdateBanner").classList.contains("hidden") && document.getElementById("appRestartBtn").classList.contains("hidden") && document.getElementById("appRestartHelp").open`);
 await evaluate(`(() => { window.fetch = window.__realFetch; document.getElementById("appUpdateCloseBtn").click(); })()`);
 await expect("the banner can be hidden", `document.getElementById("appUpdateBanner").classList.contains("hidden")`);
+}
+
+if (part("notes")) {
 where = "interaction/image-notes";
+await evaluate(`location.hash = "#constellation"`);
+await sleep(1200);
+await evaluate(`(() => { const g = [...document.querySelectorAll("#constellationSvg .graph-node")].find((x) => x.dataset.nodeId === "s42_lightcurve"); g.focus(); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+await sleep(400);
 await evaluate(`document.querySelector("#inspectorContent [data-open-doc]").click()`);
 await sleep(1500);
 await expect("an image document opens as an image with its note boxes", `(() => { const img = document.querySelector("#modalBody .image-stage img"); return !!img && img.complete && img.naturalWidth > 0 && document.querySelectorAll("#modalBody .note-box").length >= 1; })()`);
@@ -755,6 +763,9 @@ await sleep(1500);
 await overflowCheck();
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 
+}
+
+if (part("work")) {
 // 2 Hypotheses (CT-B18): one scannable row per hypothesis, details only in the smart card.
 where = "interaction/hypothesis-list";
 await evaluate(`location.hash = "#ach"`);
@@ -830,6 +841,36 @@ for (let i = 0; i < 40; i++) {
 await send("Fetch.disable");
 await expect("Try again adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent) && /1 document added/.test(document.getElementById("uploadResultBox").textContent)`);
 await shot("interaction-upload-retried");
+
+// Search by meaning (CT-B60): the page always says how it searched. Checks run without a model, so the
+// first answer is by words only, with the reason; a later one is made to look like a search by meaning.
+where = "interaction/search-method";
+const searchFor = (q) => evaluate(`(() => { document.getElementById("searchQueryInput").value = ${JSON.stringify(q)}; document.querySelector("#evidenceSearchForm button[type=submit]").click(); })()`);
+const methodLine = `((document.querySelector("#searchResultsContainer .search-method") || {}).textContent || "")`;
+await searchFor("photocenter centroid");
+await sleep(60);
+await expect("the search button shows that it works", `document.querySelector("#evidenceSearchForm button[type=submit]").getAttribute("aria-busy") === "true"`);
+await expectEventually("a search by words only says so and why", `/by words only.*switched off/.test(${methodLine}) && /kim2025/.test(document.getElementById("searchResultsContainer").textContent)`);
+await evaluate(`document.getElementById("evidenceSearchForm").scrollIntoView({ block: "center" })`);
+await shot("interaction-search-words");
+await sleep(700);
+await searchFor("What is the capital of France?");
+await expectEventually("an unrelated question finds nothing", `document.querySelectorAll("#searchResultsContainer .mini-link-item").length === 0 && /Nothing found/.test(document.getElementById("searchResultsContainer").textContent)`);
+await sleep(700);
+await evaluate(`(() => { window.__searchFetch = window.fetch; window.fetch = async (u, o) => {
+  if (!String(u).includes("/api/search")) return window.__searchFetch(u, o);
+  const data = await (await window.__searchFetch(u, o)).json();
+  data.search.method = { by_meaning: true, model: "canned-model", ready: 12, total: 40, note: "" };
+  return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+}; })()`);
+await searchFor("photocenter centroid");
+await expectEventually("a search by meaning names the model, the place and what is not ready yet", `/by meaning and by words, with canned-model on this computer.*12 of 40/.test(${methodLine})`);
+await sleep(700);
+await evaluate(`window.fetch = (u, o) => String(u).includes("/api/search") ? Promise.reject(new Error("no answer")) : window.__searchFetch(u, o)`);
+await searchFor("photocenter centroid");
+await expectEventually("a failed search says so where the user looks", `/did not work: no answer/.test(document.getElementById("searchResultsContainer").textContent)`);
+await evaluate(`window.fetch = window.__searchFetch`);
+await sleep(700);
 
 // Every control that waits for an answer shows it (CLAUDE.md §4.9). The answers are held back for
 // 1.5 s; nothing here asks the local AI to generate text or load a model (only status pings).
@@ -989,6 +1030,51 @@ await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
 await sleep(200);
 await expect("no control is left busy after combining", `!document.querySelector(".is-busy")`);
 
+}
+
+if (part("questions")) { // CT-B40: from an open question to a hypothesis of one's own
+where = "interaction/open-questions";
+await evaluate(`location.hash = "#ach"`);
+await sleep(900);
+const questions = (sel) => `[...document.querySelectorAll("#openQuestionsBox ${sel}")]`;
+await evaluate(`document.querySelector('[data-subpanel="ach-questions"]').click()`);
+await sleep(1200);
+await expect("the tab lists open questions, each with quotes and their page", `${questions(".question-list > .question-card")}.length >= 3 && ${questions(".question-list > .question-card")}.every((c) => c.querySelector(".question-quote") && / p\\.\\d/.test(c.querySelector("[data-question-claim]").textContent))`);
+await expect("a disagreement shows a quote from each side without a click", `(() => { const c = ${questions(".question-card")}.find((x) => /for and against/.test(x.textContent)); const rows = c.querySelectorAll(":scope > .question-quotes > li"); return rows.length === 2 && !rows[0].querySelector(".badge-warn") && !!rows[1].querySelector(".badge-warn"); })()`);
+await expect("what a hypothesis already answers is named with the reason", `/H-002 is supported by both/.test(document.getElementById("openQuestionsBox").textContent)`);
+await expect("the page says that it compares wording only", `/compares wording, not meaning/.test(document.getElementById("openQuestionsBox").textContent)`);
+await overflowCheck();
+await shot("interaction-open-questions");
+await evaluate(`${questions("[data-question-claim]")}[0].click()`);
+await sleep(900);
+await expect("the source opens the quote marked on its page", `!!document.querySelector("#modalBody .quote-box mark")`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+if (ownsServer) { // these steps save: only on the check's own copy
+  const before = await evaluate(`${questions("> .question-list > .question-card")}.length`);
+  await expect("there are questions to work with", `${before} > 1`);
+  await evaluate(`${questions("[data-question-aside]")}[0].click()`);
+  await sleep(1200);
+  await expect("a question can be set aside", `${questions("> .question-list > .question-card")}.length === ${before} - 1 && /1 set aside/.test(document.getElementById("openQuestionsBox").textContent)`);
+  await evaluate(`${questions("[data-question-back]")}[0].click()`);
+  await sleep(1200);
+  await expect("and be brought back", `${questions("> .question-list > .question-card")}.length === ${before}`);
+  await evaluate(`${questions(".question-card")}.find((x) => /transit depth.*not connected/.test(x.querySelector("strong").textContent)).querySelector("[data-question-use]").click()`);
+  await sleep(500);
+  await expect("its quotes are chosen and the question is written down", `(() => { const on = [...document.querySelectorAll("#combineForm input:checked")].map((i) => i.value).join(); return on === "C-002,C-005,C-009" && /transit depth/.test(document.getElementById("combineIdea").value); })()`);
+  await shot("interaction-open-question-combine");
+  await evaluate(`document.getElementById("combineOwnBtn").click()`);
+  await sleep(500);
+  await evaluate(`(() => { const set = (id, v) => { document.getElementById(id).value = v; }; set("hypEditTitle", "Two stars of the same colour"); set("hypEditStatement", "The dips come from two blended stars of equal colour."); set("hypEditFalsification", "Spectra show two different temperatures."); document.getElementById("hypEditSaveBtn").click(); })()`);
+  await sleep(2500);
+  await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.querySelector('[data-subpanel="ach-questions"]').click()`);
+  await sleep(1200);
+  await expect("once a hypothesis is written from it, the question is no longer open", `${questions("> .question-list > .question-card")}.length === ${before} - 1 && !${questions("> .question-list > .question-card")}.some((x) => /transit depth.*not connected/.test(x.textContent))`);
+}
+await expect("no control is left busy after the open questions", `!document.querySelector(".is-busy")`);
+
+}
+
+if (part("check")) {
 where = "interaction/check-plots";
 await evaluate(`location.hash = "#linter"`);
 await sleep(900);
@@ -1154,10 +1240,59 @@ for (const width of [1280, 1440, 1920]) {
   await shot(`layout-${width}`);
 }
 
+// The example project inside a program folder (CT-B53): the page says so, and a file is added only
+// after a real answer. Needs an own second app, so it is left out for a server started elsewhere.
+if (ownsServer) {
+  where = "interaction/example-project";
+  await expect("an own folder shows no example-project note", `document.getElementById("exampleProjectBanner").classList.contains("hidden")`);
+  const example = await startApp({ asExample: true });
+  let answer = false;
+  const asked = [];
+  eventHooks.push((m) => {
+    if (m.method !== "Page.javascriptDialogOpening") return;
+    asked.push(m.params.message);
+    send("Page.handleJavaScriptDialog", { accept: answer });
+  });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${example.base}#dms` });
+  await sleep(3000);
+  await evaluate(`localStorage.setItem("ct-ai-autowake", "0")`);
+  await expect("the page says that this is the example project", `document.getElementById("exampleProjectBanner").checkVisibility() && /example project/.test(document.getElementById("exampleProjectBanner").textContent)`);
+  await overflowCheck();
+  await shot("interaction-example-banner");
+  const addFile = `(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(["My unpublished idea."], "private-idea.txt", { type: "text/plain" }));
+    const input = document.getElementById("multiFileInput");
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+  })()`;
+  await evaluate(`document.getElementById("exampleProjectCloseBtn").click()`);
+  await evaluate(addFile);
+  await sleep(1200);
+  if (asked.length !== 1 || !/published by mistake/.test(asked[0])) problems.push(`[${where}] adding a file must ask once and name the risk, got ${JSON.stringify(asked)}`);
+  await expect("answering No adds nothing, says so, and shows the way out", `/Not added/.test(document.querySelector("#uploadProgressList .up-row").textContent) && document.getElementById("exampleProjectBanner").checkVisibility() && document.getElementById("exampleProjectHelp").open`);
+  const papers = async () => (await (await fetch(`${example.base}api/workspace`)).json()).papers.map((p) => p.id);
+  if ((await papers()).includes("private-idea")) problems.push(`[${where}] the file was stored although the answer was No`);
+  await shot("interaction-example-refused");
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(400);
+  await evaluate(`window.scrollTo(0, 0)`);
+  await overflowCheck();
+  await shot("interaction-example-390");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  answer = true;
+  await evaluate(addFile);
+  await sleep(3000);
+  await expect("answering Yes adds the file", `/Added/.test(document.querySelector("#uploadProgressList .up-row .up-state").textContent)`);
+  if (asked.length !== 2) problems.push(`[${where}] every new upload must ask again, asked ${asked.length} times`);
+}
+}
+
 ws.close();
 proc.kill();
-console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
-console.log(`Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check/method-map interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
+if (Object.keys(wordCounts).length) console.log(`Visible words above the fold at 1440x900 (budget ${WORD_BUDGET}): ${Object.entries(wordCounts).map(([v, n]) => `${v} ${n}`).join(", ")}`);
+console.log(only ? `Checked part "${only}". Screenshots: ${OUT}` : `Checked ${views.length} views x 2 themes + Copilot drawer + graph/card/glossary/reader/upload/check/method-map interactions + layout at 1280/1440/1920. Screenshots: ${OUT}`);
 if (problems.length) {
   console.log(`PROBLEMS (${problems.length}):\n` + problems.join("\n"));
   process.exit(1);

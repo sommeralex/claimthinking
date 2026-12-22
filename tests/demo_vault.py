@@ -5,7 +5,12 @@ chat sessions, indices (.claimthinking/) and documents a researcher uploaded the
 run on the committed demo only, so these are left out of every test copy.
 """
 
+import os
 from pathlib import Path
+
+# Tests give the same result with and without Ollama on the computer that runs them (CT-B60). Tests of
+# search by meaning pass their own model. Import this module in every test that searches.
+os.environ["CLAIMTHINKING_SEARCH_AI"] = "off"
 
 # Fictional documents written for the demo. Add a new one here only on purpose.
 KNOWN_DEMO_PAPERS = {

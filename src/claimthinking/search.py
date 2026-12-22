@@ -1,8 +1,9 @@
-"""Rebuildable hybrid search index (SQLite FTS5 + pluggable local embeddings).
+"""Rebuildable search index: by words (SQLite FTS5) and by meaning (a model on this computer).
 
 Adheres strictly to three rules from the research guide:
 1. Plain-text vault files are truth; the SQLite index is completely disposable and rebuildable.
-2. Every embedding vector stores the exact embedding model identifier that produced it.
+2. Every embedding vector stores the exact embedding model identifier that produced it. The word
+   index never needs a model, so searching works offline without any AI (see `meaning.py`).
 3. Evidence-backed search separates verified quotes from synthesis and refuses to guess
    when all scores fall below threshold ("Nothing found above the evidence threshold.").
 """
@@ -12,23 +13,20 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import operator
 import re
 import sqlite3
+import time
+import unicodedata
 import zlib
 from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .ollama_http import ollama_request
+from .meaning import MeaningModel, MeaningUnavailable, split_passages
 from .models import ApprovalStatus, Claim, PaperDocument, VerificationStatus
 from .utils import normalize_for_quote_match
-
-try:
-    import requests  # type: ignore
-except ImportError:  # pragma: no cover
-    requests = None
-
 
 DEFAULT_THRESHOLD = 0.08
 
@@ -64,10 +62,13 @@ class EvidenceSearchResponse:
     unverified_hits: List[SearchHit]
     synthesis: str
     maxims_applied: List[str] = field(default_factory=list)
+    # How this search worked, shown next to the results: {"by_meaning", "model", "ready", "total", "note"}.
+    method: Dict[str, Any] = field(default_factory=dict)
 
 
 class LocalHashEmbedder:
-    """Deterministic zero-dependency character/token trigram embedder fallback."""
+    """Counts words and word parts. Only for related-document links, never for search: it does not
+    know meaning, and it gives every text some similarity (CT-B60)."""
 
     # v2: CRC32 instead of Python's per-process salted hash(); v1 vectors were not comparable
     # across server restarts, which silently broke any persisted index.
@@ -87,42 +88,24 @@ class LocalHashEmbedder:
         return [v / norm for v in vec]
 
 
-class OllamaEmbedder:
-    """Local Ollama embedding adapter (e.g., paraphrase-multilingual)."""
-
-    def __init__(self, model: str = "paraphrase-multilingual:latest", base_url: str = "http://localhost:11434"):
-        self.model_name = f"ollama:{model}"
-        self._raw_model = model
-        self.base_url = base_url.rstrip("/")
-
-    def embed(self, text: str) -> List[float]:
-        if requests is None:
-            raise RuntimeError("requests package required for OllamaEmbedder.")
-        resp = ollama_request(
-            requests, "POST", self.base_url, "/api/embeddings",
-            json={"model": self._raw_model, "prompt": text},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        vec = data.get("embedding") or []
-        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-        return [float(v) / norm for v in vec]
-
-
 def cosine_similarity(a, b) -> float:
     """Compute cosine similarity between two equal-length normalized vectors."""
     if not a or not b or len(a) != len(b):
         return 0.0
-    return sum(x * y for x, y in zip(a, b))
+    return sum(map(operator.mul, a, b))
 
 
 class SearchIndex:
-    """Rebuildable SQLite FTS5 + embedding index over vault papers and approved claims."""
+    """Rebuildable index over vault papers and claims: words always, meaning when a model is given.
 
-    def __init__(self, db_path: Path, embedder: Optional[Any] = None):
+    The two halves are independent. Without the model the word index stays complete, and vectors
+    already computed are kept for the next time the model is there.
+    """
+
+    def __init__(self, db_path: Path, meaning: Optional[MeaningModel] = None, meaning_note: str = ""):
         self.db_path = Path(db_path)
-        self.embedder = embedder or LocalHashEmbedder()
+        self.meaning = meaning
+        self.meaning_note = meaning_note  # why there is no model, for the researcher
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
@@ -135,7 +118,7 @@ class SearchIndex:
         conn.row_factory = sqlite3.Row
         return conn
 
-    SCHEMA_VERSION = "2"
+    SCHEMA_VERSION = "3"
 
     _SCHEMA = (
         """
@@ -165,9 +148,11 @@ class SearchIndex:
         """,
         """
         CREATE TABLE IF NOT EXISTS embeddings (
-            chunk_id TEXT PRIMARY KEY,
+            chunk_id TEXT NOT NULL,
+            part INTEGER NOT NULL,
             embedding_model TEXT NOT NULL,
-            vector_blob BLOB NOT NULL
+            vector_blob BLOB NOT NULL,
+            PRIMARY KEY (chunk_id, part)
         )
         """,
         """
@@ -237,8 +222,12 @@ class SearchIndex:
         claims: List[Claim],
         progress: Optional[Callable[[int, int, str], None]] = None,
         should_cancel: Optional[Callable[[], bool]] = None,
+        meaning_seconds: Optional[float] = None,
     ) -> Dict[str, int]:
         """Bring the index in line with the vault, re-indexing only documents that changed.
+
+        The word index is always completed. Preparing passages for search by meaning takes longer;
+        `meaning_seconds` limits it for a waiting researcher (None: until it is done).
 
         Re-indexing every page on every query does not scale past a few hundred papers; a
         fingerprint per paper / claim makes unchanged documents free. Commits every 25 documents
@@ -253,7 +242,6 @@ class SearchIndex:
             wanted[f"paper_page:{p.id}"] = ("paper_page", p, self._paper_fingerprint(p))
         for c in claims:
             wanted[f"claim:{c.id}"] = ("claim", c, self._claim_fingerprint(c))
-        fp_suffix = f"|{self.embedder.model_name}"
 
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -264,7 +252,7 @@ class SearchIndex:
                 conn.execute("DELETE FROM doc_fingerprints WHERE doc_key = ?", (key,))
                 stats["removed"] += 1
 
-            todo = [(k, v) for k, v in wanted.items() if existing.get(k) != v[2] + fp_suffix]
+            todo = [(k, v) for k, v in wanted.items() if existing.get(k) != v[2]]
             stats["unchanged"] = len(wanted) - len(todo)
             total = len(todo)
             for n, (key, (doc_type, obj, fp)) in enumerate(todo, start=1):
@@ -274,7 +262,7 @@ class SearchIndex:
                 if not conn.in_transaction:  # a new batch starts: another sync may have written meanwhile
                     conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute("SELECT fingerprint FROM doc_fingerprints WHERE doc_key = ?", (key,)).fetchone()
-                if row is not None and row["fingerprint"] == fp + fp_suffix:
+                if row is not None and row["fingerprint"] == fp:
                     stats["unchanged"] += 1
                     continue
                 self._delete_doc(conn, doc_type, obj.id)
@@ -285,7 +273,7 @@ class SearchIndex:
                     stats["claims"] += 1
                 conn.execute(
                     "INSERT OR REPLACE INTO doc_fingerprints (doc_key, fingerprint) VALUES (?, ?)",
-                    (key, fp + fp_suffix),
+                    (key, fp),
                 )
                 stats["added" if row is None else "updated"] += 1
                 if n % 25 == 0:
@@ -293,7 +281,74 @@ class SearchIndex:
                 if progress:
                     progress(n, total, obj.id)
             conn.commit()
+        if not stats["cancelled"]:
+            stats["cancelled"] = self._prepare_meaning(progress, should_cancel, meaning_seconds)
         return stats
+
+    def _prepare_meaning(
+        self,
+        progress: Optional[Callable[[int, int, str], None]],
+        should_cancel: Optional[Callable[[], bool]],
+        seconds: Optional[float],
+    ) -> int:
+        """Compute the missing vectors, in small steps that survive a stop. Returns 1 if cancelled.
+
+        The model is asked outside any write transaction, so a slow model never locks the index.
+        """
+        if self.meaning is None:
+            return 0
+        name = self.meaning.model_name
+        started = time.monotonic()
+        with self._connect() as conn:
+            conn.execute("DELETE FROM embeddings WHERE embedding_model != ?", (name,))
+            missing = [r["chunk_id"] for r in conn.execute(
+                "SELECT chunk_id FROM chunks WHERE chunk_id NOT IN (SELECT chunk_id FROM embeddings) ORDER BY rowid"
+            )]
+        step = 8
+        for start in range(0, len(missing), step):
+            if should_cancel and should_cancel():
+                return 1
+            if seconds is not None and time.monotonic() - started > seconds:
+                return 0
+            ids = missing[start : start + step]
+            with self._connect() as conn:
+                rows = conn.execute(f"SELECT * FROM chunks WHERE chunk_id IN ({','.join('?' * len(ids))})", ids).fetchall()
+            passages = [(r["chunk_id"], r["text"], part, text) for r in rows for part, text in enumerate(_passages(r))]
+            try:
+                vectors = self.meaning.embed_many([p[3] for p in passages])
+            except MeaningUnavailable as exc:
+                self.meaning, self.meaning_note = None, str(exc)
+                return 0
+            with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                # Another sync may have changed or removed a page while the model was working.
+                now = {r["chunk_id"]: r["text"] for r in conn.execute(
+                    f"SELECT chunk_id, text FROM chunks WHERE chunk_id IN ({','.join('?' * len(ids))})", ids)}
+                conn.executemany(
+                    "INSERT OR REPLACE INTO embeddings (chunk_id, part, embedding_model, vector_blob) VALUES (?, ?, ?, ?)",
+                    [(cid, part, name, array("f", vec).tobytes())
+                     for (cid, text, part, _), vec in zip(passages, vectors) if now.get(cid) == text],
+                )
+            if progress:
+                progress(min(start + step, len(missing)), len(missing), "pages for search by meaning")
+        return 0
+
+    def method(self) -> Dict[str, Any]:
+        """How a search works right now, for the page: by meaning and words, or by words only and why."""
+        with self._connect() as conn:
+            total = int(conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
+            ready = 0
+            if self.meaning is not None:
+                ready = int(conn.execute(
+                    "SELECT COUNT(DISTINCT chunk_id) FROM embeddings WHERE embedding_model = ?", (self.meaning.model_name,)
+                ).fetchone()[0])
+        return {
+            "by_meaning": ready > 0,
+            "model": self.meaning.label if self.meaning is not None else "",
+            "ready": ready,
+            "total": total,
+            "note": self.meaning_note if self.meaning is None else "",
+        }
 
     def _index_paper(self, conn: sqlite3.Connection, p: PaperDocument) -> int:
         count = 0
@@ -391,11 +446,6 @@ class SearchIndex:
             "INSERT INTO chunks_fts (chunk_id, text, quote, citation_key) VALUES (?, ?, ?, ?)",
             (chunk_id, text, quote, citation_key),
         )
-        vec = self.embedder.embed(text)
-        conn.execute(
-            "INSERT INTO embeddings (chunk_id, embedding_model, vector_blob) VALUES (?, ?, ?)",
-            (chunk_id, self.embedder.model_name, array("f", vec).tobytes()),
-        )
 
     def search(
         self,
@@ -405,7 +455,11 @@ class SearchIndex:
         include_candidates: bool = False,
         maxims: Optional[List[str]] = None,
     ) -> EvidenceSearchResponse:
-        """Execute dual-track FTS5 + vector search with strict evidence vs. synthesis split."""
+        """Search by words and, with a model, by meaning; evidence and synthesis stay apart.
+
+        A page counts as found when a passage is close enough in meaning, or when it contains the
+        words that carry the question. Small words ("what", "the", "ist") never count.
+        """
         clean_query = query.strip()
         if not clean_query:
             return EvidenceSearchResponse(
@@ -418,8 +472,14 @@ class SearchIndex:
                 maxims_applied=maxims or [],
             )
 
-        fts_terms = _build_fts_or_query(clean_query)
-        q_vec = self.embedder.embed(clean_query)
+        terms = search_terms(clean_query)
+        fts_terms = " OR ".join(t.fts() for t in terms[:12])
+        q_vec: Optional[List[float]] = None
+        if self.meaning is not None:
+            try:
+                q_vec = self.meaning.embed_many([clean_query])[0]
+            except MeaningUnavailable as exc:
+                self.meaning, self.meaning_note = None, str(exc)
 
         with self._connect() as conn:
             fts_scores: Dict[str, float] = {}
@@ -440,13 +500,17 @@ class SearchIndex:
 
             # Stage 1: cheap semantic score for every chunk (vector only, no text decoding).
             sem_scores: Dict[str, float] = {}
-            for row in conn.execute(
-                "SELECT chunk_id, vector_blob FROM embeddings WHERE embedding_model = ?",
-                (self.embedder.model_name,),
-            ):
-                vec = array("f")
-                vec.frombytes(row["vector_blob"])
-                sem_scores[row["chunk_id"]] = max(0.0, cosine_similarity(q_vec, vec))
+            best_part: Dict[str, int] = {}
+            if q_vec is not None and self.meaning is not None:
+                for row in conn.execute(
+                    "SELECT chunk_id, part, vector_blob FROM embeddings WHERE embedding_model = ?",
+                    (self.meaning.model_name,),
+                ):
+                    vec = array("f")
+                    vec.frombytes(row["vector_blob"])
+                    sim = max(0.0, cosine_similarity(q_vec, vec))
+                    if sim >= sem_scores.get(row["chunk_id"], 0.0):
+                        sem_scores[row["chunk_id"]], best_part[row["chunk_id"]] = sim, row["part"]
 
             # Stage 2: full scoring only for keyword hits + best semantic candidates.
             top_sem = sorted(sem_scores, key=sem_scores.get, reverse=True)[: max(200, limit * 20)]
@@ -458,7 +522,6 @@ class SearchIndex:
                 emb_rows.extend(conn.execute(f"SELECT * FROM chunks WHERE chunk_id IN ({marks})", batch).fetchall())
 
         scored: List[Tuple[float, SearchHit]] = []
-        query_tokens = set(re.findall(r"[a-z0-9_]+", clean_query.lower()))
 
         for row in emb_rows:
             if (
@@ -472,14 +535,20 @@ class SearchIndex:
             bm25 = fts_scores.get(cid, 0.0)
             sem = sem_scores.get(cid, 0.0)
 
-            # Exact token overlap helps rerank precision for formulas/identifiers
-            doc_tokens = set(re.findall(r"[a-z0-9_]+", row["text"].lower()))
-            overlap = (
-                len(query_tokens & doc_tokens) / max(1, len(query_tokens))
-                if query_tokens
-                else 0.0
-            )
-            combined = 0.45 * bm25 + 0.35 * sem + 0.20 * overlap
+            # Share of the question's own words that stand on the page.
+            doc_tokens = set(_tokens(row["text"]))
+            overlap = sum(t.matches(doc_tokens) for t in terms) / len(terms) if terms else 0.0
+            if cid in sem_scores:
+                # With a meaning score, a few shared words alone are not enough ("price" in a
+                # question about coffee), but a question whose words all stand there always counts.
+                close = self.meaning is not None and sem >= self.meaning.min_relevance
+                if not (close or overlap == 1.0 or (overlap >= 0.5 and sem >= 0.2)):
+                    continue
+                combined = 0.60 * sem + 0.25 * overlap + 0.15 * bm25
+            else:
+                if not overlap:
+                    continue
+                combined = 0.55 * bm25 + 0.45 * overlap
             # Maxim boost: if maxims specify empirical preference and claim is empirical
             meta = json.loads(row["metadata_json"])
             if maxims and any("experiment" in m.lower() or "empirical" in m.lower() for m in maxims):
@@ -488,6 +557,13 @@ class SearchIndex:
 
             if combined < threshold:
                 continue
+
+            quote, excerpt = row["quote"], _excerpt_around(row["text"], terms)
+            if cid in best_part and sem >= 0.2:
+                passage = (_passages(row) + [""] * (best_part[cid] + 1))[best_part[cid]]
+                excerpt = passage or excerpt
+                if row["doc_type"] == "paper_page" and passage:
+                    quote = passage  # the place that answers, not the first lines of the page
 
             hit = SearchHit(
                 doc_type=row["doc_type"],
@@ -498,8 +574,8 @@ class SearchIndex:
                 score=round(combined, 4),
                 bm25_score=round(bm25, 4),
                 semantic_score=round(sem, 4),
-                quote=row["quote"],
-                excerpt=_excerpt_around(row["text"], query_tokens),
+                quote=quote,
+                excerpt=excerpt,
                 verified=bool(row["verified"]),
                 verification_status=row["verification_status"],
                 claim_status=row["claim_status"],
@@ -522,6 +598,7 @@ class SearchIndex:
                     f"({threshold:.2f}). Refusing to speculate."
                 ),
                 maxims_applied=maxims or [],
+                method=self.method(),
             )
 
         evidenced = [h for h in top_hits if h.verified]
@@ -546,15 +623,15 @@ class SearchIndex:
             unverified_hits=unverified,
             synthesis=synthesis,
             maxims_applied=maxims or [],
+            method=self.method(),
         )
 
 
-def _excerpt_around(text: str, query_tokens: set, width: int = 320) -> str:
+def _excerpt_around(text: str, terms: List["SearchTerm"], width: int = 320) -> str:
     """Excerpt centred on the first query-term occurrence (the first 320 chars often miss the hit)."""
     if len(text) <= width:
         return text
-    low = text.lower()
-    positions = [low.find(t) for t in query_tokens if len(t) >= 3 and low.find(t) >= 0]
+    positions = [m.start() for m in re.finditer(r"\w+", text) if any(t.matches({_fold(m.group())}) for t in terms)]
     if not positions:
         return text[:width]
     start = max(0, min(positions) - width // 3)
@@ -562,8 +639,68 @@ def _excerpt_around(text: str, query_tokens: set, width: int = 320) -> str:
     return ("…" if start > 0 else "") + snippet + ("…" if start + width < len(text) else "")
 
 
-def _build_fts_or_query(query: str) -> str:
-    tokens = re.findall(r"[A-Za-z0-9_]{2,}", query)
-    if not tokens:
-        return ""
-    return " OR ".join(f'"{t}"' for t in tokens[:12])
+def _passages(row: sqlite3.Row) -> List[str]:
+    """Word-for-word passages of a stored page or claim, always cut the same way."""
+    text = row["text"]
+    if row["doc_type"] == "paper_page":  # stored as "title. page text"; the title is not on the page
+        text = text[len(str(json.loads(row["metadata_json"]).get("title") or "")) + 2 :]
+    return split_passages(text)
+
+
+def _fold(word: str) -> str:
+    """Lower case without accents, as the word index stores it: "Kündigung" becomes "kundigung"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", word.lower()) if not unicodedata.combining(c))
+
+
+def _tokens(text: str) -> List[str]:
+    return re.findall(r"\w+", _fold(text))
+
+
+# Words that say nothing about the topic of a question, English and German (already folded).
+_SMALL_WORDS = frozenset("""
+a about after all also am an and any are as at be because been before being but by can could did do does doing during
+each find for from get give had has have having how i if in into is it its just like make many may me more most much
+must my no not of on one only or other our out over per should show so some such tell than that the their them then
+there these they this those through to under until up use used using was we were what when where which while who whom
+whose why will with within without would you your
+aber alle allem allen aller alles als also am an andere anderen auch auf aus bei beim bin bis bitte da dabei dafur damit
+dann daran das dass dein dem den denn der des dessen die dies diese diesem diesen dieser dieses doch dort du durch ein
+eine einem einen einer eines er es etwa etwas euch fur gab ganz geht gibt hab habe haben hat hatte hatten hier
+ich ihm ihn ihnen ihr ihre im in ist ja jede jeden jeder jedes kann kein keine keinen konnen konnte mal man mehr
+mein mich mir mit muss nach nicht noch nun nur ob oder ohne sehr sein seine sich sie sind so soll sollte sowie uber um
+und uns unser unter vom von vor war waren warum was weil welche welchem welchen welcher welches wenn wer werden wie
+wieder wieso wird wir wo wurde wurden zu zum zur zwischen
+""".split())
+_ENDINGS = ("ings", "ing", "ern", "en", "er", "es", "ed", "em", "e", "s", "n")
+
+
+@dataclass(frozen=True)
+class SearchTerm:
+    """One word of a question and the forms of it that count as the same word."""
+
+    word: str
+    stem: str  # empty: the word is short, only the forms below count ("star" is not "start")
+
+    def _forms(self) -> List[str]:
+        return [self.word] + ([self.word + end for end in ("s", "e", "en")] if self.word.isalpha() else [])
+
+    def fts(self) -> str:
+        return f'"{self.stem}"*' if self.stem else " OR ".join(f'"{f}"' for f in self._forms())
+
+    def matches(self, doc_tokens: set) -> bool:
+        if self.stem:
+            return any(tok.startswith(self.stem) for tok in doc_tokens)
+        return any(f in doc_tokens for f in self._forms())
+
+
+def search_terms(query: str) -> List[SearchTerm]:
+    """The words of a question that carry its topic, each once."""
+    out: List[SearchTerm] = []
+    for word in dict.fromkeys(_tokens(query)):
+        if word in _SMALL_WORDS or (len(word) < 2 and not word.isdigit()):
+            continue
+        stem = ""
+        if len(word) >= 5 and word.isalpha():
+            stem = next((word[: -len(e)] for e in _ENDINGS if word.endswith(e) and len(word) - len(e) >= 4), word)
+        out.append(SearchTerm(word, stem))
+    return out

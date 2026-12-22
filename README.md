@@ -21,7 +21,7 @@ Claimthinking empowers researchers who want strict scientific verification, inte
    - **Interactive Heuer ACH Matrix:** Evaluates competing hypotheses primarily by **fewest hard contradictions**, with row diagnosticity badges and live what-if masking.
    - **Deterministic Knowledge Linter & Measurement Interval Clash Plots:** Detects tampered/paraphrased quotes, missing falsification criteria, SHACL rule errors, SI unit mismatches, disjoint measurement intervals, and `TLP:RED` confidentiality leaks without AI.
    - **Local vs. Frontier/Edge Benchmark Observatory & Shared Lab Simulator:** Live Ollama benchmark harness (`qwen4:35b-a3b`, etc.) vs. curated reference baselines, plus an economical lab calculator showing how a group pools one €100/mo frontier seat safely.
-   - **Evidence-Backed Search & Maxim Counter-Probe:** Dual-track SQLite FTS5 + semantic embeddings separating **Verified Evidence** from **Synthesis**, with zero-guess threshold refusal and side-by-side "With vs. Without Maxims" ranking comparison.
+   - **Evidence-Backed Search & Maxim Counter-Probe:** Search by words (SQLite FTS5) and by meaning, across languages, with a small model on this computer (Ollama, `paraphrase-multilingual`), separating **Verified Evidence** from **Synthesis**, with zero-guess threshold refusal and side-by-side "With vs. Without Maxims" ranking comparison.
    - **Potential Radar, Agent Traffic Light & Optional Ecosystem Bridges:** Ranks open problems across 5 cited criteria and provides TLP-guarded REST adapters for **Peacethinking** and **Quotethinking**.
 
 2. **DMS Standards Compliance:**

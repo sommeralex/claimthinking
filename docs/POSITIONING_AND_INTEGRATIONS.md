@@ -75,7 +75,7 @@ Denario (Villaescusa-Navarro et al., Flatiron Institute and others; PRX Intellig
 ## 5. Next steps, ordered by impact
 
 1. **CT-B42 – Place hypotheses in documents by drag and drop** onto a paragraph, a page or the whole document (owner, 2026-12-06). It is the shortest path from reading to a linked hypothesis.
-2. **CT-B40 – A "new hypothesis candidates" lens**: open triangles, contradictions and fragile support as deterministic queries, each candidate with its quoted basis; a local AI may word it.
+2. **CT-B40 – A "new hypothesis candidates" lens**: open triangles, contradictions and fragile support as deterministic queries, each candidate with its quoted basis; a local AI may word it. Built 2026-12-22 as *Open questions* (over phrases in verified quotes instead of concepts).
 3. **CT-B41 – Denario bridge** (export checked hypotheses, import proposals, check drafts), behind the TLP guard.
 4. Zotero adapter, then ORKG export.
 

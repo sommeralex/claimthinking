@@ -10,6 +10,7 @@
     ach: [
       "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
       "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
+      "Open questions: places where your own quotes disagree, are not connected yet, or where a hypothesis rests on one document. Found by fixed rules without AI, always with the quotes behind them. A question is a starting point, not a result.",
       "Generate hypotheses (combine & propose): pick two or more hypotheses or verified findings and, if you like, add your own idea. The AI proposes new hypotheses that connect them; the app checks each proposal without AI (only your items, only verified quotes, a test that could prove it wrong) and you accept, edit or reject it. Accepted proposals start as untested.",
       "Compare (ACH) follows Richards Heuer's Analysis of Competing Hypotheses: hypotheses are ranked by fewest contradictions, not by most support, because supporting evidence is easy to find for almost any idea. Untick a row there to see what happens without that piece of evidence.",
     ],
@@ -210,6 +211,7 @@
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
+    meaningsearch: ["Search by meaning", "Finds passages that say the same thing in other words, also across languages.", "A small language model on this computer compares your question with every passage. A German question finds an English page. Your texts stay on this computer. Without the model the app searches by words only and says so."],
     maxims: ["Method rules (maxims)", "Your rules for how to research, written in maxims.md, for example 'prefer measurements over simulations'.", "They steer method only, never conclusions. Because rules can also hide inconvenient evidence, search can run twice, with and without them, and show whether the ranking changes (the 'counter-probe')."],
     searchindex: ["Search index", "A fast lookup table of every word in your documents.", "Built automatically from your files and updated after every upload. It is a cache: deleting it loses nothing, it is rebuilt from the plain-text files. Update it by hand only after editing files outside this app."],
     shacl: ["Rules for the knowledge graph (SHACL)", "Machine-checkable rules every claim and hypothesis must follow.", "SHACL is a W3C standard for checking linked data, for example 'every hypothesis needs a falsification condition' or 'every claim needs a page'. The Check step runs these rules without AI."],
@@ -376,6 +378,10 @@
     bindNavigation();
     $("appRestartBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
     $("appRestartMenuBtn").addEventListener("click", (e) => restartAppFromPage(e.currentTarget));
+    $("exampleProjectCloseBtn").addEventListener("click", () => {
+      state.exampleBannerHidden = true;
+      $("exampleProjectBanner").classList.add("hidden");
+    });
     $("appUpdateCloseBtn").addEventListener("click", () => {
       sessionStorage.setItem("ct-update-dismissed", $("appUpdateBanner").dataset.key || "");
       $("appUpdateBanner").classList.add("hidden");
@@ -1112,7 +1118,14 @@
 
     $("evidenceSearchForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      await runSearchUI();
+      // New documents are prepared first, which can take a few seconds (CT-B60).
+      await runBusy(e.currentTarget.querySelector("button[type=submit]"), "Searching…", async () => {
+        try {
+          await runSearchUI();
+        } catch (err) {
+          $("searchResultsContainer").innerHTML = `<div class="quote-box" role="alert">The search did not work: ${esc(err.message)}. Your documents are unchanged. Try again.</div>`;
+        }
+      });
     });
 
     document.querySelectorAll("[data-export-fmt]").forEach((btn) => {
@@ -1318,6 +1331,7 @@
       openHypEditor(null);
     });
     $("combineHypothesesBtn").addEventListener("click", () => openCombineDialog([]));
+    document.querySelector('#achSubTabs [data-subpanel="ach-questions"]').addEventListener("click", loadOpenQuestions);
     $("hypEditCancelBtn").addEventListener("click", () => {
       state.editingHypId = null;
       $("hypEditorCard").classList.add("hidden");
@@ -1744,6 +1758,7 @@
     $("tlpRedCount").textContent = String(priv.total);
     $("tlpRedLabel").textContent = priv.total === 1 ? "private item" : "private items";
     $("privacyShieldChip").title = `${priv.total} item(s) marked private (TLP:RED): ${priv.breakdown}. Only AI on this computer may read them; they are never sent to cloud AI. Click for details.`;
+    $("exampleProjectBanner").classList.toggle("hidden", !ws.is_example_project || Boolean(state.exampleBannerHidden));
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
@@ -1758,6 +1773,7 @@
     if (state.selectedNodeId && allIds.has(state.selectedNodeId)) selectNode(state.selectedNodeId);
     else state.selectedNodeId = null;
     renderACHView();
+    if ($("ach-questions").classList.contains("active")) loadOpenQuestions();
     renderLinterView();
     renderMethodMap();
     renderBenchmarksView();
@@ -2576,7 +2592,8 @@
           const files = Object.entries(first.papers).map(([id, p]) => ({
             filename: id + ".txt", title: p.title, text: Object.values(p.pages).join("\n\n"),
           }));
-          const res = await apiPost("/api/ingest/upload", { files, space_id: practiceSpace, tlp: "TLP:CLEAR", researcher });
+          // Two fictional documents of the example itself, so no confirmation is needed (CT-B53).
+          const res = await apiPost("/api/ingest/upload", { files, space_id: practiceSpace, tlp: "TLP:CLEAR", researcher, example_project_ok: true });
           const failed = res.results.find(r => r.status !== "ok");
           if (failed || res.results.length !== files.length) throw new Error(failed?.error || "Some files are missing.");
           importedSamples = true;
@@ -4903,11 +4920,12 @@
     };
   }
 
-  function openCombineDialog(preselect = []) {
+  function openCombineDialog(preselect = [], idea = "") {
     const ws = state.workspace || {};
-    const hyps = ws.hypotheses || [];
-    const findings = (ws.claims || []).filter((c) => c.verified && c.status !== "rejected");
     const pre = new Set(preselect);
+    const chosenFirst = (items) => [...items].sort((a, b) => pre.has(b.id) - pre.has(a.id)); // visible without scrolling
+    const hyps = chosenFirst(ws.hypotheses || []);
+    const findings = chosenFirst((ws.claims || []).filter((c) => c.verified && c.status !== "rejected"));
     const pick = (kind, id, label, sub, tlp) => `
       <label class="pick-row"><input type="checkbox" name="combinePick" data-kind="${kind}" value="${esc(id)}" data-tlp="${esc(tlp)}" ${pre.has(id) ? "checked" : ""} />
         <span><span class="mono">${esc(id)}</span> ${esc(label)}${sub ? ` <span class="muted">· ${esc(sub)}</span>` : ""}</span></label>`;
@@ -4921,7 +4939,7 @@
           <div class="pick-list">${findings.map((c) => pick("c", c.id, c.statement || c.title, `${c.source}${c.page ? ` p.${c.page}` : ""}`, c.tlp)).join("") || `<span class="muted">No verified findings yet.</span>`}</div>
         </fieldset>
         <label class="field"><span>Your idea or question <span class="muted">(optional)</span></span>
-          <textarea id="combineIdea" rows="2" placeholder="e.g., Could the flares and the dips have the same cause?"></textarea>
+          <textarea id="combineIdea" rows="2" placeholder="e.g., Could the flares and the dips have the same cause?">${esc(idea)}</textarea>
         </label>
         <details class="learn-more"><summary>What happens with my choice?</summary>
           <p>The AI reads only the items you pick and your idea, and proposes up to three new hypotheses. Before you see them, the app checks each one without AI: it may only combine items you picked, may only cite findings whose quote was found word for word, and must say what would prove it wrong. Problems are listed on the proposal.</p>
@@ -4952,6 +4970,7 @@
     inModal("combineOwnBtn").addEventListener("click", () => {
       const sel = combinePicks(form);
       const claims = (ws.claims || []).filter((c) => sel.c.includes(c.id));
+      const inModalIdea = inModal("combineIdea").value; // read before the dialog closes
       closeModal();
       switchView("ach");
       activateAchSubTab("ach-hypotheses");
@@ -4959,7 +4978,8 @@
       state.hypDerivedFrom = sel.h;
       $("hypEditTlp").value = sel.tlp === "TLP:AMBER" ? "TLP:RED" : sel.tlp;
       const parts = [...sel.h, ...sel.c];
-      $("hypEditContext").value = parts.length ? `Combines ${parts.join(", ")}.` : "";
+      const ownIdea = inModalIdea.trim();
+      $("hypEditContext").value = [parts.length ? `Combines ${parts.join(", ")}.` : "", ownIdea].filter(Boolean).join(" ");
       renderRefRows(claims.filter((c) => c.source).map((c) => ({ paper_id: c.source, page: c.page, note: c.id })));
       $("hypEditStatusMsg").textContent = parts.length ? `Linked to ${parts.join(", ")}. Write the new statement and what would prove it wrong.` : "";
       $("hypEditTitle").focus();
@@ -4999,6 +5019,123 @@
         out.scrollIntoView({ block: "nearest", behavior: "smooth" });
       });
     });
+  }
+
+  /* ---------------- Open questions: where a new hypothesis is missing (CT-B40) ----------------
+     The server finds them with fixed rules, no AI (open_questions.py). "Turn into a hypothesis" hands
+     the basis to the Combine dialog, where the researcher writes it or asks the AI for proposals. */
+  const QUOTES_SHOWN = 2;
+  let _questionsSeq = 0;
+
+  async function loadOpenQuestions() {
+    const box = $("openQuestionsBox");
+    const ws = state.workspace;
+    if (!box || !ws) return;
+    if (state.isSnapshot) { renderOpenQuestions(ws.open_questions); return; }
+    const seq = ++_questionsSeq; // an answer that arrives after a newer request (or project) is dropped
+    const space = state.activeSpaceId || "default";
+    if (box.dataset.space !== space) box.innerHTML = `<p class="muted" role="status">Reading your quotes and pages…</p>`;
+    try {
+      const found = await apiGet(`/api/hypotheses/open-questions?space=${encodeURIComponent(space)}`);
+      if (seq !== _questionsSeq) return;
+      box.dataset.space = space; // cards of another project are never left standing while this one loads
+      renderOpenQuestions(found);
+    } catch (err) {
+      if (seq !== _questionsSeq) return;
+      box.dataset.space = "";
+      box.innerHTML = `<p class="form-error">The open questions could not be read: ${esc(err.message)}</p><button type="button" class="btn btn-secondary btn-sm" data-questions-retry>Try again</button>`;
+      box.querySelector("[data-questions-retry]").addEventListener("click", (e) => runBusy(e.currentTarget, "Reading…", loadOpenQuestions));
+    }
+  }
+
+  function questionQuotesHtml(q) {
+    const claims = state.workspace.claims || [];
+    const against = new Set(q.against);
+    // One quote from each side first, so that a disagreement shows at a glance.
+    const pro = q.claims.filter((c) => !against.has(c));
+    const con = q.claims.filter((c) => against.has(c));
+    const ids = [...pro.slice(0, 1), ...con.slice(0, 1), ...pro.slice(1), ...con.slice(1)];
+    const row = (id) => {
+      const c = claims.find((x) => x.id === id);
+      if (!c) return "";
+      return `<li><span class="question-quote">“${esc(c.quote)}”</span>
+        <span class="question-source"><button type="button" class="link-btn" data-question-claim="${esc(id)}" title="See the quote on its page">${esc(id)} · ${esc(c.source)}${c.page ? ` p.${esc(c.page)}` : ""}</button>${against.has(id) ? ` <span class="badge badge-warn">speaks against</span>` : ""}</span></li>`;
+    };
+    const rest = ids.slice(QUOTES_SHOWN);
+    return `<ul class="question-quotes">${ids.slice(0, QUOTES_SHOWN).map(row).join("")}</ul>
+      ${rest.length ? `<details class="learn-more"><summary>${rest.length} more quote${rest.length === 1 ? "" : "s"}</summary><ul class="question-quotes">${rest.map(row).join("")}</ul></details>` : ""}`;
+  }
+
+  function questionCardHtml(q, aside = false) {
+    return `
+      <article class="question-card" data-question="${esc(q.id)}">
+        <div class="proposal-head"><strong>${esc(q.title)}</strong>${q.tlp !== "TLP:CLEAR" ? ` <span class="badge badge-muted">${esc(TLP_PLAIN[q.tlp] || q.tlp)}</span>` : ""}</div>
+        <p class="proposal-statement">${esc(q.question)}</p>
+        ${questionQuotesHtml(q)}
+        <p class="proposal-meta">${esc(q.found)}</p>
+        <div class="form-actions">
+          ${aside
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-question-back="${esc(q.id)}">Show again</button>`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-question-aside="${esc(q.id)}">Set aside</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-question-use="${esc(q.id)}">Turn into a hypothesis</button>`}
+        </div>
+      </article>`;
+  }
+
+  function renderOpenQuestions(found) {
+    const box = $("openQuestionsBox");
+    if (!found) { box.innerHTML = `<p class="muted">This copy was made without open questions.</p>`; return; }
+    const n = found.open.length;
+    const nQuotes = `${found.checked_quotes} checked quote${found.checked_quotes === 1 ? "" : "s"} from ${found.documents} document${found.documents === 1 ? "" : "s"}`;
+    const empty = found.checked_quotes < 2
+      ? "There is nothing to compare yet. Mark at least two sentences in your documents and link them to a hypothesis."
+      : `No open questions in ${nQuotes}. New ones can appear when you add quotes or links.`;
+    const more = (title, items) => items.length ? `<details class="learn-more"><summary>${title}</summary>${items.join("")}</details>` : "";
+    box.innerHTML = `
+      ${n ? `<p class="muted question-intro">${n} starting point${n === 1 ? "" : "s"} for a new <span class="term" data-term="hypothesis" role="button" tabindex="0">hypothesis</span>, found in ${nQuotes} without AI.</p>` : ""}
+      ${n ? `<div class="question-list">${found.open.map((q) => questionCardHtml(q)).join("")}</div>`
+          : `<div class="profile-card empty-state-box"><div class="muted">${empty}</div></div>`}
+      ${more(`${found.connected.length} already answered by your hypotheses or documents`, found.connected.map((q) => `<p><strong>${esc(q.title)}</strong> (${esc(q.claims.join(", "))}). ${esc(q.connected)}</p>`))}
+      ${more(`${found.set_aside.length} set aside`, found.set_aside.length ? [`<div class="question-list">${found.set_aside.map((q) => questionCardHtml(q, true)).join("")}</div>`] : [])}
+      <details class="learn-more"><summary>How are these found?</summary>
+        <ul>
+          <li>Two documents give numbers for the same quantity that cannot both be right.</li>
+          <li>Quotes speak for and against a hypothesis, and no other hypothesis accounts for both sides.</li>
+          <li>Quotes from different documents share a phrase, but no hypothesis deals with them together and no page uses the wording of both.</li>
+          <li>All support for a hypothesis comes from one document.</li>
+        </ul>
+        <p>The app compares wording, not meaning: a shared phrase can be a coincidence, and a link in other words is missed. Set aside what does not help; it comes back only when its quotes change.</p>
+        ${found.left_out_quotes ? `<p>${found.left_out_quotes} quote${found.left_out_quotes === 1 ? " was" : "s were"} left out: rejected, or not found word for word on the page.</p>` : ""}
+        ${found.too_common.length ? `<p>Too common in your quotes to be a hint: ${esc(found.too_common.slice(0, 8).join(", "))}${found.too_common.length > 8 ? " …" : ""}.</p>` : ""}
+      </details>`;
+    box.querySelectorAll("[data-question-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.questionClaim)));
+    box.querySelectorAll("[data-question-use]").forEach((b) => b.addEventListener("click", () => {
+      const q = found.open.find((x) => x.id === b.dataset.questionUse);
+      openCombineDialog([...q.hypotheses, ...q.claims], `${q.title}. ${q.question}`);
+    }));
+    const move = (btn, id, undo) => {
+      if (state.isSnapshot) {
+        showToast("Saving needs the app installed on your computer. This online demo is read-only.", "info");
+        return;
+      }
+      runBusy(btn, "Saving…", async () => {
+        try {
+          const seq = ++_questionsSeq;
+          const next = await apiPost("/api/hypotheses/open-questions/set-aside", {
+            space_id: state.activeSpaceId || "default", id, undo, researcher: $("activeUserInput").value.trim() || "researcher",
+          });
+          if (seq === _questionsSeq) {
+            renderOpenQuestions(next);
+            $("openQuestionsBox").focus({ preventScroll: true }); // the clicked button is gone
+          }
+          showToast(undo ? "The question is back in the list." : "Set aside. You find it below the list.", "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    };
+    box.querySelectorAll("[data-question-aside]").forEach((b) => b.addEventListener("click", () => move(b, b.dataset.questionAside, false)));
+    box.querySelectorAll("[data-question-back]").forEach((b) => b.addEventListener("click", () => move(b, b.dataset.questionBack, true)));
   }
 
   function proposalCardHtml(p, primary = true) {
@@ -6276,6 +6413,17 @@
     const res = await apiGet(`/api/search?q=${encodeURIComponent(q)}&probe=${probe ? "1" : "0"}&space=${encodeURIComponent(state.activeSpaceId || "default")}&user=${encodeURIComponent($("activeUserInput").value.trim() || "researcher")}`);
     if (res.collab_audit) { state.workspace.collab_audit = res.collab_audit; renderCollabPanels(); }
     renderSearchPayload(res);
+    const m = res.search.method;
+    if (m && m.model && m.ready < m.total) refreshJobs(); // the rest is prepared in the background: show it
+  }
+
+  // How the search worked (CT-B60): never fall back to words without saying so.
+  function searchMethodLine(m) {
+    if (!m) return "";
+    const term = `<span class="term" data-term="meaningsearch">by meaning</span>`;
+    if (!m.by_meaning) return `<p class="muted search-method">Searched by words only, not ${term}. ${esc(m.note || "The pages are still being prepared for it.")}</p>`;
+    const rest = m.ready < m.total ? ` ${m.ready} of ${m.total} pages and claims are ready for this; the rest was searched by words and is being prepared now.` : "";
+    return `<p class="muted search-method">Searched ${term} and by words, with ${esc(m.model)} on this computer.${rest}</p>`;
   }
 
   function renderSearchPayload(res) {
@@ -6283,7 +6431,7 @@
     const renderHits = (arr) => arr.length
       ? arr.map((h) => `<div class="mini-link-item"><strong>${esc(h.doc_id)} · ${esc(h.citation_key)} p.${esc(h.page)}</strong> <span class="badge ${h.verified ? "badge-success" : "badge-danger"}" title="${h.verified ? "The quote was found word-for-word on this page" : "The quote was NOT found word-for-word on this page"}">${h.verified ? "Quote verified" : "Quote not verified"}</span><div class="quote-box">${esc(h.quote)}</div></div>`).join("")
       : `<div class="quote-box">Nothing found above the evidence threshold.</div>`;
-    let html = `<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
+    let html = `${searchMethodLine(r.method)}<div class="two-col-grid"><div><div class="section-label">Verified evidence (word-for-word quotes)</div>${renderHits(r.evidenced_hits)}</div><div><div class="section-label">Summary of the results (not evidence)</div><div class="quote-box">${esc(r.synthesis)}</div></div></div>`;
     if (res.counter_probe) {
       const cp = res.counter_probe;
       html += `<details class="disclosure"><summary><span>With vs. without your <span class="term" data-term="maxims">method rules</span></span><span class="badge ${cp.order_changed ? "badge-warn" : "badge-info"}">${cp.order_changed ? "Ranking changed" : "Same ranking"}</span></summary><p class="muted" style="font-size:12px;margin:0 0 8px;">${cp.order_changed ? "Your method rules change which results come first. Check that they do not hide inconvenient evidence." : "Your method rules do not change the order of results."}</p><div class="search-split"><div class="toulmin-card"><div class="toulmin-role">With method rules</div>${cp.with_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div><div class="toulmin-card"><div class="toulmin-role">Without method rules</div>${cp.without_maxims_top.map((x) => `<div>${esc(x.id)} (${esc(x.citation)})</div>`).join("") || "None"}</div></div></details>`;
@@ -6514,6 +6662,18 @@
     box.querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, 1, "")));
   }
 
+  // CT-B53: files added to the example project land inside the program folder. The server refuses
+  // them without this confirmation; asking first saves sending a large file for nothing.
+  function confirmExampleUpload() {
+    state.exampleUploadConfirmed = false; // true only after a real answer, so an old page cannot claim one
+    if (!(state.workspace && state.workspace.is_example_project)) return true;
+    state.exampleUploadConfirmed = window.confirm(
+      "This is the example project inside the program folder. Files you add here lie next to the public program code and could be published by mistake.\n\nAdd them here anyway?"
+    );
+    return state.exampleUploadConfirmed;
+  }
+  const EXAMPLE_NOT_ADDED = "Not added: this is the example project. Open your own folder first (see the note at the top of the page).";
+
   // Send one file. On "no answer" wait for the app (up to 30 s) and try once more by itself;
   // after that the row offers "Try again".
   async function sendUploadRow(r, rows, tlp) {
@@ -6529,6 +6689,7 @@
           space_id: state.activeSpaceId || "default",
           tlp,
           refresh: false,
+          example_project_ok: Boolean(state.exampleUploadConfirmed),
           researcher: $("activeUserInput").value.trim() || "researcher",
         }, (f) => {
           r.pct = f;
@@ -6620,6 +6781,15 @@
       const problem = clientCheckFile(r.file);
       if (problem) { r.state = "rejected"; r.note = problem; } else toSend.push(i);
     });
+    if (toSend.length && !confirmExampleUpload()) {
+      toSend.forEach((i) => { rows[i].state = "rejected"; rows[i].note = EXAMPLE_NOT_ADDED; });
+      $("uploadResultBox").classList.add("hidden");
+      state.exampleBannerHidden = false; // the note names the way out, so show it again
+      $("exampleProjectBanner").classList.remove("hidden");
+      $("exampleProjectHelp").open = true;
+      renderUploadProgress(rows);
+      return;
+    }
     renderUploadProgress(rows);
     await runUploadRows(rows, toSend);
   }
@@ -6686,6 +6856,7 @@
   async function attachPdfToDocument(paperId, file, reopenReader) {
     const problem = clientCheckFile(file, true);
     if (problem) { showToast(`Not added: ${problem}`, "error"); return; }
+    if (!confirmExampleUpload()) { showToast(EXAMPLE_NOT_ADDED, "warn"); return; }
     showToast(`Adding ${file.name} to ${paperId}…`);
     try {
       const b64 = await readFileBase64(file);
@@ -6694,6 +6865,7 @@
         id: paperId,
         filename: file.name,
         content_base64: b64,
+        example_project_ok: Boolean(state.exampleUploadConfirmed),
         researcher: $("activeUserInput").value.trim() || "researcher",
       });
       if (status >= 400) { showToast(`PDF not added: ${(json && json.error) || status}`, "error"); return; }
@@ -9312,10 +9484,12 @@
   function sourceSearchNote(msgs, i) {
     const m = msgs[i];
     const ss = m.role === "user" ? null : m.sourceSearch;
-    if (!ss || (ss.status !== "failed" && ss.status !== "nothing_found")) return "";
+    if (!ss) return "";
+    const wordsOnly = ss.words_only ? ` Searched by words only, so other wordings may be missed. ${esc(ss.words_only)}` : "";
     if (ss.status === "nothing_found") {
-      return `<p class="copilot-source-note muted">Your documents were searched: nothing in them matched this question.</p>`;
+      return `<p class="copilot-source-note muted">Your documents were searched: nothing in them matched this question.${wordsOnly}</p>`;
     }
+    if (ss.status !== "failed") return wordsOnly ? `<p class="copilot-source-note muted">${wordsOnly.trim()}</p>` : "";
     const question = i > 0 && msgs[i - 1].role === "user" ? msgs[i - 1].text : "";
     const retry = i === msgs.length - 1 && question && !state.isSnapshot
       ? `<button type="button" class="btn btn-sm" data-ask-again="${esc(question)}">Ask again</button>` : "";

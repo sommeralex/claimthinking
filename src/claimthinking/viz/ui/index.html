@@ -105,6 +105,16 @@
       <button type="button" class="icon-btn" id="appUpdateCloseBtn" aria-label="Hide this message" title="Hide">✕</button>
     </div>
 
+    <!-- CT-B53: the open project is the example inside the program folder -->
+    <div class="app-update-banner hidden" id="exampleProjectBanner" role="status">
+      <span class="app-update-text">You are looking at the <strong>example project</strong>. It lies inside the program folder, so keep your own documents out of it.</span>
+      <details class="learn-more" id="exampleProjectHelp">
+        <summary>Open your own folder</summary>
+        <p>Stop the app and start it without <code>--vault</code>: <code>python3 -m claimthinking serve</code>. It then opens the folder <code>Claimthinking</code> in your home folder and creates it if needed. Another folder: <code>python3 -m claimthinking --vault /path/to/your/folder serve</code>, or set <code>CLAIMTHINKING_VAULT</code>.</p>
+      </details>
+      <button type="button" class="icon-btn" id="exampleProjectCloseBtn" aria-label="Hide this message" title="Hide until the page is opened again">✕</button>
+    </div>
+
     <div class="scrolly-progress-track" id="scrollyProgressTrack">
       <div class="scrolly-progress-fill" id="scrollyProgressFill"></div>
     </div>
@@ -443,6 +453,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         <div class="card">
           <div class="sub-tabs" id="achSubTabs">
             <button class="sub-tab active" data-subpanel="ach-hypotheses" title="All hypotheses of this project. Click one to see everything about it.">All hypotheses</button>
+            <button class="sub-tab" data-subpanel="ach-questions" title="Where your quotes disagree or are not connected yet: starting points for a new hypothesis">Open questions</button>
             <button class="sub-tab" data-subpanel="ach-consequence" title="What would change if this hypothesis were wrong or changed?">What depends on it?</button>
             <button class="sub-tab" data-subpanel="ach-matrix" title="Compare competing hypotheses against the same evidence">Compare (ACH)</button>
           </div>
@@ -510,6 +521,10 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                 </div>
               </form>
             </div>
+          </div>
+
+          <div class="sub-panel" id="ach-questions">
+            <div id="openQuestionsBox" tabindex="-1" role="group" aria-label="Open questions in your evidence"></div>
           </div>
 
           <div class="sub-panel" id="ach-consequence">
@@ -859,7 +874,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         <div class="card dms-when-docs">
           <div class="card-header"><h3 style="margin:0;">Search your documents</h3></div>
           <form id="evidenceSearchForm" class="search-bar">
-            <input type="text" id="searchQueryInput" aria-label="Search words" placeholder="Words to find in quotes and claims, e.g. photocenter shift" value="photocenter shift exoplanet" />
+            <input type="text" id="searchQueryInput" aria-label="Question or words to search for" placeholder="A question or words, e.g. Does the light centre move during transit?" value="photocenter shift exoplanet" />
             <button type="submit" class="btn btn-primary">Search</button>
           </form>
           <label class="checkbox-inline search-option">

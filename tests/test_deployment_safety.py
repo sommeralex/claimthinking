@@ -21,7 +21,7 @@ class DefaultVaultTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"CLAIMTHINKING_VAULT": ""}):
             default = cli._default_vault_path()
         self.assertEqual(default, Path.home() / "Claimthinking")
-        self.assertFalse(cli._is_inside(default, ROOT))
+        self.assertFalse(default.resolve().is_relative_to(ROOT))
 
     def test_environment_variable_chooses_the_folder(self):
         with mock.patch.dict(os.environ, {"CLAIMTHINKING_VAULT": "~/elsewhere"}):
