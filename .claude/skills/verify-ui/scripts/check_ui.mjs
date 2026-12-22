@@ -7,10 +7,10 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { serverFromArgs, startApp } from "./own_server.mjs";
+import { connectToChrome, serverFromArgs, startApp } from "./own_server.mjs";
 
 const { base: BASE, out: OUT, ownsServer, only, part } = await serverFromArgs("check_ui.mjs", {
-  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "check"], // the blocks `if (part(...))` below
+  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "questions", "check"], // the blocks `if (part(...))` below
 });
 mkdirSync(OUT, { recursive: true });
 
@@ -37,23 +37,14 @@ if (!chrome) {
   console.error("No Chrome/Chromium found. Set CHROME=/path/to/chrome.");
   process.exit(2);
 }
-const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(OUT, "profile-"));
 const proc = spawn(chrome, [
   "--headless=new", "--disable-gpu", "--disable-renderer-backgrounding",
   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling",
-  `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let ws;
-for (let i = 0; i < 60 && !ws; i++) {
-  try {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const page = list.find((t) => t.type === "page");
-    if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
-  } catch {}
-  if (!ws) await sleep(250);
-}
+const ws = await connectToChrome(profile);
 if (!ws) {
   console.error("Could not connect to Chrome DevTools.");
   proc.kill();
@@ -1038,6 +1029,48 @@ await shot("interaction-combine-own");
 await evaluate(`document.getElementById("hypEditCancelBtn").click()`);
 await sleep(200);
 await expect("no control is left busy after combining", `!document.querySelector(".is-busy")`);
+
+}
+
+if (part("questions")) { // CT-B40: from an open question to a hypothesis of one's own
+where = "interaction/open-questions";
+await evaluate(`location.hash = "#ach"`);
+await sleep(900);
+const questions = (sel) => `[...document.querySelectorAll("#openQuestionsBox ${sel}")]`;
+await evaluate(`document.querySelector('[data-subpanel="ach-questions"]').click()`);
+await sleep(1200);
+await expect("the tab lists open questions, each with quotes and their page", `${questions(".question-list > .question-card")}.length >= 3 && ${questions(".question-list > .question-card")}.every((c) => c.querySelector(".question-quote") && / p\\.\\d/.test(c.querySelector("[data-question-claim]").textContent))`);
+await expect("a disagreement shows a quote from each side without a click", `(() => { const c = ${questions(".question-card")}.find((x) => /for and against/.test(x.textContent)); const rows = c.querySelectorAll(":scope > .question-quotes > li"); return rows.length === 2 && !rows[0].querySelector(".badge-warn") && !!rows[1].querySelector(".badge-warn"); })()`);
+await expect("what a hypothesis already answers is named with the reason", `/H-002 is supported by both/.test(document.getElementById("openQuestionsBox").textContent)`);
+await expect("the page says that it compares wording only", `/compares wording, not meaning/.test(document.getElementById("openQuestionsBox").textContent)`);
+await overflowCheck();
+await shot("interaction-open-questions");
+await evaluate(`${questions("[data-question-claim]")}[0].click()`);
+await sleep(900);
+await expect("the source opens the quote marked on its page", `!!document.querySelector("#modalBody .quote-box mark")`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
+if (ownsServer) { // these steps save: only on the check's own copy
+  const before = await evaluate(`${questions("> .question-list > .question-card")}.length`);
+  await expect("there are questions to work with", `${before} > 1`);
+  await evaluate(`${questions("[data-question-aside]")}[0].click()`);
+  await sleep(1200);
+  await expect("a question can be set aside", `${questions("> .question-list > .question-card")}.length === ${before} - 1 && /1 set aside/.test(document.getElementById("openQuestionsBox").textContent)`);
+  await evaluate(`${questions("[data-question-back]")}[0].click()`);
+  await sleep(1200);
+  await expect("and be brought back", `${questions("> .question-list > .question-card")}.length === ${before}`);
+  await evaluate(`${questions(".question-card")}.find((x) => /transit depth.*not connected/.test(x.querySelector("strong").textContent)).querySelector("[data-question-use]").click()`);
+  await sleep(500);
+  await expect("its quotes are chosen and the question is written down", `(() => { const on = [...document.querySelectorAll("#combineForm input:checked")].map((i) => i.value).join(); return on === "C-002,C-005,C-009" && /transit depth/.test(document.getElementById("combineIdea").value); })()`);
+  await shot("interaction-open-question-combine");
+  await evaluate(`document.getElementById("combineOwnBtn").click()`);
+  await sleep(500);
+  await evaluate(`(() => { const set = (id, v) => { document.getElementById(id).value = v; }; set("hypEditTitle", "Two stars of the same colour"); set("hypEditStatement", "The dips come from two blended stars of equal colour."); set("hypEditFalsification", "Spectra show two different temperatures."); document.getElementById("hypEditSaveBtn").click(); })()`);
+  await sleep(2500);
+  await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.querySelector('[data-subpanel="ach-questions"]').click()`);
+  await sleep(1200);
+  await expect("once a hypothesis is written from it, the question is no longer open", `${questions("> .question-list > .question-card")}.length === ${before} - 1 && !${questions("> .question-list > .question-card")}.some((x) => /transit depth.*not connected/.test(x.textContent))`);
+}
+await expect("no control is left busy after the open questions", `!document.querySelector(".is-busy")`);
 
 }
 

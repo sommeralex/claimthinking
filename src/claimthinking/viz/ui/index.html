@@ -453,6 +453,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         <div class="card">
           <div class="sub-tabs" id="achSubTabs">
             <button class="sub-tab active" data-subpanel="ach-hypotheses" title="All hypotheses of this project. Click one to see everything about it.">All hypotheses</button>
+            <button class="sub-tab" data-subpanel="ach-questions" title="Where your quotes disagree or are not connected yet: starting points for a new hypothesis">Open questions</button>
             <button class="sub-tab" data-subpanel="ach-consequence" title="What would change if this hypothesis were wrong or changed?">What depends on it?</button>
             <button class="sub-tab" data-subpanel="ach-matrix" title="Compare competing hypotheses against the same evidence">Compare (ACH)</button>
           </div>
@@ -520,6 +521,10 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                 </div>
               </form>
             </div>
+          </div>
+
+          <div class="sub-panel" id="ach-questions">
+            <div id="openQuestionsBox" tabindex="-1" role="group" aria-label="Open questions in your evidence"></div>
           </div>
 
           <div class="sub-panel" id="ach-consequence">

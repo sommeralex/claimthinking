@@ -18,7 +18,7 @@ if (!out || process.argv.length > 3) {
 const PARALLEL = Math.max(1, Math.min(8, Math.floor(availableParallelism() * 0.6)));
 const AUDIT_PARTS = ["light-dialogs", "dark-dialogs", "light-views", "dark-views", "phone"];
 const queue = [ // longest first
-  ...["work", "home", "map", "check", "notes"].map((p) => ["check_ui.mjs", "--part", p]),
+  ...["work", "home", "map", "check", "notes", "questions"].map((p) => ["check_ui.mjs", "--part", p]),
   ...AUDIT_PARTS.flatMap((p) => [["design_audit.mjs", "--part", p], ["design_audit.mjs", "--demo", "--part", p]]),
   ...["views-light", "views-dark"].map((p) => ["check_ui.mjs", "--part", p]),
 ];

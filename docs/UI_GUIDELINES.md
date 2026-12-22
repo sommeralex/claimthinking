@@ -169,6 +169,9 @@ Use the shared pattern. Do not build your own:
   muted text on the left, value on the right, `--fs-2`, no table and no badge per fact. Used by the
   link card on the Evidence Map (CT-B38); the design audit opens a quote link card and a based-on
   link card in both themes.
+- A card that asks the researcher something (`.question-card`, *Open questions*) is neutral: title, one
+  question, at most two quotes with their source, the reason in one line, actions on the right. Violet
+  borders stay reserved for AI proposals (`.proposal-card`). Several cards in one panel use secondary buttons.
 - Show a badge only when it differs from the default. For example, the privacy badge appears only
   when an item is not at the project's most common level.
 

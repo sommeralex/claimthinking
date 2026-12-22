@@ -150,6 +150,14 @@ class ExampleUploadTests(unittest.TestCase):
         self.assertIn("1 document(s)", said)
         self.assertNotIn("private_book", said)
 
+    def test_parallel_checks_never_share_a_browser(self):
+        """Chrome picks its own debugging port; a port chosen by the script can be chosen twice."""
+        folder = ROOT / ".claude/skills/verify-ui/scripts"
+        for name in ("check_ui.mjs", "design_audit.mjs"):
+            text = (folder / name).read_text(encoding="utf-8")
+            self.assertIn('"--remote-debugging-port=0"', text, name)
+            self.assertIn("connectToChrome(profile)", text, name)
+
     def test_only_a_vault_inside_a_program_folder_is_the_example(self):
         self.assertTrue(is_example_project(fake_program_folder(self.tmp / "program")))
         self.assertTrue(is_example_project(EXAMPLE_VAULT))

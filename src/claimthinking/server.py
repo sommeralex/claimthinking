@@ -89,6 +89,7 @@ from .uploads import (
 )
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .methods import build_method_map
+from .open_questions import find_open_questions, set_aside as set_question_aside
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
@@ -486,6 +487,9 @@ def _assemble_workspace_payload(
         "thematic_links": load_thematic_links(vault),
         # Pending AI proposals for new hypotheses (CT-050); decided ones stay in the folder only.
         "hypothesis_proposals": load_proposals(space_dir, status="pending", exclude_tlp_red=exclude_tlp_red),
+        # CT-B40: the app asks /api/hypotheses/open-questions when somebody looks, because it reads every
+        # page; an export has no server to ask. What the researcher set aside stays on this computer.
+        "open_questions": {**find_open_questions(vault, space_dir), "set_aside": []} if is_export else None,
         # Notes on documents (CT-052). Notes on documents left out of this payload go with them.
         "annotations": load_annotations(space_dir, exclude_tlp_red=exclude_tlp_red, paper_ids=set(vault.papers)),
         "digest_status": {k: (v if not isinstance(v, list) else len(v)) for k, v in digest_status(vault.papers, load_digests(space_dir)).items()},
@@ -1033,6 +1037,16 @@ def make_handler(vault_dir: Path):
                     self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
                     return
                 self._send_json(200, build_method_map(vault))
+                return
+
+            if path == "/api/hypotheses/open-questions":
+                space_id = (qs.get("space") or ["default"])[0]
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                self._send_json(200, find_open_questions(vault, space_dir))
                 return
 
             if path == "/api/jobs":
@@ -1751,6 +1765,22 @@ def make_handler(vault_dir: Path):
                 )
                 result["workspace"] = build_workspace_payload(vault_dir, space_id=space_id)
                 self._send_json(200, result)
+                return
+
+            if parsed.path == "/api/hypotheses/open-questions/set-aside":
+                space_id = str(body.get("space_id") or "default")
+                user = str(body.get("researcher") or "researcher")
+                question_id, undo = str(body.get("id") or ""), body.get("undo") is True
+                try:
+                    vault, _, space_dir = load_space_vault(vault_dir, space_id)
+                    set_question_aside(space_dir, question_id, user, undo=undo)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown Project Space: {space_id}"})
+                    return
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, find_open_questions(vault, space_dir))
                 return
 
             if parsed.path == "/api/synthesis/decide":

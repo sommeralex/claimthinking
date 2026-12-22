@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { serverFromArgs } from "./own_server.mjs";
+import { connectToChrome, serverFromArgs } from "./own_server.mjs";
 
 const { base: BASE, out: OUT, only, part } = await serverFromArgs("design_audit.mjs", { demo: true, parts: ["light-views", "light-dialogs", "dark-views", "dark-dialogs", "phone"] });
 mkdirSync(OUT, { recursive: true });
@@ -34,19 +34,10 @@ if (!chrome) {
   console.error("No Chrome/Chromium found. Set CHROME=/path/to/chrome.");
   process.exit(2);
 }
-const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(OUT, "profile-"));
-const proc = spawn(chrome, ["--headless=new", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let ws;
-for (let i = 0; i < 60 && !ws; i++) {
-  try {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const page = list.find((t) => t.type === "page");
-    if (page) ws = new WebSocket(page.webSocketDebuggerUrl);
-  } catch {}
-  if (!ws) await sleep(250);
-}
+const ws = await connectToChrome(profile);
 if (!ws) {
   console.error("Could not connect to Chrome DevTools.");
   proc.kill();

@@ -20,6 +20,7 @@
    - `verifier.py`: Line-break/hyphenation/mojibake-normalized exact substring and page locator matching.
    - `units.py`: SI dimensional compatibility + normalized `[low, high]` interval overlap checking.
    - `linter.py`: SHACL-compatible graph constraint checks, Popper falsification rules, anti-echo-chamber `UNTESTED` checks, numeric interval clash detection, and TLP downgrade leak detection.
+   - `open_questions.py`: finds where a new hypothesis is missing (clashing numbers, quotes on both sides, unconnected quotes that share a phrase, support from one document) and hands the quoted basis to `synthesis.py`.
 
 4. **Model Routing, Agent Traffic Light & Epistemic Benchmarking**
    - `agents.py`: Traffic Light (`GREEN` single agent / `AMBER` bounded sub-agents / `RED` agent fleet requiring deterministic verifier + spend cap), TLP Privacy Firewall routing (`TLP:RED` forced local), and shared €100/mo frontier seat economics simulator.

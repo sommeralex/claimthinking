@@ -10,6 +10,7 @@
     ach: [
       "One row per hypothesis: its status and how many word-for-word quotes speak against it. Click a row to see everything about it: the statement, what would prove it wrong, the quoted evidence with pages, who wrote it and all earlier versions.",
       "All hypotheses: read, edit or add hypotheses in the current project. What depends on it?: see which quotes, numbers and other hypotheses would be affected if a hypothesis changed, before you save. Compare (ACH): competing hypotheses side by side against the same evidence.",
+      "Open questions: places where your own quotes disagree, are not connected yet, or where a hypothesis rests on one document. Found by fixed rules without AI, always with the quotes behind them. A question is a starting point, not a result.",
       "Generate hypotheses (combine & propose): pick two or more hypotheses or verified findings and, if you like, add your own idea. The AI proposes new hypotheses that connect them; the app checks each proposal without AI (only your items, only verified quotes, a test that could prove it wrong) and you accept, edit or reject it. Accepted proposals start as untested.",
       "Compare (ACH) follows Richards Heuer's Analysis of Competing Hypotheses: hypotheses are ranked by fewest contradictions, not by most support, because supporting evidence is easy to find for almost any idea. Untick a row there to see what happens without that piece of evidence.",
     ],
@@ -1330,6 +1331,7 @@
       openHypEditor(null);
     });
     $("combineHypothesesBtn").addEventListener("click", () => openCombineDialog([]));
+    document.querySelector('#achSubTabs [data-subpanel="ach-questions"]').addEventListener("click", loadOpenQuestions);
     $("hypEditCancelBtn").addEventListener("click", () => {
       state.editingHypId = null;
       $("hypEditorCard").classList.add("hidden");
@@ -1771,6 +1773,7 @@
     if (state.selectedNodeId && allIds.has(state.selectedNodeId)) selectNode(state.selectedNodeId);
     else state.selectedNodeId = null;
     renderACHView();
+    if ($("ach-questions").classList.contains("active")) loadOpenQuestions();
     renderLinterView();
     renderMethodMap();
     renderBenchmarksView();
@@ -4917,11 +4920,12 @@
     };
   }
 
-  function openCombineDialog(preselect = []) {
+  function openCombineDialog(preselect = [], idea = "") {
     const ws = state.workspace || {};
-    const hyps = ws.hypotheses || [];
-    const findings = (ws.claims || []).filter((c) => c.verified && c.status !== "rejected");
     const pre = new Set(preselect);
+    const chosenFirst = (items) => [...items].sort((a, b) => pre.has(b.id) - pre.has(a.id)); // visible without scrolling
+    const hyps = chosenFirst(ws.hypotheses || []);
+    const findings = chosenFirst((ws.claims || []).filter((c) => c.verified && c.status !== "rejected"));
     const pick = (kind, id, label, sub, tlp) => `
       <label class="pick-row"><input type="checkbox" name="combinePick" data-kind="${kind}" value="${esc(id)}" data-tlp="${esc(tlp)}" ${pre.has(id) ? "checked" : ""} />
         <span><span class="mono">${esc(id)}</span> ${esc(label)}${sub ? ` <span class="muted">· ${esc(sub)}</span>` : ""}</span></label>`;
@@ -4935,7 +4939,7 @@
           <div class="pick-list">${findings.map((c) => pick("c", c.id, c.statement || c.title, `${c.source}${c.page ? ` p.${c.page}` : ""}`, c.tlp)).join("") || `<span class="muted">No verified findings yet.</span>`}</div>
         </fieldset>
         <label class="field"><span>Your idea or question <span class="muted">(optional)</span></span>
-          <textarea id="combineIdea" rows="2" placeholder="e.g., Could the flares and the dips have the same cause?"></textarea>
+          <textarea id="combineIdea" rows="2" placeholder="e.g., Could the flares and the dips have the same cause?">${esc(idea)}</textarea>
         </label>
         <details class="learn-more"><summary>What happens with my choice?</summary>
           <p>The AI reads only the items you pick and your idea, and proposes up to three new hypotheses. Before you see them, the app checks each one without AI: it may only combine items you picked, may only cite findings whose quote was found word for word, and must say what would prove it wrong. Problems are listed on the proposal.</p>
@@ -4966,6 +4970,7 @@
     inModal("combineOwnBtn").addEventListener("click", () => {
       const sel = combinePicks(form);
       const claims = (ws.claims || []).filter((c) => sel.c.includes(c.id));
+      const inModalIdea = inModal("combineIdea").value; // read before the dialog closes
       closeModal();
       switchView("ach");
       activateAchSubTab("ach-hypotheses");
@@ -4973,7 +4978,8 @@
       state.hypDerivedFrom = sel.h;
       $("hypEditTlp").value = sel.tlp === "TLP:AMBER" ? "TLP:RED" : sel.tlp;
       const parts = [...sel.h, ...sel.c];
-      $("hypEditContext").value = parts.length ? `Combines ${parts.join(", ")}.` : "";
+      const ownIdea = inModalIdea.trim();
+      $("hypEditContext").value = [parts.length ? `Combines ${parts.join(", ")}.` : "", ownIdea].filter(Boolean).join(" ");
       renderRefRows(claims.filter((c) => c.source).map((c) => ({ paper_id: c.source, page: c.page, note: c.id })));
       $("hypEditStatusMsg").textContent = parts.length ? `Linked to ${parts.join(", ")}. Write the new statement and what would prove it wrong.` : "";
       $("hypEditTitle").focus();
@@ -5013,6 +5019,123 @@
         out.scrollIntoView({ block: "nearest", behavior: "smooth" });
       });
     });
+  }
+
+  /* ---------------- Open questions: where a new hypothesis is missing (CT-B40) ----------------
+     The server finds them with fixed rules, no AI (open_questions.py). "Turn into a hypothesis" hands
+     the basis to the Combine dialog, where the researcher writes it or asks the AI for proposals. */
+  const QUOTES_SHOWN = 2;
+  let _questionsSeq = 0;
+
+  async function loadOpenQuestions() {
+    const box = $("openQuestionsBox");
+    const ws = state.workspace;
+    if (!box || !ws) return;
+    if (state.isSnapshot) { renderOpenQuestions(ws.open_questions); return; }
+    const seq = ++_questionsSeq; // an answer that arrives after a newer request (or project) is dropped
+    const space = state.activeSpaceId || "default";
+    if (box.dataset.space !== space) box.innerHTML = `<p class="muted" role="status">Reading your quotes and pages…</p>`;
+    try {
+      const found = await apiGet(`/api/hypotheses/open-questions?space=${encodeURIComponent(space)}`);
+      if (seq !== _questionsSeq) return;
+      box.dataset.space = space; // cards of another project are never left standing while this one loads
+      renderOpenQuestions(found);
+    } catch (err) {
+      if (seq !== _questionsSeq) return;
+      box.dataset.space = "";
+      box.innerHTML = `<p class="form-error">The open questions could not be read: ${esc(err.message)}</p><button type="button" class="btn btn-secondary btn-sm" data-questions-retry>Try again</button>`;
+      box.querySelector("[data-questions-retry]").addEventListener("click", (e) => runBusy(e.currentTarget, "Reading…", loadOpenQuestions));
+    }
+  }
+
+  function questionQuotesHtml(q) {
+    const claims = state.workspace.claims || [];
+    const against = new Set(q.against);
+    // One quote from each side first, so that a disagreement shows at a glance.
+    const pro = q.claims.filter((c) => !against.has(c));
+    const con = q.claims.filter((c) => against.has(c));
+    const ids = [...pro.slice(0, 1), ...con.slice(0, 1), ...pro.slice(1), ...con.slice(1)];
+    const row = (id) => {
+      const c = claims.find((x) => x.id === id);
+      if (!c) return "";
+      return `<li><span class="question-quote">“${esc(c.quote)}”</span>
+        <span class="question-source"><button type="button" class="link-btn" data-question-claim="${esc(id)}" title="See the quote on its page">${esc(id)} · ${esc(c.source)}${c.page ? ` p.${esc(c.page)}` : ""}</button>${against.has(id) ? ` <span class="badge badge-warn">speaks against</span>` : ""}</span></li>`;
+    };
+    const rest = ids.slice(QUOTES_SHOWN);
+    return `<ul class="question-quotes">${ids.slice(0, QUOTES_SHOWN).map(row).join("")}</ul>
+      ${rest.length ? `<details class="learn-more"><summary>${rest.length} more quote${rest.length === 1 ? "" : "s"}</summary><ul class="question-quotes">${rest.map(row).join("")}</ul></details>` : ""}`;
+  }
+
+  function questionCardHtml(q, aside = false) {
+    return `
+      <article class="question-card" data-question="${esc(q.id)}">
+        <div class="proposal-head"><strong>${esc(q.title)}</strong>${q.tlp !== "TLP:CLEAR" ? ` <span class="badge badge-muted">${esc(TLP_PLAIN[q.tlp] || q.tlp)}</span>` : ""}</div>
+        <p class="proposal-statement">${esc(q.question)}</p>
+        ${questionQuotesHtml(q)}
+        <p class="proposal-meta">${esc(q.found)}</p>
+        <div class="form-actions">
+          ${aside
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-question-back="${esc(q.id)}">Show again</button>`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-question-aside="${esc(q.id)}">Set aside</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-question-use="${esc(q.id)}">Turn into a hypothesis</button>`}
+        </div>
+      </article>`;
+  }
+
+  function renderOpenQuestions(found) {
+    const box = $("openQuestionsBox");
+    if (!found) { box.innerHTML = `<p class="muted">This copy was made without open questions.</p>`; return; }
+    const n = found.open.length;
+    const nQuotes = `${found.checked_quotes} checked quote${found.checked_quotes === 1 ? "" : "s"} from ${found.documents} document${found.documents === 1 ? "" : "s"}`;
+    const empty = found.checked_quotes < 2
+      ? "There is nothing to compare yet. Mark at least two sentences in your documents and link them to a hypothesis."
+      : `No open questions in ${nQuotes}. New ones can appear when you add quotes or links.`;
+    const more = (title, items) => items.length ? `<details class="learn-more"><summary>${title}</summary>${items.join("")}</details>` : "";
+    box.innerHTML = `
+      ${n ? `<p class="muted question-intro">${n} starting point${n === 1 ? "" : "s"} for a new <span class="term" data-term="hypothesis" role="button" tabindex="0">hypothesis</span>, found in ${nQuotes} without AI.</p>` : ""}
+      ${n ? `<div class="question-list">${found.open.map((q) => questionCardHtml(q)).join("")}</div>`
+          : `<div class="profile-card empty-state-box"><div class="muted">${empty}</div></div>`}
+      ${more(`${found.connected.length} already answered by your hypotheses or documents`, found.connected.map((q) => `<p><strong>${esc(q.title)}</strong> (${esc(q.claims.join(", "))}). ${esc(q.connected)}</p>`))}
+      ${more(`${found.set_aside.length} set aside`, found.set_aside.length ? [`<div class="question-list">${found.set_aside.map((q) => questionCardHtml(q, true)).join("")}</div>`] : [])}
+      <details class="learn-more"><summary>How are these found?</summary>
+        <ul>
+          <li>Two documents give numbers for the same quantity that cannot both be right.</li>
+          <li>Quotes speak for and against a hypothesis, and no other hypothesis accounts for both sides.</li>
+          <li>Quotes from different documents share a phrase, but no hypothesis deals with them together and no page uses the wording of both.</li>
+          <li>All support for a hypothesis comes from one document.</li>
+        </ul>
+        <p>The app compares wording, not meaning: a shared phrase can be a coincidence, and a link in other words is missed. Set aside what does not help; it comes back only when its quotes change.</p>
+        ${found.left_out_quotes ? `<p>${found.left_out_quotes} quote${found.left_out_quotes === 1 ? " was" : "s were"} left out: rejected, or not found word for word on the page.</p>` : ""}
+        ${found.too_common.length ? `<p>Too common in your quotes to be a hint: ${esc(found.too_common.slice(0, 8).join(", "))}${found.too_common.length > 8 ? " …" : ""}.</p>` : ""}
+      </details>`;
+    box.querySelectorAll("[data-question-claim]").forEach((b) => b.addEventListener("click", () => openClaimProofModal(b.dataset.questionClaim)));
+    box.querySelectorAll("[data-question-use]").forEach((b) => b.addEventListener("click", () => {
+      const q = found.open.find((x) => x.id === b.dataset.questionUse);
+      openCombineDialog([...q.hypotheses, ...q.claims], `${q.title}. ${q.question}`);
+    }));
+    const move = (btn, id, undo) => {
+      if (state.isSnapshot) {
+        showToast("Saving needs the app installed on your computer. This online demo is read-only.", "info");
+        return;
+      }
+      runBusy(btn, "Saving…", async () => {
+        try {
+          const seq = ++_questionsSeq;
+          const next = await apiPost("/api/hypotheses/open-questions/set-aside", {
+            space_id: state.activeSpaceId || "default", id, undo, researcher: $("activeUserInput").value.trim() || "researcher",
+          });
+          if (seq === _questionsSeq) {
+            renderOpenQuestions(next);
+            $("openQuestionsBox").focus({ preventScroll: true }); // the clicked button is gone
+          }
+          showToast(undo ? "The question is back in the list." : "Set aside. You find it below the list.", "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    };
+    box.querySelectorAll("[data-question-aside]").forEach((b) => b.addEventListener("click", () => move(b, b.dataset.questionAside, false)));
+    box.querySelectorAll("[data-question-back]").forEach((b) => b.addEventListener("click", () => move(b, b.dataset.questionBack, true)));
   }
 
   function proposalCardHtml(p, primary = true) {

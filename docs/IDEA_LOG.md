@@ -1460,3 +1460,22 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Rejected:** falling back to words without a word about it; asking an Ollama on another computer (its texts may be private); loading a large chat model for every search (left open as the second look).
   - **Limits, honestly:** two of twelve fitting questions were still missed ("Wie viel Geld wurde gespart?"), and two of 24 unrelated searches still had a hit ("Mietpreisbremse Berlin" in the business project).
 - **Status / Linked Files:** CT-B60 `in_progress` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{meaning.py,search.py,corpus.py,server.py,cli.py,mcp_server.py,thematic.py,digests.py}`, `src/claimthinking/viz/ui/{app.js,index.html}`, `tests/{test_search_by_meaning.py,demo_vault.py}`.
+
+---
+
+## 2026-12-22 — Open questions: the evidence itself says where a hypothesis is missing (CT-B40)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `hypotheses`, `literature-based-discovery`, `deterministic`, `no-ai`, `combine`
+- **User Prompt / Core Idea:** Go on with the next package. CT-B40 answers the owner's hypothesis of 2026-12-06: researchers most need to work with their knowledge so that new hypotheses can be derived from it.
+- **Synthesis / Architectural Implication:**
+  - **The plan would have shown an empty list.** It built triangles over concepts, but no part of the app creates a concept file. The rule now uses what every project has: quotes that were found word for word.
+  - **Phrases, not words.** On the demo projects, single shared words were mostly noise ("sigma", "percent", "reveals"); two topic words side by side ("transit depth", "vendor selection") were not. Long capitalized words cover German compound nouns.
+  - **Say what is already answered.** H-001 has quotes on both sides, but so does H-101, and there H-103 already accounts for them. Without that check the list would ask questions the researcher has solved. Answered questions stay visible with the reason, so the rule can be followed.
+  - **Finding and wording are separate.** The finder only hands its basis to Combine, which already checks AI proposals and records decisions. There is no second way for an AI text to become a hypothesis.
+  - **Setting aside belongs to the evidence, not to the title.** The id of a question follows from its quotes, so new evidence brings it back.
+  - **A flaky check was a wrong check.** One of 18 browser parts failed on a page nobody had touched. Its screenshot showed the page of another part: both had drawn the same random debugging port, so one had tested the other's browser (a fault of CT-B49, which made the parts run side by side). It could as well have passed for the wrong page. Chrome now picks the port itself and the script reads it from its own profile.
+  - **Neutral cards.** Violet marks AI proposals; these questions come from code.
+  - **Rejected:** ranking by a score (there is no measurement to base one on); showing a phrase that occurs in more than six quotes (it is the topic of the project; it is named, not offered).
+- **Status / Linked Files:** CT-B40 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{open_questions.py,server.py}`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `tests/test_open_questions.py`, `.claude/skills/verify-ui/scripts/{check_ui.mjs,run_all.mjs}`.

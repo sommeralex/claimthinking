@@ -99,6 +99,22 @@ export async function assertSafeUrl(base) {
   return { base, vault: null, ownsServer: false };
 }
 
+// The page of the Chrome started with this profile. Chrome picks a free debugging port itself
+// (--remote-debugging-port=0) and writes it into its profile. A port drawn at random was once drawn by
+// two parts at the same time, and one of them silently checked the other one's browser.
+export async function connectToChrome(profile) {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = list.find((t) => t.type === "page");
+      if (page) return new WebSocket(page.webSocketDebuggerUrl);
+    } catch {} // not started yet
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+}
+
 // `node <script> <out-dir>` tests this working tree on an own server; `<url> <out-dir>` an existing one.
 // `--part <name>` runs one part of the script (run_all.mjs runs them side by side); without it, all.
 export async function serverFromArgs(script, { demo = false, parts = [] } = {}) {
