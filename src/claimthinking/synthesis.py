@@ -70,7 +70,9 @@ def collect_inputs(vault: ResearchVault, hypothesis_ids: List[str], claim_ids: L
         raise SynthesisInputError(" ".join(problems))
     if len(hyps) + len(claims) < 2:
         raise SynthesisInputError("Choose at least two items to combine (hypotheses or verified findings).")
-    tlp = strictest_tlp([h.tlp for h in hyps] + [c.tlp for c in claims])
+    # A quote is at least as private as the document it comes from.
+    sources = [vault.papers[c.source].tlp for c in claims if c.source in vault.papers]
+    tlp = strictest_tlp([h.tlp for h in hyps] + [c.tlp for c in claims] + sources)
     return {"hypotheses": hyps, "claims": claims, "tlp": tlp}
 
 

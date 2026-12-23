@@ -175,7 +175,8 @@ class JobManager:
         try:
             result = fn(ctx)
             status = "cancelled" if ctx.should_cancel() else "done"
-            final = {"status": status, "result": result, "message": "Cancelled; partial result kept." if status == "cancelled" else "Done."}
+            note = str(result.get("note") or "Done.") if isinstance(result, dict) else "Done."
+            final = {"status": status, "result": result, "message": "Cancelled; partial result kept." if status == "cancelled" else note}
         except JobCancelled:
             final = {"status": "cancelled", "message": "Cancelled."}
         except Exception as exc:  # report, never crash the worker thread

@@ -1482,6 +1482,38 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-22 — Product goal: a tool for decisions and scientific hypothesis tests, with privacy as the top topic
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `vision`, `positioning`, `privacy`, `digital-sovereignty`, `model-choice`, `decisions`, `hypothesis-tests`
+- **User Prompt / Core Idea:** Claimthinking is a tool for making decisions and for testing scientific hypotheses. Privacy is the top topic, in the context of digital sovereignty and as a clear distinction from large LLMs. Practical tools belong to it, such as a flexible choice of LLMs, above all local ones.
+- **Synthesis / Architectural Implication:**
+  - **Two uses, one method.** Decisions and hypothesis tests both need checked quotes, counter-evidence, competing explanations and a record of why. New features should serve both.
+  - **Privacy has to be true before it is said.** A privacy promise is worth what the least careful path in the code does. The audit of the same day found paths without a check (next entry), so closing them comes before wording.
+  - **Choosing a model is part of sovereignty, not a comfort feature.** It gives CT-B22 (other AI providers), CT-B84 (choose the place of processing) and CT-B54 (always visible status) a common purpose. Their priority and order are the owner's decision and are open.
+- **Status / Linked Files:** goal set by the owner; [`FEATURES.md`](FEATURES.md) CT-B22, CT-B54, CT-B84; [`PROCESSING_PLACE.md`](PROCESSING_PLACE.md).
+
+---
+
+## 2026-12-22 — "Local" is a property of the computation, not of the address (CT-070)
+
+- **Date:** 2026-12-22
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `privacy`, `tlp`, `ollama`, `security`, `tests`, `mcp`
+- **User Prompt / Core Idea:** When the AI address points to another computer, some features send project text without a privacy check, and the others use three different rules. Reproduce it first, then lead every call with project content through one check, with a test that fails when a new call goes around it.
+- **Synthesis / Architectural Implication:**
+  - **The check sits in the transport, not in the features.** Each feature had been trusted to remember it, and two did not. Now text without a privacy level is not sent at all, so forgetting is an error and not a leak.
+  - **The strictest of the three rules won:** only public items leave this computer. AGENTS.md allows `TLP:AMBER` on approved lab servers with explicit approval, but nothing can record an approval yet (CT-B84). The cost: whoever uses an Ollama on another computer loses AI for lab and collaborator items until then.
+  - **An address on this computer proves nothing.** Ollama forwards the text of its cloud models to its own servers while the address stays `localhost`. The app asks Ollama about the model before it sends text, and sends nothing if there is no answer. Proxies and redirects are switched off for local calls.
+  - **The label of one item is not the level of the prompt.** A public page was sent together with the titles of private hypotheses; a quote marked public could come from a private document; a chat kept what a deleted private document had said.
+  - **A typing mistake made a document public.** `TLP:REDD` was read as the default, `TLP:CLEAR`. It now counts as private. A file without any label still counts as public: changing that would hide items from exports in existing projects, so it is left to the owner.
+  - **Rejected:** a check in every endpoint (the same mistake again); recognizing cloud models by name only (a copy can have any name).
+  - **Not solved here:** the MCP server hands private text to any connected AI program (CT-B101, reproduced). An SSH tunnel to another computer looks local and cannot be recognized.
+- **Status / Linked Files:** CT-070 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{privacy.py,ollama_http.py}`, `tests/test_privacy_gate.py`, [`tlp-guard`](../.claude/skills/tlp-guard/SKILL.md).
+
+---
+
 ## 2026-12-23 — An AI answer is complete, asked for once more, or unusable (CT-B100)
 
 - **Date:** 2026-12-23

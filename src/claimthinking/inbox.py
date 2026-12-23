@@ -34,7 +34,7 @@ def create_inbox_task(
     created_by: str = "researcher",
 ) -> Dict[str, Any]:
     """Queue a structured task in the local NoSQL MCP inbox with TLP policy enforcement."""
-    tlp_level = parse_tlp(tlp, TLPLevel.CLEAR)
+    tlp_level = parse_tlp(tlp, TLPLevel.CLEAR)  # a label that cannot be read becomes TLP:RED
     if execution_mode == "api_key_frontier" and not tlp_level.allows_cloud_llm:
         raise PermissionError(
             f"Privacy Firewall: cannot assign {tlp_level.value} task to 'api_key_frontier'. "

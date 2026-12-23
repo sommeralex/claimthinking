@@ -105,7 +105,7 @@ class OneRetryTests(unittest.TestCase):
     def test_ollama_reports_the_length_limit(self):
         body = json.dumps({"message": {"content": '{"x": 1}'}, "done_reason": "length"}).encode()
         with mock.patch.dict("os.environ", {"OLLAMA_BASE_URL": "http://localhost:11434"}):
-            with mock.patch.object(ai_providers, "open_ollama_request", return_value=io.BytesIO(body)):
+            with mock.patch.object(ai_providers, "open_ollama_request_and_place", return_value=(io.BytesIO(body), True)):
                 self.assertTrue(ai_providers.ask_model([], TLPLevel.RED).truncated)
 
 
@@ -117,7 +117,7 @@ class ClaimProposalTests(unittest.TestCase):
     def test_private_hypotheses_keep_the_request_on_this_computer(self):
         self.assertIn(TLPLevel.RED, [h.tlp for h in self.vault.hypotheses.values()])
         with mock.patch.dict("os.environ", {"OLLAMA_BASE_URL": "https://ai.example.org"}):
-            with mock.patch.object(ai_providers, "open_ollama_request") as sent:
+            with mock.patch.object(ai_providers, "open_ollama_request_and_place") as sent:
                 with self.assertRaises(ModelCallRefused):
                     propose_claims_with_local_ollama(self.vault, self.paper.id)
                 sent.assert_not_called()
@@ -139,8 +139,8 @@ class OneDoorTests(unittest.TestCase):
     DIRECT_CALLS = {
         "ai_providers.py": 1,
         "benchmark.py": 3,  # measures the raw answer, cut-offs included; public test tasks only
-        "digests.py": 1,  # prose; the caller checks the privacy level, the page map comes from code
-        "server.py": 3,  # hello test, chat answer and chat summary (the chat checks the level itself)
+        "digests.py": 1,  # prose; the page map comes from code
+        "server.py": 3,  # hello test, chat answer and chat summary (all pass the check in ollama_http.py)
     }
 
     def test_no_new_direct_calls(self):

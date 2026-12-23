@@ -110,7 +110,8 @@ from .spaces import create_space, list_spaces, load_space_vault, resolve_space_d
 from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import reviews as review_loop
-from .ai_providers import CUT_OFF_NOTE, ModelCallFailed, ModelCallRefused, ask_model
+from .ai_providers import CUT_OFF_NOTE, ModelCallFailed, ask_model
+from .privacy import NO_PROJECT_CONTENT, ModelCallRefused, check_privacy, is_local_endpoint, strictest_tlp
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import (
     MEANING_SECONDS_WHILE_WAITING,
@@ -569,6 +570,13 @@ def _build_copilot_context(
     return "\n\n".join(x for x in (stable, focus) if x), tlp_lvl
 
 
+def _chat_refusal(exc: Exception, endpoint: str, only_because_of_history: bool) -> str:
+    """Why Ask AI sent nothing, and what the researcher can do about it."""
+    if only_because_of_history:
+        return f"Blocked: this chat holds earlier text that is not public. {exc} Start a new chat to ask about public items only."
+    return f"Blocked: {exc} Choose a model that runs on this computer (the AI address is {endpoint})."
+
+
 def _model_failure_reason(exc: Exception, model: str) -> str:
     """Why the local model gave no answer, and what to do, in one or two plain sentences."""
     status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -762,9 +770,6 @@ def _build_copilot_context_parts(
     return "\n\n".join(parts), "\n\n".join(focus_parts), highest_tlp
 
 
-_LOCAL_OLLAMA_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
-
-
 def _ping_ollama(endpoint: str) -> bool:
     try:
         return ollama_request(requests, "GET", endpoint, "/api/version", timeout=2).ok  # type: ignore[union-attr]
@@ -772,13 +777,17 @@ def _ping_ollama(endpoint: str) -> bool:
         return False
 
 
-def _is_local_endpoint(url: str) -> bool:
-    """True if `url` points at this machine (TLP:RED may only be processed there)."""
-    try:
-        host = (urllib.parse.urlparse(url).hostname or "").lower()
-    except Exception:
-        return False
-    return host in _LOCAL_OLLAMA_HOSTS or host.startswith("127.")
+def _task_level(vault_dir: Path, task: Dict[str, Any]) -> TLPLevel:
+    """How private a task is: its own label, or that of the item it is about if that is stricter."""
+    levels: List[Any] = [task.get("tlp") or TLPLevel.RED]
+    target = str(task.get("target_id") or "")
+    if target:  # a task does not say which project it belongs to
+        for space in list_spaces(vault_dir):
+            vault, _, _ = load_space_vault(vault_dir, space["id"])
+            for items in (vault.hypotheses, vault.papers, vault.claims):
+                if target in items:
+                    levels.append(items[target].tlp)
+    return strictest_tlp(levels)
 
 
 # Which code this server loaded, to notice when newer code is on disk (CT-B27).
@@ -1083,7 +1092,7 @@ def make_handler(vault_dir: Path):
                 hello = (qs.get("hello") or ["0"])[0] == "1"
                 out: Dict[str, Any] = {
                     "ollama_endpoint": endpoint,
-                    "endpoint_is_local": _is_local_endpoint(endpoint),
+                    "endpoint_is_local": is_local_endpoint(endpoint),
                     "local_key_allowed": self._can_set_ollama_key(endpoint),
                     "local_key_configured": bool(current_key(endpoint)),
                     "python_requests": requests is not None,
@@ -1101,6 +1110,7 @@ def make_handler(vault_dir: Path):
                             requests, "POST", endpoint, "/api/chat",
                             json={"model": target, "stream": False, "think": False, "options": {"num_predict": 12},
                                   "messages": [{"role": "user", "content": "Reply with exactly: Hello World"}]},
+                            tlp=NO_PROJECT_CONTENT,
                             timeout=120,
                         )
                         r.raise_for_status()
@@ -1445,7 +1455,7 @@ def make_handler(vault_dir: Path):
                 elif kind == "digests":
                     mode = "llm" if params.get("mode") == "llm" else "extractive"
                     model = str(params.get("model") or "qwen4:35b-a3b")
-                    fn = lambda ctx: run_digests(ctx, vault, space_dir, mode, model, endpoint, _is_local_endpoint, bool(params.get("rebuild_all")))
+                    fn = lambda ctx: run_digests(ctx, vault, space_dir, mode, model, endpoint, bool(params.get("rebuild_all")))
                     title = "Summarize documents" + (f" with {model}" if mode == "llm" else "")
                 elif kind == "deep_search":
                     query = str(params.get("query") or "").strip()
@@ -2095,6 +2105,8 @@ def make_handler(vault_dir: Path):
                             paper_id=str(body["paper_id"]),
                             model=str(body.get("model") or "qwen4:35b-a3b"),
                         )
+                    except ModelCallRefused as exc:
+                        llm_proposals = {"error": str(exc), "code": "privacy_refused"}
                     except Exception as exc:
                         llm_proposals = {"error": str(exc)}
                 self._send_json(200, {"thematic_links": thematic, "llm_proposals": llm_proposals})
@@ -2208,7 +2220,7 @@ def make_handler(vault_dir: Path):
                             {"role": "system", "content": "You are Claimthinking's local epistemic research assistant. Cite exact evidence and highlight counter-evidence."},
                             {"role": "user", "content": target_task["prompt"]},
                         ],
-                        tlp=parse_tlp(target_task.get("tlp"), TLPLevel.RED),
+                        tlp=_task_level(vault_dir, target_task),
                         model=model,
                         max_tokens=512,
                         temperature=0.1,
@@ -2346,10 +2358,18 @@ def make_handler(vault_dir: Path):
 
                 num_predict = 700
                 endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-                # TLP firewall: the grounding contains every artifact of the space. If anything is
-                # TLP:RED it may only be processed by a model running on this machine.
-                endpoint_blocked = tlp_lvl == TLPLevel.RED and not _is_local_endpoint(endpoint)
-                may_call_model = requests is not None and mode != "offline_only" and not endpoint_blocked
+                # What is sent holds every item of the project, the draft being edited and the earlier
+                # chat, which may quote a document that is gone. A chat without a level is an old one.
+                earlier = active_session.get("tlp") or (TLPLevel.RED if active_session.get("messages") else TLPLevel.CLEAR)
+                draft = parse_tlp(proposed_hyp.get("tlp"), TLPLevel.CLEAR) if proposed_hyp else TLPLevel.CLEAR
+                now_level = strictest_tlp([tlp_lvl, draft])
+                sent_level = strictest_tlp([now_level, earlier])
+                refusal = ""
+                try:
+                    check_privacy(sent_level, endpoint)
+                except ModelCallRefused as exc:
+                    refusal = _chat_refusal(exc, endpoint, only_because_of_history=now_level.allows_cloud_llm)
+                may_call_model = requests is not None and mode != "offline_only" and not refusal
 
                 # Stable prefix (system + workspace grounding) stays byte-identical between turns so
                 # Ollama can reuse the KV cache; per-turn focus goes into the current user message.
@@ -2400,6 +2420,7 @@ def make_handler(vault_dir: Path):
                                     "options": {"temperature": 0.0, "num_predict": 400, "num_ctx": ctx_limit},
                                     "messages": build_compaction_prompt(summary_text, to_fold),
                                 },
+                                tlp=sent_level,
                                 timeout=120,
                             )
                             c_resp.raise_for_status()
@@ -2450,6 +2471,7 @@ def make_handler(vault_dir: Path):
                                 },
                                 "messages": ollama_messages,
                             },
+                            tlp=sent_level,
                             timeout=120,
                         )
                         resp.raise_for_status()
@@ -2469,6 +2491,8 @@ def make_handler(vault_dir: Path):
                                 reply_text += CUT_OFF_NOTE
                         else:
                             no_answer_reason = f"The model '{model}' returned an empty answer. Ask again or choose another model."
+                    except ModelCallRefused as exc:  # a cloud model behind the local address
+                        refusal = _chat_refusal(exc, endpoint, only_because_of_history=now_level.allows_cloud_llm)
                     except Exception as exc:
                         reply_text = ""
                         no_answer_reason = _model_failure_reason(exc, model)
@@ -2485,10 +2509,8 @@ def make_handler(vault_dir: Path):
                         + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
                         + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
                         + (
-                            "Blocked: this space contains TLP:RED items and OLLAMA_BASE_URL points to a non-local host "
-                            f"({endpoint}). Point it at localhost to get live answers."
-                            if endpoint_blocked
-                            else no_answer_reason
+                            refusal
+                            or no_answer_reason
                             or "No model was asked, because offline mode is on or the Python package 'requests' is missing."
                         )
                     )
@@ -2522,6 +2544,7 @@ def make_handler(vault_dir: Path):
                     context_window=context_window,
                     compaction=compaction,
                     source_search=source_search,
+                    tlp=sent_level.value,
                 )
 
                 researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")

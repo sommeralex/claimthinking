@@ -23,8 +23,10 @@ import urllib.request
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
-from .ai_providers import is_local_endpoint, ollama_endpoint
+from .ai_providers import ollama_endpoint
+from .models import TLPLevel
 from .ollama_http import open_ollama_request
+from .privacy import is_local_endpoint
 
 MEANING_MODEL = "paraphrase-multilingual"
 SWITCH_ENV = "CLAIMTHINKING_SEARCH_AI"  # "off": never use the model
@@ -69,7 +71,8 @@ class MeaningModel:
                 f"{self.endpoint}/api/embed", data=body, headers={"Content-Type": "application/json"}, method="POST"
             )
             try:
-                with open_ollama_request(req, self.endpoint, 60) as resp:
+                # Search by meaning reads every document, so its texts always count as private.
+                with open_ollama_request(req, self.endpoint, 60, tlp=TLPLevel.RED) as resp:
                     vectors = json.loads(resp.read().decode("utf-8")).get("embeddings") or []
             except (OSError, ValueError) as exc:  # URLError and HTTPError are OSErrors
                 raise MeaningUnavailable("The local AI stopped answering while it prepared the search by meaning.") from exc

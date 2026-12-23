@@ -267,7 +267,7 @@ class EndpointTest(VaultCase):
         port = server.server_address[1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            with mock.patch.object(ai_providers, "open_ollama_request", return_value=io.BytesIO(body)) as sent:
+            with mock.patch.object(ai_providers, "open_ollama_request_and_place", return_value=(io.BytesIO(body), True)) as sent:
                 with mock.patch.dict("os.environ", {"OLLAMA_BASE_URL": "http://gpu.lab.example:11434"}):
                     code, res = self._post(port, "/api/inbox/run-local", {"task_id": task["id"]})
                 self.assertEqual((code, res["code"]), (403, "privacy_refused"))

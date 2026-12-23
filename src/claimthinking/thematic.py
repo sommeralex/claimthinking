@@ -12,10 +12,11 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .ai_providers import ask_model_json, strictest_tlp
+from .ai_providers import ask_model_json
 from .graph import ResearchVault
 from .models import TLPLevel
 from .meaning import find_meaning_model, split_passages
+from .privacy import strictest_tlp
 from .search import LocalHashEmbedder, cosine_similarity
 from .stores import JsonFileNoSQLStore, SQLiteVectorStore
 from .verifier import verify_quote_against_paper

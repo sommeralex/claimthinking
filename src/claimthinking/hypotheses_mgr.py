@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
+from .dms import parse_tlp
 from .graph import ResearchVault
 from .hypothesis_provenance import (
     format_source_ref,
@@ -91,9 +92,7 @@ def save_hypothesis_markdown(
     if status_raw not in {s.value for s in HypothesisStatus}:
         status_raw = HypothesisStatus.OPEN.value
 
-    tlp_raw = str(payload.get("tlp") or TLPLevel.CLEAR.value).strip().upper()
-    if tlp_raw not in {t.value for t in TLPLevel}:
-        tlp_raw = TLPLevel.CLEAR.value
+    tlp_raw = parse_tlp(payload.get("tlp"), TLPLevel.CLEAR).value
 
     existing_hyp = vault.hypotheses.get(safe_id) if vault is not None else None
     t_in = payload.get("toulmin") if isinstance(payload.get("toulmin"), dict) else {}
@@ -318,9 +317,7 @@ def analyze_hypothesis_consequences(
             status=HypothesisStatus(str(proposed.get("status") or "open").lower())
             if str(proposed.get("status") or "open").lower() in {s.value for s in HypothesisStatus}
             else HypothesisStatus.OPEN,
-            tlp=TLPLevel(str(proposed.get("tlp") or "TLP:CLEAR").upper())
-            if str(proposed.get("tlp") or "TLP:CLEAR").upper() in {t.value for t in TLPLevel}
-            else TLPLevel.CLEAR,
+            tlp=parse_tlp(proposed.get("tlp"), TLPLevel.CLEAR),
             falsification_criterion=str(proposed.get("falsification_criterion") or "").strip(),
             counter_evidence_checked=bool(proposed.get("counter_evidence_checked", False)),
             depends_on=[x for x in _clean_id_list(proposed.get("depends_on")) if x != hid],
@@ -754,9 +751,7 @@ def save_claim_from_passage(
     supports: List[str] = [hypothesis_id] if (hypothesis_id and polarity != "contradicts") else []
     contradicts: List[str] = [hypothesis_id] if (hypothesis_id and polarity == "contradicts") else []
 
-    tlp_str = str(payload.get("tlp") or paper.tlp.value).strip().upper()
-    if tlp_str not in {t.value for t in TLPLevel}:
-        tlp_str = paper.tlp.value
+    tlp_str = parse_tlp(payload.get("tlp"), paper.tlp).value
     status_str = str(payload.get("status") or "approved").strip().lower()
     if status_str not in ("approved", "candidate"):
         status_str = "approved"

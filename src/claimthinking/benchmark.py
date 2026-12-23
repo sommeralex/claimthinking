@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .ollama_http import ollama_request
+from .privacy import NO_PROJECT_CONTENT
 from .utils import normalize_for_quote_match
 
 try:
@@ -416,7 +417,7 @@ def run_single_benchmark_case(
     eval_count = 0
     eval_dur = 0
 
-    with ollama_request(requests, "POST", endpoint, "/api/chat", json=payload, stream=True, timeout=timeout_s) as resp:
+    with ollama_request(requests, "POST", endpoint, "/api/chat", json=payload, tlp=NO_PROJECT_CONTENT, stream=True, timeout=timeout_s) as resp:
         resp.raise_for_status()
         for raw_line in resp.iter_lines(decode_unicode=True):
             if cancel_event is not None and cancel_event.is_set():
@@ -493,7 +494,7 @@ def run_live_ollama_benchmark(
                 {"role": "user", "content": case.prompt},
             ],
         }
-        resp = ollama_request(requests, "POST", endpoint, "/api/chat", json=payload, timeout=timeout_s)
+        resp = ollama_request(requests, "POST", endpoint, "/api/chat", json=payload, tlp=NO_PROJECT_CONTENT, timeout=timeout_s)
         resp.raise_for_status()
         data = resp.json()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -950,6 +951,7 @@ def warmup_ollama_model(
             "keep_alive": "10m",
             "options": {"num_ctx": ctx_info["active_num_ctx"]},
         },
+        tlp=NO_PROJECT_CONTENT,
         timeout=timeout,
     )
     resp.raise_for_status()

@@ -309,12 +309,14 @@ def append_turn_to_session(
     context_window: Dict[str, Any],
     compaction: Optional[Dict[str, Any]] = None,
     source_search: Optional[Dict[str, Any]] = None,
+    tlp: str = "",
 ) -> Dict[str, Any]:
     """Persist user turn + assistant reply + latest context metrics onto disk.
 
     `compaction` (optional) = {"summary": str, "upto": int, "turns": int} replaces the running
     summary of older turns produced by auto-compaction. `source_search` says whether the documents
-    could be searched for this answer, so that a reloaded chat still shows it.
+    could be searched for this answer, so that a reloaded chat still shows it. `tlp` is the strictest
+    privacy level this chat has ever contained; it stays when the private document is gone.
     """
     sess = load_session(space_dir, session_id, space_id=space_id, model=model, create_if_missing=True)
     now = datetime.now(timezone.utc).isoformat()
@@ -340,6 +342,8 @@ def append_turn_to_session(
     )
     sess["messages"] = msgs
     sess["model"] = model
+    if tlp:
+        sess["tlp"] = tlp
     sess["updated_at"] = now
     sess["last_context_metrics"] = context_window
     if compaction and compaction.get("summary"):

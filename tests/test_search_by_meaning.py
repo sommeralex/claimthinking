@@ -174,6 +174,8 @@ class FindModelTest(unittest.TestCase):
 
             def do_POST(self):
                 got = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/show":  # asked before texts are sent: does the model run here?
+                    return self.answer(200, {})
                 test.requests.append((self.path, len(got["input"])))
                 self.answer(500 if test.broken else 200, {"embeddings": [[3.0, 4.0]] * len(got["input"])})
 
