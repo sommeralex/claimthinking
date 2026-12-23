@@ -110,7 +110,7 @@ from .spaces import create_space, list_spaces, load_space_vault, resolve_space_d
 from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import reviews as review_loop
-from .ai_providers import ModelCallFailed
+from .ai_providers import CUT_OFF_NOTE, ModelCallFailed, ask_model
 from .privacy import NO_PROJECT_CONTENT, ModelCallRefused, check_privacy, is_local_endpoint, strictest_tlp
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import (
@@ -2104,7 +2104,6 @@ def make_handler(vault_dir: Path):
                             vault=vault,
                             paper_id=str(body["paper_id"]),
                             model=str(body.get("model") or "qwen4:35b-a3b"),
-                            base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"),
                         )
                     except ModelCallRefused as exc:
                         llm_proposals = {"error": str(exc), "code": "privacy_refused"}
@@ -2208,9 +2207,6 @@ def make_handler(vault_dir: Path):
                 return
 
             if parsed.path == "/api/inbox/run-local":
-                if requests is None:
-                    self._send_json(500, {"error": "requests library required"})
-                    return
                 tid = str(body.get("task_id") or "")
                 model = str(body.get("model") or "qwen4:35b-a3b")
                 tasks = list_inbox_tasks(vault_dir)
@@ -2218,25 +2214,19 @@ def make_handler(vault_dir: Path):
                 if target_task is None:
                     self._send_json(404, {"error": f"Task not found: {tid}"})
                     return
-                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 try:
-                    resp = ollama_request(
-                        requests, "POST", endpoint, "/api/chat",
-                        json={
-                            "model": model,
-                            "stream": False,
-                            "think": False,
-                            "options": {"temperature": 0.1, "num_predict": 512},
-                            "messages": [
-                                {"role": "system", "content": "You are Claimthinking's local epistemic research assistant. Cite exact evidence and highlight counter-evidence."},
-                                {"role": "user", "content": target_task["prompt"]},
-                            ],
-                        },
+                    reply = ask_model(
+                        [
+                            {"role": "system", "content": "You are Claimthinking's local epistemic research assistant. Cite exact evidence and highlight counter-evidence."},
+                            {"role": "user", "content": target_task["prompt"]},
+                        ],
                         tlp=_task_level(vault_dir, target_task),
+                        model=model,
+                        max_tokens=512,
+                        temperature=0.1,
                         timeout=90,
                     )
-                    resp.raise_for_status()
-                    out_txt = (resp.json().get("message") or {}).get("content") or ""
+                    out_txt = reply.text + (CUT_OFF_NOTE if reply.truncated else "")
                     done = complete_inbox_task(
                         vault_dir=vault_dir,
                         task_id=tid,
@@ -2418,6 +2408,7 @@ def make_handler(vault_dir: Path):
                     )
                     to_fold = [t for idx, t in eligible_history(prior_messages, compacted_upto) if idx < keep_from]
                     if to_fold:
+                        new_summary = ""
                         try:
                             c_resp = ollama_request(
                                 requests, "POST", endpoint, "/api/chat",
@@ -2433,7 +2424,10 @@ def make_handler(vault_dir: Path):
                                 timeout=120,
                             )
                             c_resp.raise_for_status()
-                            new_summary = ((c_resp.json().get("message") or {}).get("content") or "").strip()
+                            c_data = c_resp.json()
+                            # Half a summary would replace the turns it stands for, so it is not used.
+                            if c_data.get("done_reason") != "length":
+                                new_summary = ((c_data.get("message") or {}).get("content") or "").strip()
                         except Exception:
                             new_summary = ""
                         if new_summary:
@@ -2493,6 +2487,8 @@ def make_handler(vault_dir: Path):
                         }
                         if reply_text:
                             source_mode = f"ollama:{model}"
+                            if data_j.get("done_reason") == "length":
+                                reply_text += CUT_OFF_NOTE
                         else:
                             no_answer_reason = f"The model '{model}' returned an empty answer. Ask again or choose another model."
                     except ModelCallRefused as exc:  # a cloud model behind the local address

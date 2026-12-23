@@ -1,5 +1,6 @@
 """Combining hypotheses and verified findings into proposals for new hypotheses (CT-050)."""
 
+import io
 import json
 import shutil
 import tempfile
@@ -13,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from claimthinking import ai_providers, synthesis
 from claimthinking.ai_providers import ModelCallRefused, ModelReply, check_privacy, strictest_tlp
+from claimthinking.inbox import create_inbox_task
 from claimthinking.models import TLPLevel
 from claimthinking.server import make_handler
 from claimthinking.spaces import load_space_vault
@@ -87,12 +89,12 @@ class PrivacyTest(unittest.TestCase):
 class ParseTest(unittest.TestCase):
     def test_tolerates_fences_and_prose(self):
         text = "Here you go:\n```json\n" + GOOD_ANSWER + "\n```\nHope this helps."
-        self.assertEqual(len(synthesis.parse_candidates(text)), 2)
-        self.assertEqual(len(synthesis.parse_candidates("Sure! " + GOOD_ANSWER + " Done.")), 2)
+        for answer in (text, "Sure! " + GOOD_ANSWER + " Done."):
+            self.assertEqual(len(synthesis.parse_candidates(ai_providers.read_json_answer(answer))), 2)
 
     def test_garbage_gives_no_candidates(self):
-        for text in ("", "no json at all", "{broken", "[1, 2]"):
-            self.assertEqual(synthesis.parse_candidates(text), [], text)
+        for data in ({}, [1, 2], None, {"proposals": "none"}):
+            self.assertEqual(synthesis.parse_candidates(data), [], data)
 
 
 class ProposeTest(VaultCase):
@@ -234,7 +236,7 @@ class EndpointTest(VaultCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             reply = ModelReply(text=GOOD_ANSWER, provider="ollama", model="m", endpoint_is_local=True, seconds=0.1)
-            with mock.patch.object(synthesis, "ask_model", return_value=reply):
+            with mock.patch.object(ai_providers, "ask_model", return_value=reply):
                 code, res = self._post(port, "/api/synthesis/propose", {"hypothesis_ids": ["H-001", "H-002"], "claim_ids": ["C-001"]})
             self.assertEqual(code, 200, res)
             self.assertIn(res["proposals"][0]["id"], [p["id"] for p in res["workspace"]["hypothesis_proposals"]])
@@ -254,6 +256,26 @@ class EndpointTest(VaultCase):
 
             code, res = self._post(port, "/api/synthesis/decide", {"id": "P-999", "decision": "reject"})
             self.assertEqual(code, 404)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_inbox_task_keeps_private_text_here_and_names_a_cut_off_answer(self):
+        task = create_inbox_task(self.vdir, "t", "review", "private words", execution_mode="local_ollama", tlp="TLP:RED")
+        body = json.dumps({"message": {"content": "Half an ans"}, "done_reason": "length"}).encode()
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.vdir))
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with mock.patch.object(ai_providers, "open_ollama_request_and_place", return_value=(io.BytesIO(body), True)) as sent:
+                with mock.patch.dict("os.environ", {"OLLAMA_BASE_URL": "http://gpu.lab.example:11434"}):
+                    code, res = self._post(port, "/api/inbox/run-local", {"task_id": task["id"]})
+                self.assertEqual((code, res["code"]), (403, "privacy_refused"))
+                sent.assert_not_called()
+                with mock.patch.dict("os.environ", {"OLLAMA_BASE_URL": "http://localhost:11434"}):
+                    code, res = self._post(port, "/api/inbox/run-local", {"task_id": task["id"]})
+            self.assertEqual(code, 200, res)
+            self.assertIn("cut off at the length limit", json.dumps(res["task"]))
         finally:
             server.shutdown()
             server.server_close()

@@ -1509,5 +1509,21 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **The label of one item is not the level of the prompt.** A public page was sent together with the titles of private hypotheses; a quote marked public could come from a private document; a chat kept what a deleted private document had said.
   - **A typing mistake made a document public.** `TLP:REDD` was read as the default, `TLP:CLEAR`. It now counts as private. A file without any label still counts as public: changing that would hide items from exports in existing projects, so it is left to the owner.
   - **Rejected:** a check in every endpoint (the same mistake again); recognizing cloud models by name only (a copy can have any name).
-  - **Not solved here:** the MCP server hands private text to any connected AI program (CT-B100, reproduced). An SSH tunnel to another computer looks local and cannot be recognized.
+  - **Not solved here:** the MCP server hands private text to any connected AI program (CT-B101, reproduced). An SSH tunnel to another computer looks local and cannot be recognized.
 - **Status / Linked Files:** CT-070 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{privacy.py,ollama_http.py}`, `tests/test_privacy_gate.py`, [`tlp-guard`](../.claude/skills/tlp-guard/SKILL.md).
+
+---
+
+## 2026-12-23 — An AI answer is complete, asked for once more, or unusable (CT-B100)
+
+- **Date:** 2026-12-23
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `local-ai`, `privacy`, `structured-output`, `no-silent-failure`
+- **User Prompt / Core Idea:** Harden how every product reads JSON from a language model: robust reading, strict checks, at most one retry with the concrete error, everything logged.
+- **Synthesis / Architectural Implication:**
+  - **A cut-off list looked like a short list.** The old readers returned nothing, or a fragment, without saying why. The length limit that Ollama reports (`done_reason`) was never read.
+  - **Nothing is repaired.** Closing a bracket turns half an answer into a whole one. A second attempt costs seconds on a local model; a wrong quote costs trust.
+  - **The retry stands behind the privacy check, not beside it.** `ask_model_json` calls `ask_model` for each attempt, so there is no second way out of the computer.
+  - **Found on the way:** two features called Ollama directly and skipped the privacy check. The prompt for claim proposals also names all hypotheses, so the strictest level of the project decides, not only that of the paper. A test now counts direct calls.
+  - **Rejected:** a third attempt; logging the unusable answer (it can hold unpublished text); keeping the parts that happened to be readable.
+- **Status / Linked Files:** CT-B100 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{ai_providers.py,synthesis.py,reviews.py,thematic.py,server.py}`, `tests/{test_ai_answers.py,test_synthesis.py}`.
