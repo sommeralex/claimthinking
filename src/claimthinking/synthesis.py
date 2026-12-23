@@ -18,13 +18,12 @@ researcher as the person who accepted it.
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .ai_providers import ModelReply, ask_model, strictest_tlp
+from .ai_providers import ModelAnswerUnusable, ask_model_json, strictest_tlp
 from .graph import ResearchVault
 from .hypotheses_mgr import next_hypothesis_id, save_hypothesis_markdown
 from .models import ApprovalStatus, TLPLevel, VerificationStatus
@@ -109,30 +108,19 @@ def build_messages(inputs: Dict[str, Any], researcher_idea: str = "") -> List[Di
 
 # ---------------------------------------------------------------- parse & check
 
-def parse_candidates(text: str) -> List[Dict[str, Any]]:
-    """Read the model's JSON, tolerating code fences and text around it. Never raises."""
-    raw = (text or "").strip()
-    fenced = re.search(r"```(?:json)?\s*(.+?)```", raw, re.S)
-    if fenced:
-        raw = fenced.group(1).strip()
-    data: Any = None
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        start = raw.find("{")
-        end = raw.rfind("}")
-        if 0 <= start < end:
-            try:
-                data = json.loads(raw[start:end + 1])
-            except json.JSONDecodeError:
-                data = None
+def parse_candidates(data: Any) -> List[Dict[str, Any]]:
+    """The proposals in an answer that `ask_model_json()` has already read."""
     if isinstance(data, dict):
         items = data.get("proposals") or data.get("hypotheses") or ([data] if "statement" in data else [])
-    elif isinstance(data, list):
-        items = data
     else:
-        items = []
-    return [i for i in items if isinstance(i, dict)][:MAX_PROPOSALS]
+        items = data
+    return [i for i in items if isinstance(i, dict)][:MAX_PROPOSALS] if isinstance(items, list) else []
+
+
+def _answer_problems(data: Any) -> List[str]:
+    if any(_text(c.get("statement")) for c in parse_candidates(data)):
+        return []
+    return ['"proposals" must contain at least one proposal with a "statement".']
 
 
 def _text(val: Any) -> str:
@@ -276,14 +264,25 @@ def propose(
 ) -> Dict[str, Any]:
     """Ask the model for proposals, check them, store the ones that survive as pending files."""
     inputs = collect_inputs(vault, hypothesis_ids, claim_ids)
-    reply: ModelReply = (asker or ask_model)(
-        build_messages(inputs, researcher_idea),
-        tlp=inputs["tlp"],
-        model=model,
-        max_tokens=1400,
-        json_output=True,
-    )
-    checked = [c for c in (check_candidate(r, inputs, vault) for r in parse_candidates(reply.text)) if c]
+    try:
+        data, reply = ask_model_json(
+            build_messages(inputs, researcher_idea),
+            tlp=inputs["tlp"],
+            find_problems=_answer_problems,
+            model=model,
+            max_tokens=1400,
+            asker=asker,
+        )
+    except ModelAnswerUnusable as exc:
+        return {
+            "proposals": [],
+            "tlp": inputs["tlp"].value,
+            "model": exc.model,
+            "seconds": exc.seconds,
+            "unusable_answer": True,
+            "reason": str(exc),
+        }
+    checked = [c for c in (check_candidate(r, inputs, vault) for r in parse_candidates(data)) if c]
     now = datetime.now(timezone.utc).isoformat()
     saved = []
     for cand in checked:

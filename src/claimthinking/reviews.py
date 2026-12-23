@@ -45,7 +45,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .ai_providers import ModelReply, ask_model, strictest_tlp
+from .ai_providers import ModelAnswerUnusable, ask_model_json, strictest_tlp
 from .graph import ResearchVault
 from .hypotheses_mgr import next_hypothesis_id, save_hypothesis_markdown
 from .hypothesis_provenance import resolve_source_refs
@@ -291,19 +291,13 @@ def build_challenge_messages(ctx: Dict[str, Any], rivals: List[Tuple[str, str]])
     return [{"role": "system", "content": CHALLENGE_PROMPT}, {"role": "user", "content": "\n".join(lines)}]
 
 
-def _parse_json(text: str) -> Dict[str, Any]:
-    raw = (text or "").strip()
-    fenced = re.search(r"```(?:json)?\s*(.+?)```", raw, re.S)
-    if fenced:
-        raw = fenced.group(1).strip()
-    for candidate in (raw, raw[raw.find("{"): raw.rfind("}") + 1] if "{" in raw else ""):
-        try:
-            data = json.loads(candidate)
-        except (json.JSONDecodeError, ValueError):
-            continue
-        if isinstance(data, dict):
-            return data
-    return {}
+def _answer_problems(data: Any) -> List[str]:
+    if not isinstance(data, dict):
+        return ["The answer must be one JSON object."]
+    objection = data.get("strongest_objection")
+    if not isinstance(objection, str) or not objection.strip():
+        return ['"strongest_objection" is missing.']
+    return []
 
 
 def check_challenge(data: Dict[str, Any], vault: ResearchVault, allowed_ids: set) -> Tuple[List[Dict[str, Any]], List[str]]:
@@ -368,13 +362,16 @@ def challenge_hypothesis(
         if o.id != hid and (not h.competing_group or o.competing_group == h.competing_group)
         and _tlp(o.tlp) in _allowed_for(tlp)
     ][:8]
-    reply: ModelReply = (asker or ask_model)(
-        build_challenge_messages(ctx, rivals), tlp=tlp, model=model, max_tokens=1200, json_output=True, temperature=0.4
-    )
+    try:
+        data, reply = ask_model_json(
+            build_challenge_messages(ctx, rivals), tlp=tlp, find_problems=_answer_problems,
+            model=model, max_tokens=1200, asker=asker, temperature=0.4,
+        )
+    except ModelAnswerUnusable as exc:
+        return {"challenge": None, "unusable_answer": True, "reason": str(exc), "model": exc.model,
+                "seconds": exc.seconds, "tlp": tlp.value}
     allowed_ids = {e["claim_id"] for e in ctx["evidence"]}
-    points, notes = check_challenge(_parse_json(reply.text), vault, allowed_ids)
-    if not points:
-        return {"challenge": None, "unusable_answer": True, "model": reply.model, "seconds": reply.seconds, "tlp": tlp.value}
+    points, notes = check_challenge(data, vault, allowed_ids)
     meta = _create(space_dir, "challenge", {
         "hypothesis_id": hid,
         "hypothesis_version": h.version,
