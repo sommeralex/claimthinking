@@ -1479,3 +1479,19 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Neutral cards.** Violet marks AI proposals; these questions come from code.
   - **Rejected:** ranking by a score (there is no measurement to base one on); showing a phrase that occurs in more than six quotes (it is the topic of the project; it is named, not offered).
 - **Status / Linked Files:** CT-B40 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{open_questions.py,server.py}`, `src/claimthinking/viz/ui/{app.js,index.html,styles.css}`, `tests/test_open_questions.py`, `.claude/skills/verify-ui/scripts/{check_ui.mjs,run_all.mjs}`.
+
+---
+
+## 2026-12-23 — An AI answer is complete, asked for once more, or unusable (CT-B100)
+
+- **Date:** 2026-12-23
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `local-ai`, `privacy`, `structured-output`, `no-silent-failure`
+- **User Prompt / Core Idea:** Harden how every product reads JSON from a language model: robust reading, strict checks, at most one retry with the concrete error, everything logged.
+- **Synthesis / Architectural Implication:**
+  - **A cut-off list looked like a short list.** The old readers returned nothing, or a fragment, without saying why. The length limit that Ollama reports (`done_reason`) was never read.
+  - **Nothing is repaired.** Closing a bracket turns half an answer into a whole one. A second attempt costs seconds on a local model; a wrong quote costs trust.
+  - **The retry stands behind the privacy check, not beside it.** `ask_model_json` calls `ask_model` for each attempt, so there is no second way out of the computer.
+  - **Found on the way:** two features called Ollama directly and skipped the privacy check. The prompt for claim proposals also names all hypotheses, so the strictest level of the project decides, not only that of the paper. A test now counts direct calls.
+  - **Rejected:** a third attempt; logging the unusable answer (it can hold unpublished text); keeping the parts that happened to be readable.
+- **Status / Linked Files:** CT-B100 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{ai_providers.py,synthesis.py,reviews.py,thematic.py,server.py}`, `tests/{test_ai_answers.py,test_synthesis.py}`.

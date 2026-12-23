@@ -7,24 +7,18 @@ candidate thematic relations in the NoSQL store for visual exploration and human
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .ollama_http import ollama_request
+from .ai_providers import ask_model_json, strictest_tlp
 from .graph import ResearchVault
 from .models import TLPLevel
 from .meaning import find_meaning_model, split_passages
 from .search import LocalHashEmbedder, cosine_similarity
 from .stores import JsonFileNoSQLStore, SQLiteVectorStore
 from .verifier import verify_quote_against_paper
-
-try:
-    import requests  # type: ignore
-except ImportError:  # pragma: no cover
-    requests = None
 
 
 _STOPWORDS = {
@@ -222,15 +216,32 @@ def load_thematic_links(vault: ResearchVault, max_links: int = 300) -> Dict[str,
     }
 
 
+def _claim_items(data: Any) -> Any:
+    """The list of claims in the answer: a list, {"claims": [...]}, or one claim on its own."""
+    if isinstance(data, dict):
+        return data["claims"] if "claims" in data else [data]
+    return data
+
+
+def _claim_problems(data: Any) -> List[str]:
+    items = _claim_items(data)
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        return ["The answer must be a list of claims."]
+    return [
+        f'Claim {n} has no "{key}".'
+        for n, item in enumerate(items, 1)
+        for key in ("quote", "statement")
+        if not isinstance(item.get(key), str) or not item[key].strip()
+    ]
+
+
 def propose_claims_with_local_ollama(
     vault: ResearchVault,
     paper_id: str,
     model: str = "qwen4:35b-a3b",
-    base_url: str = "http://localhost:11434",
+    asker: Any = None,
 ) -> Dict[str, Any]:
     """Ask local Ollama to propose candidate claims + verbatim quotes, then verify immediately."""
-    if requests is None:
-        raise RuntimeError("requests package required for local Ollama extraction.")
     paper = vault.papers.get(paper_id)
     if paper is None:
         raise KeyError(f"Unknown paper: {paper_id}")
@@ -247,31 +258,25 @@ def propose_claims_with_local_ollama(
         f"{pages_txt[:5000]}"
     )
 
-    resp = ollama_request(
-        requests, "POST", base_url.rstrip('/'), "/api/chat",
-        json={
-            "model": model,
-            "stream": False,
-            "think": False,
-            "format": "json",
-            "options": {"temperature": 0.0, "num_predict": 600},
-            "messages": [
-                {"role": "system", "content": "You are an exact scientific claim extractor. Never alter quotes."},
-                {"role": "user", "content": prompt},
-            ],
-        },
+    # The prompt also names every hypothesis, so the strictest of all these levels decides.
+    data, reply = ask_model_json(
+        [
+            {"role": "system", "content": "You are an exact scientific claim extractor. Never alter quotes."},
+            {"role": "user", "content": prompt},
+        ],
+        tlp=strictest_tlp([paper.tlp] + [h.tlp for h in vault.hypotheses.values()]),
+        find_problems=_claim_problems,
+        model=model,
+        max_tokens=1000,
+        asker=asker,
+        temperature=0.0,
         timeout=90,
     )
-    resp.raise_for_status()
-    raw_content = (resp.json().get("message") or {}).get("content") or "[]"
-    parsed = json.loads(raw_content)
-    items = parsed if isinstance(parsed, list) else parsed.get("claims", [parsed])
+    items = _claim_items(data)
 
     verified_proposals: List[Dict[str, Any]] = []
     for item in items:
-        if not isinstance(item, dict):
-            continue
-        quote = str(item.get("quote") or "")
+        quote = item["quote"]
         page_num = item.get("page")
         vres = verify_quote_against_paper(
             quote=quote,
@@ -285,7 +290,7 @@ def propose_claims_with_local_ollama(
                 "title": str(item.get("title") or "Candidate Claim"),
                 "page": vres.matched_page or page_num,
                 "quote": quote,
-                "statement": str(item.get("statement") or ""),
+                "statement": item["statement"],
                 "relation": str(item.get("relation") or "neutral"),
                 "hypothesis_id": str(item.get("hypothesis_id") or ""),
                 "quote_verification_status": vres.status.value,
@@ -295,7 +300,7 @@ def propose_claims_with_local_ollama(
         )
 
     return {
-        "model": f"ollama:{model}",
+        "model": f"ollama:{reply.model}",
         "paper_id": paper.id,
         "tlp": paper.tlp.value,
         "proposals": verified_proposals,
