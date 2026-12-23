@@ -55,6 +55,7 @@ def build_thematic_links(
     top_k: int = 5,
     progress: Optional[Callable[[int, int, str], None]] = None,
     should_cancel: Optional[Callable[[], bool]] = None,
+    store: bool = True,
 ) -> Dict[str, Any]:
     """Compute cross-document thematic links across papers and hypotheses.
 
@@ -69,9 +70,6 @@ def build_thematic_links(
         model, _ = find_meaning_model()
         if model is not None:
             embedder = _WholeTextEmbedder(model)
-
-    vstore = SQLiteVectorStore(vault.root / ".claimthinking" / "vectors.sqlite")
-    nosql = JsonFileNoSQLStore(vault.root / ".claimthinking" / "nosql")
 
     pids = sorted(vault.papers)
     hids = sorted(vault.hypotheses)
@@ -109,8 +107,10 @@ def build_thematic_links(
         vec_rows.append((f"hyp:{hid}", vec, embedder.model_name, {"kind": "hypothesis", "id": hid, "title": h.title, "tlp": h.tlp.value}))
         _tick(f"embed {hid}")
 
-    vstore.reset()
-    vstore.upsert_many(vec_rows)
+    if store:
+        vstore = SQLiteVectorStore(vault.root / ".claimthinking" / "vectors.sqlite")
+        vstore.reset()
+        vstore.upsert_many(vec_rows)
 
     # 1. Paper <-> Paper: top-k neighbours per paper, de-duplicated across both directions.
     best: Dict[Tuple[str, str], Dict[str, Any]] = {}
@@ -175,8 +175,6 @@ def build_thematic_links(
         affinity_links.extend(cands_h[:top_k])
     affinity_links.sort(key=lambda x: x["score"], reverse=True)
 
-    nosql.replace_collection("thematic_links", {l["id"]: l for l in paper_links})
-    nosql.replace_collection("hypothesis_affinities", {a["id"]: a for a in affinity_links})
     meta = {
         "embedding_model": embedder.model_name,
         "vector_count": len(vec_rows),
@@ -185,7 +183,11 @@ def build_thematic_links(
         "top_k": top_k,
         "built_at": datetime.now(timezone.utc).isoformat(),
     }
-    nosql.replace_collection("thematic_meta", {"latest": meta})
+    if store:
+        nosql = JsonFileNoSQLStore(vault.root / ".claimthinking" / "nosql")
+        nosql.replace_collection("thematic_links", {l["id"]: l for l in paper_links})
+        nosql.replace_collection("hypothesis_affinities", {a["id"]: a for a in affinity_links})
+        nosql.replace_collection("thematic_meta", {"latest": meta})
 
     return {**meta, "paper_links": paper_links, "hypothesis_affinities": affinity_links}
 

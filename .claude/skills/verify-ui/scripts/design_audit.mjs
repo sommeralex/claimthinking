@@ -396,6 +396,9 @@ for (const theme of ["light", "dark"].filter((t) => part(`${t}-views`) || part(`
     // CT-B99: review invitation and decision record (the static demo says why it cannot open them).
     ["invite-reviewer", `location.hash = "#radar"; setTimeout(() => document.getElementById("reviewInviteBtn").click(), 600)`],
     ["record-decision", `location.hash = "#decide"; setTimeout(() => document.getElementById("decideRecordBtn").click(), 600)`],
+    // CT-B101: what a program connected over MCP may read. The static demo has no such connections.
+    ...(await evaluate(`document.getElementById("liveSettings").classList.contains("hidden")`) ? [] : [["mcp-access", `fetch("/api/mcp/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: "Example editor", level: "TLP:GREEN", place: "Example provider" }) })
+      .then(() => { location.hash = "#help"; setTimeout(() => { location.hash = "#settings"; }, 100); setTimeout(() => document.querySelector("#mcpAccessList [data-mcp-change]").click(), 900); })`]]),
   ];
   for (const [label, open] of dialogs) {
     await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("toastRegion").replaceChildren()`);

@@ -7,6 +7,8 @@ description: Privacy review for any change that sends data out of the process or
 
 **AI calls have one door.** Every request with text goes through `ollama_request` / `open_ollama_request` in `src/claimthinking/ollama_http.py` with `tlp=<strictest level of everything in the prompt>`; the rule itself is `privacy.py`. Only `TLP:CLEAR` leaves this computer. Never add a rule or an address check of your own. `tests/test_privacy_gate.py` fails when a file opens its own connection or when a new function declares its text free of project content.
 
+**MCP answers have one view.** Build every MCP tool on `self.vault` and `self.index`: they hold only what the connected program may read (`mcp_access.py`, public items by default). A tool that reads anything else from the project folder must filter it itself. `tests/test_mcp_access.py` calls every tool, resource and prompt and fails when one shows a private item; a new tool that needs arguments gets them in its `ARGS`.
+
 Run this when a diff touches `requests.`, `urlopen`, `fetch(`, `OLLAMA_BASE_URL`, `build_workspace_payload`, `render_standalone_html`, `scripts/build_vercel_demo.py`, `mcp_server.py`, `connectors/`, or anything that writes files outside `.claimthinking/`.
 
 ## 1. Find every outbound path in the diff

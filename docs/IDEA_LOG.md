@@ -1509,7 +1509,7 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **The label of one item is not the level of the prompt.** A public page was sent together with the titles of private hypotheses; a quote marked public could come from a private document; a chat kept what a deleted private document had said.
   - **A typing mistake made a document public.** `TLP:REDD` was read as the default, `TLP:CLEAR`. It now counts as private. A file without any label still counts as public: changing that would hide items from exports in existing projects, so it is left to the owner.
   - **Rejected:** a check in every endpoint (the same mistake again); recognizing cloud models by name only (a copy can have any name).
-  - **Not solved here:** the MCP server hands private text to any connected AI program (CT-B101, reproduced). An SSH tunnel to another computer looks local and cannot be recognized.
+  - **Not solved here:** the MCP server hands private text to any connected AI program (CT-B101, reproduced; closed on 2026-12-24). An SSH tunnel to another computer looks local and cannot be recognized.
 - **Status / Linked Files:** CT-070 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{privacy.py,ollama_http.py}`, `tests/test_privacy_gate.py`, [`tlp-guard`](../.claude/skills/tlp-guard/SKILL.md).
 
 ---
@@ -1527,3 +1527,19 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Found on the way:** two features called Ollama directly and skipped the privacy check. The prompt for claim proposals also names all hypotheses, so the strictest level of the project decides, not only that of the paper. A test now counts direct calls.
   - **Rejected:** a third attempt; logging the unusable answer (it can hold unpublished text); keeping the parts that happened to be readable.
 - **Status / Linked Files:** CT-B100 `verified` in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{ai_providers.py,synthesis.py,reviews.py,thematic.py,server.py}`, `tests/{test_ai_answers.py,test_synthesis.py}`.
+
+---
+
+## 2026-12-24 — A connected AI program gets a view of the project, not the project (CT-B101)
+
+- **Date:** 2026-12-24
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `privacy`, `mcp`, `tlp`, `informed-choice`, `digital-sovereignty`
+- **User Prompt / Core Idea:** The owner chose option A: over MCP only public items by default, with the number of items left out, and private items only after a recorded decision per connection that can be withdrawn. Order: this first, then the package on model choice and the visible data path.
+- **Synthesis / Architectural Implication:**
+  - **Filter the project, not the answers.** Fifteen tools, several resources and two prompts would each need a filter, and the next tool would forget it. The server now builds everything from a copy without the private items. A test calls all of them.
+  - **A partial view must say so.** Without private counter-evidence a ranking of hypotheses can turn around. An AI that does not know this would report the wrong winner with confidence, so the notice comes with every answer, also with "unknown hypothesis".
+  - **The researcher's own data stays whole.** Syncing the shared search index with the restricted view would have thrown private pages out of the researcher's search, and storing the partial document links would have replaced the full ones. Both were caught before they were built in.
+  - **A name is not proof.** MCP programs introduce themselves. The rule prevents handing out private text by accident; it is not a lock against a program that can read the files itself. The Settings page says so.
+  - **Rejected:** a start option without a record (nobody remembers a flag); a warning only; one switch for all programs.
+- **Status / Linked Files:** CT-B101 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{mcp_access.py,mcp_server.py,inbox.py,corpus.py,thematic.py,server.py,cli.py}`, `src/claimthinking/viz/ui/{app.js,index.html}`, `tests/test_mcp_access.py`.

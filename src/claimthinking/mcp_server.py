@@ -4,6 +4,10 @@ Zero external MCP SDK requirement on Python 3.9+ so any IDE/agent (Antigravity,
 Claude Code, Cursor, local Ollama tool-use agents) receives deterministic citation
 verification, knowledge linting, hypothesis navigation, ACH matrices, and Agent
 Traffic Light governance over standard MCP tools, resources, and prompts.
+
+Privacy: `self.vault` and `self.index` hold only what the connected program may read
+(`mcp_access.py`), so a tool built on them cannot hand out more. Tools that read anything else from
+the project folder must filter it themselves (tasks, own radar topics, audit totals).
 """
 
 from __future__ import annotations
@@ -25,8 +29,16 @@ from .benchmark import (
 from .collab import check_access_mode_policy, detect_runtime_environment, load_agent_audit, record_agent_event
 from .dms import build_dms_manifest, parse_tlp
 from .graph import ResearchVault, load_vault
-from .inbox import complete_inbox_task, list_inbox_tasks
+from .inbox import complete_inbox_task, list_inbox_tasks, task_levels
 from .linter import export_shacl_shapes_ttl, lint_vault
+from .mcp_access import (
+    allowed_level,
+    clean_client_name,
+    may_read,
+    note_connection,
+    restrict_vault,
+    withheld_notice,
+)
 from .models import TLPLevel
 from .radar import evaluate_potential_radar
 from .corpus import MEANING_SECONDS_WHILE_WAITING, open_index
@@ -232,19 +244,44 @@ class ClaimthinkingMCPServer:
 
     def __init__(self, vault_dir: Path):
         self.vault_dir = Path(vault_dir)
-        self.vault: ResearchVault = load_vault(self.vault_dir)
-        self._sync_index()
+        self.client = ""  # the name the program gives when it connects
+        self._loaded: Any = None
+        self.refresh_vault()
 
-    def _sync_index(self) -> None:
-        self.index = open_index(self.vault_dir)  # looks again whether the local model is there
+    def _files_now(self) -> tuple:
+        """Changes when a file of the project changes, for example when its privacy label does."""
+        found = []
+        for pattern in ("maxims.md", "papers/*.md", "claims/*.md", "hypotheses/*.md", "concepts/*.md"):
+            for f in sorted(self.vault_dir.glob(pattern)):
+                st = f.stat()
+                found.append((pattern, f.name, st.st_mtime_ns, st.st_size))
+        return tuple(found)
+
+    def refresh_vault(self) -> None:
+        """Load what this program may read now, if the project or the researcher's decision changed."""
+        allowed = allowed_level(self.vault_dir, self.client)
+        state = (allowed, self._files_now())
+        if state == self._loaded:
+            return
+        self.allowed = allowed
+        self.vault, self.withheld = restrict_vault(load_vault(self.vault_dir), allowed)
+        # A restricted view has an index of its own: syncing the shared one with it would throw the
+        # private pages out of the researcher's search.
+        self.index = open_index(self.vault_dir, f"mcp-{allowed.name.lower()}" if any(self.withheld.values()) else "")
         self.index.sync(
             list(self.vault.papers.values()), list(self.vault.claims.values()), meaning_seconds=MEANING_SECONDS_WHILE_WAITING
         )
+        self._loaded = state
 
-    def refresh_vault(self) -> None:
-        """Reload vault files from disk and rebuild index."""
-        self.vault = load_vault(self.vault_dir)
-        self._sync_index()
+    def _tasks(self, status: Optional[str] = None) -> List[Dict[str, Any]]:
+        """The tasks this program may read."""
+        tasks = list_inbox_tasks(self.vault_dir, status=status)
+        levels = task_levels(self.vault_dir, tasks)
+        return [t for t in tasks if may_read(self.allowed, levels[t["id"]])]
+
+    def _notice(self) -> str:
+        tasks = list_inbox_tasks(self.vault_dir)
+        return withheld_notice({**self.withheld, "tasks": len(tasks) - len(self._tasks())})
 
     def handle_request(self, req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """Process a single JSON-RPC 2.0 message and return a response dict (or None for notifications)."""
@@ -257,6 +294,10 @@ class ClaimthinkingMCPServer:
             return None
 
         try:
+            if method == "initialize":
+                self.client = clean_client_name((params.get("clientInfo") or {}).get("name"))
+                note_connection(self.vault_dir, self.client)
+            self.refresh_vault()  # a new label or a withdrawn decision counts at once
             if method == "initialize":
                 return self._ok(
                     req_id,
@@ -271,6 +312,7 @@ class ClaimthinkingMCPServer:
                             "name": "claimthinking-mcp",
                             "version": "0.1.0",
                         },
+                        **({"instructions": notice} if (notice := self._notice()) else {}),
                     },
                 )
             if method == "ping":
@@ -289,7 +331,8 @@ class ClaimthinkingMCPServer:
                 return self._ok(req_id, self._get_prompt(params.get("name", ""), params.get("arguments") or {}))
             return self._err(req_id, -32601, f"Method not found: {method}")
         except KeyError as exc:
-            return self._err(req_id, -32602, str(exc))
+            # "Unknown" may mean "left out": without the notice, the AI would report that it does not exist.
+            return self._err(req_id, -32602, " ".join(x for x in (str(exc.args[0] if exc.args else exc), self._notice()) if x))
         except Exception as exc:
             return self._err(req_id, -32000, str(exc))
 
@@ -352,7 +395,12 @@ class ClaimthinkingMCPServer:
             )
             payload = asdict(dec)
         elif name == "potential_radar":
-            payload = evaluate_potential_radar(self.vault)
+            # Topics the researcher wrote down carry no privacy label, so they count as private.
+            own = (self.vault_dir / "radar" / "potential_radar.json").exists()
+            hide = own and not may_read(self.allowed, TLPLevel.RED)
+            payload = evaluate_potential_radar(self.vault, problems_override=[] if hide else None)
+            if hide:
+                payload["note"] = "The researcher's own topics are left out, because they have no privacy label."
         elif name == "model_benchmarks":
             payload = {
                 "reference_profiles": get_reference_model_profiles(),
@@ -394,18 +442,21 @@ class ClaimthinkingMCPServer:
             payload = {
                 "logged": asdict(ev),
                 "policy": policy,
-                "audit_totals": load_agent_audit(self.vault_dir, limit=10)["by_researcher"],
             }
+            if may_read(self.allowed, TLPLevel.RED):  # names, use and cost of everyone on the team carry no label
+                payload["audit_totals"] = load_agent_audit(self.vault_dir, limit=10)["by_researcher"]
         elif name == "suggest_thematic_links":
-            self.refresh_vault()
             payload = build_thematic_links(
                 self.vault,
                 use_ollama_embeddings=bool(args.get("use_ollama_embeddings", False)),
+                store=not any(self.withheld.values()),  # a partial result must not replace the researcher's
             )
         elif name == "list_pending_tasks":
             status_filter = args.get("status")
-            payload = {"tasks": list_inbox_tasks(self.vault_dir, status=status_filter)}
+            payload = {"tasks": self._tasks(status_filter)}
         elif name == "submit_task_result":
+            if str(args["task_id"]) not in {t["id"] for t in self._tasks()}:
+                raise KeyError(f"No task {args['task_id']} for this connection")  # the answer would hold its text
             payload = complete_inbox_task(
                 vault_dir=self.vault_dir,
                 task_id=str(args["task_id"]),
@@ -416,8 +467,10 @@ class ClaimthinkingMCPServer:
         else:
             raise KeyError(f"Unknown MCP tool: {name}")
 
+        notice = self._notice()
         return {
-            "content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}],
+            "content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]
+            + ([{"type": "text", "text": notice}] if notice else []),
             "isError": False,
         }
 
@@ -465,7 +518,7 @@ class ClaimthinkingMCPServer:
             text = "\n".join(f"- {m}" for m in self.vault.maxims)
             mime = "text/markdown"
         elif uri == "claimthinking://inbox/pending":
-            text = json.dumps(list_inbox_tasks(self.vault_dir, status="pending"), indent=2)
+            text = json.dumps(self._tasks("pending"), indent=2)
             mime = "application/json"
         elif uri.startswith("claimthinking://hypotheses/"):
             hid = uri.split("claimthinking://hypotheses/", 1)[1]
@@ -473,7 +526,11 @@ class ClaimthinkingMCPServer:
             mime = "application/json"
         else:
             raise KeyError(f"Unknown resource URI: {uri}")
-        return {"contents": [{"uri": uri, "mimeType": mime, "text": text}]}
+        contents = [{"uri": uri, "mimeType": mime, "text": text}]
+        notice = self._notice()
+        if notice:
+            contents.append({"uri": "claimthinking://privacy", "mimeType": "text/plain", "text": notice})
+        return {"contents": contents}
 
     def _get_prompt(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         if name == "adversarial-falsify":

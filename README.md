@@ -29,6 +29,7 @@ Claimthinking empowers researchers who want strict scientific verification, inte
 
 3. **Full Modular MCP Server (`claimthinking mcp`):**
    - Pure JSON-RPC 2.0 over `stdio` exposing tools, resources, and prompts for Antigravity, Claude Code, Cursor, and local agents.
+   - A connected program reads public items only and is told how many were left out, until you allow more for it under Settings.
 
 ---
 

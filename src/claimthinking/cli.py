@@ -17,6 +17,7 @@ from .dms import build_dms_manifest, ingest_document_to_vault, parse_tlp
 from .example_project import UPLOAD_CONFIRM_MESSAGE, copy_example_project, is_example_project
 from .graph import load_vault
 from .linter import lint_vault
+from . import mcp_access
 from .mcp_server import run_stdio_server
 from .models import TLPLevel
 from .radar import evaluate_potential_radar
@@ -124,6 +125,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--port", type=int, default=8765)
 
     sub.add_parser("mcp", help="Run Claimthinking MCP Server over stdio (JSON-RPC 2.0)")
+    p_acc = sub.add_parser("mcp-access", help="Show or change what programs connected over MCP may read (default: public items only)")
+    p_acc.add_argument("--allow", metavar="PROGRAM", default="", help="Allow this program more than public items")
+    p_acc.add_argument("--up-to", default="", help="TLP:GREEN, TLP:AMBER or TLP:RED")
+    p_acc.add_argument("--place", default="", help="Where the AI of this program runs, e.g. 'this computer' or the provider")
+    p_acc.add_argument("--revoke", metavar="PROGRAM", default="", help="Back to public items only")
+    p_acc.add_argument("--researcher", default="")
 
     p_collab = sub.add_parser("collab", help="Inspect runtime OS/Docker info, policy check, and researcher prompt audit log")
     p_collab.add_argument("--log-prompt", default=None, help="Log a standardized attributed prompt summary")
@@ -255,6 +262,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "mcp":
         run_stdio_server(args.vault)
+        return 0
+
+    if args.command == "mcp-access":
+        try:
+            if args.revoke:
+                mcp_access.revoke(args.vault, args.revoke, args.researcher)
+            if args.allow:
+                mcp_access.allow(args.vault, args.allow, args.up_to.strip().upper(), args.place, args.researcher)
+        except mcp_access.AccessInputError as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        print(json.dumps(mcp_access.list_access(args.vault), indent=2, ensure_ascii=False))
         return 0
 
     if args.command == "collab":

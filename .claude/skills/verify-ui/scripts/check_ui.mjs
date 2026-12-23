@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { connectToChrome, serverFromArgs, startApp } from "./own_server.mjs";
 
 const { base: BASE, out: OUT, ownsServer, only, part } = await serverFromArgs("check_ui.mjs", {
-  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "questions", "check"], // the blocks `if (part(...))` below
+  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "questions", "mcp", "check"], // the blocks `if (part(...))` below
 });
 mkdirSync(OUT, { recursive: true });
 
@@ -1072,6 +1072,40 @@ if (ownsServer) { // these steps save: only on the check's own copy
 }
 await expect("no control is left busy after the open questions", `!document.querySelector(".is-busy")`);
 
+}
+
+if (part("mcp") && ownsServer) { // CT-B101: what a connected program may read (saves: only on the check's own copy)
+where = "interaction/mcp-access";
+const mcpText = `document.getElementById("mcpAccessList").textContent`;
+await evaluate(`location.hash = "#settings"`);
+await sleep(900);
+await expect("without a connection the list says what a new program gets", `/No program has connected yet.*public items only/.test(${mcpText})`);
+await evaluate(`fetch("/api/mcp/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: "Example editor", level: "TLP:GREEN", place: "Example provider" }) })`);
+await sleep(500);
+await evaluate(`location.hash = "#help"`);
+await sleep(400);
+await evaluate(`location.hash = "#settings"`);
+await sleep(900);
+await expect("a decision shows level, place and person", `/Example editor.*collaborators.*Example provider.*allowed by/s.test(${mcpText})`);
+await evaluate(`document.querySelector("[data-mcp-change]").click()`);
+await sleep(300);
+await evaluate(`(() => { const l = document.getElementById("mcpAccessLevel"); l.value = "TLP:RED"; l.dispatchEvent(new Event("change")); document.getElementById("mcpAccessPlace").value = " "; document.getElementById("mcpAccessSave").click(); })()`);
+await sleep(900);
+await expect("a decision without a place is not saved and the reason stands in the dialog", `/where the AI of this program runs/.test(document.getElementById("mcpAccessError").textContent) && !document.getElementById("modalBackdrop").classList.contains("hidden")`);
+const refused = problems.findIndex((p) => /HTTP 400 .*\/api\/mcp\/access$/.test(p)); // this refusal is the one asked for above
+if (refused >= 0) problems.splice(refused, 1);
+else problems.push(`[${where}] the server accepted a decision without a place`);
+await shot("interaction-mcp-access-dialog");
+await evaluate(`(() => { document.getElementById("mcpAccessPlace").value = "On this computer"; document.getElementById("mcpAccessSave").click(); })()`);
+await sleep(900);
+await expect("the new decision is shown", `/Everything, also private items/.test(${mcpText}) && document.getElementById("modalBackdrop").classList.contains("hidden")`);
+await evaluate(`document.getElementById("mcpAccessList").scrollIntoView({ block: "center" })`);
+await shot("interaction-mcp-access");
+await evaluate(`document.querySelector("[data-mcp-revoke]").click()`);
+await sleep(900);
+await expect("withdrawing leaves nothing allowed", `!/Example editor|private items/.test(${mcpText})`);
+await overflowCheck();
+await expect("no control is left busy after the decision", `!document.querySelector(".is-busy")`);
 }
 
 if (part("check")) {
