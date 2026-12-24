@@ -195,21 +195,7 @@ html, body {
   gap: 6px;
 }
 
-.privacy-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--bad-soft);
-  color: var(--bad);
-  font-size: var(--fs-1);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot-red { background: var(--bad); }
 
 /* Buttons & Badges */
 .btn {
@@ -1138,7 +1124,7 @@ details.disclosure[open] > summary { margin-bottom: 10px; padding-bottom: 8px; b
    ===================================================================== */
 .scrolly-progress-track {
   position: sticky;
-  top: 59px;
+  top: 88px;
   z-index: 25;
   width: 100%;
   height: 3px;
@@ -1332,7 +1318,7 @@ details.usp-details p {
 
 .scrolly-sticky-wrap {
   position: sticky;
-  top: 86px;
+  top: 115px;
 }
 .scrolly-visual-frame {
   background: var(--bg-surface);
@@ -1430,7 +1416,7 @@ details.usp-details p {
   .nav-tabs {
     flex-basis: 100%;
   }
-  .topbar .nav-tab, .topbar .privacy-chip { min-height: var(--control-h); }
+  .topbar .nav-tab { min-height: var(--control-h); }
   .scrolly-stage {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
@@ -1472,14 +1458,6 @@ details.usp-details p {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-button.privacy-chip {
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: border-color 0.15s ease;
-}
-button.privacy-chip:hover {
-  border-color: var(--bad);
-}
 .topbar-menu {
   position: relative;
 }
@@ -1501,7 +1479,7 @@ button.privacy-chip:hover {
   .topbar .brand { min-height: 44px; }
   .topbar > .nav-tabs { grid-column: 1 / -1; }
   .topbar-actions { display: contents; }
-  .topbar-actions > :is(.privacy-chip, .jobs-pill, .global-bench-pill) {
+  .topbar-actions > :is(.jobs-pill, .global-bench-pill) {
     grid-column: 1 / -1;
     justify-self: start;
   }
@@ -2170,7 +2148,7 @@ body:has(#view-settings.active :is(#snapshotSettings, #snapshotClientPilot):not(
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 14px;
+  gap: var(--space-4);
 }
 .sys-check-result { margin-top: 10px; font-size: var(--fs-2); }
 .check-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -2799,7 +2777,7 @@ details.disclosure > summary { flex-wrap: wrap; row-gap: 4px; }
   color: var(--muted);
   font-size: var(--fs-2);
 }
-.replay-sticky { position: sticky; top: 86px; }
+.replay-sticky { position: sticky; top: 115px; }
 .replay-stage { margin: 0; max-height: calc(100dvh - 106px); overflow: auto; }
 .replay-inline { display: none; }
 .replay-panel-meta, .replay-legend, .replay-selection {
@@ -3392,3 +3370,33 @@ body:has(#view-case.active) .ask-ai-fab { display: none; }
 .decide-open { margin: 0; padding-left: var(--space-4); font-size: var(--fs-2); }
 .decide-open li { margin-bottom: var(--space-1); }
 .decide-alert { background: var(--warn-soft); border-left: 3px solid var(--warn); border-radius: var(--r-control); padding: var(--space-2); font-size: var(--fs-2); }
+
+/* CT-B54: the line that says where the data goes. Colours of this line mean the processing place only. */
+.data-path-bar {
+  flex: 0 0 calc(100% + 28px);
+  margin: 0 -14px -8px;
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: 28px; padding: 3px 14px;
+  border: 0; border-top: 1px solid var(--border); border-radius: 0;
+  background: var(--bg-sunken); color: var(--ink);
+  font: inherit; font-size: var(--fs-2); text-align: left; cursor: pointer;
+}
+.data-path-bar .ui-icon { display: block; color: var(--muted); }
+.data-path-text { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.data-path-more { color: var(--accent); white-space: nowrap; }
+.data-path-bar:hover .data-path-more { text-decoration: underline; }
+.data-path-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.data-path-bar[data-state="here"] { background: var(--good-soft); }
+.data-path-bar[data-state="here"] .ui-icon { color: var(--good); }
+.data-path-bar[data-state="leaves"] { background: var(--warn-soft); }
+.data-path-bar[data-state="leaves"] .ui-icon { color: var(--warn); }
+.data-path-bar[data-state="exposed"] { background: var(--bad-soft); }
+.data-path-bar[data-state="exposed"] .ui-icon { color: var(--bad); }
+.data-path-fact { overflow-wrap: anywhere; }
+.ai-destination { margin: var(--space-2) 0 0; font-size: var(--fs-2); }
+.ai-destination:empty { display: none; }
+.ai-places-list { margin: var(--space-3) 0; }
+@media (max-width: 960px) {
+  .data-path-bar { grid-column: 1 / -1; min-height: 44px; }
+  .data-path-more { display: none; }
+}

@@ -1543,6 +1543,26 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **A name is not proof.** MCP programs introduce themselves. The rule prevents handing out private text by accident; it is not a lock against a program that can read the files itself. The Settings page says so.
   - **Rejected:** a start option without a record (nobody remembers a flag); a warning only; one switch for all programs.
 - **Status / Linked Files:** CT-B101 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{mcp_access.py,mcp_server.py,inbox.py,corpus.py,thematic.py,server.py,cli.py}`, `src/claimthinking/viz/ui/{app.js,index.html}`, `tests/test_mcp_access.py`.
+- **Decided by the owner (2026-12-24):** option A, CT-B102 first and then the package CT-B22, CT-B84 and CT-B54; the go for both.
+
+
+---
+
+## 2026-12-24 — What the line shows is what sends (CT-B102, CT-B22, CT-B84, CT-B54)
+
+- **Date:** 2026-12-24
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `privacy`, `digital-sovereignty`, `tlp`, `cloud-ai`, `openai-format`, `informed-choice`
+- **User Prompt / Core Idea:** Choose the model freely and always see the way of the data: this computer, an own server or institute, a named cloud service. The destination is shown before every send, display and sending use the same function, and what is unknown never counts as safe. `TLP:RED` leaves only after a recorded decision that can be withdrawn. First, an item without a label must count as private.
+- **Synthesis / Architectural Implication:**
+  - **Same function is not enough; the page can be old.** Somebody chooses another place in a second window, and the first page still says "Everything on this computer". So the page sends back a short sign for what it had shown, and the server sends nothing if the text would go elsewhere now.
+  - **A decision is about terms, not about a name.** It is bound to address, model, operator, country and the answers on storing and training. If one of them changes, it ends by itself.
+  - **The widest choice is not preselected.** After a refusal the dialog says what the question needs, but starts at "Public items only". One click must not release everything.
+  - **A program on this computer is not proof.** Another AI program at `localhost` may pass text on. It is shown as "Not checked", not as green.
+  - **A cluster is another computer.** `local_ollama_cluster` was described as safe for private items. It is not; the code, the README and the test said the opposite of the rule.
+  - **Leaving out the items is not enough.** The shared page dropped private items and still held the tasks and notes about them.
+  - **The check itself must not do what it checks for.** A faulty first run of the new browser check asked the real local model. The check now refuses to ask unless the line names the service it plays, and has its own settings folder.
+  - **Rejected:** a decision per question (people click it away); keys in the project folder (they would travel with a synced or shared project); switching to another place by itself when the local AI is off.
+- **Status / Linked Files:** CT-B54 and CT-B102 `verified`, CT-B22 and CT-B84 `in_progress` in [`FEATURES.md`](FEATURES.md); limits in [`PROCESSING_PLACE.md`](PROCESSING_PLACE.md); `src/claimthinking/{places.py,place_http.py,processing_place.py,labels.py}`, `tests/{test_places.py,test_offline.py,test_missing_label.py}`.
 - **Open for the owner (2026-12-24):**
-  - What comes next: **A (recommended)** CT-B102 first (no label counts as private), then the package CT-B22, CT-B84 and CT-B54, because the package opens ways out; **B** the package at once, CT-B102 later; **C** the export of the decision record first.
-  - The go for the package itself. Its outline is in the CT-B84 row.
+  - A try with a real service (for example the institute's), with public items only. Then CT-B84 can be `verified`.

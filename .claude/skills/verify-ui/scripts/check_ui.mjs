@@ -5,12 +5,13 @@
 // Exit code 1 if anything was found. Needs Node >= 22 (global WebSocket) and Chrome/Chromium.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { connectToChrome, serverFromArgs, startApp } from "./own_server.mjs";
 
-const { base: BASE, out: OUT, ownsServer, only, part } = await serverFromArgs("check_ui.mjs", {
-  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "questions", "mcp", "check"], // the blocks `if (part(...))` below
+const { base: BASE, vault, out: OUT, ownsServer, only, part } = await serverFromArgs("check_ui.mjs", {
+  parts: ["views-light", "views-dark", "home", "map", "notes", "work", "questions", "mcp", "places", "check"], // the blocks `if (part(...))` below
 });
 mkdirSync(OUT, { recursive: true });
 
@@ -70,6 +71,10 @@ ws.addEventListener("message", (event) => {
   if (m.method === "Runtime.exceptionThrown") {
     const d = m.params.exceptionDetails;
     problems.push(`[${where}] exception: ${d.exception?.description || d.text}`);
+  }
+  // The page itself asks nobody but the app (CT-B84): no fonts, scripts, statistics or services from outside.
+  if (m.method === "Network.requestWillBeSent" && /^(https?|wss?):/.test(m.params.request.url) && new URL(m.params.request.url).hostname !== new URL(BASE).hostname) {
+    problems.push(`[${where}] the page asked another address: ${m.params.request.url}`);
   }
   if (m.method === "Network.responseReceived" && m.params.response.status >= 400) {
     problems.push(`[${where}] HTTP ${m.params.response.status} ${m.params.response.url}`);
@@ -1108,6 +1113,115 @@ await overflowCheck();
 await expect("no control is left busy after the decision", `!document.querySelector(".is-busy")`);
 }
 
+if (part("places") && ownsServer) { // CT-B22, CT-B54, CT-B84, CT-B102: where the data goes, and who decides that
+where = "interaction/places";
+const KEY = "sk-check-key-never-shown";
+const asked = []; // what arrived at the service this check plays
+const service = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => { body += c; });
+  req.on("end", () => {
+    asked.push({ path: req.url, key: req.headers.authorization, body });
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(req.url.endsWith("/models") ? { data: [{ id: "big-model" }] }
+      : { choices: [{ message: { content: "Answer from the institute." }, finish_reason: "stop" }] }));
+  });
+});
+await new Promise((done) => service.listen(0, "127.0.0.1", done));
+service.unref();
+const questions = () => asked.filter((a) => a.path.endsWith("/chat/completions")).length;
+const bar = `document.getElementById("dataPathBar")`, body = `document.getElementById("modalBody")`;
+const press = (sel) => evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`);
+const count = (label, wanted) => { if (questions() !== wanted) problems.push(`[${where}] ${label}: ${questions()} requests arrived, expected ${wanted}`); };
+const ask = async () => {
+  // Hard guard: a question may only go to the service played here, never to a real model on this computer.
+  if (!(await evaluate(`${bar}.dataset.state === "leaves" && /Institute AI/.test(${bar}.textContent)`))) {
+    problems.push(`[${where}] question not asked: the line at the top does not name the service of this check`);
+    return;
+  }
+  await evaluate(`document.getElementById("copilotInput").value = "What is known about the dips?"; document.getElementById("copilotForm").requestSubmit()`);
+  await expectEventually("the assistant answers", `!document.getElementById("copilotSubmitBtn").disabled`);
+};
+
+await expectEventually("without a choice everything stays here", `${bar}.dataset.state === "here" && /Everything on this computer/.test(${bar}.textContent)`);
+await evaluate(`location.hash = "#settings"`);
+await sleep(700);
+await press("#aiPlaceAddBtn");
+await sleep(300);
+await evaluate(`(() => { const set = (id, v) => { document.getElementById("aiPlace" + id).value = v; };
+  set("Name", "Institute AI"); set("Operator", "University of Example"); set("Country", "Germany"); set("Model", "big-model"); set("Key", "${KEY}");
+  set("Address", "http://ai.example.org/v1"); document.getElementById("aiPlaceSave").click(); })()`);
+await expectEventually("an address without encryption is refused in the dialog", `/https/.test(document.getElementById("aiPlaceError").textContent)`);
+const refusedAddress = problems.findIndex((p) => /HTTP 400 .*\/api\/places\/save$/.test(p)); // asked for above
+if (refusedAddress >= 0) problems.splice(refusedAddress, 1);
+await expectEventually("Save can be used again", `!document.getElementById("aiPlaceSave").disabled`);
+await shot("interaction-place-form");
+await evaluate(`document.getElementById("aiPlaceAddress").value = "http://127.0.0.1:${service.address().port}/v1"; document.getElementById("aiPlaceSave").click()`);
+await expectEventually("the new place is listed and gets public items only", `/Institute AI.*Public items only.*University of Example/s.test(document.getElementById("aiPlacesList").textContent)`);
+await press("[data-place-test]");
+await expectEventually("the test says that the model is there", `/Works/.test(document.getElementById("aiPlacesList").textContent)`);
+await expect("adding a place changes nothing yet", `${bar}.dataset.state === "here"`);
+await evaluate(`(() => { const s = document.getElementById("aiPlaceSelect"); s.value = "institute-ai"; s.dispatchEvent(new Event("change")); })()`);
+await expectEventually("choosing it changes the line at once and names who runs it", `${bar}.dataset.state === "leaves" && /Institute AI \\(University of Example, Germany\\)/.test(${bar}.textContent)`);
+await shot("interaction-place-settings");
+
+// A question about a project with private items: nothing is sent until the researcher decides.
+await press("#copilotToggleBtn");
+await sleep(500);
+await expect("the destination stands above Send", `/Institute AI/.test(document.querySelector("#copilotForm [data-ai-destination]").textContent) && !document.getElementById("copilotModelSelect").checkVisibility()`);
+await ask();
+count("before a decision", 0);
+await expectEventually("the app says why and offers the decision", `/not allowed/.test(document.getElementById("toastRegion").textContent) && [...document.querySelectorAll("#toastRegion button")].some((b) => /Decide/.test(b.textContent))`);
+await shot("interaction-place-refused");
+await evaluate(`[...document.querySelectorAll("#toastRegion button")].find((b) => /Decide/.test(b.textContent)).click()`);
+await sleep(700);
+await expect("the terms stand above the choice", `/Run by.*University of Example, Germany.*Keeps your text.*Unknown.*Trains models on it.*Unknown/s.test(${body}.textContent) && /Your question needs: Everything, also private items/.test(${body}.textContent)`);
+await expect("nothing is allowed by default", `document.getElementById("aiDecisionLevel").value === "TLP:CLEAR"`);
+await shot("interaction-place-decision");
+await evaluate(`document.getElementById("aiDecisionLevel").value = "TLP:RED"; document.getElementById("aiDecisionSave").click()`);
+await expectEventually("the decision is saved", `document.getElementById("modalBackdrop").classList.contains("hidden")`);
+await sleep(500);
+await ask();
+count("after the decision", 1);
+await expect("the answer is shown as an answer of the AI", `/Claimthinking AI.*Answer from the institute/s.test(document.querySelector("#copilotMessagesBox .copilot-msg:last-child").textContent)`);
+await press("#copilotCloseBtn");
+
+// The line opens the details; there the decision is withdrawn.
+await press("#dataPathBar");
+await expectEventually("the details name every check and the decision", `/Your files.*Who can open the app.*Where AI computes.*Connected programs.*Everything, also private items/s.test(${body}.textContent)`);
+await shot("interaction-data-path");
+await press("[data-decision-withdraw]");
+await expectEventually("the withdrawn decision is gone", `/None\\. AI outside this computer/.test(${body}.textContent)`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("copilotToggleBtn").click()`);
+await sleep(500);
+await ask();
+count("after the withdrawal", 1);
+await press("#copilotCloseBtn");
+await expect("the key is nowhere on the page", `!document.documentElement.outerHTML.includes("${KEY}")`);
+if (!asked.every((a) => a.key === `Bearer ${KEY}`)) problems.push(`[${where}] the service did not get the access key`);
+
+// Items without a privacy level count as private until the researcher sets one.
+writeFileSync(join(vault, "hypotheses", "H-900.md"), '---\nid: H-900\ntype: hypothesis\ntitle: "No level"\nstatement: "No level."\nstatus: open\n---\n');
+await send("Page.navigate", { url: BASE });
+await sleep(3000);
+await press("#dataPathBar");
+await expectEventually("the details name the item without a level", `/1 item has no privacy level/.test(${body}.textContent)`);
+await press("[data-path-label]");
+await sleep(300);
+await expect("private is the suggestion", `document.getElementById("labelMissingLevel").value === "TLP:RED" && /H-900/.test(${body}.textContent)`);
+await shot("interaction-label-missing");
+await press("#labelMissingSave");
+await expectEventually("the level is set", `document.getElementById("modalBackdrop").classList.contains("hidden") && /Level set for 1 item/.test(document.getElementById("toastRegion").textContent)`);
+
+// A check that fails is never shown as safe.
+await evaluate(`window.__fetch = window.fetch; window.fetch = (u, ...r) => String(u).includes("/api/privacy/path") ? Promise.reject(new Error("x")) : window.__fetch(u, ...r); document.dispatchEvent(new Event("visibilitychange"))`);
+await expectEventually("a failed check says not checked", `${bar}.dataset.state === "unchecked" && /Not checked/.test(${bar}.textContent)`);
+await evaluate(`window.fetch = window.__fetch`);
+await overflowCheck();
+await expectEventually("no control is left busy", `!document.querySelector(".is-busy")`);
+service.close();
+}
+
 if (part("check")) {
 where = "interaction/check-plots";
 await evaluate(`location.hash = "#linter"`);
@@ -1240,7 +1354,7 @@ for (const width of [1280, 1440, 1920]) {
   await sleep(300);
   const off = await evaluate(`(() => {
     const vw = document.documentElement.clientWidth, out = [];
-    document.querySelectorAll(".topbar button, .topbar summary, .topbar .badge, .topbar .privacy-chip, .space-context-bar button, .space-context-bar select, .space-context-bar .badge").forEach((el) => {
+    document.querySelectorAll(".topbar button, .topbar summary, .topbar .badge, .space-context-bar button, .space-context-bar select, .space-context-bar .badge").forEach((el) => {
       const r = el.getBoundingClientRect();
       if (!r.width || el.closest(".hidden") || el.closest(".topbar-menu-popover")) return;
       if (r.right > vw + 0.5 || r.left < -0.5) out.push((el.id || el.textContent.trim().slice(0, 30)) + " off-screen");

@@ -47,7 +47,7 @@ def _create_vault_skeleton(target: Path) -> None:
     maxims = target / "maxims.md"
     if not maxims.exists():
         maxims.write_text(
-            "# Methodological Maxims\n\n- Experimental observations outweigh uncalibrated simulations.\n- Measurements without uncertainties count as weak.\n",
+            "---\ntlp: \"TLP:RED\"\n---\n\n# Methodological Maxims\n\n- Experimental observations outweigh uncalibrated simulations.\n- Measurements without uncertainties count as weak.\n",
             encoding="utf-8",
         )
 
@@ -90,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ingest.add_argument("--title", required=True)
     p_ingest.add_argument("--authors", nargs="+", default=["Unknown"])
     p_ingest.add_argument("--year", type=int, default=2026)
-    p_ingest.add_argument("--tlp", default="TLP:CLEAR")
+    p_ingest.add_argument("--tlp", default="TLP:RED", help="who may read it: TLP:RED (private, the default), TLP:AMBER, TLP:GREEN or TLP:CLEAR (public)")
     p_ingest.add_argument(
         "--into-example",
         action="store_true",
@@ -134,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_collab = sub.add_parser("collab", help="Inspect runtime OS/Docker info, policy check, and researcher prompt audit log")
     p_collab.add_argument("--log-prompt", default=None, help="Log a standardized attributed prompt summary")
-    p_collab.add_argument("--access-mode", default="local_ollama_cluster")
+    p_collab.add_argument("--access-mode", default="local_ollama")
     p_collab.add_argument("--tlp", default="TLP:CLEAR")
     return parser
 
@@ -167,7 +167,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             authors=args.authors,
             year=args.year,
             source_path=args.source,
-            tlp=parse_tlp(args.tlp, TLPLevel.CLEAR),
+            tlp=parse_tlp(args.tlp),
         )
         print(json.dumps({"ingested": doc.id, "pages": len(doc.pages), "sha256": doc.sha256, "tlp": doc.tlp.value}, indent=2))
         return 0

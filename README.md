@@ -10,7 +10,7 @@
 
 **Local-first open-source epistemic research workbench** combining integrated Mozilla `PDF.js` source reading, competing-hypothesis testing (`ACH` + Popper falsification + Consequence Graphs), deterministic citation/unit verification, and strict anti-scooping privacy (`TLP:RED`).
 
-Claimthinking empowers researchers who want strict scientific verification, interactive hypothesis navigation, and airtight protection against premature idea leakage ("anti-scooping" via Traffic Light Protocol confidentiality boundaries + local open-weight models like `qwen4:35b-a3b`).
+Claimthinking empowers researchers who want strict scientific verification, interactive hypothesis navigation, and control over who sees unpublished ideas: nothing leaves the computer without their decision, and the app always shows where it goes ("anti-scooping" via Traffic Light Protocol confidentiality boundaries + local open-weight models like `qwen4:35b-a3b`).
 
 ---
 
@@ -94,7 +94,7 @@ CLAIMTHINKING_EXCLUDE_TLP_RED=1 PYTHONPATH=src python3 scripts/build_vercel_demo
 ### Multi-Researcher Collaboration (ToS-Safe & Attributable)
 
 Claimthinking does **not** proxy or bypass single-user subscription licenses (such as sharing a personal Claude Max seat via a shared VM). Instead, researchers across Windows, macOS, and Linux collaborate legally through:
-1. **Shared Local Model Cluster (`local_ollama_cluster`)** — e.g. `qwen4:35b-a3b` on lab hardware/Docker (€0/month, `TLP:RED` safe).
+1. **Shared Local Model Cluster (`local_ollama_cluster`)** — e.g. `qwen4:35b-a3b` on lab hardware (€0/month). A cluster is another computer: it gets public items (`TLP:CLEAR`) only, until a researcher allows more for a project. Private items (`TLP:RED`) stay on your own computer until then.
 2. **Official API-Key Pool (`official_api_key_pool`)** — pay-per-token team API usage for `TLP:CLEAR` escalations, with per-researcher attribution and prompt logging in `.claimthinking/collab_audit.jsonl`.
 3. **Multiplayer Epistemic Whiteboard** — attributed hypothesis notes and challenges inside the Visualization Studio.
 

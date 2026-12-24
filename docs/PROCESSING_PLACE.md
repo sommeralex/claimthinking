@@ -1,6 +1,20 @@
 # Where is my data processed? The processing-place bar
 
-Status: design, 2026-12-07 (owner request). Nothing built yet. Builds on CT-B54 (vault key) and CT-B84 (choose where data is processed). Rule: [`AGENTS.md`](../AGENTS.md) §2.4.
+Status: built 2026-12-24 for the app on your own computer (CT-B22, CT-B54, CT-B84); design of 2026-12-07 (owner request). Builds on CT-B54 (vault key) and CT-B84 (choose where data is processed). Rule: [`AGENTS.md`](../AGENTS.md) §2.4.
+
+## What is built, and what is not
+
+Built: `places.py` (places, keys, decisions, `Route`), `place_http.py` (OpenAI format), `processing_place.py` (the four checks), the line at the top with its details, Settings → *Where AI computes*. The page repeats with each AI request what the line had shown; the server sends nothing if that is no longer true. A decision holds for one project and one place, and ends when address, model, operator, country or terms of the place change.
+
+Not built, or known limits:
+- **Hosted Claimthinking.** The rows about a hosted app below stay design until there is sign-in (CT-B14).
+- **Decisions hold per project, not per item.** A task in the inbox names no project, so no decision covers it: it goes to another place only if it is public.
+- **A merged project is a project of its own.** A decision for it covers all items in it, also those from projects without a decision.
+- **What cannot be recognized:** a tunnel to another computer looks local; sync programs are found by known folder names; a backup program is not found at all. An AI program on this computer that is not Ollama is shown as "Not checked", because it may pass text on.
+- **What the operator says is entered by hand.** The app cannot check whether a service stores text or trains on it.
+- **No limit on spending** and no usage counter yet (CT-B22).
+- **Not tried with a real provider or an institute's server.** The checks use a stand-in in the same format.
+- **Peacethinking** is not part of this promise (CT-B82).
 
 ## The promise, and what makes it true
 
@@ -75,6 +89,6 @@ TLP:GREEN means "for collaborators" and TLP:AMBER means "lab only". Both are abo
 
 Peacethinking will run in the cloud, locally, and with a local model for "Frag Cora". The same bar and the same rule fit there: green means everything on this device, orange means the destination is named. The proposal is recorded in [`METHOD_TOOLKIT_PLAN.md`](METHOD_TOOLKIT_PLAN.md) §7 (P7).
 
-## What changes in public text once this is built
+## Public text
 
-The UI option "TLP:RED (stays on this computer)", the "Private stays on this computer" line in [`POSITIONING_AND_INTEGRATIONS.md`](POSITIONING_AND_INTEGRATIONS.md) and the Home page all become the promise above. Not before: until CT-B84 exists, the code blocks TLP:RED to anything non-local, and the old line is still true.
+Since 2026-12-24 the app, the README and the texts in `docs/` use the promise above instead of "Private stays on this computer".

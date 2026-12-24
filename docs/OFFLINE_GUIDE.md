@@ -17,7 +17,7 @@ service, they leave your control:
 
 Claimthinking takes the other approach. The AI runs on your computer, and every claim keeps its
 word-for-word quote, its source and its page. The people whose work you build on stay visible,
-and so does your own work. Private items (`TLP:RED`) are processed only on this computer: the
+and so does your own work. Private items (`TLP:RED`) are processed only on this computer, unless you allow another place: the
 app refuses to send them to an AI that is not local.
 
 ## 1. Get the code and install it

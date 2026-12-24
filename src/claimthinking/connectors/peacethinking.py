@@ -44,7 +44,7 @@ class PeacethinkingClient:
         if not tlp.allows_external_api:
             raise PrivacyFirewallError(
                 f"Blocked outbound Peacethinking API call: item is classified {tlp.value}. "
-                "Only TLP:GREEN or TLP:CLEAR items may leave localhost."
+                "Only public items (TLP:CLEAR) may go to an outside service."
             )
 
     def get_capabilities(self, category: str = "all") -> Dict[str, Any]:

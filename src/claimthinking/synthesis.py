@@ -263,6 +263,7 @@ def propose(
     model: str = "",
     requested_by: str = "",
     asker: Any = None,
+    route: Any = None,
 ) -> Dict[str, Any]:
     """Ask the model for proposals, check them, store the ones that survive as pending files."""
     inputs = collect_inputs(vault, hypothesis_ids, claim_ids)
@@ -274,6 +275,7 @@ def propose(
             model=model,
             max_tokens=1400,
             asker=asker,
+            route=route,
         )
     except ModelAnswerUnusable as exc:
         return {
@@ -306,6 +308,7 @@ def propose(
             "model": reply.model,
             "provider": reply.provider,
             "model_on_this_computer": reply.endpoint_is_local,
+            "processed_at": reply.place,
             "requested_by": requested_by or "researcher",
             "created_at": now,
             "decided_by": "",

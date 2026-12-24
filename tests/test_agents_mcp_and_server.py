@@ -301,7 +301,7 @@ class TestAgentsMCPConnectorsAndServer(unittest.TestCase):
             # TLP:RED enforces local only even when model self-awareness runs
             aw_red = build_model_self_awareness("qwen4:35b-a3b", [], get_reference_model_profiles(), TLPLevel.RED)
             self.assertFalse(aw_red["cloud_allowed"])
-            self.assertIn("LOCAL ONLY", aw_red["edge_vs_local_vs_frontier_advice"])
+            self.assertIn("stays on this computer unless", aw_red["edge_vs_local_vs_frontier_advice"])
 
             aw_edge = build_model_self_awareness("edge-small-7b", [], get_reference_model_profiles(), TLPLevel.CLEAR)
             self.assertEqual(aw_edge["tier"], "edge_small")

@@ -138,11 +138,13 @@ def restrict_vault(vault: ResearchVault, allowed: TLPLevel) -> Tuple[ResearchVau
     }
     hypotheses = {k: h for k, h in vault.hypotheses.items() if may_read(allowed, h.tlp)}
     concepts = {k: c for k, c in vault.concepts.items() if may_read(allowed, c.get("tlp"))}
+    rules_ok = may_read(allowed, vault.maxims_tlp)
     withheld = {
         "documents": len(vault.papers) - len(papers),
         "quotes": len(vault.claims) - len(claims),
         "hypotheses": len(vault.hypotheses) - len(hypotheses),
         "concepts": len(vault.concepts) - len(concepts),
+        "research rules": 0 if rules_ok else len(vault.maxims),
     }
     hidden: Set[str] = (
         (set(vault.papers) - set(papers)) | (set(vault.claims) - set(claims))
@@ -155,7 +157,7 @@ def restrict_vault(vault: ResearchVault, allowed: TLPLevel) -> Tuple[ResearchVau
     def names_hidden(text: str) -> bool:
         return any(re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", text) for i in hidden)
 
-    new = ResearchVault(root=vault.root, maxims=list(vault.maxims), project_id=vault.project_id, space_kind=vault.space_kind)
+    new = ResearchVault(root=vault.root, maxims=list(vault.maxims) if rules_ok else [], maxims_tlp=vault.maxims_tlp, project_id=vault.project_id, space_kind=vault.space_kind)
     new.papers = {k: copy.copy(p) for k, p in papers.items()}
     new.claims = {
         k: replace(c, supports=known(c.supports), contradicts=known(c.contradicts), requires=known(c.requires), measures=known(c.measures))

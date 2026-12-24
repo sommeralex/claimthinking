@@ -31,11 +31,12 @@ except ImportError:  # pragma: no cover
     PdfReader = None
 
 
-def parse_tlp(raw: Any, default: TLPLevel = TLPLevel.CLEAR) -> TLPLevel:
+def parse_tlp(raw: Any, default: TLPLevel = TLPLevel.RED) -> TLPLevel:
     """Normalize arbitrary TLP inputs ('RED', 'TLP:RED', etc.) to TLPLevel.
 
-    `default` is only for a missing label. A label that cannot be read counts as private: a typing
-    mistake must never make a document public.
+    A label that is missing or cannot be read counts as private: neither forgetting it nor a typing
+    mistake may make a document public. `default` is for callers that know better, for example the
+    level of the document a quote comes from.
     """
     if isinstance(raw, TLPLevel):
         return raw
@@ -409,7 +410,7 @@ def load_paper_markdown(path: Path) -> PaperDocument:
         venue=str(meta.get("venue") or ""),
         doi=str(meta.get("doi") or ""),
         arxiv_id=str(meta.get("arxiv_id") or ""),
-        tlp=parse_tlp(meta.get("tlp"), TLPLevel.CLEAR),
+        tlp=parse_tlp(meta.get("tlp")),
         abstract=str(meta.get("abstract") or ""),
         sha256=sha,
         source_type=str(meta.get("source_type") or "journal"),

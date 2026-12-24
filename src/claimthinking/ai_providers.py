@@ -5,8 +5,8 @@ Every feature that asks a model for text (combining hypotheses today; more later
 does not allow the chosen place. The rule is in `privacy.py`; `ollama_http.py` applies it to every
 request, also to those that do not go through `ask_model()`.
 
-Today the only provider is a local Ollama server. Cloud providers with the researcher's own key
-(CT-B22) plug in behind the same function, so callers never change.
+`route` (`places.current_route`) says which place the researcher chose for the project: Ollama on this
+computer, or a server or cloud service in the OpenAI format (CT-B22, CT-B84).
 """
 
 from __future__ import annotations
@@ -22,12 +22,13 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .models import TLPLevel
-from .ollama_http import open_ollama_request_and_place
+from . import place_http
+from .ollama_http import ollama_request, open_ollama_request_and_place
+from .places import DEFAULT_OLLAMA, Route
 from .privacy import ModelCallRefused, check_privacy, is_local_endpoint, strictest_tlp  # noqa: F401 (used by callers)
 
 log = logging.getLogger("claimthinking.ai")
 
-DEFAULT_OLLAMA = "http://localhost:11434"
 DEFAULT_LOCAL_MODEL = "qwen4:35b-a3b"
 CUT_OFF_NOTE = "\n\n[This answer was cut off at the length limit and is not complete.]"
 
@@ -59,11 +60,25 @@ class ModelReply:
     endpoint_is_local: bool
     seconds: float
     usage: Dict[str, Any] = field(default_factory=dict)
+    place: str = ""  # where the text was processed, in words
     truncated: bool = False  # stopped at the length limit; never read such an answer as complete
 
 
 def ollama_endpoint() -> str:
     return os.environ.get("OLLAMA_BASE_URL", DEFAULT_OLLAMA).rstrip("/")
+
+
+def model_chat(client: Any, route: Route, body: Dict[str, Any], tlp: Any, timeout: float) -> Dict[str, Any]:
+    """Ollama's `/api/chat` at the place of `route`, for callers that need its exact answer.
+
+    `client`: the `requests` module of the caller. Raises its errors for Ollama and
+    `place_http.PlaceFailed` for another place.
+    """
+    if not route.place.built_in:
+        return place_http.chat(route, body, tlp, timeout)
+    resp = ollama_request(client, "POST", route.place.address, "/api/chat", json=body, tlp=tlp, route=route, timeout=timeout)
+    resp.raise_for_status()
+    return resp.json()
 
 
 def ask_model(
@@ -74,11 +89,16 @@ def ask_model(
     temperature: float = 0.3,
     json_output: bool = False,
     timeout: float = 240.0,
+    route: Optional[Route] = None,
 ) -> ModelReply:
     """Ask the configured model; refuse before sending if the privacy level does not allow it."""
     endpoint = ollama_endpoint()
-    check_privacy(tlp, endpoint)
-    model = model or DEFAULT_LOCAL_MODEL
+    if route is None:
+        check_privacy(tlp, endpoint)
+    else:
+        route.check_early(tlp)
+    remote = route is not None and not route.place.built_in
+    model = route.place.model if remote else model or DEFAULT_LOCAL_MODEL
     body: Dict[str, Any] = {
         "model": model,
         "stream": False,
@@ -96,10 +116,16 @@ def ask_model(
         method="POST",
     )
     started = time.monotonic()
+    on_this_computer: Optional[bool] = False
     try:
-        resp, on_this_computer = open_ollama_request_and_place(req, endpoint, timeout, tlp)
-        with resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        if remote:
+            data = place_http.chat(route, body, tlp, timeout)
+        else:
+            resp, on_this_computer = open_ollama_request_and_place(req, endpoint, timeout, tlp, route)
+            with resp:
+                data = json.loads(resp.read().decode("utf-8"))
+    except place_http.PlaceFailed as exc:
+        raise ModelCallFailed(str(exc)) from exc
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", "replace")[:200]
         if exc.code == 404 and "not found" in detail.lower():
@@ -117,14 +143,15 @@ def ask_model(
     text = ((data.get("message") or {}).get("content") or "").strip()
     if not text:
         raise ModelAnswerUnusable(
-            "empty", ["The local AI sent an empty answer. Try again or choose another model."],
+            "empty", ["The AI sent an empty answer. Try again or choose another model."],
             model, round(time.monotonic() - started, 1),
         )
     usage = {k: data[k] for k in ("prompt_eval_count", "eval_count") if k in data}
     return ModelReply(
         text=text,
-        provider="ollama",
+        provider=route.place.id if remote else "ollama",
         model=model,
+        place="this computer" if on_this_computer else route.place.label if remote else endpoint,
         endpoint_is_local=bool(on_this_computer),
         seconds=round(time.monotonic() - started, 1),
         usage=usage,
@@ -193,7 +220,7 @@ def ask_model_json(
     `ModelReply.seconds` covers both attempts and `usage["attempts"]` says how many there were.
     """
     asker = asker or ask_model
-    asked = model or DEFAULT_LOCAL_MODEL
+    asked = (kwargs["route"].model if kwargs.get("route") else "") or model or DEFAULT_LOCAL_MODEL
     attempt_messages, seconds = messages, 0.0
     for attempt in (1, 2):
         reply: Optional[ModelReply] = None
@@ -214,9 +241,13 @@ def ask_model_json(
             if attempt == 2:
                 log.error("llm_json_failed_after_retry %s", json.dumps(event))
                 raise ModelAnswerUnusable(exc.reason, exc.problems, asked, round(seconds, 1)) from None
-            # A local model costs time, not money: the estimate is what the second attempt may write.
-            event.update(provider="ollama", endpoint_is_local=reply.endpoint_is_local if reply else None,
-                         estimated_extra_tokens=max_tokens * 2, estimated_extra_cost=0)
+            # The estimate is what the second attempt may write. A model on this computer costs time, not
+            # money; what another place charges is not known here.
+            route = kwargs.get("route")
+            event.update(provider="ollama" if route is None or route.place.built_in else route.place.id,
+                         endpoint_is_local=reply.endpoint_is_local if reply else None,
+                         estimated_extra_tokens=max_tokens * 2,
+                         estimated_extra_cost=0 if route is None or route.place.built_in else None)
             log.warning("llm_json_retry_triggered %s", json.dumps(event))
             attempt_messages = messages + [{
                 "role": "user",

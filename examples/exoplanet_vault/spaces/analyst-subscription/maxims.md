@@ -1,5 +1,6 @@
 ---
 title: Research Methodology Maxims
+tlp: "TLP:CLEAR"
 ---
 
 1. Prefer falsifiable predictions and direct contradictions over confirming anecdotes.

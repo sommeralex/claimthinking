@@ -22,13 +22,13 @@ class TLPLevel(str, Enum):
 
     @property
     def allows_cloud_llm(self) -> bool:
-        """Only TLP:CLEAR (or explicit opt-in GREEN) may leave local hardware."""
+        """Only TLP:CLEAR may leave this computer without a recorded decision (`places.decide`)."""
         return self == TLPLevel.CLEAR
 
     @property
     def allows_external_api(self) -> bool:
-        """Only TLP:GREEN and TLP:CLEAR may touch optional external connectors."""
-        return self in (TLPLevel.GREEN, TLPLevel.CLEAR)
+        """The same rule as for AI: only public items go to an optional external service."""
+        return self == TLPLevel.CLEAR
 
 
 class ApprovalStatus(str, Enum):

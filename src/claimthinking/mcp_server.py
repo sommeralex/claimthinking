@@ -157,7 +157,7 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
                 "researcher": {"type": "string"},
                 "agent_client": {"type": "string", "default": "mcp"},
                 "model_id": {"type": "string", "default": "ollama:qwen4:35b-a3b"},
-                "access_mode": {"type": "string", "default": "local_ollama_cluster"},
+                "access_mode": {"type": "string", "default": "local_ollama"},
                 "tlp": {"type": "string", "default": "TLP:CLEAR"},
                 "prompt_summary": {"type": "string"},
                 "estimated_tokens": {"type": "integer", "default": 0},
@@ -424,7 +424,7 @@ class ClaimthinkingMCPServer:
             payload = report
         elif name == "log_agent_prompt":
             tlp_lvl = parse_tlp(args.get("tlp"), TLPLevel.CLEAR)
-            access_mode = str(args.get("access_mode") or "local_ollama_cluster")
+            access_mode = str(args.get("access_mode") or "local_ollama")
             policy = check_access_mode_policy(access_mode, tlp_lvl)
             env_info = detect_runtime_environment()
             ev = record_agent_event(

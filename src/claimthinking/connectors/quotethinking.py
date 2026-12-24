@@ -40,7 +40,8 @@ class QuotethinkingClient:
     def _enforce_tlp(tlp: TLPLevel) -> None:
         if not tlp.allows_external_api:
             raise PrivacyFirewallError(
-                f"Blocked outbound Quotethinking API call: item is classified {tlp.value}."
+                f"Blocked outbound Quotethinking API call: item is classified {tlp.value}. "
+                "Only public items (TLP:CLEAR) may go to an outside service."
             )
 
     def verify_quote(

@@ -1,5 +1,6 @@
 ---
 title: Methodological Maxims
+tlp: "TLP:CLEAR"
 ---
 
 # Methodological Maxims (Methodology Only — Never Conclusions)

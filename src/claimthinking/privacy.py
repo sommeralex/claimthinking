@@ -1,8 +1,8 @@
 """The one rule that decides whether project content may be sent to an AI (AGENTS.md section 2.4).
 
-Only public items (`TLP:CLEAR`) may leave this computer. Everything else is processed here, until
-the researcher can record a decision for another place (CT-B84). `ollama_http` applies this rule to
-every request that carries text, so a feature cannot forget it or use a rule of its own.
+Only public items (`TLP:CLEAR`) may leave this computer, unless the researcher recorded a decision for
+the project and the place (`places.py`, CT-B84). `ollama_http` and `place_http` apply this rule to every
+request that carries text, so a feature cannot forget it or use a rule of its own.
 """
 
 from __future__ import annotations
@@ -24,7 +24,16 @@ NO_PROJECT_CONTENT = TLPLevel.CLEAR
 
 
 class ModelCallRefused(Exception):
-    """The privacy level of the input does not allow this destination. Nothing was sent."""
+    """The input may not go to this destination. Nothing was sent.
+
+    `code`: "privacy_refused", "decision_needed" (the researcher can allow it for this project) or
+    "place_changed" (the page showed another destination).
+    """
+
+    def __init__(self, message: str, code: str = "privacy_refused", level: Any = None):
+        super().__init__(message)
+        self.code = code
+        self.level = level
 
 
 def is_local_endpoint(url: str) -> bool:
@@ -55,10 +64,13 @@ def strictest_tlp(levels: Iterable[Any]) -> TLPLevel:
     return TLPLevel.CLEAR
 
 
-def check_place(tlp: Any, on_this_computer: bool) -> None:
-    """Raise `ModelCallRefused` if input at level `tlp` must not be processed at this place."""
+def check_place(tlp: Any, on_this_computer: bool, allowed: TLPLevel = TLPLevel.CLEAR) -> None:
+    """Raise `ModelCallRefused` if input at level `tlp` must not be processed at this place.
+
+    `allowed`: the most private level the researcher decided may go there.
+    """
     level = strictest_tlp([tlp])
-    if on_this_computer or level.allows_cloud_llm:
+    if on_this_computer or _STRICTNESS.index(level) >= _STRICTNESS.index(allowed):
         return
     what = "private (TLP:RED)" if level == TLPLevel.RED else f"marked {level.value}"
     raise ModelCallRefused(

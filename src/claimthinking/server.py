@@ -75,6 +75,7 @@ from .hypotheses_mgr import (
     save_claim_from_passage,
     save_hypothesis_markdown,
 )
+from .labels import label_missing, unlabelled_items
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks, task_levels
 from .uploads import (
     MAX_REQUEST_BYTES,
@@ -111,8 +112,11 @@ from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
-from .ai_providers import CUT_OFF_NOTE, ModelCallFailed, ask_model
-from .privacy import NO_PROJECT_CONTENT, ModelCallRefused, check_privacy, is_local_endpoint, strictest_tlp
+from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
+from . import places
+from .place_http import PlaceFailed, list_models
+from .privacy import NO_PROJECT_CONTENT, ModelCallRefused, check_place, is_local_endpoint, strictest_tlp
+from .processing_place import data_path
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import (
     MEANING_SECONDS_WHILE_WAITING,
@@ -194,7 +198,26 @@ def build_workspace_payload(
         vault_path = Path(vault_dir)
         roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]
         _strip_local_paths(payload, roots)
+    if exclude_tlp_red:
+        _drop_private_surroundings(payload, Path(vault_dir))
     return payload
+
+
+def _drop_private_surroundings(payload: Dict[str, Any], vault_dir: Path) -> None:
+    """What lies around the items of a project: tasks, the audit log, whiteboard notes, other projects.
+
+    Tasks go with their level or that of the item they are about. The rest has no privacy label of
+    its own and can quote private text, so a shareable export holds none of it (CT-B102).
+    """
+    tasks = payload.get("mcp_inbox") or []
+    levels = task_levels(vault_dir, tasks)
+    payload["mcp_inbox"] = [t for t in tasks if levels[t["id"]] != TLPLevel.RED]
+    payload["collab_audit"] = {**payload["collab_audit"], "total_events": 0, "by_researcher": [], "recent_events": []}
+    payload["whiteboard"] = []
+    payload["spaces"] = [s for s in payload["spaces"] if s["id"] == payload["active_space"]["id"]]
+    git = (payload.get("project_status") or {}).get("git")
+    if isinstance(git, dict):
+        git["dirty_files"], git["branches"] = [], []
 
 
 def _strip_local_paths(obj: Any, roots: List[str]) -> Any:
@@ -243,13 +266,17 @@ def _assemble_workspace_payload(
             if v.tlp != TLPLevel.RED and (not v.source or v.source in vault.papers)
         }
         vault.hypotheses = {k: v for k, v in vault.hypotheses.items() if v.tlp != TLPLevel.RED}
+        vault.concepts = {k: v for k, v in vault.concepts.items() if parse_tlp(v.get("tlp")) != TLPLevel.RED}
+        if vault.maxims_tlp == TLPLevel.RED:
+            vault.maxims = []
         from .graph import _build_graph_topology
         _build_graph_topology(vault)
 
     linter = lint_vault(vault)
     ach = vault.get_ach_matrix()
     timeline = vault.get_chronological_timeline()
-    radar = evaluate_potential_radar(vault)
+    own_radar = (Path(vault_dir) / "radar" / "potential_radar.json").exists()  # own topics carry no label
+    radar = evaluate_potential_radar(vault, problems_override=[] if exclude_tlp_red and own_radar else None)
     papers_list = list(vault.papers.values())
 
     neighborhoods = {
@@ -462,6 +489,8 @@ def _assemble_workspace_payload(
             if include_copilot_sessions and not exclude_tlp_red
             else []
         ),
+        # CT-B102: items without a privacy label count as private; the app offers to label them.
+        "unlabelled": [] if is_export else [{"id": i["id"], "kind": i["kind"]} for i in unlabelled_items(space_dir)],
         "maxims": vault.maxims,
         "papers": papers_payload,
         "claims": claims_payload,
@@ -571,15 +600,24 @@ def _build_copilot_context(
     return "\n\n".join(x for x in (stable, focus) if x), tlp_lvl
 
 
-def _chat_refusal(exc: Exception, endpoint: str, only_because_of_history: bool) -> str:
+def _chat_refusal(exc: Exception, only_because_of_history: bool) -> str:
     """Why Ask AI sent nothing, and what the researcher can do about it."""
     if only_because_of_history:
         return f"Blocked: this chat holds earlier text that is not public. {exc} Start a new chat to ask about public items only."
-    return f"Blocked: {exc} Choose a model that runs on this computer (the AI address is {endpoint})."
+    if getattr(exc, "code", "") != "privacy_refused":
+        return f"Blocked: {exc}"  # says itself what to do
+    return f"Blocked: {exc} Choose a model that runs on this computer."
+
+
+def _refusal(exc: ModelCallRefused) -> Dict[str, Any]:
+    """For the page: what happened, and whether the researcher can allow it."""
+    return {"code": exc.code, "error": str(exc), "level": exc.level.value if exc.level else None}
 
 
 def _model_failure_reason(exc: Exception, model: str) -> str:
     """Why the local model gave no answer, and what to do, in one or two plain sentences."""
+    if isinstance(exc, PlaceFailed):
+        return str(exc)
     status = getattr(getattr(exc, "response", None), "status_code", None)
     name = exc.__class__.__name__
     if status == 404:
@@ -835,6 +873,62 @@ def make_handler(vault_dir: Path):
             origin_host = _host_without_port(urllib.parse.urlparse(origin).netloc) if origin else host
             return _is_loopback_name(self.client_address[0]) and _is_loopback_name(host) and _is_loopback_name(origin_host)
 
+        def _route(self, space_id: str, model: str = "") -> places.Route:
+            """Where an AI request of this page goes, with what the page had shown."""
+            return places.current_route(vault_dir, space_id, model or DEFAULT_LOCAL_MODEL, self.headers.get("X-Claimthinking-Place"))
+
+        def _send_refused(self, exc: ModelCallRefused) -> None:
+            self._send_json(409 if exc.code == "place_changed" else 403, _refusal(exc))
+
+        def _places_payload(self, space_id: str) -> Dict[str, Any]:
+            """Places without keys, and the decisions of all projects."""
+            return {
+                "places": [{**asdict(p), "label": p.label, "fingerprint": p.fingerprint, "built_in": p.built_in, "has_key": bool(places.key_for(p))}
+                           for p in places.list_places()],
+                "chosen": places.current_route(vault_dir, space_id).place.id,
+                "decisions": places.list_decisions(vault_dir),
+            }
+
+        def _handle_places_post(self, path: str, body: Dict[str, Any]) -> None:
+            """CT-B22, CT-B84: places, the choice for a project, and what may go there. Only from this computer."""
+            if not self._from_this_computer():
+                self._send_json(403, {"error": "This can only be changed on the computer the app runs on."})
+                return
+            space_id, place_id = str(body.get("space_id") or "default"), str(body.get("place_id") or "")
+            user = str(body.get("researcher") or "")[:120]
+            out: Dict[str, Any] = {}
+            try:
+                resolve_space_dir(vault_dir, space_id)
+                if path == "/api/places/save":
+                    out["saved"] = places.save_place(vault_dir, body.get("place") if isinstance(body.get("place"), dict) else {}, user).id
+                elif path == "/api/places/delete":
+                    places.delete_place(vault_dir, place_id, user)
+                elif path == "/api/places/choose":
+                    places.choose_place(vault_dir, space_id, place_id, user)
+                elif path == "/api/places/decide":
+                    places.decide(vault_dir, space_id, place_id, str(body.get("level") or ""), str(body.get("fingerprint") or ""), user)
+                elif path == "/api/places/models":
+                    place = places.find_place(place_id)
+                    if place is None or place.built_in:
+                        raise places.PlaceInputError("Save this place first.")
+                    out["models"] = list_models(place)
+                else:
+                    self._send_json(404, {"error": f"Not found: {path}"})
+                    return
+            except KeyError:
+                self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                return
+            except places.PlaceInputError as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            except PlaceFailed as exc:
+                self._send_json(502, {"error": str(exc)})
+                return
+            except OSError:
+                self._send_json(500, {"error": "The settings could not be saved. Check that your settings folder can be written."})
+                return
+            self._send_json(200, {**out, **self._places_payload(space_id)})
+
         def _configure_ollama_key(self, body: Any) -> None:
             endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
             allowed_origin = f"http://{self.headers.get('Host', '')}"
@@ -1078,6 +1172,16 @@ def make_handler(vault_dir: Path):
                         "vault_root": str(vault_dir),
                     },
                 )
+                return
+
+            if path == "/api/places":
+                self._send_json(200, self._places_payload((qs.get("space") or ["default"])[0]))
+                return
+
+            if path == "/api/privacy/path":
+                # The line at the top. The answer about the AI comes from the route that sends requests.
+                route = self._route((qs.get("space") or ["default"])[0], (qs.get("model") or [""])[0])
+                self._send_json(200, data_path(vault_dir, route, str(self.server.server_address[0]), requests))
                 return
 
             if path == "/api/mcp/access":
@@ -1331,7 +1435,7 @@ def make_handler(vault_dir: Path):
             try:
                 if path == "/api/reviews/challenge":
                     hid = str(body.get("hypothesis_id") or "")
-                    result = review_loop.challenge_hypothesis(vault, space_dir, hid, model=str(body.get("model") or ""), requested_by=user)
+                    result = review_loop.challenge_hypothesis(vault, space_dir, hid, model=str(body.get("model") or ""), requested_by=user, route=self._route(space_id, str(body.get("model") or "")))
                     record_agent_event(
                         vault_dir=vault_dir, researcher=user, action="challenge_hypothesis",
                         prompt_summary=f"[{space_id}] Challenge {hid}", agent_client="web-ui",
@@ -1386,7 +1490,7 @@ def make_handler(vault_dir: Path):
                 self._send_json(400, {"code": "bad_input", "error": str(exc)})
                 return
             except ModelCallRefused as exc:
-                self._send_json(403, {"code": "privacy_refused", "error": str(exc)})
+                self._send_refused(exc)
                 return
             except ModelCallFailed as exc:
                 self._send_json(502, {"code": "model_failed", "error": str(exc)})
@@ -1435,6 +1539,24 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, {"programs": mcp_access.list_access(vault_dir)})
                 return
 
+            if parsed.path.startswith("/api/places/"):
+                self._handle_places_post(parsed.path, body)
+                return
+
+            if parsed.path == "/api/privacy/label-missing":
+                space_id = str(body.get("space_id") or "default")
+                try:
+                    space_dir, _ = resolve_space_dir(vault_dir, space_id)
+                    n = label_missing(space_dir, str(body.get("level") or ""), str(body.get("researcher") or ""))
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                except (ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, {"labelled": n, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                return
+
             if parsed.path == "/api/dev/restart":
                 # Restart only from this computer, only from this app's own page, only in a
                 # source checkout. A web page elsewhere must not be able to restart the app.
@@ -1459,7 +1581,6 @@ def make_handler(vault_dir: Path):
                 except KeyError:
                     self._send_json(404, {"error": f"Unknown space: {space_id}"})
                     return
-                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 if kind == "index_sync":
                     fn, title = (lambda ctx: run_index_sync(ctx, vault, space_dir)), "Update search index"
                 elif kind == "thematic_links":
@@ -1467,7 +1588,15 @@ def make_handler(vault_dir: Path):
                 elif kind == "digests":
                     mode = "llm" if params.get("mode") == "llm" else "extractive"
                     model = str(params.get("model") or "qwen4:35b-a3b")
-                    fn = lambda ctx: run_digests(ctx, vault, space_dir, mode, model, endpoint, bool(params.get("rebuild_all")))
+                    route = self._route(space_id, model)
+                    model = route.model or model
+                    if mode == "llm":
+                        try:
+                            route.check_early(TLPLevel.CLEAR)  # is it the place the page showed?
+                        except ModelCallRefused as exc:
+                            self._send_refused(exc)
+                            return
+                    fn = lambda ctx: run_digests(ctx, vault, space_dir, mode, model, route, bool(params.get("rebuild_all")))
                     title = "Summarize documents" + (f" with {model}" if mode == "llm" else "")
                 elif kind == "deep_search":
                     query = str(params.get("query") or "").strip()
@@ -1606,7 +1735,7 @@ def make_handler(vault_dir: Path):
 
             if parsed.path == "/api/collab/event":
                 tlp_lvl = parse_tlp(body.get("tlp"), TLPLevel.CLEAR)
-                access_mode = str(body.get("access_mode") or "local_ollama_cluster")
+                access_mode = str(body.get("access_mode") or "local_ollama")
                 policy = check_access_mode_policy(access_mode, tlp_lvl)
                 ev = record_agent_event(
                     vault_dir=vault_dir,
@@ -1762,12 +1891,13 @@ def make_handler(vault_dir: Path):
                         researcher_idea=str(body.get("idea") or "")[:2000],
                         model=str(body.get("model") or ""),
                         requested_by=user,
+                        route=self._route(space_id, str(body.get("model") or "")),
                     )
                 except SynthesisInputError as exc:
                     self._send_json(400, {"code": "bad_selection", "error": str(exc)})
                     return
                 except ModelCallRefused as exc:
-                    self._send_json(403, {"code": "privacy_refused", "error": str(exc)})
+                    self._send_refused(exc)
                     return
                 except ModelCallFailed as exc:
                     self._send_json(502, {"code": "model_failed", "error": str(exc)})
@@ -2116,9 +2246,10 @@ def make_handler(vault_dir: Path):
                             vault=vault,
                             paper_id=str(body["paper_id"]),
                             model=str(body.get("model") or "qwen4:35b-a3b"),
+                            route=self._route(space_id, str(body.get("model") or "")),
                         )
                     except ModelCallRefused as exc:
-                        llm_proposals = {"error": str(exc), "code": "privacy_refused"}
+                        llm_proposals = _refusal(exc)
                     except Exception as exc:
                         llm_proposals = {"error": str(exc)}
                 self._send_json(200, {"thematic_links": thematic, "llm_proposals": llm_proposals})
@@ -2208,7 +2339,7 @@ def make_handler(vault_dir: Path):
                         task_type=str(body.get("task_type") or "counter_evidence"),
                         prompt=str(body.get("prompt") or ""),
                         execution_mode=str(body.get("execution_mode") or "mcp_subscription_handoff"),
-                        tlp=str(body.get("tlp") or "TLP:CLEAR"),
+                        tlp=str(body.get("tlp") or ""),
                         target_id=str(body.get("target_id") or ""),
                         created_by=str(body.get("researcher") or "researcher"),
                     )
@@ -2237,18 +2368,20 @@ def make_handler(vault_dir: Path):
                         max_tokens=512,
                         temperature=0.1,
                         timeout=90,
+                        # A task does not say which project it belongs to, so no decision covers it.
+                        route=self._route(str(body.get("space_id") or "default"), model).without_decisions(),
                     )
                     out_txt = reply.text + (CUT_OFF_NOTE if reply.truncated else "")
                     done = complete_inbox_task(
                         vault_dir=vault_dir,
                         task_id=tid,
                         result_text=out_txt,
-                        completed_by=f"ollama:{model}",
+                        completed_by=f"{reply.provider}:{reply.model}",
                         citations_verified=False,
                     )
                     self._send_json(200, {"task": done, "tasks": list_inbox_tasks(vault_dir)})
                 except ModelCallRefused as exc:
-                    self._send_json(403, {"code": "privacy_refused", "error": str(exc)})
+                    self._send_refused(exc)
                 except Exception as exc:
                     self._send_json(502, {"error": str(exc)})
                 return
@@ -2302,6 +2435,8 @@ def make_handler(vault_dir: Path):
                 target_page = body.get("page")
                 proposed_hyp = body.get("proposed_hypothesis") if isinstance(body.get("proposed_hypothesis"), dict) else None
 
+                route = self._route(space_id, model)
+                model = route.model or model
                 vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
                 active_session = load_session(
                     space_dir=space_dir,
@@ -2311,8 +2446,10 @@ def make_handler(vault_dir: Path):
                     create_if_missing=True,
                 )
                 repo_root = find_repo_root(vault_dir) or find_repo_root(Path(__file__))
-                ctx_info = get_ollama_model_context_info(model=model)
-                ctx_limit = int(ctx_info["active_num_ctx"])
+                ctx_limit = (
+                    int(get_ollama_model_context_info(model=model)["active_num_ctx"])
+                    if route.place.built_in else route.place.context_tokens
+                )
                 stable_context, focus_context, tlp_lvl = _build_copilot_context_parts(
                     vault=vault,
                     space_meta=space_meta,
@@ -2369,18 +2506,26 @@ def make_handler(vault_dir: Path):
                 )
 
                 num_predict = 700
-                endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
                 # What is sent holds every item of the project, the draft being edited and the earlier
                 # chat, which may quote a document that is gone. A chat without a level is an old one.
                 earlier = active_session.get("tlp") or (TLPLevel.RED if active_session.get("messages") else TLPLevel.CLEAR)
-                draft = parse_tlp(proposed_hyp.get("tlp"), TLPLevel.CLEAR) if proposed_hyp else TLPLevel.CLEAR
+                draft = parse_tlp(proposed_hyp.get("tlp")) if proposed_hyp else TLPLevel.CLEAR
                 now_level = strictest_tlp([tlp_lvl, draft])
                 sent_level = strictest_tlp([now_level, earlier])
-                refusal = ""
+                refusal, refused = "", None
+
+                def only_history() -> bool:
+                    """Would the same question be allowed in a new chat?"""
+                    try:
+                        check_place(now_level, False, route.allowed())
+                        return True
+                    except ModelCallRefused:
+                        return False
+
                 try:
-                    check_privacy(sent_level, endpoint)
+                    route.check_early(sent_level)
                 except ModelCallRefused as exc:
-                    refusal = _chat_refusal(exc, endpoint, only_because_of_history=now_level.allows_cloud_llm)
+                    refusal, refused = _chat_refusal(exc, exc.code != "place_changed" and only_history()), _refusal(exc)
                 may_call_model = requests is not None and mode != "offline_only" and not refusal
 
                 # Stable prefix (system + workspace grounding) stays byte-identical between turns so
@@ -2422,9 +2567,9 @@ def make_handler(vault_dir: Path):
                     if to_fold:
                         new_summary = ""
                         try:
-                            c_resp = ollama_request(
-                                requests, "POST", endpoint, "/api/chat",
-                                json={
+                            c_data = model_chat(
+                                requests, route,
+                                {
                                     "model": model,
                                     "stream": False,
                                     "think": False,
@@ -2432,11 +2577,9 @@ def make_handler(vault_dir: Path):
                                     "options": {"temperature": 0.0, "num_predict": 400, "num_ctx": ctx_limit},
                                     "messages": build_compaction_prompt(summary_text, to_fold),
                                 },
-                                tlp=sent_level,
-                                timeout=120,
+                                sent_level,
+                                120,
                             )
-                            c_resp.raise_for_status()
-                            c_data = c_resp.json()
                             # Half a summary would replace the turns it stands for, so it is not used.
                             if c_data.get("done_reason") != "length":
                                 new_summary = ((c_data.get("message") or {}).get("content") or "").strip()
@@ -2469,9 +2612,9 @@ def make_handler(vault_dir: Path):
                 if may_call_model:
                     t0 = time.perf_counter()
                     try:
-                        resp = ollama_request(
-                            requests, "POST", endpoint, "/api/chat",
-                            json={
+                        data_j = model_chat(
+                            requests, route,
+                            {
                                 "model": model,
                                 "stream": False,
                                 "think": False,
@@ -2483,11 +2626,9 @@ def make_handler(vault_dir: Path):
                                 },
                                 "messages": ollama_messages,
                             },
-                            tlp=sent_level,
-                            timeout=120,
+                            sent_level,
+                            120,
                         )
-                        resp.raise_for_status()
-                        data_j = resp.json()
                         reply_text = ((data_j.get("message") or {}).get("content") or "").strip()
                         load_ns = data_j.get("load_duration") or 0
                         tot_ns = data_j.get("total_duration") or 0
@@ -2498,13 +2639,13 @@ def make_handler(vault_dir: Path):
                             "total_sec": round(tot_ns / 1e9, 2) if tot_ns else round(time.perf_counter() - t0, 2),
                         }
                         if reply_text:
-                            source_mode = f"ollama:{model}"
+                            source_mode = f"ollama:{model}" if route.place.built_in else f"ai:{route.place.id}:{model}"
                             if data_j.get("done_reason") == "length":
                                 reply_text += CUT_OFF_NOTE
                         else:
                             no_answer_reason = f"The model '{model}' returned an empty answer. Ask again or choose another model."
                     except ModelCallRefused as exc:  # a cloud model behind the local address
-                        refusal = _chat_refusal(exc, endpoint, only_because_of_history=now_level.allows_cloud_llm)
+                        refusal, refused = _chat_refusal(exc, exc.code != "place_changed" and only_history()), _refusal(exc)
                     except Exception as exc:
                         reply_text = ""
                         no_answer_reason = _model_failure_reason(exc, model)
@@ -2516,15 +2657,15 @@ def make_handler(vault_dir: Path):
                         for h in [vault.hypotheses[hid]]
                     ]
                     reply_text = (
-                        f"[Grounded Workspace Summary · Space '{space_meta['name']}' · {model}]\n"
-                        f"Active Hypotheses ({len(vault.hypotheses)}):\n"
-                        + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
-                        + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
-                        + (
+                        (  # first why there is no answer of a model, then what the app knows without one
                             refusal
                             or no_answer_reason
                             or "No model was asked, because offline mode is on or the Python package 'requests' is missing."
                         )
+                        + f"\n\n[Grounded Workspace Summary · Space '{space_meta['name']}' · {model}]\n"
+                        f"Active Hypotheses ({len(vault.hypotheses)}):\n"
+                        + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
+                        + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}"
                     )
 
                 context_window = build_context_window_metrics(
@@ -2537,7 +2678,7 @@ def make_handler(vault_dir: Path):
                     measured_prompt_tokens=measured_prompt_tokens,
                     measured_eval_tokens=measured_eval_tokens,
                     trimmed_turns=trimmed_turns,
-                    sent_to_model=source_mode.startswith("ollama:"),
+                    sent_to_model=source_mode != "deterministic_offline_advisor",
                     reserved_output_tokens=num_predict,
                     compacted_turns=int(active_session.get("compacted_turns") or 0)
                     + (compaction["turns"] if compaction else 0),
@@ -2576,13 +2717,14 @@ def make_handler(vault_dir: Path):
                     {
                         "source": source_mode,
                         "reply": reply_text,
+                        "refused": refused,
                         "source_search": source_search,
                         "session": updated_session,
                         "sessions": list_sessions(space_dir, space_id=space_meta["id"]),
                         "context_window": context_window,
                         "self_awareness": awareness,
                         "timing": timing,
-                        "ollama_status": get_ollama_runtime_status(base_url=endpoint, model=model),
+                        "ollama_status": get_ollama_runtime_status(model=model) if route.place.built_in else None,
                         "context_summary": {
                             "space_id": space_meta["id"],
                             "space_name": space_meta["name"],

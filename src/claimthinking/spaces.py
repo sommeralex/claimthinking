@@ -22,6 +22,7 @@ from .verifier import verify_all_claims
 _SPACES_DIRNAME = "spaces"
 _DEFAULT_MAXIMS = """---
 title: Research Methodology Maxims
+tlp: "TLP:RED"
 ---
 
 1. Prefer falsifiable predictions and direct contradictions over confirming anecdotes.
