@@ -241,7 +241,7 @@ def _load_digest_file(f: Path) -> Optional[Digest]:
     return Digest(
         paper_id=pid,
         title=str(meta.get("title") or pid),
-        tlp=str(meta.get("tlp") or "TLP:CLEAR"),
+        tlp=str(meta.get("tlp") or "TLP:RED"),
         method=str(meta.get("method") or ""),
         source_fingerprint=str(meta.get("source_fingerprint") or ""),
         generated_at=str(meta.get("generated_at") or ""),

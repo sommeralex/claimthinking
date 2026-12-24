@@ -92,9 +92,9 @@ def save_hypothesis_markdown(
     if status_raw not in {s.value for s in HypothesisStatus}:
         status_raw = HypothesisStatus.OPEN.value
 
-    tlp_raw = parse_tlp(payload.get("tlp"), TLPLevel.CLEAR).value
-
     existing_hyp = vault.hypotheses.get(safe_id) if vault is not None else None
+    # Saving without a level keeps the level the hypothesis has; it never makes it less private.
+    tlp_raw = parse_tlp(payload.get("tlp"), existing_hyp.tlp if existing_hyp else TLPLevel.RED).value
     t_in = payload.get("toulmin") if isinstance(payload.get("toulmin"), dict) else {}
     existing_t = asdict(existing_hyp.toulmin) if existing_hyp is not None else {}
 
@@ -317,7 +317,7 @@ def analyze_hypothesis_consequences(
             status=HypothesisStatus(str(proposed.get("status") or "open").lower())
             if str(proposed.get("status") or "open").lower() in {s.value for s in HypothesisStatus}
             else HypothesisStatus.OPEN,
-            tlp=parse_tlp(proposed.get("tlp"), TLPLevel.CLEAR),
+            tlp=parse_tlp(proposed.get("tlp")),
             falsification_criterion=str(proposed.get("falsification_criterion") or "").strip(),
             counter_evidence_checked=bool(proposed.get("counter_evidence_checked", False)),
             depends_on=[x for x in _clean_id_list(proposed.get("depends_on")) if x != hid],

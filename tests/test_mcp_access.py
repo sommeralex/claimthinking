@@ -152,6 +152,8 @@ class DefaultTest(McpAccessCase):
     def test_a_changed_research_rule_counts_at_once(self):
         server = self.connect()
         (self.root / "maxims.md").write_text("# Maxims\n\n- Look for the counter-example first.\n")
+        self.assertNotIn("counter-example", json.dumps(self.call(server, "resources/read", uri="claimthinking://vault/maxims")))  # no label
+        (self.root / "maxims.md").write_text('---\ntlp: "TLP:CLEAR"\n---\n\n- Look for the counter-example first.\n')
         self.assertIn("counter-example", json.dumps(self.call(server, "resources/read", uri="claimthinking://vault/maxims")))
 
     def test_a_new_label_counts_at_once(self):

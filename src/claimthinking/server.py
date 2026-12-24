@@ -75,6 +75,7 @@ from .hypotheses_mgr import (
     save_claim_from_passage,
     save_hypothesis_markdown,
 )
+from .labels import label_missing, unlabelled_items
 from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks, task_levels
 from .uploads import (
     MAX_REQUEST_BYTES,
@@ -194,7 +195,26 @@ def build_workspace_payload(
         vault_path = Path(vault_dir)
         roots = [str(vault_path.absolute()), str(vault_path.resolve()), str(Path(__file__).resolve().parents[2])]
         _strip_local_paths(payload, roots)
+    if exclude_tlp_red:
+        _drop_private_surroundings(payload, Path(vault_dir))
     return payload
+
+
+def _drop_private_surroundings(payload: Dict[str, Any], vault_dir: Path) -> None:
+    """What lies around the items of a project: tasks, the audit log, whiteboard notes, other projects.
+
+    Tasks go with their level or that of the item they are about. The rest has no privacy label of
+    its own and can quote private text, so a shareable export holds none of it (CT-B102).
+    """
+    tasks = payload.get("mcp_inbox") or []
+    levels = task_levels(vault_dir, tasks)
+    payload["mcp_inbox"] = [t for t in tasks if levels[t["id"]] != TLPLevel.RED]
+    payload["collab_audit"] = {**payload["collab_audit"], "total_events": 0, "by_researcher": [], "recent_events": []}
+    payload["whiteboard"] = []
+    payload["spaces"] = [s for s in payload["spaces"] if s["id"] == payload["active_space"]["id"]]
+    git = (payload.get("project_status") or {}).get("git")
+    if isinstance(git, dict):
+        git["dirty_files"], git["branches"] = [], []
 
 
 def _strip_local_paths(obj: Any, roots: List[str]) -> Any:
@@ -243,13 +263,17 @@ def _assemble_workspace_payload(
             if v.tlp != TLPLevel.RED and (not v.source or v.source in vault.papers)
         }
         vault.hypotheses = {k: v for k, v in vault.hypotheses.items() if v.tlp != TLPLevel.RED}
+        vault.concepts = {k: v for k, v in vault.concepts.items() if parse_tlp(v.get("tlp")) != TLPLevel.RED}
+        if vault.maxims_tlp == TLPLevel.RED:
+            vault.maxims = []
         from .graph import _build_graph_topology
         _build_graph_topology(vault)
 
     linter = lint_vault(vault)
     ach = vault.get_ach_matrix()
     timeline = vault.get_chronological_timeline()
-    radar = evaluate_potential_radar(vault)
+    own_radar = (Path(vault_dir) / "radar" / "potential_radar.json").exists()  # own topics carry no label
+    radar = evaluate_potential_radar(vault, problems_override=[] if exclude_tlp_red and own_radar else None)
     papers_list = list(vault.papers.values())
 
     neighborhoods = {
@@ -462,6 +486,8 @@ def _assemble_workspace_payload(
             if include_copilot_sessions and not exclude_tlp_red
             else []
         ),
+        # CT-B102: items without a privacy label count as private; the app offers to label them.
+        "unlabelled": [] if is_export else [{"id": i["id"], "kind": i["kind"]} for i in unlabelled_items(space_dir)],
         "maxims": vault.maxims,
         "papers": papers_payload,
         "claims": claims_payload,
@@ -1435,6 +1461,20 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, {"programs": mcp_access.list_access(vault_dir)})
                 return
 
+            if parsed.path == "/api/privacy/label-missing":
+                space_id = str(body.get("space_id") or "default")
+                try:
+                    space_dir, _ = resolve_space_dir(vault_dir, space_id)
+                    n = label_missing(space_dir, str(body.get("level") or ""), str(body.get("researcher") or ""))
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown space: {space_id}"})
+                    return
+                except (ValueError, OSError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, {"labelled": n, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                return
+
             if parsed.path == "/api/dev/restart":
                 # Restart only from this computer, only from this app's own page, only in a
                 # source checkout. A web page elsewhere must not be able to restart the app.
@@ -2208,7 +2248,7 @@ def make_handler(vault_dir: Path):
                         task_type=str(body.get("task_type") or "counter_evidence"),
                         prompt=str(body.get("prompt") or ""),
                         execution_mode=str(body.get("execution_mode") or "mcp_subscription_handoff"),
-                        tlp=str(body.get("tlp") or "TLP:CLEAR"),
+                        tlp=str(body.get("tlp") or ""),
                         target_id=str(body.get("target_id") or ""),
                         created_by=str(body.get("researcher") or "researcher"),
                     )
@@ -2373,7 +2413,7 @@ def make_handler(vault_dir: Path):
                 # What is sent holds every item of the project, the draft being edited and the earlier
                 # chat, which may quote a document that is gone. A chat without a level is an old one.
                 earlier = active_session.get("tlp") or (TLPLevel.RED if active_session.get("messages") else TLPLevel.CLEAR)
-                draft = parse_tlp(proposed_hyp.get("tlp"), TLPLevel.CLEAR) if proposed_hyp else TLPLevel.CLEAR
+                draft = parse_tlp(proposed_hyp.get("tlp")) if proposed_hyp else TLPLevel.CLEAR
                 now_level = strictest_tlp([tlp_lvl, draft])
                 sent_level = strictest_tlp([now_level, earlier])
                 refusal = ""

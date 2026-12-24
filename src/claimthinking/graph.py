@@ -45,6 +45,7 @@ class ResearchVault:
     hypotheses: Dict[str, Hypothesis] = field(default_factory=dict)
     concepts: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     maxims: List[str] = field(default_factory=list)
+    maxims_tlp: TLPLevel = TLPLevel.RED  # one label for the whole file
     nodes: Dict[str, GraphNode] = field(default_factory=dict)
     edges: List[GraphEdge] = field(default_factory=list)
     project_id: str = "default"
@@ -321,7 +322,7 @@ def load_vault(vault_dir: Path) -> ResearchVault:
     # 1. Load Maxims
     maxims_path = root / "maxims.md"
     if maxims_path.exists():
-        vault.maxims = _parse_maxims(maxims_path)
+        vault.maxims, vault.maxims_tlp = _parse_maxims(maxims_path)
 
     # 2. Load Papers
     papers_dir = root / "papers"
@@ -356,7 +357,7 @@ def load_vault(vault_dir: Path) -> ResearchVault:
             vault.concepts[cid] = {
                 "id": cid,
                 "title": str(meta.get("title") or cid),
-                "tlp": parse_tlp(meta.get("tlp"), TLPLevel.CLEAR).value,
+                "tlp": parse_tlp(meta.get("tlp")).value,
                 "body": body.strip(),
                 "links": extract_wikilinks(body),
             }
@@ -365,16 +366,16 @@ def load_vault(vault_dir: Path) -> ResearchVault:
     return vault
 
 
-def _parse_maxims(path: Path) -> List[str]:
+def _parse_maxims(path: Path) -> Tuple[List[str], TLPLevel]:
     text = repair_mojibake(path.read_text(encoding="utf-8", errors="replace"))
-    _, body = parse_frontmatter(text)
+    meta, body = parse_frontmatter(text)
     maxims: List[str] = []
     for line in body.splitlines():
         s = line.strip()
         m = re.match(r"^(?:[-*]|\d+\.)\s+(.+)$", s)
         if m:
             maxims.append(m.group(1).strip())
-    return maxims
+    return maxims, parse_tlp(meta.get("tlp"))
 
 
 def _load_claim_markdown(path: Path) -> Claim:
@@ -438,7 +439,7 @@ def _load_claim_markdown(path: Path) -> Claim:
         statement=statement.strip(),
         kind=str(meta.get("kind") or "empirical"),
         status=status,
-        tlp=parse_tlp(meta.get("tlp"), TLPLevel.CLEAR),
+        tlp=parse_tlp(meta.get("tlp")),
         supports=supports,
         contradicts=contradicts,
         requires=requires,
@@ -497,7 +498,7 @@ def _load_hypothesis_markdown(path: Path) -> Hypothesis:
         title=str(meta.get("title") or hid),
         statement=str(meta.get("statement") or first_body_line),
         status=status,
-        tlp=parse_tlp(meta.get("tlp"), TLPLevel.CLEAR),
+        tlp=parse_tlp(meta.get("tlp")),
         falsification_criterion=str(meta.get("falsification_criterion") or ""),
         counter_evidence_checked=bool(meta.get("counter_evidence_checked", False)),
         counter_evidence_checked_at=meta.get("counter_evidence_checked_at"),
