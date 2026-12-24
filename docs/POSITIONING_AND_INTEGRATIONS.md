@@ -1,8 +1,8 @@
 # Positioning: what researchers need that does not exist yet, how we differ, and who we fit with
 
-Status: analysis, 2026-12-06 (owner request). Backlog: CT-B40 to CT-B42. Companion to [`PROPOSAL_REVIEW_AND_STRATEGY.md`](PROPOSAL_REVIEW_AND_STRATEGY.md) §3.
+Status: analysis, 2026-12-06 (owner request), expanded 2026-12-25 (OpenAI Voyager / Mistral Discovery / Mistral Vibe & DACH Decision Intelligence positioning). Backlog: CT-B40 to CT-B42, CT-B103 to CT-B115. Companions: [`PROPOSAL_REVIEW_AND_STRATEGY.md`](PROPOSAL_REVIEW_AND_STRATEGY.md) §3, [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md).
 
-**Sources and their reliability.** Denario was read from its paper (arXiv 2510.26887, HTML version; the 272-page PDF was too large to fetch, so some sections are known only from summaries and are marked). Statements about all other tools come from the assistant's knowledge as of mid-2026 and have **not** been re-checked for this document: verify them before using them in public text or a funding proposal.
+**Sources and their reliability.** Denario was read from its paper (arXiv 2510.26887, HTML version; the 272-page PDF was too large to fetch, so some sections are known only from summaries and are marked). OpenAI Voyager / GPT-Ada, Mistral Discovery / Mistral 5 / Mistral Vibe, DACH Board Portals, Decision Intelligence SaaS, BJR (§ 84 Abs. 1a AktG / § 25 Abs. 1a GmbHG), EU AI Act Art. 50, and BVergG 2026 were checked via web search on 2026-12-25. Remaining statements come from earlier assistant knowledge and must be re-checked before public use or funding proposals.
 
 ## 1. What researchers need most and cannot get today
 
@@ -45,10 +45,35 @@ Denario (Villaescusa-Navarro et al., Flatiron Institute and others; PRX Intellig
 3. **Check Denario's drafts:** run our quote verifier over the claims and citations of a Denario paper draft; report which quotes are found on the cited page.
 4. **Privacy:** Denario sends text to cloud models, so the bridge only passes TLP:CLEAR (and TLP:GREEN with approval) items, enforced in code (tlp-guard).
 
-## 3. The wider field (from the assistant's knowledge; verify before public use)
+## 2a. Dec 2026 Frontier Science Wave: OpenAI Voyager, Mistral Discovery & Mistral Vibe
+
+Note: there is no AI product named "Mistral Voyager" (that name belongs to a tanker ship). Two closely timed announcements in December 2026 reshaped the research AI landscape:
+
+- **OpenAI Voyager (announced 2026-12-21):** an invitation-only, gated early-access program providing vetted enterprises and labs with unreleased frontier models such as **GPT-Ada** for chip design, robotics, software engineering, and physics simulations. It reinforces Claimthinking's core thesis in [`PHILOSOPHY.md`](PHILOSOPHY.md): frontier synthesis is concentrating behind closed partnerships, making sovereign research tools more important rather than less.
+- **Mistral Discovery (announced 2026-12-22):** Mistral AI's open-science counterweight ("in the spirit of Bell Labs", partnering with CERN, CNRS, INRIA, ASML, Samsung), releasing open benchmarks (*RiemannBench*, *CritPt v2*), reasoning traces, and locally runnable open-weight models (**Mistral 5 Flash / Nano**).
+- **Mistral Vibe** (evolution of *Le Chat*, including `vibe-cli`, deep research, OCR, and managed agents): a general AI assistant and agent workspace.
+
+**Why Claimthinking remains distinct:** Voyager and Discovery build *model engines*; Vibe builds a *general assistant*. Claimthinking sits one layer above any model as a **deterministic verification, falsification, and per-item TLP governance workbench**. Simply running a local model is no longer a differentiator on its own — Mistral 5 Nano/Flash become **inputs/engines** that make Claimthinking's offline workflow stronger (`CT-B110`).
+
+## 2b. Enterprise & Complex Decisions (Austria / DACH / EU)
+
+Beyond academic research, Claimthinking targets rational complex business and personal decisions where opaque, self-interested, or deferred decisions hurt organizations — detailed in [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md). In Austria, Germany, and Switzerland, the defensible niche sits between:
+
+- **DACH Board Portals** (*Sherpany*, *Brainloop*, *Diligent*): distribute finished PDFs and manage votes, but do not verify quotes/figures, compute CBA/MCDA/game-theory models, or detect pseudo-rational weight changes. They are natural **export targets** (`CT-B114`).
+- **Decision Intelligence / MCDA SaaS** (*Cloverpop*, *TransparentChoice*, *1000minds*, *Decision Lens*): structured prioritization and cloud decision logs, but without deterministic PDF page verification, local-first TLP privacy firewalls, or DACH-specific governance templates.
+- **Process / Rule Engines** (*Camunda DMN*, *ACTICO*, *n8n*): built for repeatable operational rules rather than one-off strategic, investment, or research decisions under uncertainty.
+
+Key DACH/EU adoption levers: **Business Judgment Rule (BJR)** documentation support (AT § 84 Abs. 1a AktG, § 25 Abs. 1a GmbHG; DE § 93 Abs. 1 S. 2 AktG, incl. dissenting opinions under § 84 Abs. 2 AktG), **EU AI Act Art. 50** provenance (enforced since 2026-08-02), **Austrian Public Procurement Act (BVergG 2026, effective 2026-03-01)** best-bidder traceability, and GDPR / works-council (*Betriebsrat*) compatibility via local/on-prem execution.
+
+## 3. The wider field (verify before public use)
 
 | Tool | What it does | Relation to us |
 |---|---|---|
+| OpenAI Voyager (GPT-Ada) | Invitation-only frontier model program for enterprises and labs (cloud) | Closed engine; confirms our sovereignty thesis; no open research workbench or per-item TLP layer |
+| Mistral Discovery / Mistral 5 | Open-science initiative + locally runnable open-weight math/physics models (Flash, Nano) | **Direct upgrade / local engine** behind our verifier and TLP firewall (`CT-B110`) |
+| Mistral Vibe | General AI assistant/agent workspace (formerly *Le Chat*, deep research, OCR, CLI) | Stronger for ad-hoc chat and synthesis; lacks deterministic quote check, ACH, and BJR audit trail |
+| Sherpany, Brainloop, Diligent | DACH/global board portals for meeting packets and voting | Complementary **export targets** for finished board decision dossiers (`CT-B114`) |
+| Cloverpop, TransparentChoice, 1000minds, Decision Lens | Decision logs, AHP/MCDM prioritization, capital allocation (cloud SaaS) | Overlap on MCDA/logging; lack PDF proof checks, local-first TLP, game theory/econometrics, and BJR/BVergG focus |
 | Elicit, Consensus | Literature search and answers with citations (cloud) | Upstream source of candidate documents; we check their quotes |
 | scite | Classifies citation statements as supporting, contrasting or mentioning | Closest to our support/contradict links, but for the public literature, not private evidence; a possible source of candidate links |
 | NotebookLM | Chat over your uploaded sources (cloud) | Similar entry point, no checked quotes, no hypothesis structure, cloud only |
