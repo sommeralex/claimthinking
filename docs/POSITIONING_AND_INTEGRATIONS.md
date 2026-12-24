@@ -12,7 +12,7 @@ Owner's hypothesis (2026-12-06): besides working offline with AI, the biggest ne
 |---|---|---|---|
 | 1 | **Derive new hypotheses from what I already know, with a traceable basis** | "AI scientist" systems generate ideas from a model's general knowledge and a literature search (Denario, Google's AI co-scientist, Sakana's AI Scientist) | The idea's basis is a chat or a model, not the researcher's own checked evidence. Nobody shows *where in my material* a new idea comes from. |
 | 2 | **Trust every statement down to the page** | Answer engines with citations (Elicit, Consensus, NotebookLM, PaperQA2, OpenScholar) | Citations are links, not checks; a wrong or altered quote looks the same as a right one. |
-| 3 | **Use AI on unpublished work without giving it away** | Cloud tools; local chat apps without research structure | No research workbench enforces "private stays on this computer" per item. |
+| 3 | **Use AI on unpublished work without giving it away** | Cloud tools; local chat apps without research structure | We know of no research workbench that checks this per item and shows where the text goes. |
 | 4 | **Find what speaks against my idea** | scite shows supporting and contrasting citation statements across the literature | Not for the researcher's own hypotheses and private documents; chat tools tend to confirm. |
 | 5 | **Work as a team and show reviewers the chain of proof** | Shared Zotero libraries, Obsidian vaults, Overleaf | The reasoning between documents and conclusions is not shared in a checkable form. |
 
@@ -68,7 +68,7 @@ Denario (Villaescusa-Navarro et al., Flatiron Institute and others; PRX Intellig
 
 1. The researcher's **own checked material** is the basis of every new idea, and the map shows that basis.
 2. A quote counts only when **code** finds it on the cited page.
-3. **Private stays on this computer**, enforced per item, so AI can be used before publication.
+3. **Nothing leaves this computer without your decision, and you always see where it goes**: checked per item, so AI can be used before publication.
 4. **Counter-evidence first**: every hypothesis names what would refute it, and the tool looks for it.
 5. **Open formats**: plain Markdown files, W3C standards, so others can build on it (GRAPH_MODULE_PLAN).
 

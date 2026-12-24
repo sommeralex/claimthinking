@@ -17,10 +17,11 @@ How the product supports this today, and what is still planned:
 - **Credit stays visible (built).** Every claim keeps its word-for-word quote, document and page;
   deterministic code checks the quote against the stored page. Every hypothesis records who wrote
   it, when, and every earlier version.
-- **Private work stays on your computer (built).** Items marked `TLP:RED` are read only by AI on
-  this computer; the app refuses to send them to an AI that is not local.
-- **Cloud AI only when you choose (partly built).** Today you continue in a cloud model by copying
-  a prompt yourself. A recorded decision per project and destination is planned (CT-B84).
+- **Nothing leaves your computer without your decision (built).** AI runs on this computer unless
+  you choose another place for a project. That place gets public items only, until you allow more.
+  Your decision is recorded and can be withdrawn.
+- **You always see where it goes (built).** One line at the top names the place. It comes from the
+  same code that sends (CT-B54, CT-B84).
 - **Working together (partly built).** Today you share a project as a web page without private
   items, or merge projects into a new one. An online space for research groups is planned.
 
@@ -46,11 +47,11 @@ We treat our own starting point like any other hypothesis on the platform:
 - **It would be wrong if:** researchers keep sharing early ideas openly at the same rate (preprints, open lab notebooks, public datasets), or if being "scooped" by AI-driven synthesis turns out to be rare in practice.
 - **What speaks against it today:** open-science mandates from funders require early sharing of data and preprints; many fields gain more from openness (faster feedback, citations) than they lose.
 
-So Claimthinking does not force privacy. It makes the choice explicit: every item carries a sharing level, from *private* (only AI on this computer may read it) to *public*. You can open a hypothesis space to everyone, including frontier AI providers, whenever you decide the benefits of openness win.
+So Claimthinking does not force privacy. It makes the choice explicit: every item carries a sharing level, from *private* (AI elsewhere may read it only if you allow it) to *public*. You can open a hypothesis space to everyone, including frontier AI providers, whenever you decide the benefits of openness win.
 
 ## What this means in the product
 
-- Every document, claim and hypothesis has a sharing level (Traffic Light Protocol: RED, AMBER, GREEN, CLEAR). Private items are never sent to cloud AI.
+- Every document, claim and hypothesis has a sharing level (Traffic Light Protocol: RED, AMBER, GREEN, CLEAR). Private items go to AI outside this computer only after your recorded decision.
 - Several projects can be merged into a new project, like a branch, without changing the originals.
 - Every hypothesis records who wrote it, when, on which documents (down to the paragraph), and every earlier version.
 - Before you share, you will be able to timestamp your hypotheses, so opening a project never costs you priority (planned).

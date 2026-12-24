@@ -382,7 +382,7 @@ for (const theme of ["light", "dark"].filter((t) => part(`${t}-views`) || part(`
     ["new-merged-project", `document.getElementById("newSpaceBtn").click(); setTimeout(() => { const k = document.getElementById("newSpaceKind"); k.value = "bridge"; k.dispatchEvent(new Event("change")); }, 200)`],
     ["about-view", `document.querySelector(".view.active .info-btn").click()`],
     ["glossary", `document.querySelector("[data-term='tlp']").click()`],
-    ["privacy", `document.getElementById("privacyShieldChip").click()`],
+    ["privacy", `document.getElementById("dataPathBar").click()`],
     ["quick-jump", `document.getElementById("quickJumpBtn").click()`],
     ["hypothesis-card", `location.hash = "#ach"; setTimeout(() => document.querySelector("#hypTable [data-hyp-card]").click(), 600)`],
     ["reader", `location.hash = "#dms"; setTimeout(() => document.querySelector("#dmsTable [data-open-doc]").click(), 600)`],
@@ -398,7 +398,11 @@ for (const theme of ["light", "dark"].filter((t) => part(`${t}-views`) || part(`
     ["record-decision", `location.hash = "#decide"; setTimeout(() => document.getElementById("decideRecordBtn").click(), 600)`],
     // CT-B101: what a program connected over MCP may read. The static demo has no such connections.
     ...(await evaluate(`document.getElementById("liveSettings").classList.contains("hidden")`) ? [] : [["mcp-access", `fetch("/api/mcp/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: "Example editor", level: "TLP:GREEN", place: "Example provider" }) })
-      .then(() => { location.hash = "#help"; setTimeout(() => { location.hash = "#settings"; }, 100); setTimeout(() => document.querySelector("#mcpAccessList [data-mcp-change]").click(), 900); })`]]),
+      .then(() => { location.hash = "#help"; setTimeout(() => { location.hash = "#settings"; }, 100); setTimeout(() => document.querySelector("#mcpAccessList [data-mcp-change]").click(), 900); })`],
+      // CT-B84: the form for another place, and the decision about it.
+      ["ai-place", `location.hash = "#settings"; setTimeout(() => document.getElementById("aiPlaceAddBtn").click(), 600)`],
+      ["ai-decision", `fetch("/api/places/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ place: { kind: "cloud", name: "Example provider", operator: "Example Inc.", country: "USA", address: "https://ai.example.org/v1", model: "big-model", stores: "yes" } }) })
+      .then(() => { location.hash = "#help"; setTimeout(() => { location.hash = "#settings"; }, 100); setTimeout(() => document.querySelector("#aiPlacesList [data-place-decide]").click(), 900); })`]]),
   ];
   for (const [label, open] of dialogs) {
     await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("toastRegion").replaceChildren()`);

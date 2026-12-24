@@ -48,7 +48,7 @@ every answer is visible to the team and the next question, from anyone, builds o
 
 1. Sign-in with a named person per researcher (CT-B14). Without it the feature is not offered,
    because a server without sign-in exposes the whole project to the network.
-2. AI backends from an allow-list enforced in code: a model run by the lab (`local_ollama_cluster`),
+2. AI backends from an allow-list enforced in code: a model run by the lab (`local_ollama_cluster`; another computer, so more than public items only after a recorded decision),
    and official API keys or team plans (`official_api_key_pool`, owner decision 2026-12-06). A personal
    subscription cannot be selected for a shared project; the refusal explains why in one sentence.
 3. Every request records who asked, when, which model (tag and digest) and which project items were

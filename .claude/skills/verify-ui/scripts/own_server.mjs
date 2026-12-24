@@ -42,7 +42,8 @@ export async function startApp({ asExample = false } = {}) {
   if (asExample) mkdirSync(join(dir, "src", "claimthinking"), { recursive: true });
   const vault = asExample ? join(dir, EXAMPLE) : join(dir, "vault");
   execFileSync(PYTHON, [join(ROOT, "scripts/demo_vault_copy.py"), vault], { stdio: ["ignore", "ignore", "inherit"] });
-  const env = { ...process.env, PYTHONPATH: join(ROOT, "src"), CLAIMTHINKING_SEARCH_AI: "off" }; // a check never loads a model
+  const env = { ...process.env, PYTHONPATH: join(ROOT, "src"), CLAIMTHINKING_SEARCH_AI: "off", // a check never loads a model
+    CLAIMTHINKING_CONFIG_DIR: tempFolder("ct-verify-config-") }; // and never touches the AI places and keys of this user
   let log = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     const port = await freePort();

@@ -21,7 +21,7 @@ git diff -U0 -- src/claimthinking/viz/ui | grep -E '^\+' | grep -vE '^\+\+\+' | 
 | No private abbreviations | `4H / 6P` | `4 hypotheses · 6 papers` |
 | No nested or unexplained scores | `(5/6 (83%))`, `95% top` | `passed 5 of 6 test tasks`, `Best local model scored 95% on our test tasks` |
 | Buttons say the action | `Ask Self-Aware Assistant` | `Send` |
-| Internal terms only after the plain term | `TLP:RED · Localhost Only` | `Private · this computer only` (TLP:RED in tooltip) |
+| Internal terms only after the plain term | `TLP:RED · Localhost Only` | `Private · leaves only if you allow it` (TLP:RED in tooltip) |
 | Say how sure a number is | `9% · est` | `9% · measured` / `estimated` / `projected`, with a tooltip saying which |
 | Counts must match their label | counting papers + hypotheses as "Files" | count exactly what the label names, from one shared helper |
 | Empty states say what to do | `0 Local-Only` | `Mark unpublished work as private to keep it off cloud AI` |

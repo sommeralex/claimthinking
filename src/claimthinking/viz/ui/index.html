@@ -50,10 +50,6 @@
           <span id="globalBenchText" style="cursor:pointer;">Bench 0/6</span>
           <button type="button" id="globalBenchCancelBtn" title="Cancel running benchmark">✕</button>
         </div>
-        <button type="button" class="privacy-chip" id="privacyShieldChip" title="Items marked private (TLP:RED) are only read by AI on this computer. Click for details.">
-          <span class="dot dot-red" aria-hidden="true"></span>
-          <span><strong id="tlpRedCount">0</strong> <span id="tlpRedLabel">private items</span></span>
-        </button>
         <button type="button" class="jobs-pill hidden" id="jobsPill" title="Background jobs: click to see progress">
           <span class="jobs-pill-spinner" aria-hidden="true"></span><span id="jobsPillText">1 job running</span>
         </button>
@@ -93,6 +89,10 @@
           </div>
         </details>
       </div>
+      <!-- CT-B54: where the data of this project is and goes. The text comes from the code that sends. -->
+      <button type="button" class="data-path-bar" id="dataPathBar" data-state="unchecked" title="Where your files lie, who can open the app and where AI computes. Click for details.">
+        <span id="dataPathIcon" aria-hidden="true"></span><span class="data-path-text" id="dataPathText" role="status">Checking where your data goes…</span><span class="data-path-more">Where does my data go?</span>
+      </button>
     </header>
 
     <div class="app-update-banner hidden" id="appUpdateBanner" role="status">
@@ -251,7 +251,7 @@
             <summary><span>How Claimthinking supports this</span></summary>
             <div class="why-body">
               <p><strong>Credit stays visible.</strong> Every <span class="term" data-term="claim">claim</span> keeps its word-for-word quote, document and page, and code checks the quote against the stored page. Every <span class="term" data-term="hypothesis">hypothesis</span> records who wrote it, when, and every earlier version.</p>
-              <p><strong>Private work stays on your computer.</strong> Items marked private (<span class="term" data-term="tlp">TLP:RED</span>) are read only by AI on this computer. The app refuses to send them to an AI that is not local.</p>
+              <p><strong>Nothing leaves this computer without your decision.</strong> AI runs on your computer unless you choose another place. Items marked private (<span class="term" data-term="tlp">TLP:RED</span>) go there only after you allowed it, and you can withdraw that. The line at the top always shows where your data goes.</p>
               <p><strong>Cloud AI only when you choose.</strong> Today you continue in a cloud model by copying a prompt yourself. A recorded decision per project and destination is planned.</p>
               <p><strong>Working together.</strong> Today you share a project as a web page (private items are left out) or merge several projects into a new one. An online space for your group is planned.</p>
               <p><strong>We test this view too.</strong> It would be wrong if researchers keep sharing early ideas openly at the same rate, or gain nothing from testing them in a trusted group first. <a href="https://github.com/sommeralex/claimthinking/blob/main/docs/PHILOSOPHY.md" target="_blank" rel="noopener">Full text: docs/PHILOSOPHY.md</a></p>
@@ -388,7 +388,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                 <label class="field"><span>Privacy level</span>
                   <select id="tlpFilterSelect" aria-label="Confidentiality filter">
                     <option value="ALL">All levels</option>
-                    <option value="TLP:RED">TLP:RED (stays on this computer)</option>
+                    <option value="TLP:RED">TLP:RED (private)</option>
                     <option value="TLP:CLEAR">TLP:CLEAR (published)</option>
                   </select>
                 </label>
@@ -486,7 +486,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                     <select id="hypEditTlp">
                       <option value="TLP:CLEAR">Public</option>
                       <option value="TLP:GREEN">Collaborators</option>
-                      <option value="TLP:RED">Private · this computer only</option>
+                      <option value="TLP:RED">Private · leaves only if you allow it</option>
                     </select>
                   </label>
                 </div>
@@ -837,7 +837,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <fieldset class="privacy-choice" id="uploadPrivacyChoice">
               <legend>Who may read the new documents? <span class="muted">(<span class="term" data-term="tlp">privacy level</span>)</span></legend>
               <div class="segmented" role="radiogroup">
-                <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:RED" checked /><span>Private · this computer only</span></label>
+                <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:RED" checked /><span>Private · leaves only if you allow it</span></label>
                 <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:AMBER" /><span>My lab</span></label>
                 <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:GREEN" /><span>Collaborators</span></label>
                 <label class="seg-radio"><input type="radio" name="uploadTlp" value="TLP:CLEAR" /><span>Public</span></label>
@@ -845,7 +845,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
               <details class="learn-more">
                 <summary>What is the difference?</summary>
                 <ul>
-                  <li><strong>Private (TLP:RED)</strong>: unpublished or sensitive work. Only AI running on this computer may read it; it never goes to cloud AI and is left out of anything you share. Choose this when in doubt.</li>
+                  <li><strong>Private (TLP:RED)</strong>: unpublished or sensitive work. AI on this computer may read it. AI elsewhere may not, unless you allow it for the project. It is left out of anything you share. Choose this when in doubt.</li>
                   <li><strong>My lab (TLP:AMBER)</strong>: may be used with your lab's own shared AI server, only after you approve it.</li>
                   <li><strong>Collaborators (TLP:GREEN)</strong>: preprint-ready; may be shared with trusted collaborators.</li>
                   <li><strong>Public (TLP:CLEAR)</strong>: already published; may be sent to cloud AI and outside search services.</li>
@@ -896,10 +896,11 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
           </details>
           <div class="corpus-tools">
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" title="Short summary + key points + a map of which pages cover what, for every document. Offline, a few seconds per 100 documents.">Summarize all documents</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" data-job-mode="llm" title="Better summaries written by your local AI model. Slow: roughly 20–60 s per document.">Summarize with local AI (slow)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-job-kind="digests" data-job-mode="llm" title="Better summaries written by AI. On this computer roughly 20–60 s per document.">Summarize with AI (slow)</button>
             <button type="button" class="btn btn-secondary btn-sm" data-job-kind="thematic_links" title="Find documents that cover similar topics, and documents that fit a hypothesis.">Find related documents</button>
             <button type="button" class="btn btn-ghost btn-sm" data-job-kind="index_sync" title="The search index is a fast lookup table of every word in your documents. It updates by itself after uploads; only needed after editing files outside this app.">Update search index</button>
           </div>
+          <p class="muted ai-destination" data-ai-destination></p>
           <details class="disclosure" style="margin-top:10px;">
             <summary><span>Deep search: also read the pages that summaries point to</span></summary>
             <p class="muted" style="font-size:12px;margin:6px 0;">When a normal search finds little, deep search uses each document's <span class="term" data-term="digest">summary</span> to find the pages that treat your topic in depth, then quotes those pages word-for-word.</p>
@@ -997,6 +998,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
               <label class="field"><span>Hypothesis to challenge</span><select id="challengeHypSelect"></select></label>
               <button type="button" class="btn btn-ai" id="challengeRunBtn">Challenge with AI</button>
             </div>
+            <p class="muted ai-destination" data-ai-destination></p>
             <div id="challengeList" class="review-list"></div>
           </div>
         </div>
@@ -1022,7 +1024,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                   <label class="field"><span>Who may read it</span>
                     <select id="inboxTlpSelect">
                       <option value="TLP:CLEAR">Public</option>
-                      <option value="TLP:RED">Private · this computer only</option>
+                      <option value="TLP:RED">Private · leaves only if you allow it</option>
                     </select>
                   </label>
                   <label class="field"><span>Task</span><input type="text" id="inboxPromptInput" placeholder="e.g., Find counter-evidence for H-002" /></label>
@@ -1079,7 +1081,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
                 </label>
                 <label class="field"><span>Who may read them</span>
                   <select id="tlTlpSelect">
-                    <option value="TLP:RED">Private · this computer only</option>
+                    <option value="TLP:RED">Private · leaves only if you allow it</option>
                     <option value="TLP:AMBER">My lab</option>
                     <option value="TLP:CLEAR" selected>Public</option>
                   </select>
@@ -1391,16 +1393,28 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             </label>
           </div>
           <div class="card">
-            <div class="card-header"><h3 style="margin:0;">2. Which AI model for which task?</h3></div>
+            <div class="card-header"><h3 style="margin:0;">2. Where AI computes</h3></div>
+            <p class="muted" style="font-size:13px;margin:4px 0 10px;">AI runs on this computer. You can add a <span class="term" data-term="processingplace">server or a cloud service</span>. It gets public items only, until you allow more for a project.</p>
+            <label class="field"><span>AI for this project</span><select id="aiPlaceSelect"></select></label>
+            <div id="aiPlacesList" class="jobs-list ai-places-list" role="status"></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="aiPlaceAddBtn">Add a server or service…</button>
+            <details class="learn-more">
+              <summary>What should I check first?</summary>
+              <p>Read in the contract or on the website of the service: who runs it, in which country, whether it keeps your text and whether it trains models on it. The app cannot check these answers. It shows what you enter, before you decide.</p>
+              <p>The service must offer the OpenAI format. Most universities, local servers and providers do. Your access key is saved on this computer outside your project, and is never shown again.</p>
+            </details>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3 style="margin:0;">3. Which AI model for which task?</h3></div>
             <p class="muted" style="font-size:13px;margin:4px 0 10px;">Run the same research tasks on your local model and compare them with frontier models (Claude, GPT, Gemini). You see where the free local model is fully sufficient.</p>
             <button type="button" class="btn btn-secondary btn-sm" data-goto-view="benchmarks">Open AI Model Guide →</button>
           </div>
           <div class="card">
-            <div class="card-header"><h3 style="margin:0;">3. Background jobs</h3></div>
+            <div class="card-header"><h3 style="margin:0;">4. Background jobs</h3></div>
             <div id="jobsListSettings" class="jobs-list"><p class="muted" style="font-size:13px;">No jobs yet. Start one in Collect &amp; Read.</p></div>
           </div>
           <div class="card">
-            <div class="card-header"><h3 style="margin:0;">4. Use from VS Code, Claude Code or Cursor</h3></div>
+            <div class="card-header"><h3 style="margin:0;">5. Use from VS Code, Claude Code or Cursor</h3></div>
             <p class="muted" style="font-size:13px;margin:4px 0 8px;">Your editor's AI can read and update this research vault through the <span class="term" data-term="mcp">MCP connection</span>: list hypotheses, search papers, pick up tasks you queued here. Add this to your editor's MCP settings:</p>
             <pre class="mono code-block" id="mcpConfigSnippet"></pre>
             <button type="button" class="btn btn-ghost btn-sm" id="copyMcpConfigBtn">Copy configuration</button>
@@ -1413,7 +1427,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             </details>
           </div>
           <div class="card card-wide">
-            <div class="card-header"><h3 style="margin:0;">5. Where your data is stored</h3><span class="badge badge-muted" id="dbSummaryPill">–</span></div>
+            <div class="card-header"><h3 style="margin:0;">6. Where your data is stored</h3><span class="badge badge-muted" id="dbSummaryPill">–</span></div>
             <p class="muted" style="font-size:13px;margin:4px 0 10px;">Your documents, claims and hypotheses are plain text files in your project folder; that is the permanent copy. The databases below only speed up search and can always be rebuilt from those files.</p>
             <details class="disclosure">
               <summary><span>Technical details: which databases, how big, where</span></summary>
@@ -1464,7 +1478,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
           </div>
           <div class="card">
             <div class="card-header"><h3 style="margin:0;">About this project</h3></div>
-            <p>Claimthinking helps you test your hypotheses against the documents you collect. Every <span class="term" data-term="claim">claim</span> carries a quote that code finds word for word on its page, every <span class="term" data-term="hypothesis">hypothesis</span> says what would prove it wrong, and private work stays on your computer.</p>
+            <p>Claimthinking helps you test your hypotheses against the documents you collect. Every <span class="term" data-term="claim">claim</span> carries a quote that code finds word for word on its page, every <span class="term" data-term="hypothesis">hypothesis</span> says what would prove it wrong, and nothing leaves your computer without your decision.</p>
             <p class="muted">Open source under the MIT licence: <a class="ext-link" href="https://github.com/sommeralex/claimthinking" target="_blank" rel="noopener noreferrer">github.com/sommeralex/claimthinking</a>.</p>
             <div class="form-actions"><button type="button" class="btn btn-secondary btn-sm" data-goto-view="project">Roadmap: what is built and planned →</button></div>
           </div>
@@ -1541,6 +1555,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
       <div id="copilotMessagesBox" class="copilot-messages"></div>
       <form id="copilotForm" class="form-stack" style="gap:8px;">
         <textarea id="copilotInput" rows="3" aria-label="Your question to the AI Assistant" placeholder="Ask which hypotheses exist, what a change affects, how our code works, or suggest a new feature…"></textarea>
+        <p class="muted ai-destination" data-ai-destination></p>
         <div class="form-actions" style="padding-top:0;"><button type="submit" class="btn btn-primary" id="copilotSubmitBtn">Send</button></div>
       </form>
       <button type="button" class="btn btn-ghost btn-sm" id="copilotHandoffBtn" style="margin-top:6px;" title="Copy this chat as a ready-made prompt for a frontier model (Claude, ChatGPT, Gemini…) when the local model reaches its limits">Continue in a frontier model ↗</button>

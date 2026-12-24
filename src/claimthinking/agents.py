@@ -47,7 +47,7 @@ def evaluate_agent_traffic_light(
     # Privacy Firewall takes absolute precedence over model preference
     if not tlp.allows_cloud_llm:
         selected_model = local_model
-        privacy_status = f"LOCAL_ONLY_ENFORCED ({tlp.value} never leaves localhost)"
+        privacy_status = f"LOCAL_ONLY_ENFORCED ({tlp.value} stays on this computer unless the researcher allows another place)"
         cost_per_1k = 0.0
     elif requires_frontier_reasoning:
         selected_model = frontier_model
@@ -268,8 +268,8 @@ def build_model_self_awareness(
 
     if not tlp.allows_cloud_llm:
         tier_advice = (
-            f"TLP firewall enforces LOCAL ONLY ({tlp.value}). Even when Frontier models score higher on "
-            f"complex formal schemas ({frontier_text}), confidential research never leaves localhost."
+            f"This uses {tlp.value} items, so it stays on this computer unless the researcher allowed another place "
+            f"for this project, even when Frontier models score higher on complex formal schemas ({frontier_text})."
         )
     elif is_edge:
         tier_advice = (
@@ -285,7 +285,7 @@ def build_model_self_awareness(
 
     system_instruction = (
         f"You are Claimthinking's Local Research & Codebase Assistant running on '{norm}' (measured epistemic score: {measured_score_text}).\n"
-        f"Current confidentiality scope: {tlp.value} ({'LOCAL ONLY' if not tlp.allows_cloud_llm else 'cloud escalation allowed if needed'}).\n"
+        f"Current confidentiality scope: {tlp.value} ({'never suggest copying this into another service' if not tlp.allows_cloud_llm else 'public'}).\n"
         f"KNOW YOUR OWN LIMITS: {tier_advice}\n"
         "STRICT RULES:\n"
         "1. Answer directly from the WORKSPACE HYPOTHESES, PAPERS, CLAIMS, CONSEQUENCE GRAPH, and CODEBASE ARCHITECTURE provided in the prompt—do NOT ask the user to supply context that is already listed below.\n"

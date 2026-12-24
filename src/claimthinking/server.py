@@ -2657,15 +2657,15 @@ def make_handler(vault_dir: Path):
                         for h in [vault.hypotheses[hid]]
                     ]
                     reply_text = (
-                        f"[Grounded Workspace Summary · Space '{space_meta['name']}' · {model}]\n"
-                        f"Active Hypotheses ({len(vault.hypotheses)}):\n"
-                        + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
-                        + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}\n\n"
-                        + (
+                        (  # first why there is no answer of a model, then what the app knows without one
                             refusal
                             or no_answer_reason
                             or "No model was asked, because offline mode is on or the Python package 'requests' is missing."
                         )
+                        + f"\n\n[Grounded Workspace Summary · Space '{space_meta['name']}' · {model}]\n"
+                        f"Active Hypotheses ({len(vault.hypotheses)}):\n"
+                        + ("\n".join(hyp_lines) if hyp_lines else "- None yet")
+                        + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}"
                     )
 
                 context_window = build_context_window_metrics(

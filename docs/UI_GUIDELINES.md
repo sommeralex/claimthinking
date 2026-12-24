@@ -49,6 +49,11 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] column-alignment** The wide top-level blocks of a view share their left and right
   edges. Home is one centered 1240 px column; every other view spans the full stage width.
 - **[audit] card-gap** Stacked cards are 16 px apart.
+- **The line at the top** (`.data-path-bar`, CT-B54) says where the data of the project is and goes.
+  Its colours mean the processing place and nothing else: green stays here, orange leaves this
+  computer, red lies open, grey was not checked. Icon and words carry the same meaning. Privacy
+  levels (TLP) are shown as plain words without green or orange. Next to every button that asks an
+  AI stands the destination (`data-ai-destination`).
 - The footer ends the page. Space for floating buttons belongs to `.main-stage`, not below the footer.
 - **[audit] mobile-layout** On narrow screens one Menu holds workflow tabs, Help, Settings and other tools. Targets are at least 44 px, the menu fits and scrolls inside the viewport, and desktop tabs stay visible. The Home comparison fits the
   viewport with Claimthinking and an optional tool selected from **Compare with**. Check at 320,
@@ -126,7 +131,7 @@ Use the shared pattern. Do not build your own:
 - **[audit] plain-placeholder** Placeholders are realistic examples ("e.g., …") in plain words, with
   no internal terms (corpus, space, TLP, ACH, MCP, num_ctx …).
 - Optional fields say "(optional)" in the label; required ones say nothing.
-- Options in a select are plain sentences ("Private · this computer only", not "TLP:RED").
+- Options in a select are plain sentences ("Private · leaves only if you allow it", not "TLP:RED").
 - `.form-actions` aligns right: secondary actions first, the one primary action last.
 
 ## 5. Dialogs

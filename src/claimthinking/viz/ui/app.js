@@ -107,6 +107,9 @@
     balance: `<path d="M6.8 15 L9 9.8 L11.2 15 Z"/><path d="M2.5 11.2 L15.5 6.8"/><circle cx="4.2" cy="7.8" r="1.7" fill="currentColor" stroke="none"/>`,
     ai_spark: `<path d="M9 1.5 L10.3 6.2 L15 7.5 L10.3 8.8 L9 13.5 L7.7 8.8 L3 7.5 L7.7 6.2 Z" fill="currentColor" stroke="none"/><path d="M14.5 11 L15.1 13.1 L17.2 13.7 L15.1 14.3 L14.5 16.4 L13.9 14.3 L11.8 13.7 L13.9 13.1 Z" fill="currentColor" stroke="none" opacity="0.78"/>`,
     pen: `<path d="M12.5 2.8 L15.2 5.5 L6.8 13.9 L3.2 14.8 L4.1 11.2 Z"/>`,
+    question: `<circle cx="9" cy="9" r="6.7"/><path d="M7.1 7.2 C7.2 4.9 10.9 5 10.8 7.2 C10.7 8.6 9 8.6 9 10.2"/><path d="M9 12.6 V12.7"/>`,
+    leaves: `<path d="M8 4 H4 V14 H14 V10"/><path d="M8.5 9.5 L15 3 M10.8 3 H15 V7.2"/>`,
+    alert: `<path d="M9 2.5 L16 15 H2 Z"/><path d="M9 7 V10.6 M9 12.7 V12.8"/>`,
     shield_check: `<path d="M9 2 L14.5 4.3 V8.8 C14.5 12.2 12.1 14.6 9 15.6 C5.9 14.6 3.5 12.2 3.5 8.8 V4.3 Z"/><path d="M6.5 8.9 L8.3 10.7 L11.7 7.1"/>`,
   };
   function uiIconSvg(name, extraCls = "", size = 16) {
@@ -190,7 +193,9 @@
     claim: ["Claim", "A statement from a paper, backed by a word-for-word quote and its page.", "A claim only counts as evidence when its quote is found word-for-word on the cited page. The check is done by code, not by AI."],
     falsification: ["Falsification condition", "The observation that would prove a hypothesis wrong.", "Named after Karl Popper. If you cannot say what would refute an idea, it cannot really be tested. The Check step flags hypotheses without one."],
     ach: ["Hypothesis Matrix (ACH)", "A table that compares competing hypotheses against the same evidence.", "ACH (Analysis of Competing Hypotheses, Richards Heuer) ranks ideas by how much evidence contradicts them, not by how much supports them, because supporting evidence is easy to find for almost any idea."],
-    tlp: ["Private / shared levels (TLP)", "How far an item may travel.", "Traffic Light Protocol: RED = private, only AI on this computer may read it. AMBER = your lab. GREEN = trusted collaborators. CLEAR = public, may be sent to cloud AI. Unpublished work should be RED."],
+    tlp: ["Private / shared levels (TLP)", "How far an item may travel.", "Traffic Light Protocol: RED = private. AMBER = your lab. GREEN = trusted collaborators. CLEAR = public. AI elsewhere gets CLEAR items only, unless you allow more for a project. An item without a level counts as RED."],
+    processingplace: ["Processing place", "Where a computer reads your text to answer a question.", "Three kinds: this computer, a server of yours or your institute, or a named cloud service. You choose one per project in Settings. The line at the top names it, and a question goes nowhere else."],
+    vaultstatus: ["Vault status", "The line at the top: does anything leave this computer, and to whom?", "It checks where your files lie, who can open the app, where AI computes and which programs may read the project. It shows the least private answer. Green: everything stays here. Orange: something leaves, and the line says where to. Red: private items lie open although nobody decided that. Grey: a check was not possible, so do not rely on it."],
     space: ["Project", "One isolated research project with its own documents and hypotheses.", "Nothing leaks between projects. Asking the AI inside one project never changes another project."],
     bridge: ["Merged project (Bridge)", "A new project that combines two or more projects without changing them.", "Like a branch in version control: you can read the source projects' documents and hypotheses, add new hypotheses and ask questions, while the originals stay untouched. Private items can be filtered out so the merged project can be shared."],
     digest: ["Document summary (digest)", "A short summary, key points and a map of which pages cover which topics.", "Created automatically for each document. It helps the AI and the deep search find the right pages in large libraries. It is a summary, not evidence: always check the source page."],
@@ -346,22 +351,25 @@
   async function apiPost(path, body, signal = undefined) {
     const res = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // What the line at the top shows. If a question would go somewhere else, the server sends nothing.
+      headers: { "Content-Type": "application/json", "X-Claimthinking-Place": (state.dataPath && state.dataPath.shown) || "" },
       body: JSON.stringify(body),
       signal,
     });
     if (!res.ok) {
       const txt = await res.text();
       let msg = txt || `HTTP ${res.status}`;
-      let code = "";
+      let code = "", level = "";
       try {
         const data = JSON.parse(txt);
         if (data && data.error) msg = String(data.error);
         code = (data && data.code) || "";
+        level = (data && data.level) || "";
       } catch (_) { /* not JSON: keep the text */ }
       const err = new Error(msg);
       err.status = res.status;
       err.code = code;
+      err.level = level;
       throw err;
     }
     return res.json();
@@ -386,7 +394,7 @@
       sessionStorage.setItem("ct-update-dismissed", $("appUpdateBanner").dataset.key || "");
       $("appUpdateBanner").classList.add("hidden");
     });
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkAppVersion(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { checkAppVersion(); refreshDataPath(); } });
     window.addEventListener("focus", () => checkAppVersion());
     bindSubTabs();
     bindMethodMap();
@@ -679,40 +687,9 @@
       });
     });
 
-    $("privacyShieldChip").addEventListener("click", () => {
-      const ws = state.workspace || { papers: [], hypotheses: [] };
-      const priv = countPrivateItems(ws);
-      openModal(
-        "What stays private on this computer?",
-        `<p><strong>${priv.total} item(s)</strong> in this project are marked private (<span class="badge badge-danger">TLP:RED</span>): ${esc(priv.breakdown)}.</p>
-         <p class="muted" style="font-size:13px;">Typical examples: unpublished results and drafts before submission. Only AI running on your own computer (Ollama) may read them. They are never sent to cloud AI, external search services, or shared snapshots.</p>
-         <ul style="padding-left:18px;font-size:13px;">
-           <li><strong>TLP:RED:</strong> Strictly air-gapped on <code>localhost</code>. Never sent to cloud LLMs, external APIs, or public snapshots.</li>
-           <li><strong>TLP:CLEAR:</strong> Public literature eligible for Frontier escalation &amp; MCP benchmarking.</li>
-         </ul>
-         <div class="toolbar-group" style="margin-top:10px;">
-           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="filter-red">Show only TLP:RED on the map</button>
-           <button type="button" class="btn btn-secondary btn-sm" data-tlp-action="open-linter">Check Linter Privacy Rules</button>
-         </div>`
-      );
-      const redBtn = $("modalBody").querySelector("[data-tlp-action='filter-red']");
-      if (redBtn) {
-        redBtn.addEventListener("click", () => {
-          closeModal();
-          state.tlpFilter = "TLP:RED";
-          if ($("tlpFilterSelect")) $("tlpFilterSelect").value = "TLP:RED";
-          switchView("constellation");
-          renderConstellationGraph();
-        });
-      }
-      const linterBtn = $("modalBody").querySelector("[data-tlp-action='open-linter']");
-      if (linterBtn) {
-        linterBtn.addEventListener("click", () => {
-          closeModal();
-          switchView("linter");
-        });
-      }
-    });
+    $("dataPathBar").addEventListener("click", openDataPath);
+    $("aiPlaceAddBtn").addEventListener("click", () => openAiPlaceForm(null));
+    $("aiPlaceSelect").addEventListener("change", (e) => chooseAiPlace(e.target));
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -1281,6 +1258,7 @@
     });
     $("copilotCloseBtn").addEventListener("click", () => $("copilotDrawer").classList.add("hidden"));
     $("copilotModelSelect").addEventListener("change", () => {
+      refreshDataPath();
       renderCopilotAwareness();
       refreshOllamaRuntimeStatus();
       refreshCopilotSessions();
@@ -1521,6 +1499,14 @@
     const fab = $("copilotToggleBtn"), tag = $("copilotFabState");
     if (!fab || !tag) return;
     if (aiState !== "waking") fabWake.lastState = aiState;
+    const elsewhere = otherPlace(); // then the state of the local AI says nothing about the answers
+    if (elsewhere) {
+      fab.dataset.ai = "ready";
+      tag.classList.add("hidden");
+      fab.title = `Ask the AI Assistant. Questions go to ${elsewhere.label}. Your chat is kept.`;
+      fab.setAttribute("aria-label", "Ask AI");
+      return;
+    }
     if (fabWake.timer && aiState !== "waking") return; // a running wake-up writes the result when it ends
     fab.dataset.ai = aiState;
     const words = { ready: "", asleep: "asleep", off: "off", "no-model": "no model", waking: "waking up…", demo: "demo", preview: "preview" };
@@ -1546,7 +1532,7 @@
   async function onAssistantOpened() {
     await refreshOllamaRuntimeStatus();
     const st = state.ollamaStatus;
-    if (state.isSnapshot || !aiAutoWakeOn() || fabWake.timer) return;
+    if (state.isSnapshot || otherPlace() || !aiAutoWakeOn() || fabWake.timer) return;
     if (!$("copilotModelSelect").value) return;
     if (!st || !st.reachable || st.target_loaded) return;
     if ($("copilotDrawer").classList.contains("hidden")) return; // closed again while checking
@@ -1675,7 +1661,7 @@
               <tr><td>Starts with</td><td>Nothing</td><td>Read-only copies of the documents and hypotheses of the projects you pick</td></tr>
               <tr><td>Changes the originals?</td><td>–</td><td>Never. New hypotheses and questions stay in the merged project, like a branch.</td></tr>
               <tr><td>Use it for</td><td>A new research question</td><td>Asking questions across projects, or sharing a combined view with colleagues</td></tr>
-              <tr><td>Private items</td><td>Your choice per item</td><td>Choose: leave them out (shareable) or include them (this computer only)</td></tr>
+              <tr><td>Private items</td><td>Your choice per item</td><td>Choose: leave them out (shareable) or include them (they stay private)</td></tr>
             </tbody>
           </table>
           <p class="muted" style="font-size:12px;margin:6px 0 0;">More: <span class="term" data-term="space">Project</span> · <span class="term" data-term="bridge">Merged project</span> · <span class="term" data-term="tlp">Private / shared levels</span></p>
@@ -1692,7 +1678,7 @@
           <label class="field"><span>Private items</span>
             <select id="newSpaceShareMode">
               <option value="shareable_clear">Leave them out, so the merged project can be shared</option>
-              <option value="private_local">Include them, and keep the merged project on this computer only</option>
+              <option value="private_local">Include them; they stay private in the merged project</option>
             </select>
           </label>
         </div>
@@ -1754,15 +1740,12 @@
     if (savedUser) $("activeUserInput").value = savedUser;
     else if (env.default_user) $("activeUserInput").value = env.default_user;
 
-    const priv = countPrivateItems(ws);
-    $("tlpRedCount").textContent = String(priv.total);
-    $("tlpRedLabel").textContent = priv.total === 1 ? "private item" : "private items";
-    $("privacyShieldChip").title = `${priv.total} item(s) marked private (TLP:RED): ${priv.breakdown}. Only AI on this computer may read them; they are never sent to cloud AI. Click for details.`;
     $("exampleProjectBanner").classList.toggle("hidden", !ws.is_example_project || Boolean(state.exampleBannerHidden));
     $("vaultSummaryLine").textContent = `${ws.papers.length} papers · ${ws.claims.length} claims · ${ws.hypotheses.length} hypotheses`;
     $("linterBadge").textContent = String(ws.linter.summary.errors + ws.linter.summary.warnings);
 
     if (!state.isSnapshot) populateCopilotModels();
+    refreshDataPath();
     renderSpaceBar();
     populateHypothesisFilter();
     renderHomeView();
@@ -1845,11 +1828,11 @@
       {
         idx: 2,
         category: gBench.cat || "Local & Frontier AI",
-        eyebrow: "03 · Private by default",
-        pillText: `${redCount} private ${redCount === 1 ? "item" : "items"} stay on this computer`,
+        eyebrow: "03 · You decide what leaves",
+        pillText: `${redCount} private ${redCount === 1 ? "item" : "items"}`,
         pillKind: "badge-danger",
         headline: "Your unpublished work stays with you.",
-        pitch: "Free AI on your own computer reads private work. Cloud AI joins only when you choose.",
+        pitch: "Free AI on your own computer reads private work. Another place gets it only if you allow it.",
         techLabel: `What is built (${gBench.features.length})`,
         features: gBench.features,
         verifiedCount: gBench.verifiedCount,
@@ -3195,7 +3178,7 @@
     });
     const marks = [
       nodes.some(claimUnverified) ? `<span class="leg-item">${svgBox(26, 20, `<g transform="scale(0.7)">${quoteIconSvg(30, 18, "is-unverified")}</g>`)}red outline: quote not found on its page</span>` : "",
-      nodes.some((n) => n.tlp === "TLP:RED") ? `<span class="leg-item">${svgBox(20, 20, `<circle r="5" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-private" r="8.5" />`)}red dotted ring: <span class="term" data-term="tlp">private</span>, stays on this computer</span>` : "",
+      nodes.some((n) => n.tlp === "TLP:RED") ? `<span class="leg-item">${svgBox(20, 20, `<circle r="5" fill="${HYP_STATUS_COLOR.untested}" /><circle class="gn-private" r="8.5" />`)}red dotted ring: <span class="term" data-term="tlp">private</span></span>` : "",
       `<span class="leg-item">${svgBox(22, 22, `<circle class="gn-legend-halo" r="9" /><circle r="5" fill="${HYP_STATUS_COLOR.open}" />`)}blue halo: what you selected</span>`,
     ].join("");
     box.innerHTML = `
@@ -3362,7 +3345,7 @@
   const edgeStyle = (e) => (e.status === "candidate" ? UNREVIEWED_EDGE : GRAPH_EDGE_STYLE[e.type] || GRAPH_EDGE_STYLE.requires);
   const TLP_RANK = { "TLP:CLEAR": 0, "TLP:GREEN": 1, "TLP:AMBER": 2, "TLP:RED": 3 };
   // A link is as private as the most private thing it joins or rests on.
-  const TLP_WORDS = { "TLP:CLEAR": "published, may be shared", "TLP:GREEN": "for collaborators", "TLP:AMBER": "for your lab only", "TLP:RED": "private, stays on this computer" };
+  const TLP_WORDS = { "TLP:CLEAR": "published, may be shared", "TLP:GREEN": "for collaborators", "TLP:AMBER": "for your lab only", "TLP:RED": "private, leaves only if you allow it" };
 
   // Everything the card needs about one link, gathered in one place.
   const _wsIndex = new WeakMap();
@@ -4379,7 +4362,7 @@
         }
       } catch (err) {
         if (out) out.textContent = err.message;
-        showToast(err.message, "error");
+        showAiError(err);
       }
     });
   }
@@ -4458,10 +4441,10 @@
     // AI challenge
     const sel = $("challengeHypSelect");
     const prev = sel.value;
-    sel.innerHTML = (ws.hypotheses || []).map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}${h.tlp === "TLP:RED" ? " (private: local AI only)" : ""}</option>`).join("");
+    sel.innerHTML = (ws.hypotheses || []).map((h) => `<option value="${esc(h.id)}">${esc(h.id)} · ${esc(h.title)}${h.tlp === "TLP:RED" ? " (private)" : ""}</option>`).join("");
     if (prev) sel.value = prev;
     const chs = [...(r.challenges || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    $("challengeList").innerHTML = `<div class="muted" data-challenge-status aria-live="polite"></div>` + (chs.length ? chs.map((c) => challengeHtml(c)).join("") : `<p class="muted">No AI challenge yet. It uses the local AI chosen in Ask AI; private items never leave this computer.</p>`);
+    $("challengeList").innerHTML = `<div class="muted" data-challenge-status aria-live="polite"></div>` + (chs.length ? chs.map((c) => challengeHtml(c)).join("") : `<p class="muted">No AI challenge yet.</p>`);
     bindChallengeAnswers($("challengeList"));
   }
 
@@ -4785,7 +4768,7 @@
           ${state.isSnapshot ? "" : `<button type="button" class="btn btn-ai btn-sm" data-hc-challenge="${esc(h.id)}">${uiIconSvg("ai_spark", "ui-icon-ai", 15)}<span>Challenge with AI</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-hc-invite="${esc(h.id)}"${h.tlp === "TLP:RED" ? ' disabled title="Private hypotheses are never put into a review file"' : ""}>Invite a reviewer…</button>`}
         </div>
-        <div class="muted hc-challenge-status" data-challenge-status aria-live="polite"></div>
+        <div class="muted hc-challenge-status" data-challenge-status aria-live="polite">${esc(aiDestination())}</div>
       </div>`, true);
 
     const mb = $("modalBody");
@@ -4906,7 +4889,7 @@
      code checks each proposal on the server, and the researcher accepts, edits or rejects. */
   const TLP_STRICT_ORDER = ["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"];
   const strictestTlp = (levels) => TLP_STRICT_ORDER.find((l) => levels.includes(l)) || "TLP:CLEAR";
-  const chosenModel = () => ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
+  const chosenModel = () => (otherPlace() || {}).model || ($("copilotModelSelect") && $("copilotModelSelect").value) || "qwen4:35b-a3b";
   // Elements of a dialog are created on demand, so they are looked up inside the open dialog.
   const inModal = (id) => $("modalBody").querySelector(`#${id}`);
 
@@ -4959,9 +4942,7 @@
     const showPrivacy = () => {
       const sel = combinePicks(form);
       inModal("combinePrivacy").innerHTML = sel.n
-        ? `${sel.n} chosen. ${sel.tlp === "TLP:RED"
-            ? `Includes <span class="term" data-term="tlp" role="button" tabindex="0">private</span> items: only the AI on this computer may read them (${esc(chosenModel())}).`
-            : `Strictest <span class="term" data-term="tlp" role="button" tabindex="0">privacy level</span>: ${esc(TLP_PLAIN[sel.tlp] || sel.tlp)}. Read by your <span class="term" data-term="localai" role="button" tabindex="0">local AI</span> (${esc(chosenModel())}).`}`
+        ? `${sel.n} chosen. Strictest <span class="term" data-term="tlp" role="button" tabindex="0">privacy level</span>: ${esc(TLP_PLAIN[sel.tlp] || sel.tlp)}. ${esc(aiDestination())}`
         : "Nothing chosen yet.";
     };
     form.addEventListener("change", showPrivacy);
@@ -5015,6 +4996,7 @@
           bindProposalActions(out);
         } catch (err) {
           out.innerHTML = `<p class="form-error">${esc(err.message)}</p>`;
+          if (err.code) showAiError(err);
         }
         out.scrollIntoView({ block: "nearest", behavior: "smooth" });
       });
@@ -7011,17 +6993,18 @@
             <summary><span>${esc(t.id)} · ${esc(t.title)}</span><span class="badge ${t.status === "completed" ? "badge-success" : "badge-warn"}">${esc(t.status)}</span></summary>
             <div style="margin-bottom:6px;">${esc(t.prompt)}</div>
             ${t.result ? `<div class="quote-box">${esc(t.result.text)}</div>` : `<div class="muted">${esc(t.handoff_instruction)}</div>`}
-            ${!state.isSnapshot && t.status === "pending" ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px;" data-run-local-task="${esc(t.id)}">Run on Local qwen4:35b-a3b</button>` : ""}
+            ${!state.isSnapshot && t.status === "pending" ? `<button class="btn btn-secondary btn-sm" style="margin-top:6px;" data-run-local-task="${esc(t.id)}" title="${esc(aiDestination())}">Run with AI</button>` : ""}
           </details>`).join("")
       : `<p class="muted">No tasks queued yet.</p>`;
 
     $("inboxTasksList").querySelectorAll("[data-run-local-task]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        btn.disabled = true; btn.textContent = "Running…";
-        try {
-          const res = await apiPost("/api/inbox/run-local", { task_id: btn.dataset.runLocalTask, model: "qwen4:35b-a3b" });
-          state.workspace.mcp_inbox = res.tasks; renderCollabPanels();
-        } catch (err) { btn.disabled = false; btn.textContent = err.message; }
+        await runBusy(btn, "Asking the AI…", async () => {
+          try {
+            const res = await apiPost("/api/inbox/run-local", { task_id: btn.dataset.runLocalTask, space_id: state.activeSpaceId || "default", model: chosenModel() });
+            state.workspace.mcp_inbox = res.tasks; renderCollabPanels();
+          } catch (err) { showAiError(err); }
+        });
       });
     });
 
@@ -7044,7 +7027,7 @@
     $("tlItemsVal").textContent = String(n);
     let level = n > 15 ? "RED" : n > 3 ? "AMBER" : "GREEN";
     const blocked = level === "RED" && !verifier ? "HARD BLOCK: Agent Fleets require a machine verifier." : "";
-    const model = tlp !== "TLP:CLEAR" ? "ollama:qwen4:35b-a3b (LOCAL ONLY)" : frontier ? "shared-seat:claude-frontier" : "ollama:qwen4:35b-a3b";
+    const model = tlp !== "TLP:CLEAR" ? "ollama:qwen4:35b-a3b (this computer)" : frontier ? "shared-seat:claude-frontier" : "ollama:qwen4:35b-a3b";
     const out = $("trafficLightOutput");
     out.className = `traffic-output traffic-${level}`;
     out.innerHTML = `<strong>${level}</strong> · <span class="mono">${esc(model)}</span>${blocked ? `<div style="color:var(--bad);margin-top:4px;">${esc(blocked)}</div>` : ""}`;
@@ -8836,16 +8819,19 @@
     const isEdge = /7b|8b|3b|4b|edge|mini/i.test(model) && !/35b/i.test(model);
     const localText = isEdge ? "small model, est. 50–65% of test tasks" : (loc ? `passed ${loc.passed_cases} of ${loc.total_cases} test tasks` : "not benchmarked yet");
     const policy = tlp !== "TLP:CLEAR"
-      ? `<span class="badge badge-danger" title="${esc(tlp)}: this project contains private items">Private · this computer only</span>`
-      : `<span class="badge badge-success">${esc(tlp)} · Cloud Eligible</span>`;
-    const advice = tlp !== "TLP:CLEAR"
-      ? "Confidential work stays strictly on local Ollama. Never escalated externally."
+      ? `<span class="badge badge-muted" title="${esc(tlp)}">Includes: ${esc(TLP_PLAIN[tlp] || tlp)}</span>`
+      : `<span class="badge badge-muted" title="${esc(tlp)}">Public</span>`;
+    const elsewhere = otherPlace();
+    const advice = elsewhere
+      ? (TLP_RANK[tlp] <= TLP_RANK[elsewhere.allowed] ? `You allowed this for ${elsewhere.name}.` : `${elsewhere.name} may not read this yet. If your question needs it, nothing is sent and you can decide.`)
+      : tlp !== "TLP:CLEAR"
+      ? "Read by the AI on this computer. It goes nowhere else unless you allow another place."
       : isEdge
         ? "Good for fast tagging/screening; escalate deep hypothesis falsification to qwen4:35b-a3b or Frontier."
         : "Good for verbatim triage & reflection; escalate multi-paper formal schema extraction to Frontier.";
     $("copilotAwarenessBox").innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-        <strong title="Result of the AI Model Guide benchmark on this machine">${esc(model)} <span class="muted" style="font-weight:400;">· ${esc(localText)}</span></strong>
+        ${elsewhere ? `<strong>${esc(elsewhere.model)} <span class="muted" style="font-weight:400;">· ${esc(elsewhere.name)}</span></strong>` : `<strong title="Result of the AI Model Guide benchmark on this machine">${esc(model)} <span class="muted" style="font-weight:400;">· ${esc(localText)}</span></strong>`}
         ${policy}
       </div>
       <div class="muted">${esc(advice)}</div>
@@ -8907,7 +8893,7 @@
       showToast(`Started: ${res.job.title}. Progress is shown below and in the top bar.`, "success");
       refreshJobs();
     } catch (err) {
-      showToast(err.message, "error");
+      showAiError(err);
     }
   }
 
@@ -9000,6 +8986,307 @@
     $("modalBody").querySelectorAll("[data-open-doc]").forEach((b) => b.addEventListener("click", () => openDocumentReaderModal(b.dataset.openDoc, Number(b.dataset.docPage || 1), "")));
   }
 
+  /* ---------------- Where does my data go? (CT-B54, CT-B84, CT-B22) ----------------
+     The server computes the answer with the code that sends (processing_place.py). apiPost() repeats
+     what was shown (state.dataPath.shown); if a question would go elsewhere, nothing is sent. */
+  const DATA_PATH_ICON = { here: "shield_check", leaves: "leaves", exposed: "alert", unchecked: "question" };
+  const DATA_PATH_BADGE = {
+    here: ["badge-success", "On this computer"], leaves: ["badge-warn", "Leaves this computer"],
+    exposed: ["badge-danger", "Lies open"], unchecked: ["badge-muted", "Not checked"],
+  };
+  const DATA_PATH_CHECKS = { storage: "Your files", access: "Who can open the app", ai: "Where AI computes", programs: "Connected programs" };
+  const PLACE_KINDS = {
+    own_server: "A server of mine or my institute", cloud: "A cloud service", this_computer: "Another AI program on this computer",
+  };
+  const PLACE_ANSWERS = { unknown: "I don't know", no: "No", yes: "Yes" };
+  let _dataPathSeq = 0;
+
+  // The place outside Ollama that this project uses, or null.
+  const otherPlace = () => { const p = state.dataPath && state.dataPath.place; return p && !p.built_in ? p : null; };
+  const placeUser = () => $("activeUserInput").value.trim() || "researcher";
+
+  // Stands next to every button that asks an AI.
+  function aiDestination() {
+    const ai = state.dataPath && (state.dataPath.checks || []).find((c) => c.check === "ai");
+    if (!ai) return "";
+    return ai.state === "here" ? (ai.fact.startsWith("No AI") ? ai.fact : "AI runs on this computer.") : `${ai.bar}.`;
+  }
+
+  async function refreshDataPath() {
+    if (state.isSnapshot) {
+      const demo = state.workspace && state.workspace.is_public_demo;
+      state.dataPath = { state: "here", text: demo ? "Demo: nothing of yours is processed" : "Read-only copy: nothing is sent", checks: [], more: 0, place: null };
+      renderDataPath();
+      return;
+    }
+    const seq = ++_dataPathSeq; // only the newest answer counts
+    let found;
+    try {
+      found = await apiGet(`/api/privacy/path?space=${encodeURIComponent(state.activeSpaceId || "default")}&model=${encodeURIComponent($("copilotModelSelect").value)}`);
+    } catch (_) {
+      found = { state: "unchecked", text: "Not checked: the app does not answer", checks: [], more: 0, shown: "", place: state.dataPath && state.dataPath.place };
+    }
+    if (seq !== _dataPathSeq) return;
+    state.dataPath = found;
+    renderDataPath();
+  }
+
+  function renderDataPath() {
+    const d = state.dataPath, bar = $("dataPathBar"), elsewhere = otherPlace();
+    bar.dataset.state = d.state;
+    $("dataPathIcon").innerHTML = uiIconSvg(DATA_PATH_ICON[d.state] || "question", "", 15);
+    $("dataPathText").textContent = d.text + (d.more ? ` · ${d.more} more to look at` : "");
+    document.querySelectorAll("[data-ai-destination]").forEach((el) => { el.textContent = aiDestination(); });
+    // The model of another place is fixed in Settings; the state of Ollama does not matter then.
+    $("copilotModelSelect").classList.toggle("hidden", Boolean(elsewhere));
+    $("copilotOllamaBar").classList.toggle("hidden", Boolean(elsewhere));
+    if (!state.isSnapshot && state.ollamaStatus) syncAskAiFab(localAiState(state.ollamaStatus), $("copilotModelSelect").value);
+    if (!state.isSnapshot && !$("copilotDrawer").classList.contains("hidden")) renderCopilotAwareness();
+  }
+
+  // For every request to an AI: says what happened and, where the researcher can allow it, offers the decision.
+  function showAiError(err) {
+    if (err.code === "place_changed") refreshDataPath();
+    const place = otherPlace();
+    showToast(err.message, "error", err.code === "decision_needed" && place
+      ? { label: "Decide…", busy: "Opening…", onClick: async () => openAiDecision(place, place.allowed, err.level) } : null);
+  }
+
+  async function openDataPath() {
+    const ws = state.workspace || {}, priv = countPrivateItems(ws), unlabelled = ws.unlabelled || [];
+    if (state.isSnapshot) {
+      openModal("Where does my data go?", `<p>${esc(state.dataPath.text)}. This page is a finished file: it holds no documents of yours and asks no AI service.</p>
+        <p class="muted">In the app on your own computer this line shows where your files lie, who can open the app and where AI computes.</p>`);
+      return;
+    }
+    await refreshDataPath();
+    let decisions = [];
+    try { decisions = (await apiGet(`/api/places?space=${encodeURIComponent(state.activeSpaceId || "default")}`)).decisions; } catch (_) { /* the checks still help */ }
+    const d = state.dataPath;
+    openModal("Where does my data go?", `
+      <div class="jobs-list">${d.checks.map((c) => `<div class="job-row">
+        <div class="job-row-head"><strong>${esc(DATA_PATH_CHECKS[c.check] || c.check)}</strong><span class="badge ${DATA_PATH_BADGE[c.state][0]}">${esc(DATA_PATH_BADGE[c.state][1])}</span></div>
+        <div class="job-row-meta muted"><span class="data-path-fact">${esc(c.fact)}</span></div>
+      </div>`).join("") || `<p class="muted">${esc(d.text)}.</p>`}</div>
+      <div class="section-label">Your decisions</div>
+      ${decisionsHtml(decisions)}
+      <div class="section-label">Private items</div>
+      <p class="muted" style="margin:0;">${priv.total ? `${priv.total} in this project: ${esc(priv.breakdown)}.` : "None in this project."}${unlabelled.length ? ` ${unlabelled.length} item${unlabelled.length === 1 ? " has" : "s have"} no privacy level and count${unlabelled.length === 1 ? "s" : ""} as private.` : ""}</p>
+      <div class="form-actions">
+        ${priv.total ? `<button type="button" class="btn btn-ghost btn-sm" data-path-private>Show private items on the map</button>` : ""}
+        ${unlabelled.length ? `<button type="button" class="btn btn-secondary btn-sm" data-path-label>Set the missing levels…</button>` : ""}
+        <button type="button" class="btn btn-secondary btn-sm" data-path-settings>Choose where AI computes</button>
+      </div>`);
+    const body = $("modalBody"), on = (sel, fn) => { const b = body.querySelector(sel); if (b) b.addEventListener("click", fn); };
+    bindDecisions(body, decisions, openDataPath);
+    on("[data-path-label]", openLabelMissing);
+    on("[data-path-settings]", () => { closeModal(); switchView("settings"); $("aiPlaceSelect").closest(".card").scrollIntoView({ block: "center" }); });
+    on("[data-path-private]", () => {
+      closeModal();
+      state.tlpFilter = "TLP:RED";
+      if ($("tlpFilterSelect")) $("tlpFilterSelect").value = "TLP:RED";
+      switchView("constellation");
+      renderConstellationGraph();
+    });
+  }
+
+  const spaceName = (id) => ((((state.workspace || {}).spaces) || []).find((s) => s.id === id) || {}).name || id;
+
+  function decisionsHtml(decisions) {
+    if (!decisions.length) return `<p class="muted" style="margin:0;">None. AI outside this computer gets public items only.</p>`;
+    return `<div class="jobs-list">${decisions.map((x, n) => `<div class="job-row">
+      <div class="job-row-head"><strong>${esc(x.place)}</strong><span class="badge ${x.in_force ? "badge-warn" : "badge-muted"}">${esc(x.in_force ? MCP_LEVELS[x.level] || x.level : "Ended: the place has changed")}</span></div>
+      <div class="job-row-meta muted"><span>Project ${esc(spaceName(x.space_id))} · allowed by ${esc(x.allowed_by)}, ${esc(fmtDate(x.allowed_at))}</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-decision-withdraw="${n}">${x.in_force ? "Withdraw" : "Remove"}</button></div>
+    </div>`).join("")}</div>`;
+  }
+
+  function bindDecisions(root, decisions, after) {
+    root.querySelectorAll("[data-decision-withdraw]").forEach((b) => b.addEventListener("click", () => runBusy(b, "Withdrawing…", async () => {
+      const x = decisions[Number(b.dataset.decisionWithdraw)];
+      try {
+        await apiPost("/api/places/decide", { space_id: x.space_id, place_id: x.place_id, level: "TLP:CLEAR", researcher: placeUser() });
+        showToast(`${x.place} gets public items only. What was already sent cannot be taken back.`, "success");
+        await refreshDataPath();
+        after();
+      } catch (err) { showToast(err.message, "error"); }
+    })));
+  }
+
+  // Everything the researcher must know stands above the choice (AGENTS.md §2.4).
+  function openAiDecision(place, current = "TLP:CLEAR", needed = "") {
+    const answer = (v) => ({ yes: "Yes", no: "No" })[v] || "Unknown";
+    openModal(`What may go to ${place.name}?`, `
+      <form class="form-stack" id="aiDecisionForm">
+        <dl class="fact-list">
+          <dt>Kind</dt><dd>${esc(PLACE_KINDS[place.kind] || place.kind)}</dd>
+          ${place.kind === "this_computer" ? "" : `<dt>Run by</dt><dd>${esc(place.operator)}, ${esc(place.country)}</dd>`}
+          <dt>Address</dt><dd class="data-path-fact">${esc(place.address)}</dd>
+          <dt>Model</dt><dd>${esc(place.model)}</dd>
+          <dt>Keeps your text</dt><dd>${answer(place.stores)}</dd>
+          <dt>Trains models on it</dt><dd>${answer(place.trains)}</dd>
+        </dl>
+        ${needed ? `<p style="margin:0;">Your question needs: <strong>${esc(MCP_LEVELS[needed])}</strong>.</p>` : ""}
+        <label class="field"><span>AI there may read</span>
+          <select id="aiDecisionLevel">${Object.entries(MCP_LEVELS).map(([k, v]) => `<option value="${k}" ${k === current ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
+        </label>
+        <p class="muted" style="margin:0;">Applies to the project ${esc(spaceName(state.activeSpaceId || "default"))} only, until you withdraw it. It ends if this place changes. What was sent cannot be taken back. Your decision is recorded with your name and the date.</p>
+        <p id="aiDecisionError" class="form-error" role="alert"></p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="aiDecisionSave">Save decision</button>
+        </div>
+      </form>`, false, "form");
+    const form = document.getElementById("aiDecisionForm");
+    form.querySelector("[data-close-modal]").addEventListener("click", closeModal);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runBusy(form.querySelector("#aiDecisionSave"), "Saving…", async () => {
+        try {
+          const chosen = form.querySelector("#aiDecisionLevel").value;
+          renderAiPlaces(await apiPost("/api/places/decide", {
+            space_id: state.activeSpaceId || "default", place_id: place.id, fingerprint: place.fingerprint, level: chosen, researcher: placeUser(),
+          }));
+          closeModal();
+          showToast(`Saved. ${place.name} may read: ${MCP_LEVELS[chosen].toLowerCase()}.`, "success");
+          refreshDataPath();
+        } catch (err) { form.querySelector("#aiDecisionError").textContent = err.message; }
+      });
+    });
+  }
+
+  async function refreshAiPlaces() {
+    try {
+      renderAiPlaces(await apiGet(`/api/places?space=${encodeURIComponent(state.activeSpaceId || "default")}`));
+    } catch (err) {
+      $("aiPlacesList").innerHTML = `<p class="muted">Could not be checked: ${esc(err.message)}</p>`;
+    }
+  }
+
+  function renderAiPlaces(data) {
+    const space = state.activeSpaceId || "default", box = $("aiPlacesList");
+    const own = data.places.filter((p) => !p.built_in);
+    $("aiPlaceSelect").innerHTML = data.places.map((p) => `<option value="${esc(p.id)}" ${p.id === data.chosen ? "selected" : ""}>${esc(p.built_in ? `${p.name} (Ollama)` : p.label)}</option>`).join("");
+    box.innerHTML = own.map((p, n) => {
+      const d = data.decisions.find((x) => x.space_id === space && x.place_id === p.id && x.in_force);
+      return `<div class="job-row">
+        <div class="job-row-head"><strong>${esc(p.name)}</strong><span class="badge ${d ? "badge-warn" : "badge-muted"}">${esc(d ? MCP_LEVELS[d.level] || d.level : MCP_LEVELS["TLP:CLEAR"])}</span></div>
+        <div class="job-row-meta muted"><span class="data-path-fact" data-place-status="${n}">${esc([p.operator, p.country, p.model].filter(Boolean).join(" · "))}${p.has_key ? "" : " · no access key"}</span>
+          <span class="toolbar-group">
+            <button type="button" class="btn btn-ghost btn-sm" data-place-test="${n}" title="Asks the service for its list of models. No text of yours is sent.">Test</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-place-edit="${n}">Edit…</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-place-decide="${n}">Decide what it may read…</button>
+          </span></div>
+      </div>`;
+    }).join("");
+    const bind = (name, fn) => box.querySelectorAll(`[data-place-${name}]`).forEach((b) => b.addEventListener("click", () => fn(own[Number(b.getAttribute(`data-place-${name}`))], b)));
+    bind("edit", (p) => openAiPlaceForm(p));
+    bind("decide", (p) => openAiDecision(p, (data.decisions.find((x) => x.space_id === space && x.place_id === p.id && x.in_force) || {}).level || "TLP:CLEAR"));
+    bind("test", (p, b) => runBusy(b, "Asking…", async () => {
+      const line = b.closest(".job-row").querySelector("[data-place-status]");
+      try {
+        const { models } = await apiPost("/api/places/models", { space_id: space, place_id: p.id });
+        line.textContent = models.includes(p.model) ? `Works. The model ${p.model} is available.`
+          : `The service answers, but does not list ${p.model}. It offers: ${models.slice(0, 12).join(", ") || "no model"}.`;
+      } catch (err) { line.textContent = err.message; }
+    }));
+  }
+
+  async function chooseAiPlace(select) {
+    try {
+      renderAiPlaces(await apiPost("/api/places/choose", { space_id: state.activeSpaceId || "default", place_id: select.value, researcher: placeUser() }));
+    } catch (err) {
+      showToast(err.message, "error");
+      refreshAiPlaces(); // shows the choice that still counts
+    }
+    refreshDataPath();
+  }
+
+  function openAiPlaceForm(place) {
+    const p = place || { kind: "own_server", stores: "unknown", trains: "unknown" };
+    const options = (all, now) => Object.entries(all).map(([k, v]) => `<option value="${k}" ${k === now ? "selected" : ""}>${esc(v)}</option>`).join("");
+    const text = (id, label, value, example, extra = "") => `<label class="field"><span>${label}</span><input type="text" id="${id}" value="${esc(value || "")}" placeholder="e.g., ${esc(example)}" ${extra} /></label>`;
+    openModal(place ? `Edit ${place.name}` : "Add a server or service", `
+      <form class="form-stack" id="aiPlaceForm" autocomplete="off">
+        <label class="field"><span>Where does it compute?</span><select id="aiPlaceKind">${options(PLACE_KINDS, p.kind)}</select></label>
+        ${text("aiPlaceName", "Name", p.name, "Institute AI", 'maxlength="80" required')}
+        ${text("aiPlaceOperator", "Who runs it?", p.operator, "University of Example", 'maxlength="80"')}
+        ${text("aiPlaceCountry", "In which country?", p.country, "Germany", 'maxlength="80"')}
+        ${text("aiPlaceAddress", "Address", p.address, "https://ai.example.org/v1", 'required spellcheck="false"')}
+        ${text("aiPlaceModel", "Model", p.model, "the name the service uses", 'maxlength="160" required spellcheck="false"')}
+        <label class="field"><span>Access key <span class="muted">(optional)</span></span>
+          <input type="password" id="aiPlaceKey" maxlength="4096" autocomplete="new-password" placeholder="${p.has_key ? "Saved. Leave empty to keep it" : ""}" /></label>
+        <label class="field"><span>Does it keep your text?</span><select id="aiPlaceStores">${options(PLACE_ANSWERS, p.stores)}</select></label>
+        <label class="field"><span>Does it train models on your text?</span><select id="aiPlaceTrains">${options(PLACE_ANSWERS, p.trains)}</select></label>
+        ${place ? `<p class="muted" style="margin:0;">If you change who runs it, where, or the model, your decisions for this place end.</p>` : ""}
+        <p id="aiPlaceError" class="form-error" role="alert"></p>
+        <div class="form-actions">
+          ${place ? `<button type="button" class="btn btn-ghost" id="aiPlaceDelete">Delete</button>` : ""}
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="aiPlaceSave">Save</button>
+        </div>
+      </form>`, false, "form");
+    const form = document.getElementById("aiPlaceForm"), field = (id) => form.querySelector(`#aiPlace${id}`);
+    const sync = () => ["Operator", "Country"].forEach((id) => {
+      const here = field("Kind").value === "this_computer";
+      field(id).closest(".field").classList.toggle("hidden", here);
+      field(id).required = !here;
+    });
+    field("Kind").addEventListener("change", sync);
+    sync();
+    form.querySelector("[data-close-modal]").addEventListener("click", closeModal);
+    const send = (button, working, path, body) => runBusy(button, working, async () => {
+      try {
+        renderAiPlaces(await apiPost(path, { space_id: state.activeSpaceId || "default", researcher: placeUser(), ...body }));
+        closeModal();
+        refreshDataPath();
+      } catch (err) { field("Error").textContent = err.message; }
+    });
+    if (place) field("Delete").addEventListener("click", (e) => send(e.currentTarget, "Deleting…", "/api/places/delete", { place_id: place.id }));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const here = field("Kind").value === "this_computer";
+      send(field("Save"), "Saving…", "/api/places/save", { place: {
+        id: place ? place.id : "", kind: field("Kind").value, name: field("Name").value,
+        operator: here ? "" : field("Operator").value, country: here ? "" : field("Country").value,
+        address: field("Address").value, model: field("Model").value, key: field("Key").value,
+        stores: field("Stores").value, trains: field("Trains").value, context_tokens: p.context_tokens,
+      } });
+    });
+  }
+
+  // CT-B102: items without a privacy level count as private until the researcher sets one.
+  function openLabelMissing() {
+    const items = (state.workspace && state.workspace.unlabelled) || [];
+    openModal("Set the missing privacy levels", `
+      <form class="form-stack" id="labelMissingForm">
+        <p class="muted" style="margin:0;">${items.length} item${items.length === 1 ? "" : "s"} without a level: ${esc(items.slice(0, 8).map((i) => i.id).join(", "))}${items.length > 8 ? ", …" : ""}. Levels that are already set stay as they are.</p>
+        <label class="field"><span>Who may read ${items.length === 1 ? "it" : "them"}?</span>
+          <select id="labelMissingLevel">${["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"].map((k) => `<option value="${k}">${esc(TLP_PLAIN[k])}: ${esc(LEVEL_MEANS[k])}</option>`).join("")}</select>
+        </label>
+        <p id="labelMissingError" class="form-error" role="alert"></p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="labelMissingSave">Set level</button>
+        </div>
+      </form>`, false, "form");
+    const form = document.getElementById("labelMissingForm");
+    form.querySelector("[data-close-modal]").addEventListener("click", closeModal);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runBusy(form.querySelector("#labelMissingSave"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/privacy/label-missing", { space_id: state.activeSpaceId || "default", level: form.querySelector("#labelMissingLevel").value, researcher: placeUser() });
+          state.workspace = res.workspace;
+          closeModal();
+          renderAll();
+          showToast(`Level set for ${res.labelled} item${res.labelled === 1 ? "" : "s"}.`, "success");
+        } catch (err) { form.querySelector("#labelMissingError").textContent = err.message; }
+      });
+    });
+  }
+  const LEVEL_MEANS = { "TLP:RED": "only you", "TLP:AMBER": "people in your lab", "TLP:GREEN": "people you work with", "TLP:CLEAR": "everyone, also AI services" };
+
   /* ---------------- Settings ---------------- */
   function renderHelpView() {
     const entries = Object.entries(GLOSSARY).sort((x, y) => x[1][0].localeCompare(y[1][0]));
@@ -9045,6 +9332,7 @@
       const client = programs[Number(b.dataset.mcpRevoke)].client;
       try {
         renderMcpAccess(await saveMcpAccess(client, "TLP:CLEAR", ""));
+        refreshDataPath();
         showToast(`${client} may read public items only. What it has already read cannot be taken back.`, "success");
       } catch (err) {
         showToast(err.message, "error");
@@ -9090,6 +9378,7 @@
       runBusy(form.querySelector("#mcpAccessSave"), "Saving…", async () => {
         try {
           renderMcpAccess(await saveMcpAccess(program.client, level.value, place.value.trim()));
+          refreshDataPath();
           closeModal();
         } catch (err) {
           form.querySelector("#mcpAccessError").textContent = err.message;
@@ -9101,6 +9390,7 @@
   function renderSettingsView() {
     if (state.isSnapshot) return;
     refreshMcpAccess();
+    refreshAiPlaces();
     const drawMcp = (rt) => {
       const vault = (rt && rt.vault_root) || (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
       const server = { command: (rt && rt.python) || "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] };
@@ -9593,7 +9883,7 @@
     const msgs = state.copilotMessages || [];
     $("copilotMessagesBox").innerHTML = msgs.length
       ? msgs.map((m, i) => {
-          const offline = m.role !== "user" && m.source && !String(m.source).startsWith("ollama:");
+          const offline = m.role !== "user" && m.source && !/^(ollama|ai):/.test(String(m.source));
           const who = m.role === "user" ? "You" : offline ? "Offline summary (no AI model reached)" : "Claimthinking AI";
           return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${sourceSearchNote(msgs, i)}${esc(m.text)}</div>`;
         }).join("")
@@ -9632,7 +9922,7 @@
     const label = $("copilotLoadLabel");
     const timerEl = $("copilotLoadTimer");
     const btn = $("copilotSubmitBtn");
-    const wasCold = state.ollamaStatus && state.ollamaStatus.cold_load_likely;
+    const wasCold = !otherPlace() && state.ollamaStatus && state.ollamaStatus.cold_load_likely;
     const started = performance.now();
     bar.classList.remove("hidden");
     btn.disabled = true;
@@ -9676,6 +9966,7 @@
         state.copilotSessions = res.sessions;
       }
       appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "", res.source_search);
+      if (res.refused && res.refused.code !== "privacy_refused") showAiError({ message: res.refused.error, code: res.refused.code, level: res.refused.level });
       renderCopilotSessionBar();
       renderCopilotContextMeter(res.context_window || null);
       if (res.ollama_status) renderOllamaStatusPills(res.ollama_status);
