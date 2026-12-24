@@ -1564,5 +1564,13 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **The check itself must not do what it checks for.** A faulty first run of the new browser check asked the real local model. The check now refuses to ask unless the line names the service it plays, and has its own settings folder.
   - **Rejected:** a decision per question (people click it away); keys in the project folder (they would travel with a synced or shared project); switching to another place by itself when the local AI is off.
 - **Status / Linked Files:** CT-B54 and CT-B102 `verified`, CT-B22 and CT-B84 `in_progress` in [`FEATURES.md`](FEATURES.md); limits in [`PROCESSING_PLACE.md`](PROCESSING_PLACE.md); `src/claimthinking/{places.py,place_http.py,processing_place.py,labels.py}`, `tests/{test_places.py,test_offline.py,test_missing_label.py}`.
-- **Open for the owner (2026-12-24):**
+- **Decided by the owner (2026-12-24):** merge into `main`. Not deployed.
+- **Open for the owner:**
   - A try with a real service (for example the institute's), with public items only. Then CT-B84 can be `verified`.
+- **Open work, in the order proposed (impact for researchers first):**
+  1. CT-B65 (P1): re-check every `verified` feature in the running app, end to end. It decides which of the other rows can be trusted.
+  2. CT-B60 (P1): the local second look at the best hits, and a measurement on a real library instead of two small demo projects.
+  3. CT-B22 (P1): spending limit and usage counter before anybody uses a paid key in daily work. Personal keys and the administrator role wait for sign-in (CT-B14).
+  4. CT-B40: try the AI wording of *Open questions* with a live local model, and the number of useful questions on a real library.
+  5. The browser checks wait fixed times (`sleep`) at many places. On 2026-12-24 different parts failed from run to run while other programs kept the computer at a load of about 50 on 14 cores. Wait for the expected state instead of a time; until then run them on a quiet computer.
+  6. The narrative on Home is due for its refresh (AGENTS.md §5.6): 57 commits since the anchor in `FEATURES.md`, the limit is 20.
