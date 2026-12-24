@@ -75,7 +75,7 @@ from .hypotheses_mgr import (
     save_claim_from_passage,
     save_hypothesis_markdown,
 )
-from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks
+from .inbox import complete_inbox_task, create_inbox_task, list_inbox_tasks, task_levels
 from .uploads import (
     MAX_REQUEST_BYTES,
     UploadRejected,
@@ -109,6 +109,7 @@ from .sessions import (
 from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
 from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
+from . import mcp_access
 from . import reviews as review_loop
 from .ai_providers import CUT_OFF_NOTE, ModelCallFailed, ask_model
 from .privacy import NO_PROJECT_CONTENT, ModelCallRefused, check_privacy, is_local_endpoint, strictest_tlp
@@ -777,19 +778,6 @@ def _ping_ollama(endpoint: str) -> bool:
         return False
 
 
-def _task_level(vault_dir: Path, task: Dict[str, Any]) -> TLPLevel:
-    """How private a task is: its own label, or that of the item it is about if that is stricter."""
-    levels: List[Any] = [task.get("tlp") or TLPLevel.RED]
-    target = str(task.get("target_id") or "")
-    if target:  # a task does not say which project it belongs to
-        for space in list_spaces(vault_dir):
-            vault, _, _ = load_space_vault(vault_dir, space["id"])
-            for items in (vault.hypotheses, vault.papers, vault.claims):
-                if target in items:
-                    levels.append(items[target].tlp)
-    return strictest_tlp(levels)
-
-
 # Which code this server loaded, to notice when newer code is on disk (CT-B27).
 _CODE_WATCH = devmode.CodeWatch()
 _LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1", "[::1]"}
@@ -839,6 +827,13 @@ def make_handler(vault_dir: Path):
                 and accepts_local_key(f"http://{host}")
                 and accepts_local_key(endpoint)
             )
+
+        def _from_this_computer(self) -> bool:
+            """The request comes from this computer and from this app's own page, not from another website."""
+            host = _host_without_port(self.headers.get("Host") or "")
+            origin = self.headers.get("Origin") or ""
+            origin_host = _host_without_port(urllib.parse.urlparse(origin).netloc) if origin else host
+            return _is_loopback_name(self.client_address[0]) and _is_loopback_name(host) and _is_loopback_name(origin_host)
 
         def _configure_ollama_key(self, body: Any) -> None:
             endpoint = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
@@ -1083,6 +1078,10 @@ def make_handler(vault_dir: Path):
                         "vault_root": str(vault_dir),
                     },
                 )
+                return
+
+            if path == "/api/mcp/access":
+                self._send_json(200, {"programs": mcp_access.list_access(vault_dir)})
                 return
 
             if path == "/api/system/check":
@@ -1420,13 +1419,26 @@ def make_handler(vault_dir: Path):
                 self._configure_ollama_key(body)
                 return
 
+            if parsed.path == "/api/mcp/access":
+                # What a connected AI program may read is decided on this computer, in this app's own page.
+                if not self._from_this_computer():
+                    self._send_json(403, {"error": "This can only be changed on the computer the app runs on. There you can also use the command: claimthinking mcp-access"})
+                    return
+                try:
+                    mcp_access.allow(
+                        vault_dir, str(body.get("client") or ""), str(body.get("level") or ""),
+                        str(body.get("place") or ""), str(body.get("researcher") or ""),
+                    )
+                except mcp_access.AccessInputError as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, {"programs": mcp_access.list_access(vault_dir)})
+                return
+
             if parsed.path == "/api/dev/restart":
                 # Restart only from this computer, only from this app's own page, only in a
                 # source checkout. A web page elsewhere must not be able to restart the app.
-                host = _host_without_port(self.headers.get("Host") or "")
-                origin = self.headers.get("Origin") or ""
-                origin_host = _host_without_port(urllib.parse.urlparse(origin).netloc) if origin else host
-                if not (_is_loopback_name(self.client_address[0]) and _is_loopback_name(host) and _is_loopback_name(origin_host)):
+                if not self._from_this_computer():
                     self._send_json(403, {"error": "The app can only be restarted from a page on this computer."})
                     return
                 if not devmode.restart_allowed():
@@ -2220,7 +2232,7 @@ def make_handler(vault_dir: Path):
                             {"role": "system", "content": "You are Claimthinking's local epistemic research assistant. Cite exact evidence and highlight counter-evidence."},
                             {"role": "user", "content": target_task["prompt"]},
                         ],
-                        tlp=_task_level(vault_dir, target_task),
+                        tlp=task_levels(vault_dir, [target_task])[tid],
                         model=model,
                         max_tokens=512,
                         temperature=0.1,

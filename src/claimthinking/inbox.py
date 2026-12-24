@@ -6,7 +6,8 @@ Solves the economic research dilemma cleanly and 100% legally:
 - Their OWN active local AI session reads those pending tasks via Claimthinking's
   MCP server (`list_pending_tasks`) using their existing subscription tokens (EUR 0
   extra API fees!) and writes verified outputs back (`submit_task_result`).
-- Tasks classified TLP:RED are restricted to local Ollama or strict local MCP tools.
+- A program connected over MCP only sees tasks it may read: public ones, unless the researcher
+  allowed more for it (`mcp_access.py`).
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from typing import Any, Dict, List, Optional
 
 from .dms import parse_tlp
 from .models import TLPLevel
+from .privacy import strictest_tlp
+from .spaces import list_spaces, load_space_vault
 from .stores import JsonFileNoSQLStore
 
 
@@ -76,6 +79,18 @@ def list_inbox_tasks(vault_dir: Path, status: Optional[str] = None) -> List[Dict
         tasks = [t for t in tasks if t.get("status") == status]
     tasks.sort(key=lambda t: t.get("created_at", ""), reverse=True)
     return tasks
+
+
+def task_levels(vault_dir: Path, tasks: List[Dict[str, Any]]) -> Dict[str, TLPLevel]:
+    """How private each task is: its own label, or that of the item it is about if that is stricter."""
+    levels: Dict[str, List[Any]] = {t["id"]: [t.get("tlp") or TLPLevel.RED] for t in tasks}
+    targets = {t["id"]: str(t["target_id"]) for t in tasks if t.get("target_id") not in (None, "", "general")}
+    if targets:  # a task does not say which project it belongs to
+        for space in list_spaces(vault_dir):
+            vault, _, _ = load_space_vault(vault_dir, space["id"])
+            for task_id, target in targets.items():
+                levels[task_id] += [items[target].tlp for items in (vault.hypotheses, vault.papers, vault.claims) if target in items]
+    return {task_id: strictest_tlp(found) for task_id, found in levels.items()}
 
 
 def complete_inbox_task(

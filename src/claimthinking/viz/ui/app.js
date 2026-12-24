@@ -202,7 +202,7 @@
     ollama: ["Ollama", "Free software that runs AI models on your own computer.", "Install it from ollama.com, then download a model (for example qwen4:35b-a3b). Nothing you send to it leaves your computer."],
     accesskey: ["Local access key", "A secret that lets your Studio use an Ollama service on this computer.", "Standard Ollama works without a key. If your local service asks for one, enter it in the local Studio. The Studio keeps the key until you remove it or close the app."],
     frontier: ["Frontier model", "The most capable cloud AI models, such as Claude, GPT or Gemini.", "Stronger at long multi-paper reasoning, but your text leaves your computer. Use them only for content you are allowed to share."],
-    mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription."],
+    mcp: ["MCP connection", "A standard way for AI tools in your editor to use this app.", "Model Context Protocol. With it, Claude Code, Cursor or VS Code can list your hypotheses, search your papers and complete tasks you queued here, using your own subscription. They get public items only, unless you allow more for a program in Settings."],
     ocr: ["Text recognition (OCR)", "Turning a scanned image of a page into searchable text.", "Optical character recognition. Scanned PDFs are pictures of pages without a text layer, so nothing can be searched or quoted. This app does not do OCR yet: run it first (for example with Adobe Acrobat or the free tool ocrmypdf) and upload the result. After every PDF upload you get a warning if pages have no text."],
     annotation: ["Note (annotation)", "Something you noticed at one place in a document, written next to it.", "A note points at a paragraph, a marked passage or a box you draw on an image. Unlike a hypothesis it claims nothing and is not evidence; it records what you noticed, for example 'this axis is logarithmic'. You can link it to hypotheses it concerns. A note is never less private than its document. Each note is a Markdown file in the annotations folder, in the W3C Web Annotation format when exported."],
     review: ["Review file", "One web page you send to a colleague, an expert or a decision-maker, asking for their view on some hypotheses.", "It holds only the hypotheses you chose, their quotes and the text they are based on; private items are never in it. The person opens it in any browser, without an account and without internet, says whether each hypothesis holds up, comments, may add own hypotheses, and saves an answer file for you. You import it under 5 Challenge & Team; each answer waits until you accept or reject it."],
@@ -9006,8 +9006,101 @@
     $("glossaryList").innerHTML = entries.map(([k, g]) => `<details class="disclosure" id="term-${esc(k)}"><summary><span>${esc(g[0])}</span></summary><p style="margin:6px 0 2px;"><strong>${esc(g[1])}</strong></p><p class="muted" style="margin:0;">${esc(g[2])}</p></details>`).join("");
   }
 
+  // What a program connected over MCP may read (CT-B101). The level is decided per program.
+  const MCP_LEVELS = {
+    "TLP:CLEAR": "Public items only",
+    "TLP:GREEN": "Public items and items for collaborators",
+    "TLP:AMBER": "Also items for my lab",
+    "TLP:RED": "Everything, also private items",
+  };
+
+  async function refreshMcpAccess() {
+    const box = $("mcpAccessList");
+    try {
+      renderMcpAccess((await apiGet("/api/mcp/access")).programs);
+    } catch (err) {
+      box.innerHTML = `<p class="muted">Could not be checked: ${esc(err.message)}</p>`;
+    }
+  }
+
+  function renderMcpAccess(programs) {
+    const box = $("mcpAccessList");
+    box.innerHTML = programs.length
+      ? programs.map((p, n) => {
+          const more = p.level !== "TLP:CLEAR";
+          return `<div class="job-row">
+            <div class="job-row-head"><strong>${esc(p.client)}</strong><span class="badge ${more ? "badge-warn" : "badge-success"}">${esc(MCP_LEVELS[p.level] || p.level)}</span></div>
+            <div class="job-row-meta muted">
+              <span>${more ? `Its AI runs: ${esc(p.place)} · allowed by ${esc(p.allowed_by)}, ${esc(fmtDate(p.allowed_at))}` : `Last connected: ${esc(fmtDate(p.last_connected))}`}</span>
+              <span class="toolbar-group">
+                ${more ? `<button type="button" class="btn btn-ghost btn-sm" data-mcp-revoke="${n}">Withdraw</button>` : ""}
+                <button type="button" class="btn btn-ghost btn-sm" data-mcp-change="${n}">Change…</button>
+              </span>
+            </div>
+          </div>`;
+        }).join("")
+      : `<p class="muted">No program has connected yet. A new one gets public items only.</p>`;
+    box.querySelectorAll("[data-mcp-change]").forEach((b) => b.addEventListener("click", () => openMcpAccessDialog(programs[Number(b.dataset.mcpChange)])));
+    box.querySelectorAll("[data-mcp-revoke]").forEach((b) => b.addEventListener("click", () => runBusy(b, "Withdrawing…", async () => {
+      const client = programs[Number(b.dataset.mcpRevoke)].client;
+      try {
+        renderMcpAccess(await saveMcpAccess(client, "TLP:CLEAR", ""));
+        showToast(`${client} may read public items only. What it has already read cannot be taken back.`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    })));
+  }
+
+  async function saveMcpAccess(client, level, place) {
+    const researcher = $("activeUserInput").value.trim() || "researcher";
+    return (await apiPost("/api/mcp/access", { client, level, place, researcher })).programs;
+  }
+
+  function openMcpAccessDialog(program) {
+    openModal(
+      `What may ${program.client} read?`,
+      `<form class="form-stack" id="mcpAccessForm">
+        <label class="field"><span>It may read</span>
+          <select id="mcpAccessLevel">${Object.entries(MCP_LEVELS).map(([k, v]) => `<option value="${k}" ${k === program.level ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
+        </label>
+        <label class="field"><span>Where does its AI run?</span>
+          <input type="text" id="mcpAccessPlace" maxlength="80" placeholder="e.g., on this computer, or the name of the provider" value="${esc(program.place)}" />
+        </label>
+        <p class="muted" style="margin:0;">If its AI runs in the cloud, everything it reads leaves this computer. Check with the provider whether your text is stored or used for training. Your decision is recorded with your name and the date.</p>
+        <p id="mcpAccessError" class="form-error" role="alert"></p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="mcpAccessSave">Save decision</button>
+        </div>
+      </form>`,
+      false,
+      "form"
+    );
+    const form = document.getElementById("mcpAccessForm"), level = form.querySelector("#mcpAccessLevel"), place = form.querySelector("#mcpAccessPlace");
+    const sync = () => {
+      place.closest(".field").classList.toggle("hidden", level.value === "TLP:CLEAR");
+      place.required = level.value !== "TLP:CLEAR";
+    };
+    level.addEventListener("change", sync);
+    sync();
+    form.querySelector("[data-close-modal]").addEventListener("click", closeModal);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runBusy(form.querySelector("#mcpAccessSave"), "Saving…", async () => {
+        try {
+          renderMcpAccess(await saveMcpAccess(program.client, level.value, place.value.trim()));
+          closeModal();
+        } catch (err) {
+          form.querySelector("#mcpAccessError").textContent = err.message;
+        }
+      });
+    });
+  }
+
   function renderSettingsView() {
     if (state.isSnapshot) return;
+    refreshMcpAccess();
     const drawMcp = (rt) => {
       const vault = (rt && rt.vault_root) || (state.workspace && state.workspace.vault_root) || "/path/to/your/vault";
       const server = { command: (rt && rt.python) || "python3", args: ["-m", "claimthinking", "--vault", vault, "mcp"] };

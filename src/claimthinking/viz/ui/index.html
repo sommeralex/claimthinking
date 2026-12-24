@@ -1404,6 +1404,13 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <p class="muted" style="font-size:13px;margin:4px 0 8px;">Your editor's AI can read and update this research vault through the <span class="term" data-term="mcp">MCP connection</span>: list hypotheses, search papers, pick up tasks you queued here. Add this to your editor's MCP settings:</p>
             <pre class="mono code-block" id="mcpConfigSnippet"></pre>
             <button type="button" class="btn btn-ghost btn-sm" id="copyMcpConfigBtn">Copy configuration</button>
+            <div class="section-label">What connected programs may read</div>
+            <div id="mcpAccessList" class="jobs-list" role="status"></div>
+            <details class="learn-more">
+              <summary>Why only public items?</summary>
+              <p>Claimthinking cannot see where the AI of a connected program runs. Many run in the cloud, so what they read leaves this computer. Every program therefore gets public items only, and its AI is told how many items were left out. You can allow more for one program and withdraw it at any time.</p>
+              <p>A program is known by the name it gives. This does not stop a harmful program on this computer from opening your files directly.</p>
+            </details>
           </div>
           <div class="card card-wide">
             <div class="card-header"><h3 style="margin:0;">5. Where your data is stored</h3><span class="badge badge-muted" id="dbSummaryPill">–</span></div>

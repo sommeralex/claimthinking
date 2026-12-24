@@ -28,8 +28,9 @@ class SourceSearchError(RuntimeError):
     """The documents could not be searched. The message is a plain sentence for the researcher."""
 
 
-def index_path(space_dir: Path) -> Path:
-    return Path(space_dir) / ".claimthinking" / "index.sqlite"
+def index_path(space_dir: Path, view: str = "") -> Path:
+    """`view`: an index of its own for a part of the project (see `mcp_server.py`)."""
+    return Path(space_dir) / ".claimthinking" / (f"index-{view}.sqlite" if view else "index.sqlite")
 
 
 # How long somebody who waits for an answer waits for new pages to be prepared for search by
@@ -37,10 +38,10 @@ def index_path(space_dir: Path) -> Path:
 MEANING_SECONDS_WHILE_WAITING = 4.0
 
 
-def open_index(space_dir: Path) -> SearchIndex:
+def open_index(space_dir: Path, view: str = "") -> SearchIndex:
     """The search index of a project, with search by meaning when this computer can do it."""
     model, note = find_meaning_model()
-    return SearchIndex(index_path(space_dir), meaning=model, meaning_note=note)
+    return SearchIndex(index_path(space_dir, view), meaning=model, meaning_note=note)
 
 
 def run_index_sync(ctx: JobContext, vault: ResearchVault, space_dir: Path) -> Dict[str, Any]:
