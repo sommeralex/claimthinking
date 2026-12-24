@@ -59,7 +59,7 @@ def is_model_reply(message: Dict[str, Any]) -> bool:
         return False
     source = str(message.get("source") or "")
     # Legacy messages without `source` are treated as model output to keep old sessions usable.
-    return not source or source.startswith("ollama:")
+    return not source or source.startswith(("ollama:", "ai:"))
 
 
 def _sessions_dir(space_dir: Path) -> Path:

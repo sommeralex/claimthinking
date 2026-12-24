@@ -27,8 +27,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .ai_providers import model_chat
 from .models import PaperDocument
-from .ollama_http import ollama_request
+from .places import Route
 from .search import search_terms
 from .utils import dump_frontmatter, parse_frontmatter
 
@@ -147,10 +148,10 @@ def build_extractive_digest(paper: PaperDocument, max_points: int = 6, group_siz
 def build_llm_digest(
     paper: PaperDocument,
     model: str,
-    endpoint: str,
+    route: Route,
     timeout: int = 180,
 ) -> Digest:
-    """Local-model digest. Raises `ModelCallRefused` if the paper may not be sent to `endpoint`.
+    """Local-model digest. Raises `ModelCallRefused` if the paper may not be sent to the place of `route`.
 
     The page map always comes from the deterministic builder (exact page numbers); the model only
     rewrites the summary and key points from a condensed view of the document.
@@ -167,9 +168,9 @@ def build_llm_digest(
         "do not invent results; say 'unclear' if unsure)\n\n"
         f"TITLE: {paper.title}\n{condensed}"
     )
-    resp = ollama_request(
-        requests, "POST", endpoint, "/api/chat",
-        json={
+    data = model_chat(
+        requests, route,
+        {
             "model": model,
             "stream": False,
             "think": False,
@@ -177,18 +178,17 @@ def build_llm_digest(
             "options": {"temperature": 0.1, "num_predict": 500},
             "messages": [{"role": "user", "content": prompt}],
         },
-        tlp=paper.tlp,
-        timeout=timeout,
+        paper.tlp,
+        timeout,
     )
-    resp.raise_for_status()
-    text = ((resp.json().get("message") or {}).get("content") or "").strip()
+    text = ((data.get("message") or {}).get("content") or "").strip()
     m = re.search(r"SUMMARY:\s*(.+?)(?:\n\s*POINTS:|$)", text, re.S)
     points = re.findall(r"^\s*[-*]\s*(.+?)\s*\(p\.?\s*(\d+)\)\s*$", text, re.M)
     if not m or not points:
         return base  # Unparseable model output: keep the deterministic digest rather than guessing.
     base.summary = re.sub(r"\s+", " ", m.group(1)).strip()[:600]
     base.key_points = [{"text": t[:240], "page": int(p)} for t, p in points[:6]]
-    base.method = f"ollama:{model}"
+    base.method = f"ollama:{model}" if route.place.built_in else f"{route.place.id}:{route.model}"
     return base
 
 

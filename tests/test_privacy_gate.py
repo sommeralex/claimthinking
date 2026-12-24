@@ -97,8 +97,15 @@ class PrivacyGateCase(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
         return server.server_port
 
-    def post(self, path, body):
-        req = Request(self.app + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    def shown(self, model="m", space="default"):
+        """What the page gets for its line at the top, and sends back with every request."""
+        with build_opener(ProxyHandler({})).open(f"{self.app}/api/privacy/path?space={space}&model={model}", timeout=10) as resp:
+            return json.loads(resp.read())
+
+    def post(self, path, body, shown=None):
+        shown = self.shown(body.get("model") or (body.get("params") or {}).get("model") or "m")["shown"] if shown is None else shown
+        headers = {"Content-Type": "application/json", "X-Claimthinking-Place": shown}
+        req = Request(self.app + path, data=json.dumps(body).encode(), headers=headers)
         try:
             with build_opener(ProxyHandler({})).open(req, timeout=30) as resp:
                 return resp.status, json.loads(resp.read())
@@ -319,6 +326,7 @@ class NoWayAroundTest(unittest.TestCase):
     # Files that may open a connection themselves, and why the AI check does not apply to them.
     OWN_CONNECTION = {
         "ollama_http.py": "holds the check",
+        "place_http.py": "holds the check for places in the OpenAI format",
         "stores.py": "adapter for a Qdrant database, which no feature uses today",
         "connectors/literature.py": "looks up publications by their identifier or title",
         "connectors/peacethinking.py": "own check for outside services",
@@ -384,6 +392,39 @@ class NoWayAroundTest(unittest.TestCase):
             fixed |= f
         self.assertEqual(around, [], "send it with ollama_request / open_ollama_request / ask_model instead")
         self.assertEqual(fixed, self.FIXED_TEXT, "NO_PROJECT_CONTENT is only for text that is fixed in the code")
+
+    def test_every_ai_call_of_the_app_says_which_way_it_takes(self):
+        """Without a route, a call would skip the comparison with what the page showed (CT-B84)."""
+        missing = []
+        for path in sorted(SRC.rglob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Call) and ast.unparse(node.func) in ("ask_model", "ask_model_json", "asker"):
+                    given = {kw.arg for kw in node.keywords}
+                    if "route" not in given and None not in given:  # None: **kwargs that pass it on
+                        missing.append(f"{path.name}:{node.lineno}")
+        self.assertEqual(missing, [])
+
+    def test_no_feature_uses_an_outside_service(self):
+        """The line at the top does not list outside services, because none is asked (CT-B54)."""
+        users = []
+        for path in SRC.rglob("*.py"):
+            if path.parent.name == "connectors":
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                names = [a.name for a in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+                if any("connectors" in n for n in names + [getattr(node, "module", None) or ""]):
+                    users.append(path.name)
+        self.assertEqual(users, [])
+
+    def test_the_connectors_let_only_public_items_out(self):
+        from claimthinking.connectors.peacethinking import PeacethinkingClient
+        from claimthinking.connectors.quotethinking import QuotethinkingClient
+        for connector in (PeacethinkingClient, QuotethinkingClient):
+            connector._enforce_tlp(TLPLevel.CLEAR)
+            for level in (TLPLevel.RED, TLPLevel.AMBER, TLPLevel.GREEN):
+                with self.assertRaises(Exception) as err:
+                    connector._enforce_tlp(level)
+                self.assertIn("Only public items", str(err.exception))
 
     def test_the_test_itself_notices_a_call_around_the_check(self):
         for source in (

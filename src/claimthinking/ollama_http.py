@@ -70,13 +70,23 @@ def runs_on_this_computer(endpoint: str, model: str, describe: Callable[[], Dict
     return True
 
 
+def _check(tlp: Any, here: bool, route: Any) -> None:
+    if here or route is None:
+        check_place(tlp, here)
+    else:
+        route.check_before_leaving(tlp)
+
+
 def _need_level(path: str, tlp: Any) -> None:
     if tlp is None:
         raise ValueError(f"{path} carries text: pass the privacy level of that text as `tlp`.")
 
 
-def ollama_request(client, method: str, endpoint: str, path: str, *, key: str | None = None, tlp: Any = None, **kwargs):
-    """Send a request with `client` (the `requests` module). `tlp`: the strictest level of the text."""
+def ollama_request(client, method: str, endpoint: str, path: str, *, key: str | None = None, tlp: Any = None, route: Any = None, **kwargs):
+    """Send a request with `client` (the `requests` module). `tlp`: the strictest level of the text.
+
+    `route` (`places.Route`): then text only leaves this computer if the page had shown that it does.
+    """
     endpoint = endpoint.rstrip("/")
     if path not in _NO_TEXT_PATHS:
         _need_level(path, tlp)
@@ -89,7 +99,7 @@ def ollama_request(client, method: str, endpoint: str, path: str, *, key: str | 
             about.raise_for_status()
             return about.json() or {}
 
-        check_place(tlp, runs_on_this_computer(endpoint, model, describe))
+        _check(tlp, runs_on_this_computer(endpoint, model, describe), route)
     return _send(client, method, endpoint, path, key, **kwargs)
 
 
@@ -125,7 +135,7 @@ def open_ollama_request(request: urllib.request.Request, endpoint: str, timeout:
 
 
 def open_ollama_request_and_place(
-    request: urllib.request.Request, endpoint: str, timeout: float, tlp: Any
+    request: urllib.request.Request, endpoint: str, timeout: float, tlp: Any, route: Any = None
 ) -> Tuple[Any, Optional[bool]]:
     """Also says whether the text was processed on this computer (None for a request without text)."""
     if not request.full_url.startswith(f"{endpoint}/"):
@@ -150,7 +160,7 @@ def open_ollama_request_and_place(
                 raise
 
         here = runs_on_this_computer(endpoint, model, describe)
-        check_place(tlp, here)
+        _check(tlp, here, route)
     return _open(request, endpoint, timeout), here
 
 

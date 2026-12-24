@@ -134,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_collab = sub.add_parser("collab", help="Inspect runtime OS/Docker info, policy check, and researcher prompt audit log")
     p_collab.add_argument("--log-prompt", default=None, help="Log a standardized attributed prompt summary")
-    p_collab.add_argument("--access-mode", default="local_ollama_cluster")
+    p_collab.add_argument("--access-mode", default="local_ollama")
     p_collab.add_argument("--tlp", default="TLP:CLEAR")
     return parser
 

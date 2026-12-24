@@ -243,8 +243,9 @@ def propose_claims_with_local_ollama(
     paper_id: str,
     model: str = "qwen4:35b-a3b",
     asker: Any = None,
+    route: Any = None,
 ) -> Dict[str, Any]:
-    """Ask local Ollama to propose candidate claims + verbatim quotes, then verify immediately."""
+    """Ask the AI of this project to propose candidate claims + verbatim quotes, then verify immediately."""
     paper = vault.papers.get(paper_id)
     if paper is None:
         raise KeyError(f"Unknown paper: {paper_id}")
@@ -274,6 +275,7 @@ def propose_claims_with_local_ollama(
         asker=asker,
         temperature=0.0,
         timeout=90,
+        route=route,
     )
     items = _claim_items(data)
 
@@ -303,7 +305,7 @@ def propose_claims_with_local_ollama(
         )
 
     return {
-        "model": f"ollama:{reply.model}",
+        "model": f"{reply.provider}:{reply.model}",
         "paper_id": paper.id,
         "tlp": paper.tlp.value,
         "proposals": verified_proposals,

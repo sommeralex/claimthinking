@@ -20,12 +20,19 @@ from typing import Any, Dict, List, Optional
 from .models import TLPLevel
 
 
+# `tlp_red_safe`: private items may be used without a further decision. Only true if the text stays on this computer.
 VALID_ACCESS_MODES = {
-    "local_ollama_cluster": {
+    "local_ollama": {
         "legal_tos": True,
         "multi_user_safe": True,
         "tlp_red_safe": True,
-        "summary": "Shared local open-weight model (e.g. qwen4:35b-a3b via Docker/Ollama LAN). Zero seat-sharing ToS risk.",
+        "summary": "Open-weight model with Ollama on this computer. Private items stay here.",
+    },
+    "local_ollama_cluster": {
+        "legal_tos": True,
+        "multi_user_safe": True,
+        "tlp_red_safe": False,
+        "summary": "Open-weight model on a server of the lab. That is another computer: more than public items only after a recorded decision.",
     },
     "official_api_key_pool": {
         "legal_tos": True,
@@ -125,7 +132,10 @@ def check_access_mode_policy(access_mode: str, tlp: TLPLevel = TLPLevel.CLEAR) -
     if not tlp.allows_cloud_llm and not info["tlp_red_safe"]:
         return {
             "allowed": False,
-            "reason": f"Privacy block: {tlp.value} artifacts require 'local_ollama_cluster'.",
+            "reason": (
+                f"Privacy block: {tlp.value} items stay on this computer ('local_ollama') "
+                "until someone allows another place for this project under Settings."
+            ),
             "policy": info,
         }
     return {"allowed": True, "reason": "Compliant.", "policy": info}
@@ -138,7 +148,7 @@ def record_agent_event(
     prompt_summary: str,
     agent_client: str = "web-ui",
     model_id: str = "deterministic",
-    access_mode: str = "local_ollama_cluster",
+    access_mode: str = "local_ollama",
     tlp: str = "TLP:CLEAR",
     estimated_tokens: int = 0,
     estimated_cost_eur: float = 0.0,
@@ -254,7 +264,7 @@ def add_whiteboard_note(
         prompt_summary=f"[{note['target_id']}] {note['text']}",
         agent_client="whiteboard-ui",
         model_id="human",
-        access_mode="local_ollama_cluster",
+        access_mode="local_ollama",
     )
     return note
 

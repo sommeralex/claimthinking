@@ -16,6 +16,7 @@ from .graph import ResearchVault
 from .jobs import JobContext
 from .models import PaperDocument
 from .meaning import find_meaning_model
+from .places import Route
 from .privacy import ModelCallRefused
 from .search import SearchIndex
 from .sessions import estimate_tokens
@@ -73,7 +74,7 @@ def run_digests(
     space_dir: Path,
     mode: str,
     model: str,
-    endpoint: str,
+    route: Route,
     rebuild_all: bool = False,
 ) -> Dict[str, Any]:
     llm = None
@@ -81,7 +82,7 @@ def run_digests(
     if mode == "llm":
         def llm(paper: PaperDocument) -> Digest:
             try:
-                return build_llm_digest(paper, model=model, endpoint=endpoint)
+                return build_llm_digest(paper, model=model, route=route)
             except ModelCallRefused:
                 skipped_for_privacy.append(paper.id)
                 return build_extractive_digest(paper)
@@ -99,8 +100,8 @@ def run_digests(
     if skipped_for_privacy:
         n = len(skipped_for_privacy)
         res["note"] = (
-            f"Done. {n} document{'' if n == 1 else 's'} summarized without AI: not public, and the chosen AI "
-            "is not on this computer."
+            f"Done. {n} document{'' if n == 1 else 's'} summarized without AI: they may not go to the "
+            "AI chosen for this project."
         )
     return res
 

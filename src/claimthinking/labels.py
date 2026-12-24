@@ -11,31 +11,41 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from .collab import record_agent_event
+from .dms import parse_tlp
 from .models import TLPLevel
 from .utils import parse_frontmatter
 
 _FOLDERS = {"papers": "document", "claims": "quote", "hypotheses": "hypothesis", "concepts": "concept"}
-_cache: Dict[str, Tuple[int, int, str, bool]] = {}  # path -> (mtime, size, id, has a label)
+_cache: Dict[str, Tuple[int, int, str, Any]] = {}  # path -> (mtime, size, id, label as written)
 
 
-def _id_and_label(path: Path) -> Tuple[str, bool]:
+def _id_and_label(path: Path) -> Tuple[str, Any]:
     st = path.stat()
     hit = _cache.get(str(path))
     if hit is None or hit[:2] != (st.st_mtime_ns, st.st_size):
         meta, _ = parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
-        hit = (st.st_mtime_ns, st.st_size, str(meta.get("id") or path.stem), bool(meta.get("tlp")))
+        hit = (st.st_mtime_ns, st.st_size, str(meta.get("id") or path.stem), meta.get("tlp"))
         _cache[str(path)] = hit
     return hit[2], hit[3]
 
 
-def unlabelled_items(space_dir: Path) -> List[Dict[str, Any]]:
-    """Every item of this project whose file names no privacy level."""
+def _files(space_dir: Path) -> List[Tuple[Path, str]]:
     space_dir = Path(space_dir)
     files = [(p, kind) for folder, kind in _FOLDERS.items() for p in sorted((space_dir / folder).glob("*.md"))]
     if (space_dir / "maxims.md").is_file():
         files.append((space_dir / "maxims.md", "research rules"))
+    return files
+
+
+def private_files(space_dir: Path) -> List[Path]:
+    """The files of this project that hold private items. The research rules alone do not count."""
+    return [p for p, kind in _files(space_dir) if kind != "research rules" and parse_tlp(_id_and_label(p)[1]) == TLPLevel.RED]
+
+
+def unlabelled_items(space_dir: Path) -> List[Dict[str, Any]]:
+    """Every item of this project whose file names no privacy level."""
     out = []
-    for path, kind in files:
+    for path, kind in _files(space_dir):
         item_id, labelled = _id_and_label(path)
         if not labelled:
             out.append({"id": item_id, "kind": kind, "path": str(path)})

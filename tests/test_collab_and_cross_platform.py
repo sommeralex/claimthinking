@@ -32,8 +32,10 @@ class TestCollabAndCrossPlatform(unittest.TestCase):
         api_on_red = check_access_mode_policy("official_api_key_pool", TLPLevel.RED)
         self.assertFalse(api_on_red["allowed"])
 
-        local_red = check_access_mode_policy("local_ollama_cluster", TLPLevel.RED)
-        self.assertTrue(local_red["allowed"])
+        self.assertTrue(check_access_mode_policy("local_ollama", TLPLevel.RED)["allowed"])
+        # A server of the lab is another computer (CT-B84).
+        self.assertFalse(check_access_mode_policy("local_ollama_cluster", TLPLevel.RED)["allowed"])
+        self.assertTrue(check_access_mode_policy("local_ollama_cluster", TLPLevel.CLEAR)["allowed"])
 
     def test_multi_user_prompt_audit_and_whiteboard_notes(self):
         env = detect_runtime_environment()

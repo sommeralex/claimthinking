@@ -137,10 +137,9 @@ class OneDoorTests(unittest.TestCase):
     """Every new feature asks through ai_providers. Direct calls need a reason to be listed here."""
 
     DIRECT_CALLS = {
-        "ai_providers.py": 1,
+        "ai_providers.py": 2,  # ask_model and model_chat (chat, chat summary, document summaries)
         "benchmark.py": 3,  # measures the raw answer, cut-offs included; public test tasks only
-        "digests.py": 1,  # prose; the page map comes from code
-        "server.py": 3,  # hello test, chat answer and chat summary (all pass the check in ollama_http.py)
+        "server.py": 1,  # hello test: a fixed sentence, no project content
     }
 
     def test_no_new_direct_calls(self):

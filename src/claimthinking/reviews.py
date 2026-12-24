@@ -348,6 +348,7 @@ def challenge_hypothesis(
     model: str = "",
     requested_by: str = "",
     asker: Any = None,
+    route: Any = None,
 ) -> Dict[str, Any]:
     """Ask the model to challenge one hypothesis, check the answer, store it as CH-xxx."""
     hid = str(hypothesis_id or "").strip()
@@ -365,7 +366,7 @@ def challenge_hypothesis(
     try:
         data, reply = ask_model_json(
             build_challenge_messages(ctx, rivals), tlp=tlp, find_problems=_answer_problems,
-            model=model, max_tokens=1200, asker=asker, temperature=0.4,
+            model=model, max_tokens=1200, asker=asker, temperature=0.4, route=route,
         )
     except ModelAnswerUnusable as exc:
         return {"challenge": None, "unusable_answer": True, "reason": str(exc), "model": exc.model,
@@ -382,6 +383,7 @@ def challenge_hypothesis(
         "model": reply.model,
         "provider": reply.provider,
         "model_on_this_computer": reply.endpoint_is_local,
+        "processed_at": reply.place,
         "requested_by": requested_by or "researcher",
         "created_at": _now(),
         "answer": "",
