@@ -1543,3 +1543,7 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **A name is not proof.** MCP programs introduce themselves. The rule prevents handing out private text by accident; it is not a lock against a program that can read the files itself. The Settings page says so.
   - **Rejected:** a start option without a record (nobody remembers a flag); a warning only; one switch for all programs.
 - **Status / Linked Files:** CT-B101 in [`FEATURES.md`](FEATURES.md); `src/claimthinking/{mcp_access.py,mcp_server.py,inbox.py,corpus.py,thematic.py,server.py,cli.py}`, `src/claimthinking/viz/ui/{app.js,index.html}`, `tests/test_mcp_access.py`.
+- **Open for the owner (2026-12-24):**
+  - Merge `feat/ct-b101-mcp-privacy` into main and push.
+  - What comes next: **A (recommended)** CT-B102 first (no label counts as private), then the package CT-B22, CT-B84 and CT-B54, because the package opens ways out; **B** the package at once, CT-B102 later; **C** the export of the decision record first.
+  - The go for the package itself. Its outline is in the CT-B84 row.
