@@ -1368,6 +1368,20 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — German (AT/DE/CH) + English UI Language Pack (`CT-B113`)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B113`, `i18n`, `dach`, `german`, `bjr-dossier`, `glossary`
+- **User Prompt / Core Idea:** Merge `CT-B111` into `main`, build `CT-B113` (German AT/DE/CH + English UI language pack), merge it into `main`, and push both `Claimthinking` and `peacethinking.ai` `main` branches to GitHub (no Vercel deploy).
+- **Synthesis & Architectural Implications:**
+  - **Repository stays English-only (`AGENTS.md §1.1`), runtime switches offline:** Embedded EN/DE packs inside `build_workspace_payload()["i18n"]` so switching works in both local Studio and static offline exports, defaulting to `"en"`.
+  - **AT/DE/CH BJR readiness:** `render_board_dossier_html(..., lang="de")` outputs `<html lang="de">`, German headings (`Vorstands-Entscheidungsdossier`), § 84 Abs. 1a AktG / § 25 Abs. 1a GmbHG / § 93 Abs. 1 S. 2 AktG / Swiss corporate-law disclaimer, and valid SHA-256.
+  - **Zero topbar bloat:** Added `#langChoice` directly under `#themeChoice` inside `#topbarMenu`, keeping 1280/1440/1920 px and mobile headers clean.
+- **Status / Linked Files:** `verified` (`CT-B113`) · [`i18n.py`](../src/claimthinking/i18n.py), [`test_i18n.py`](../tests/test_i18n.py), [`governance.py`](../src/claimthinking/decision_models/governance.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

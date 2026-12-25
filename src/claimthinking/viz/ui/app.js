@@ -272,10 +272,77 @@
     job: ["Background job", "Long work that runs while you continue.", "Summarizing hundreds of documents or a deep search can take minutes. Jobs show a progress bar, can be cancelled, and are still listed after a page reload."],
   };
 
+  // ------------------------------------------------------------------ CT-B113 EN / DE (AT/DE/CH) UI language pack
+  function currentLang() {
+    try {
+      const qs = new URLSearchParams(window.location.search || "");
+      const qp = (qs.get("lang") || "").toLowerCase();
+      if (qp.startsWith("de")) return "de";
+      if (qp.startsWith("en")) return "en";
+      const saved = (localStorage.getItem("claimthinking_lang") || "").toLowerCase();
+      if (saved.startsWith("de")) return "de";
+    } catch (_err) { /* ignore storage restrictions */ }
+    return "en";
+  }
+  function activeUiPack() {
+    const lang = currentLang();
+    const packs = (state.workspace && state.workspace.i18n) || {};
+    return packs[lang] || packs.en || null;
+  }
+  function applyLanguage(lang) {
+    const eff = String(lang || "en").toLowerCase().startsWith("de") ? "de" : "en";
+    try { localStorage.setItem("claimthinking_lang", eff); } catch (_err) {}
+    document.documentElement.lang = eff;
+    document.querySelectorAll("#langChoice [data-lang-choice]").forEach((b) => {
+      const on = b.dataset.langChoice === eff;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    const pack = ((state.workspace && state.workspace.i18n) || {})[eff];
+    if (pack) {
+      const nav = pack.nav || {};
+      const dec = pack.decide || {};
+      if ($("langMenuLabel") && nav.lang_label) $("langMenuLabel").textContent = nav.lang_label;
+      if ($("newSpaceBtn") && nav.new_project) $("newSpaceBtn").textContent = nav.new_project;
+      if ($("shareSpaceBtn") && nav.share) $("shareSpaceBtn").textContent = nav.share;
+      const homeTab = document.querySelector('#topbarWorkflow .nav-tab[data-view="home"]');
+      if (homeTab && nav.home) homeTab.textContent = nav.home;
+      const helpTab = document.querySelector('.nav-tab[data-view="help"]');
+      if (helpTab && nav.help) helpTab.textContent = nav.help;
+      const settingsTab = document.querySelector('.nav-tab[data-view="settings"]');
+      if (settingsTab && nav.settings) settingsTab.textContent = nav.settings;
+      const dpMore = document.querySelector("#dataPathBar .data-path-more");
+      if (dpMore && nav.data_path_more) dpMore.textContent = nav.data_path_more;
+      const decideMap = {
+        decideDownloadBtn: dec.download_brief,
+        decideRecordBtn: dec.record_decision,
+        mcdaNewBtn: dec.mcda_new,
+        cbaNewBtn: dec.cba_new,
+        govDissentBtn: dec.gov_dissent,
+        govDebtBtn: dec.gov_debt,
+        govDossierBtn: dec.gov_dossier,
+        gameQuickBtn: dec.game_quick,
+        gameNewBtn: dec.game_new,
+        voteNewBtn: dec.vote_new,
+        calNewBtn: dec.cal_new,
+        triageNewBtn: dec.triage_new,
+        playbookEditBtn: dec.playbook_edit,
+      };
+      Object.entries(decideMap).forEach(([id, txt]) => {
+        if ($(id) && txt) $(id).textContent = txt;
+      });
+    }
+    const active = ((state.workspace && state.workspace.active_space) || {});
+    applyActiveLens(active.lens || "research");
+  }
+
   function openGlossary(key) {
-    const g = GLOSSARY[key];
+    const pack = activeUiPack();
+    const gDe = pack && pack.lang === "de" && pack.glossary_de ? pack.glossary_de[key] : null;
+    const g = gDe || GLOSSARY[key];
     if (!g) return;
-    openModal(g[0], `<p style="font-size:14px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="help">All explanations (Help → Words used here)</button></p>`);
+    const allLabel = pack && pack.lang === "de" ? "Alle Erklärungen (Hilfe)" : "All explanations (Help → Words used here)";
+    openModal(g[0], `<p style="font-size:14px;margin-top:0;"><strong>${esc(g[1])}</strong></p><p class="muted">${esc(g[2])}</p><p style="margin-top:14px;"><button type="button" class="btn btn-ghost btn-sm" data-goto-view="help">${esc(allLabel)}</button></p>`);
   }
 
   async function apiGet(path) {
@@ -553,6 +620,13 @@
         apply();
       });
     });
+    document.querySelectorAll("#langChoice [data-lang-choice]").forEach((b) => {
+      b.addEventListener("click", () => {
+        applyLanguage(b.dataset.langChoice);
+        showToast(b.dataset.langChoice === "de" ? "Sprache: Deutsch (AT/DE/CH)." : "Language: English.", "info");
+      });
+    });
+    applyLanguage(currentLang());
     if (media) {
       if (media.addEventListener) media.addEventListener("change", apply);
       else if (media.addListener) media.addListener(apply);
@@ -1677,7 +1751,9 @@
       personal: { dms: "Info & Documents", ach: "My Options", constellation: "Overview", linter: "Sanity Check", radar: "Counterarguments", decide: "Decision" },
     };
     function applyActiveLens(lens) {
-      const labels = LENS_LABELS[lens] || LENS_LABELS.research;
+      const pack = activeUiPack();
+      const packLenses = (pack && pack.lenses) || LENS_LABELS;
+      const labels = packLenses[lens] || packLenses.research || LENS_LABELS.research;
       document.querySelectorAll("#topbarWorkflow .nav-tab[data-view]").forEach((btn) => {
         const view = btn.dataset.view;
         const text = labels[view];
@@ -5398,8 +5474,9 @@
   }
   function downloadBoardDossier() {
     if (state.isSnapshot) { showToast("Board dossiers are generated locally on your computer.", "info"); return; }
-    window.location.href = `/api/governance/dossier?space=${encodeURIComponent(spaceId())}`;
-    showToast("Downloading Board Decision Dossier (HTML + SHA-256). Check classification before sharing.", "info");
+    const lang = currentLang();
+    window.location.href = `/api/governance/dossier?space=${encodeURIComponent(spaceId())}&lang=${encodeURIComponent(lang)}`;
+    showToast(lang === "de" ? "Vorstands-Dossier (HTML + SHA-256) wird geladen." : "Downloading Board Decision Dossier (HTML + SHA-256). Check classification before sharing.", "info");
   }
 
   // ------------------------------------------------------------------ CT-B108 Game Theory & Strategic Models

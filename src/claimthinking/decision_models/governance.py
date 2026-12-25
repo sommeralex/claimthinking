@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import places
 from ..dms import parse_tlp
 from ..graph import ResearchVault
+from ..i18n import get_ui_pack, normalize_lang
 from ..models import TLPLevel, VerificationStatus
 from ..privacy import strictest_tlp
 from ..utils import dump_frontmatter, parse_frontmatter
@@ -661,8 +662,11 @@ def render_board_dossier_html(
     decision_id: str = "",
     vault_dir: Optional[Path] = None,
     space_id: str = "default",
+    lang: str = "en",
 ) -> Tuple[str, str]:
     """Render a zero-external-request, print-ready Board Decision Dossier HTML + SHA-256."""
+    eff_lang = normalize_lang(lang)
+    tr = get_ui_pack(eff_lang)["dossier"]
     reviews_data = reviews_data or {}
     mcda_list = mcda_list or []
     cba_list = cba_list or []
@@ -786,11 +790,11 @@ def render_board_dossier_html(
     ) or "<li>No tracked open decisions.</li>"
 
     page = f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{e(eff_lang)}">
 <head>
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
-<title>Board Decision Dossier — {e(space_name)}</title>
+<title>{e(tr['title'])} — {e(space_name)}</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111827; max-width: 960px; margin: 24px auto; padding: 0 20px; line-height: 1.5; }}
   h1, h2, h3 {{ margin-top: 24px; margin-bottom: 8px; }}
@@ -807,45 +811,45 @@ def render_board_dossier_html(
 </style>
 </head>
 <body>
-  <h1>Board Decision Dossier: {e(space_name)}</h1>
+  <h1>{e(tr['title'])}: {e(space_name)}</h1>
   <div class="meta">
-    <strong>Generated:</strong> {e(ai_prov['generated_at'])} ·
-    <strong>Classification:</strong> {e(overall_tlp)} ·
-    <strong>Dossier SHA-256:</strong> <code>{e(dossier_sha)}</code>
+    <strong>{e(tr['generated'])}:</strong> {e(ai_prov['generated_at'])} ·
+    <strong>{e(tr['classification'])}:</strong> {e(overall_tlp)} ·
+    <strong>{e(tr['hash'])}:</strong> <code>{e(dossier_sha)}</code>
   </div>
-  <div class="disclaimer">{e(BJR_DISCLAIMER)}</div>
+  <div class="disclaimer">{e(tr['disclaimer'] if eff_lang == 'de' else BJR_DISCLAIMER)}</div>
 
-  <h2>1. Decision &amp; Conflict-of-Interest Declaration</h2>
+  <h2>{e(tr['s1'])}</h2>
   {dec_html}
 
-  <h2>2. Business Judgment Rule (BJR) Documentation Checklist ({bjr['passed_count']}/{bjr['total_checks']})</h2>
-  <table><thead><tr><th>Rule</th><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>{bjr_rows}</tbody></table>
+  <h2>{e(tr['s2'])} ({bjr['passed_count']}/{bjr['total_checks']})</h2>
+  <table><thead><tr><th>{e(tr['col_rule'])}</th><th>{e(tr['col_check'])}</th><th>{e(tr['col_status'])}</th><th>{e(tr['col_detail'])}</th></tr></thead><tbody>{bjr_rows}</tbody></table>
 
-  <h2>3. Verified Evidence vs. AI Synthesis (Strictly Separated)</h2>
-  <h3>Verified Quotes (deterministic page check)</h3>
+  <h2>{e(tr['s3'])}</h2>
+  <h3>{e(tr['s3_verified'])}</h3>
   <ul>{verified_claims_html}</ul>
-  <h3>AI Synthesis (never counted as evidence)</h3>
+  <h3>{e(tr['s3_synth'])}</h3>
   <ul>{ai_synth_html}</ul>
 
-  <h2>4. Weighted Comparison (MCDA)</h2>
+  <h2>{e(tr['s4'])}</h2>
   {mcda_html}
 
-  <h2>5. Cost-Benefit Analysis (CBA)</h2>
+  <h2>{e(tr['s5'])}</h2>
   {cba_html}
 
-  <h2>6. Dissenting Opinions (§ 84 Abs. 2 AktG)</h2>
+  <h2>{e(tr['s6'])}</h2>
   <ul>{dissent_html}</ul>
 
-  <h2>7. Decision Debt &amp; Deferral Log</h2>
+  <h2>{e(tr['s7'])}</h2>
   <ul>{debt_html}</ul>
 
-  <h2>8. EU AI Act Art. 50 Provenance &amp; Processing Place</h2>
+  <h2>{e(tr['s8'])}</h2>
   <div class="meta">
-    <strong>Standard:</strong> {e(ai_prov['standard'])}<br/>
-    <strong>Processing place:</strong> {e(ai_prov['processing_place'])}<br/>
-    <strong>Quotes verified by code:</strong> {ai_prov['verified_quote_count']} / {ai_prov['total_quote_count']}<br/>
-    <strong>Models used:</strong> {e(', '.join(ai_prov['models_used']) if ai_prov['models_used'] else 'none')}<br/>
-    <strong>Human oversight:</strong> {e(ai_prov['human_oversight_statement'])}
+    <strong>{e(tr['standard'])}:</strong> {e(ai_prov['standard'])}<br/>
+    <strong>{e(tr['processing_place'])}:</strong> {e(ai_prov['processing_place'])}<br/>
+    <strong>{e(tr['verified_quotes'])}:</strong> {ai_prov['verified_quote_count']} / {ai_prov['total_quote_count']}<br/>
+    <strong>{e(tr['models_used'])}:</strong> {e(', '.join(ai_prov['models_used']) if ai_prov['models_used'] else tr['none'])}<br/>
+    <strong>{e(tr['human_oversight'])}:</strong> {e(ai_prov['human_oversight_statement'])}
   </div>
 </body>
 </html>
