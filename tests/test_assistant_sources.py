@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.request import Request, urlopen
 
-from claimthinking import corpus
+from claimthinking import corpus, server
 from claimthinking.corpus import SourceSearchError, index_path, retrieve_for_question
 from claimthinking.server import make_handler
 from claimthinking.spaces import load_space_vault
@@ -23,6 +23,8 @@ QUESTION = "transit photometry centroid"
 
 
 class AssistantSourcesTest(unittest.TestCase):
+    reply = "A fictional reply."
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -44,7 +46,7 @@ class AssistantSourcesTest(unittest.TestCase):
                 sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
                 if self.path == "/api/chat":
                     fixture.prompts.append(sent["messages"][-1]["content"])
-                    self.answer({"message": {"content": "A fictional reply."}}, fixture.model_status)
+                    self.answer({"message": {"content": fixture.reply}}, fixture.model_status)
                 else:
                     self.answer({"model_info": {}})
 
@@ -117,6 +119,29 @@ class AssistantSourcesTest(unittest.TestCase):
         self.assertIn("HTTP 500", self.ask()["reply"])
         with mock.patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://127.0.0.1:9"}):
             self.assertIn("is not running", self.ask()["reply"])
+
+    # The answer observed on 2026-12-25 with qwen4:35b-a3b: altered, shown as if verbatim (CT-B120).
+    ALTERED = 'Yes. "the still light centre speaks for a planet and against a blend" [s42_campaign2026 p.12]'
+
+    def test_an_altered_quote_is_flagged_and_the_flag_stays_with_the_chat(self):
+        self.reply = self.ALTERED
+        res = self.ask("Which measurement speaks against the planet hypothesis?")
+        q = res["quote_check"]["quotes"][0]
+        self.assertEqual((q["status"], q["reason"], q["source"], q["page"]), ("unverified", "altered", "s42_campaign2026", 12))
+        self.assertTrue(q["page_text"].startswith("The equal depth in four filters and the still light centre speak"))
+        self.assertEqual(res["session"]["messages"][-1]["quote_check"], res["quote_check"])
+
+    def test_a_failing_quote_check_keeps_the_answer_and_says_so(self):
+        self.reply = self.ALTERED
+        with mock.patch.object(server, "check_reply_quotes", side_effect=RuntimeError("broken")), mock.patch("sys.stderr"):
+            res = self.ask()
+        self.assertEqual(res["reply"], self.ALTERED)
+        self.assertTrue(res["quote_check"]["failed"])
+
+    def test_without_an_answer_of_a_model_there_is_no_quote_check(self):
+        res = self.ask(mode="offline_only")
+        self.assertIsNone(res["quote_check"])
+        self.assertNotIn("quote_check", res["session"]["messages"][-1])
 
 
 if __name__ == "__main__":

@@ -310,6 +310,7 @@ def append_turn_to_session(
     compaction: Optional[Dict[str, Any]] = None,
     source_search: Optional[Dict[str, Any]] = None,
     tlp: str = "",
+    quote_check: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Persist user turn + assistant reply + latest context metrics onto disk.
 
@@ -317,6 +318,8 @@ def append_turn_to_session(
     summary of older turns produced by auto-compaction. `source_search` says whether the documents
     could be searched for this answer, so that a reloaded chat still shows it. `tlp` is the strictest
     privacy level this chat has ever contained; it stays when the private document is gone.
+    `quote_check` is what `reply_quotes.check_reply_quotes` found in this answer; an answer without
+    it was never checked, and the chat says so.
     """
     sess = load_session(space_dir, session_id, space_id=space_id, model=model, create_if_missing=True)
     now = datetime.now(timezone.utc).isoformat()
@@ -338,6 +341,7 @@ def append_turn_to_session(
             "timing": timing,
             "context_window": context_window,
             **({"source_search": source_search} if source_search else {}),
+            **({"quote_check": quote_check} if quote_check else {}),
         }
     )
     sess["messages"] = msgs

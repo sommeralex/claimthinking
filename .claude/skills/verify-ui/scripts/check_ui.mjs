@@ -1117,6 +1117,7 @@ if (part("places") && ownsServer) { // CT-B22, CT-B54, CT-B84, CT-B102: where th
 where = "interaction/places";
 const KEY = "sk-check-key-never-shown";
 const asked = []; // what arrived at the service this check plays
+let answer = "Answer from the institute.";
 const service = createServer((req, res) => {
   let body = "";
   req.on("data", (c) => { body += c; });
@@ -1124,7 +1125,7 @@ const service = createServer((req, res) => {
     asked.push({ path: req.url, key: req.headers.authorization, body });
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(req.url.endsWith("/models") ? { data: [{ id: "big-model" }] }
-      : { choices: [{ message: { content: "Answer from the institute." }, finish_reason: "stop" }] }));
+      : { choices: [{ message: { content: answer }, finish_reason: "stop" }] }));
   });
 });
 await new Promise((done) => service.listen(0, "127.0.0.1", done));
@@ -1184,6 +1185,40 @@ await sleep(500);
 await ask();
 count("after the decision", 1);
 await expect("the answer is shown as an answer of the AI", `/Claimthinking AI.*Answer from the institute/s.test(document.querySelector("#copilotMessagesBox .copilot-msg:last-child").textContent)`);
+
+// CT-B120: code checks the quotes of an answer. The first one is what qwen4:35b-a3b really wrote on 2026-12-25.
+const lastAnswer = `document.querySelector("#copilotMessagesBox .copilot-msg:last-child")`;
+answer = `The page says "the still light centre speaks for a planet and against a blend" [s42_campaign2026 p.12]. It adds "The flat baseline speaks against starspots" [s42_campaign2026 p.12]. H-001 is only a "candidate".`;
+await ask();
+count("a question about quotes", 2);
+await expect("an altered quote is marked and the page's own words stand next to it", `(() => { const m = ${lastAnswer}, bad = m.querySelectorAll(":scope > .reply-quote.is-unverified");
+  return bad.length === 1 && /still light centre speaks/.test(bad[0].textContent) && /Not word for word/.test(bad[0].nextElementSibling.textContent) &&
+    /1 of 2 quotes could not be confirmed/.test(m.textContent) && m.querySelector(".reply-page-words").textContent === "The equal depth in four filters and the still light centre speak for a planet and against a blend."; })()`);
+await expect("a true quote is marked differently, a single word not at all", `(() => { const good = ${lastAnswer}.querySelectorAll(":scope > .reply-quote.is-verified");
+  return good.length === 1 && /Word for word, p. 12/.test(good[0].nextElementSibling.textContent) && getComputedStyle(good[0]).textDecorationStyle !== getComputedStyle(${lastAnswer}.querySelector(":scope > .is-unverified")).textDecorationStyle &&
+    !/candidate/.test([...${lastAnswer}.querySelectorAll(".reply-quote")].map((q) => q.textContent).join(" ")); })()`);
+await expect("the notice above the answer is in view", `(() => { const n = ${lastAnswer}.querySelector(".is-failed").getBoundingClientRect(), b = document.getElementById("copilotMessagesBox").getBoundingClientRect(); return n.top >= b.top - 1 && n.top < b.bottom; })()`);
+const drawerFits = `(() => { const d = document.getElementById("copilotMessagesBox"); return d.scrollWidth <= d.clientWidth + 1; })()`;
+await expect("marked quotes fit the drawer", drawerFits);
+await shot("interaction-reply-quotes");
+await evaluate(`document.querySelector('#langChoice [data-lang-choice="de"]').click()`);
+await sleep(300);
+await expect("the marks are German in the German app, the quotes are not translated", `/1 von 2 Zitaten.*Der Wortlaut wurde verändert.*S\. 12 öffnen.*Nicht wörtlich.*Wörtlich, S\. 12/s.test(${lastAnswer}.textContent) && /The equal depth in four filters/.test(${lastAnswer}.textContent) && !/Not word for word|Do not cite/.test(${lastAnswer}.textContent)`);
+await shot("interaction-reply-quotes-de");
+await evaluate(`${lastAnswer}.querySelector('[data-term="quotecheck"]').click()`);
+await sleep(200);
+await expect("the explanation is German too", `/Zitatprüfung/.test(document.getElementById("modalTitle").textContent + ${body}.textContent)`);
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.querySelector('#langChoice [data-lang-choice="en"]').click()`);
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+await sleep(300);
+await expect("marked quotes fit a phone", drawerFits);
+await expect("the warning is readable on a phone without scrolling", `(() => { const n = ${lastAnswer}.querySelector(".is-failed strong").getBoundingClientRect(), b = document.getElementById("copilotMessagesBox").getBoundingClientRect(); return n.top >= b.top - 1 && n.bottom <= b.bottom; })()`);
+await shot("interaction-reply-quotes-phone");
+await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await evaluate(`${lastAnswer}.querySelector("ul [data-quote-open]").click()`);
+await expectEventually("a marked quote opens its page in the reader", `!document.getElementById("modalBackdrop").classList.contains("hidden") && /equal depth in four filters/.test(${body}.textContent)`);
+await shot("interaction-reply-quotes-reader");
+await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden")`);
 await press("#copilotCloseBtn");
 
 // The line opens the details; there the decision is withdrawn.
@@ -1195,7 +1230,7 @@ await expectEventually("the withdrawn decision is gone", `/None\\. AI outside th
 await evaluate(`document.getElementById("modalBackdrop").classList.add("hidden"); document.getElementById("copilotToggleBtn").click()`);
 await sleep(500);
 await ask();
-count("after the withdrawal", 1);
+count("after the withdrawal", 2);
 await press("#copilotCloseBtn");
 await expect("the key is nowhere on the page", `!document.documentElement.outerHTML.includes("${KEY}")`);
 if (!asked.every((a) => a.key === `Bearer ${KEY}`)) problems.push(`[${where}] the service did not get the access key`);

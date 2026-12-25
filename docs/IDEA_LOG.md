@@ -1382,6 +1382,24 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Quotation marks of a model are a claim, not a quote (CT-B120)
+
+- **Date:** 2026-12-25
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `zero-trust-ai`, `quote-verification`, `ask-ai`, `i18n`
+- **User Prompt / Core Idea:** *Ask AI* did not check the quotes in its answers, against AGENTS.md §2.2. Observed with `qwen4:35b-a3b` on the demo vault: s42_campaign2026 p. 12 was quoted as "the still light centre speaks for a planet and against a blend"; the page says "The equal depth in four filters and the still light centre speak for a planet and against a blend."
+- **Synthesis & Architectural Implications:**
+  - **Mark, do not repair:** the answer stays as the model wrote it. Replacing the words by those of the page would hide that the model changed them. The page's own words stand next to the warning instead.
+  - **Strict on purpose:** no similarity score decides. Similarity is used only to find the sentence that the warning shows. A part of a number ("0.8 percent" in "10.8 percent") or of a word ("planetary" in "non-planetary") is not a match; the older `verifier.py` still accepts both for claims, because it searches for a plain substring. Not changed here.
+  - **A wrong place is not verified:** true words with a wrong page or document are flagged with the right place. When the answer is unclear about which source belongs to a quote, the check follows fixed rules and names the place it found, so a wrong guess stays visible.
+  - **Words of the project are a third kind:** quoting a hypothesis or the researcher's question is neither evidence nor an error. It gets a neutral mark.
+  - **One or two words are a term:** otherwise every "blend" would raise an alarm and the marks would soon be ignored.
+  - **Rejected:** asking the model to check itself (AI proposes, code verifies), and checking old chats when the project opens (too slow for large libraries; they carry a notice instead).
+  - **Live run:** two questions to `qwen4:35b-a3b` through Ollama on this Mac. First question: 1 of 3 quotes word for word, 2 changed and both flagged. Second question, asking for verbatim sentences in German: 3 of 3 word for word. Two answers are an example, not a rate.
+- **Status / Linked Files:** `verified` + [`reply_quotes.py`](../src/claimthinking/reply_quotes.py), [`server.py`](../src/claimthinking/server.py), [`sessions.py`](../src/claimthinking/sessions.py), [`i18n.py`](../src/claimthinking/i18n.py), [`app.js`](../src/claimthinking/viz/ui/app.js), [`test_reply_quotes.py`](../tests/test_reply_quotes.py), CT-B120.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

@@ -177,6 +177,11 @@ Use the shared pattern. Do not build your own:
 - A card that asks the researcher something (`.question-card`, *Open questions*) is neutral: title, one
   question, at most two quotes with their source, the reason in one line, actions on the right. Violet
   borders stay reserved for AI proposals (`.proposal-card`). Several cards in one panel use secondary buttons.
+- **[audit] reply-quotes** Quotes in an AI answer (CT-B120) are underlined and followed by a badge that
+  says what the check found. The line style differs as well as the colour: solid and `✓` for word for
+  word, wavy and `✗` for not confirmed, dotted without a mark for words from the project itself. If a
+  quote is not confirmed, a notice stands first in the answer and shows what the page says, in
+  `--serif`. An older answer that was never checked says so.
 - Show a badge only when it differs from the default. For example, the privacy badge appears only
   when an item is not at the project's most common level.
 
