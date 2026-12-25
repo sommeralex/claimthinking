@@ -1623,3 +1623,18 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Reproducible uncertainty:** Triangular Monte-Carlo stores its `mc_seed` so boards and auditors get identical P10/P50/P90/prob-positive figures on every reload.
   - **Word-budget discipline:** Adding two cards to `6 Decide` pushed above-the-fold words to 167 (> 150) on `check_ui-home`. Tightening both empty-state prompts restored `20 of 20` passing browser parts.
 - **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/{cba.py,cba_store.py,__init__.py}`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`, `tests/test_cba.py`.
+
+---
+
+## 2026-12-25 — BJR documentation linter, tamper-evident dissenting opinions & Decision Debt (CT-B106, CT-B107)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `bjr`, `governance`, `dissenting-opinions`, `decision-debt`, `eu-ai-act`, `sha256`, `austria`, `dach`
+- **User Prompt / Core Idea:** Continue Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md) by implementing `CT-B106` and `CT-B107`.
+- **Synthesis / Architectural Implication:**
+  - **Immutable objections, accountable overrides:** Dissenting opinions receive a canonical `objection_sha256` at creation. Overriding them never alters the original objection text or hash and fails with HTTP 400 unless a non-empty `override_reason` is recorded.
+  - **Making delay visible, not impossible:** Open decisions (`DEBT-xxx`) track owner, due date, and weekly delay cost. Deferring is allowed only with a recorded reason appended permanently to `deferral_history`.
+  - **Zero-network, print-ready dossier:** `GET /api/governance/dossier` returns a standalone HTML5 snapshot under `default-src 'none'; style-src 'unsafe-inline';` with `X-Claimthinking-Dossier-SHA256`, keeping verified evidence strictly separated from AI synthesis, recording EU AI Act Art. 50 provenance, and carrying an explicit non-legal-advice disclaimer.
+  - **Parallel browser-check note:** Running `run_all.mjs` alongside the full Python suite caused one known CPU-load timing flake in `check_ui-questions`; running `check_ui.mjs --part questions` on its own passed with zero errors.
+- **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/governance.py`, `src/claimthinking/reviews.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`, `tests/test_governance.py`.

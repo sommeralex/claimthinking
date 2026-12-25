@@ -1180,6 +1180,18 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
           <div id="decideCbaSelector" class="mcda-toolbar hidden"></div>
           <div id="decideCbaBody"></div>
         </div>
+        <div class="card mt-md" id="decideGovCard">
+          <div class="card-header">
+            <h3>Board governance (<span class="term" data-term="bjr">BJR</span> &amp; <span class="term" data-term="decision-debt">decision debt</span>)</h3>
+            <div class="toolbar-group">
+              <span class="badge badge-muted" id="govStatusBadge"></span>
+              <button type="button" class="btn btn-secondary btn-sm" id="govDissentBtn">Record objection…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="govDebtBtn">Track open decision…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="govDossierBtn">Board dossier (HTML)</button>
+            </div>
+          </div>
+          <div id="decideGovBody"></div>
+        </div>
       </section>
 
       <section class="view" id="view-project">

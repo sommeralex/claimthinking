@@ -224,6 +224,10 @@
     tco: ["Total cost of ownership (TCO)", "All one-time and recurring costs over the horizon, discounted to present value.", "Includes upfront investment, operating expenses, maintenance, and exit costs — not just the purchase price."],
     tornado: ["Tornado sensitivity", "Ranks which single cost or benefit item swings NPV the most between its low and high bound.", "Bars are sorted largest swing first so decision-makers see immediately which three assumptions need the strongest evidence."],
     montecarlo: ["Monte-Carlo simulation", "Runs thousands of deterministic-seed scenarios across every item's low / base / high triangle bounds.", "Reports P10 (downside), P50 (median), P90 (upside), and the share of runs with positive NPV. Always reproducible because the seed is stored."],
+    bjr: ["Business Judgment Rule (BJR)", "Legal safe-harbour requiring boards to prove a careful, conflict-free decision process.", "Under Austrian (§ 84 Abs. 1a AktG / § 25 Abs. 1a GmbHG) and German (§ 93 Abs. 1 S. 2 AktG) law, directors carry the burden of proof in liability disputes. This checklist supports structured documentation — it is not legal advice."],
+    dissent: ["Dissenting opinion", "A recorded, tamper-evident objection preserved inside the decision snapshot.", "Under § 84 Abs. 2 AktG, recording a dissenting opinion protects members who object. Each entry gets a SHA-256 hash; overriding it requires an explicit written override reason without erasing the objection."],
+    "decision-debt": ["Decision debt", "Tracks open or deferred decisions with an owner, deadline, and estimated weekly delay cost.", "Prevents uncomfortable decisions from being quietly shelved. Every deferral requires a written reason preserved permanently in the deferral log."],
+    "eu-ai-act": ["EU AI Act Art. 50 provenance", "Mandatory transparency metadata distinguishing verified human evidence from AI synthesis.", "In force since 2026-08-02. Every Board Dossier logs the processing place, models used, code-verified quote count, and human oversight statement."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -4589,6 +4593,13 @@
         .filter((f) => f.code === "CBA-UNVERIFIED-CLAIM-REF" || f.code === "CBA-MAJORITY-UNSOURCED")
         .forEach((f) => out.push({ hid: c.id, text: f.message }));
     });
+    const gov = govOf();
+    (gov.dissents || []).filter((d) => d.status === "open").forEach((d) => {
+      out.push({ hid: d.id, text: `open dissenting opinion by ${d.author}: ${d.summary}` });
+    });
+    (gov.debt || []).filter((d) => d.is_overdue).forEach((d) => {
+      out.push({ hid: d.id, text: `overdue decision (${d.days_overdue} d): ${d.question}` });
+    });
     return out;
   }
   function changedSince(d) {
@@ -4627,6 +4638,7 @@
     }).join("") : `<p class="muted">No decision recorded yet.</p>`;
     renderDecideMcda();
     renderDecideCba();
+    renderDecideGovernance();
   }
 
   // ------------------------------------------------------------------ CT-B104 MCDA
@@ -4965,6 +4977,8 @@
         <label class="field"><span>Open risks <span class="muted">(optional)</span></span><textarea name="risks" rows="2" maxlength="4000"></textarea></label>
         <label class="field"><span>Next steps <span class="muted">(optional)</span></span><textarea name="next" rows="2" maxlength="4000"></textarea></label>
         <label class="field"><span>Revisit if <span class="muted">(optional)</span></span><input type="text" name="revisit" maxlength="1000" placeholder="e.g., H-002 becomes contested, or by 1 June" /></label>
+        <label class="pick-row"><input type="checkbox" name="coi_declared" value="1" /><span>I declare that no extraneous personal interests affect this decision (BJR)</span></label>
+        <label class="field"><span>Conflict-of-interest note <span class="muted">(optional)</span></span><input type="text" name="coi_note" maxlength="1000" placeholder="e.g., No board member holds shares in any bidder" /></label>
         <div class="form-actions"><button type="button" class="btn btn-ghost" data-dec-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save the decision</button></div>
       </form>`, false, "form");
     const form = $("modalBody").querySelector("#decisionForm");
@@ -4975,7 +4989,8 @@
       await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
         try {
           const res = await apiPost("/api/reviews/decision", { space_id: spaceId(), researcher: me(), question: fd.get("question"), decision: fd.get("decision"),
-            rests_on: fd.getAll("rests"), rationale: fd.get("rationale"), open_risks: fd.get("risks"), next_steps: fd.get("next"), revisit_if: fd.get("revisit") });
+            rests_on: fd.getAll("rests"), rationale: fd.get("rationale"), open_risks: fd.get("risks"), next_steps: fd.get("next"), revisit_if: fd.get("revisit"),
+            conflict_of_interest_declared: Boolean(fd.get("coi_declared")), conflict_of_interest_note: fd.get("coi_note") || "" });
           state.workspace = res.workspace;
           closeModal();
           renderAll();
@@ -5055,6 +5070,224 @@
     $("decideDownloadBtn").addEventListener("click", downloadDecisionBrief);
     if ($("mcdaNewBtn")) $("mcdaNewBtn").addEventListener("click", () => openMcdaEditorDialog(null));
     if ($("cbaNewBtn")) $("cbaNewBtn").addEventListener("click", () => openCbaEditorDialog(null));
+    if ($("govDissentBtn")) $("govDissentBtn").addEventListener("click", () => openDissentDialog());
+    if ($("govDebtBtn")) $("govDebtBtn").addEventListener("click", () => openDebtDialog(null));
+    if ($("govDossierBtn")) $("govDossierBtn").addEventListener("click", () => downloadBoardDossier());
+  }
+
+  // ------------------------------------------------------------------ CT-B106 / CT-B107 Governance
+  function govOf() {
+    return (state.workspace && state.workspace.governance) || { local_only: true, debt: [], dissents: [], bjr: null, ai_provenance: null };
+  }
+  function renderDecideGovernance() {
+    const body = $("decideGovBody");
+    const badge = $("govStatusBadge");
+    if (!body || !badge) return;
+    const hideBtns = (hide) => {
+      ["govDissentBtn", "govDebtBtn", "govDossierBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    };
+    const gov = govOf();
+    if (state.isSnapshot || gov.local_only) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "Local only";
+      hideBtns(true);
+      body.innerHTML = `<p class="muted">Board governance and decision debt are kept only in the app on your own computer.</p>`;
+      return;
+    }
+    hideBtns(false);
+    const bjr = gov.bjr || { passed_count: 0, total_checks: 7, ready: false, errors: 0, warnings: 0, checks: [], info_notes: [], disclaimer: "" };
+    const debt = gov.debt || [];
+    const dissents = gov.dissents || [];
+    const aiProv = gov.ai_provenance || {};
+
+    badge.className = bjr.errors ? "badge badge-danger" : (bjr.warnings ? "badge badge-warn" : "badge badge-success");
+    badge.textContent = `BJR ${bjr.passed_count}/${bjr.total_checks}`;
+
+    body.innerHTML = `
+      <p class="muted" style="margin:0;">${bjr.ready ? "No blocking BJR gaps." : `${bjr.errors} blocking gap${bjr.errors === 1 ? "" : "s"} before decision.`} ${esc(bjr.disclaimer || "")}</p>
+      <details class="learn-more">
+        <summary>BJR checklist (${bjr.passed_count}/${bjr.total_checks}) &amp; <span class="term" data-term="eu-ai-act">EU AI Act Art. 50</span> provenance</summary>
+        <div class="table-scroll"><table class="gov-check-table">
+          <thead><tr><th>Rule</th><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+          <tbody>${(bjr.checks || []).map((c) => `<tr>
+            <td><code>${esc(c.code)}</code></td><td>${esc(c.label)}</td>
+            <td><span class="badge ${c.passed ? "badge-success" : (c.severity === "error" ? "badge-danger" : "badge-warn")}">${c.passed ? "Pass" : esc(c.severity)}</span></td>
+            <td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
+        </table></div>
+        ${(bjr.info_notes || []).map((n) => `<div class="decide-alert"><strong>${esc(n.code)}:</strong> ${esc(n.message)}</div>`).join("")}
+        <p class="muted"><strong>EU AI Act Art. 50:</strong> ${esc(aiProv.processing_place || "local")} · ${aiProv.verified_quote_count || 0}/${aiProv.total_quote_count || 0} quotes verified by code · models: ${esc((aiProv.models_used || []).join(", ") || "none")}.</p>
+      </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="dissent">Dissenting opinions</span> (${dissents.length})</summary>
+        ${dissents.length ? `<div class="gov-list">${dissents.map((d) => `<div class="gov-item">
+          <div class="gov-item-head">
+            <div><strong>${esc(d.id)}</strong> · ${esc(d.author)}${d.role ? ` (${esc(d.role)})` : ""} — ${esc(d.summary)}</div>
+            <div class="mcda-actions">
+              <span class="badge ${d.integrity_ok ? "badge-success" : "badge-danger"}">${d.integrity_ok ? "SHA-256 OK" : "Hash mismatch"}</span>
+              <span class="badge ${d.status === "open" ? "badge-warn" : (d.status === "overridden" ? "badge-danger" : "badge-success")}">${esc(d.status)}</span>
+              ${d.status === "open" ? `<button type="button" class="btn btn-secondary btn-sm" data-dis-resolve="${esc(d.id)}">Resolve…</button>` : ""}
+            </div>
+          </div>
+          ${d.rationale ? `<div class="muted">${esc(d.rationale)}</div>` : ""}
+          ${d.resolution && d.resolution.action ? `<div class="decide-alert"><strong>${esc(d.resolution.action)}</strong> by ${esc(d.resolution.decided_by)}: ${esc(d.resolution.override_reason || "(no reason)")}</div>` : ""}
+        </div>`).join("")}</div>` : `<p class="muted">No dissenting opinions recorded yet.</p>`}
+      </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="decision-debt">Open decisions &amp; delay cost</span> (${debt.length})</summary>
+        ${debt.length ? `<div class="gov-list">${debt.map((d) => `<div class="gov-item">
+          <div class="gov-item-head">
+            <div><strong>${esc(d.id)}</strong> · ${esc(d.question)} <span class="muted">(${esc(d.owner)} · due ${esc(d.due_date)})</span></div>
+            <div class="mcda-actions">
+              ${d.is_overdue ? `<span class="badge badge-danger">${d.days_overdue}d overdue · ${fmtMoney(d.estimated_delay_cost, d.currency)}</span>` : `<span class="badge badge-muted">${esc(d.status)}</span>`}
+              ${d.status !== "decided" ? `<button type="button" class="btn btn-secondary btn-sm" data-debt-defer="${esc(d.id)}">Defer…</button>` : ""}
+            </div>
+          </div>
+          ${(d.deferral_history || []).length ? `<div class="muted">Deferred ${d.deferral_count}×: ${d.deferral_history.map((h) => `${esc(h.previous_due_date)} → ${esc(h.new_due_date)} (${esc(h.reason)})`).join("; ")}</div>` : ""}
+        </div>`).join("")}</div>` : `<p class="muted">No open decisions tracked yet.</p>`}
+      </details>
+    `;
+    body.querySelectorAll("[data-dis-resolve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = dissents.find((x) => x.id === btn.dataset.disResolve);
+        if (d) openResolveDissentDialog(d);
+      });
+    });
+    body.querySelectorAll("[data-debt-defer]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = debt.find((x) => x.id === btn.dataset.debtDefer);
+        if (d) openDeferDialog(d);
+      });
+    });
+  }
+  function openDissentDialog() {
+    if (state.isSnapshot) return;
+    openModal("Record dissenting opinion", `
+      <form id="dissentForm" class="form-stack">
+        <label class="field"><span>Summary</span><input type="text" name="summary" required maxlength="300" placeholder="e.g., Security audit risk not addressed" /></label>
+        <label class="field"><span>Author</span><input type="text" name="author" required maxlength="120" value="${esc(me())}" /></label>
+        <label class="field"><span>Role <span class="muted">(optional)</span></span><input type="text" name="role" maxlength="120" placeholder="e.g., Head of Engineering" /></label>
+        <label class="field"><span>Target ID <span class="muted">(optional, e.g. H-001 or MCDA-001)</span></span><input type="text" name="target_id" maxlength="64" /></label>
+        <label class="field"><span>Evidence / Claim IDs <span class="muted">(optional, comma-separated)</span></span><input type="text" name="claim_ids" maxlength="200" placeholder="e.g., C-001, C-004" /></label>
+        <label class="field"><span>Rationale</span><textarea name="rationale" rows="3" maxlength="3000"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Record objection</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#dissentForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Recording…", async () => {
+        try {
+          const res = await apiPost("/api/governance/dissent/add", {
+            space_id: spaceId(), researcher: me(),
+            summary: fd.get("summary"), author: fd.get("author"), role: fd.get("role"),
+            target_id: fd.get("target_id"), claim_ids: fd.get("claim_ids"), rationale: fd.get("rationale"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Recorded ${res.dissent.id} with SHA-256 fingerprint.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openResolveDissentDialog(d) {
+    openModal(`Resolve ${d.id}`, `
+      <form id="resolveDissentForm" class="form-stack">
+        <p class="muted">${esc(d.author)}: ${esc(d.summary)}</p>
+        <label class="field"><span>Resolution</span>
+          <select name="action">
+            <option value="addressed">Addressed (mitigated)</option>
+            <option value="overridden">Overridden (requires written reason)</option>
+          </select>
+        </label>
+        <label class="field"><span>Reason / override justification</span><textarea name="override_reason" rows="3" maxlength="3000" placeholder="Required when overriding a documented objection"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save resolution</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#resolveDissentForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/governance/dissent/resolve", {
+            space_id: spaceId(), researcher: me(), id: d.id,
+            action: fd.get("action"), override_reason: fd.get("override_reason"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Updated ${d.id}. Original objection hash remains intact.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openDebtDialog(existing = null) {
+    if (state.isSnapshot) return;
+    const defDue = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    openModal(existing ? `Edit ${existing.id}` : "Track open decision", `
+      <form id="debtForm" class="form-stack">
+        <label class="field"><span>Open decision question</span><input type="text" name="question" required maxlength="300" value="${esc(existing ? existing.question : "")}" placeholder="e.g., Approve 2027 supplier switch?" /></label>
+        <label class="field"><span>Owner</span><input type="text" name="owner" required maxlength="120" value="${esc(existing ? existing.owner : me())}" /></label>
+        <label class="field"><span>Due date</span><input type="date" name="due_date" required value="${esc(existing ? existing.due_date : defDue)}" /></label>
+        <label class="field"><span>Estimated weekly delay cost (EUR)</span><input type="number" name="weekly_delay_cost" min="0" step="any" value="${existing ? existing.weekly_delay_cost : 0}" /></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#debtForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/governance/debt/save", {
+            space_id: spaceId(), researcher: me(), id: existing ? existing.id : "",
+            question: fd.get("question"), owner: fd.get("owner"), due_date: fd.get("due_date"),
+            weekly_delay_cost: Number(fd.get("weekly_delay_cost") || 0),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Tracking ${res.debt.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openDeferDialog(d) {
+    openModal(`Defer ${d.id}`, `
+      <form id="deferForm" class="form-stack">
+        <p class="muted">${esc(d.question)} (currently due ${esc(d.due_date)})</p>
+        <label class="field"><span>New due date</span><input type="date" name="new_due_date" required value="${esc(d.due_date)}" /></label>
+        <label class="field"><span>Reason for deferring</span><textarea name="reason" rows="3" required maxlength="3000" placeholder="Required — stored permanently in the deferral log"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Record deferral</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#deferForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/governance/debt/defer", {
+            space_id: spaceId(), researcher: me(), id: d.id,
+            new_due_date: fd.get("new_due_date"), reason: fd.get("reason"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Deferred ${d.id} with recorded reason.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function downloadBoardDossier() {
+    if (state.isSnapshot) { showToast("Board dossiers are generated locally on your computer.", "info"); return; }
+    window.location.href = `/api/governance/dossier?space=${encodeURIComponent(spaceId())}`;
+    showToast("Downloading Board Decision Dossier (HTML + SHA-256). Check classification before sharing.", "info");
   }
 
   // ------------------------------------------------------------------ CT-B105 CBA / KNR

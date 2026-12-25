@@ -733,6 +733,11 @@ def record_decision(
     open_risks: str = "",
     next_steps: str = "",
     revisit_if: str = "",
+    conflict_of_interest_declared: bool = False,
+    conflict_of_interest_note: str = "",
+    linked_mcda_id: str = "",
+    linked_cba_id: str = "",
+    linked_debt_id: str = "",
 ) -> Dict[str, Any]:
     q = _clean(question, 500)
     d = _clean(decision, 2000)
@@ -744,6 +749,23 @@ def record_decision(
         for h in sorted(vault.hypotheses.values(), key=lambda x: x.id)
     }
     levels = [vault.hypotheses[h].tlp for h in ids] or [TLPLevel.GREEN]
+    decided_at = _now()
+    coi_declared = bool(conflict_of_interest_declared)
+    coi_note = _clean(conflict_of_interest_note, 1000)
+    canonical = json.dumps(
+        {
+            "question": q,
+            "decision": d,
+            "rests_on": ids,
+            "status_snapshot": snapshot,
+            "conflict_of_interest_declared": coi_declared,
+            "conflict_of_interest_note": coi_note,
+            "decided_at": decided_at,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
     return _create(space_dir, "decision", {
         "question": q,
         "decision": d,
@@ -752,10 +774,16 @@ def record_decision(
         "open_risks": _clean(open_risks),
         "next_steps": _clean(next_steps),
         "revisit_if": _clean(revisit_if, 1000),
+        "conflict_of_interest_declared": coi_declared,
+        "conflict_of_interest_note": coi_note,
+        "linked_mcda_id": _clean(linked_mcda_id, 64),
+        "linked_cba_id": _clean(linked_cba_id, 64),
+        "linked_debt_id": _clean(linked_debt_id, 64),
         "status_snapshot": snapshot,
+        "snapshot_sha256": hashlib.sha256(canonical).hexdigest(),
         "tlp": strictest_tlp(levels).value,
         "decided_by": researcher or "researcher",
-        "decided_at": _now(),
+        "decided_at": decided_at,
     }, f"Decision: {d}\n")
 
 
