@@ -112,7 +112,16 @@ from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
-from .decision_models import cba_store, game_theory, game_theory_store, governance, mcda_store, social_choice, social_choice_store
+from .decision_models import (
+    cba_store,
+    game_theory,
+    game_theory_store,
+    governance,
+    mcda_store,
+    social_choice,
+    social_choice_store,
+    triage_playbooks,
+)
 from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
 from . import places
 from .place_http import PlaceFailed, list_models
@@ -499,6 +508,20 @@ def _assemble_workspace_payload(
         space_id=space_id,
         for_export=is_export or exclude_tlp_red,
     )
+    triage_list = triage_playbooks.load_triages(space_dir, for_export=is_export or exclude_tlp_red)
+    playbook_cfg = triage_playbooks.load_playbook_config(space_dir, for_export=is_export or exclude_tlp_red)
+    playbook_data = triage_playbooks.evaluate_decision_playbook(
+        vault,
+        lens=str(active_space.get("lens") or "research"),
+        triage_list=triage_list,
+        playbook_config=playbook_cfg,
+        mcda_list=mcda_list,
+        cba_list=cba_list,
+        game_theory_list=game_theory_list,
+        voting_list=voting_list,
+        calibration_data=calibration_data,
+        governance_data=governance_data,
+    )
     return {
         "vault_root": "" if is_export else str(vault_dir),
         "is_example_project": not is_export and is_example_project(vault_dir),
@@ -561,6 +584,9 @@ def _assemble_workspace_payload(
         "calibration": calibration_data,
         # CT-B106/CT-B107: BJR linter, dissenting opinions, Decision Debt, EU AI Act Art. 50 provenance.
         "governance": governance_data,
+        # CT-B116/CT-B118: Tier-1 triage (1-Way/2-Way Door, KO, WRAP) & hybrid Decision Playbooks.
+        "triage": triage_list,
+        "playbook": playbook_data,
         "project_templates": PROJECT_TEMPLATES,
         "project_status": get_project_status_payload(vault_dir),
     }
@@ -1765,6 +1791,54 @@ def make_handler(vault_dir: Path):
             except ValueError as exc:
                 self._send_json(400, {"code": "bad_input", "error": str(exc)})
 
+        def _handle_triage_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B116 Tier-1 decision triage endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/triage/save":
+                    saved = triage_playbooks.save_triage(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"triage": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/triage/delete":
+                    tid = str(body.get("id") or body.get("triage_id") or "")
+                    triage_playbooks.delete_triage(space_dir, tid)
+                    self._send_json(
+                        200,
+                        {"deleted": tid, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except triage_playbooks.TriageInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
+        def _handle_playbook_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B118 configurable Decision Playbook endpoint."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/playbook/save":
+                    saved = triage_playbooks.save_playbook_config(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"playbook_config": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except triage_playbooks.PlaybookInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
         def _handle_governance_post(self, path: str, body: Dict[str, Any]) -> None:
             """Handle CT-B106/CT-B107 governance endpoints (Decision Debt & Dissenting Opinions)."""
             space_id = str(body.get("space_id") or "default")
@@ -2205,6 +2279,14 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/calibration/"):
                 self._handle_calibration_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/triage/"):
+                self._handle_triage_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/playbook/"):
+                self._handle_playbook_post(parsed.path, body)
                 return
 
             if parsed.path.startswith("/api/governance/"):

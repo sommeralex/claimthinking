@@ -24,10 +24,10 @@ Every rational method is grouped by decision complexity so researchers and busin
 
 | Method | Best For | Claimthinking Status | Claimthinking Module / ID | Peacethinking Mapping |
 | :--- | :--- | :--- | :--- | :--- |
-| **1-Way vs. 2-Way Door (Reversibility Triage)** | Avoiding over-analysis on reversible choices; gating irreversible ones into Tiers 2–3 | `planned` | `CT-B116` | — (new rational triage) |
+| **1-Way vs. 2-Way Door (Reversibility Triage)** | Avoiding over-analysis on reversible choices; gating irreversible ones into Tiers 2–3 | **built** (`CT-B116`) | `decision_models/triage_playbooks.py` (`evaluate_door_triage`) | — (new rational triage) |
 | **Optimal Stopping (37% / Exact Harmonic Rule)** | Sequential search (hiring, vendor RFPs, apartments, literature screening) without endless searching | **built** (`CT-B108`) | `decision_models/game_theory.py` (`compute_optimal_stopping`) | `optimal-stopping` (registry entry; Claimthinking provides exact calculator) |
-| **Satisficing & KO Criteria (Simon)** | Eliminating non-compliant options quickly before weighted scoring | `planned` | `CT-B116` | — (companion to `mcda`) |
-| **10-10-10 / WRAP Quick Frame** | Everyday personal & team choices (time horizons + widening options) | `planned` | `CT-B116` | — |
+| **Satisficing & KO Criteria (Simon)** | Eliminating non-compliant options quickly before weighted scoring | **built** (`CT-B116`) | `decision_models/triage_playbooks.py` (`evaluate_ko_criteria`) | — (companion to `mcda`) |
+| **10-10-10 / WRAP Quick Frame** | Everyday personal & team choices (time horizons + widening options) | **built** (`CT-B116`) | `decision_models/triage_playbooks.py` (`evaluate_wrap_10_10_10`) | — |
 | **Pre-Mortem ("Assume it failed")** | Stress-testing a plan before committing | `catalog_spec` | `method_catalog/methods/pre-mortem.json` | `pre-mortem` |
 | **Steelman** | Articulating the strongest form of the opposing view | `catalog_spec` | `method_catalog/methods/steelman.json` | `steelman` |
 
@@ -66,7 +66,7 @@ Psychological profiling, attachment/emotional analysis, Gottman interaction metr
 
 ---
 
-## 3. Hybrid Optimal Method Recommendation Architecture (`CT-B118`)
+## 3. Hybrid Optimal Method Recommendation Architecture (`CT-B118` — **built**)
 
 Purely automatic ML/score-based method pickers fail silently in practice (for example, Peacethinking's audit found fixed `0.75` thresholds prevented 41 methods from ever firing). Purely manual checklists miss emerging risks. Claimthinking therefore uses a **two-layer hybrid model**:
 

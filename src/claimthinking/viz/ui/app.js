@@ -240,6 +240,9 @@
     irv: ["Instant runoff voting (IRV)", "Ranked-choice voting that eliminates the lowest first-choice option round by round.", "Claimthinking runs IRV alongside Condorcet pairwise checks to flag when the elimination order changes the winner."],
     "brier-score": ["Brier score", "Measures forecast accuracy from 0 (perfect) to 1 (worst) by averaging squared probability errors.", "Decomposes into Reliability (calibration error, lower is better), Resolution (discrimination, higher is better), and Uncertainty (base rate)."],
     calibration: ["Forecast calibration", "Tracks whether events predicted at 80% actually happen about 80% of the time.", "Logs open predictions and resolved outcomes with Brier score, Expected Calibration Error (ECE), and Platt scaling synced with Peacethinking."],
+    "decision-playbook": ["Decision playbook", "Combines pinned mandatory workflow gates with automatic fact-based method suggestions.", "Inspired by Peacethinking's workflow editor: templates pin minimum compliance gates (e.g., KO -> MCDA lock -> quote proof -> BJR), while 9 transparent rules suggest extra tools whenever concrete risk signals appear."],
+    "two-way-door": ["1-Way vs. 2-Way Door", "Distinguishes reversible low-stakes decisions from costly irreversible commitments.", "2-Way Doors should be decided quickly with light framing (10-10-10 / WRAP); 1-Way Doors trigger full MCDA, CBA, veto checks, and governance dossiers."],
+    "ko-criteria": ["KO criteria (Satisficing)", "Mandatory pass/fail requirements that eliminate unsuitable options before weighted scoring.", "Keeps procurement and vendor shortlists clean by removing non-compliant options early instead of letting low price offset a broken legal requirement."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -4740,6 +4743,7 @@
     renderDecideGovernance();
     renderDecideGameTheory();
     renderDecideVoteCal();
+    renderDecidePlaybook();
   }
 
   // ------------------------------------------------------------------ CT-B104 MCDA
@@ -5178,6 +5182,8 @@
     if ($("gameNewBtn")) $("gameNewBtn").addEventListener("click", () => openGameEditorDialog());
     if ($("voteNewBtn")) $("voteNewBtn").addEventListener("click", () => openVoteEditorDialog());
     if ($("calNewBtn")) $("calNewBtn").addEventListener("click", () => openForecastDialog());
+    if ($("triageNewBtn")) $("triageNewBtn").addEventListener("click", () => openTriageDialog());
+    if ($("playbookEditBtn")) $("playbookEditBtn").addEventListener("click", () => openPlaybookDialog());
   }
 
   // ------------------------------------------------------------------ CT-B106 / CT-B107 Governance
@@ -5886,6 +5892,246 @@ Member 3 | Option C > Option B > Option A</textarea>
           closeModal();
           renderDecideView();
           showToast(`Resolved ${f.id}. Brier score updated.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ CT-B116 & CT-B118 Triage & Hybrid Playbooks
+  function triageList() {
+    return (state.workspace && Array.isArray(state.workspace.triage)) ? state.workspace.triage : [];
+  }
+  function playbookData() {
+    return (state.workspace && state.workspace.playbook) || { preset_id: "research", pinned_gates: [], pinned_done: 0, pinned_total: 0, triggered_recommendations: [], presets: [], catalog: [] };
+  }
+  function renderDecidePlaybook() {
+    const body = $("decidePlaybookBody");
+    const badge = $("playbookStatusBadge");
+    if (!body || !badge) return;
+    ["triageNewBtn", "playbookEditBtn"].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.toggle("hidden", Boolean(state.isSnapshot));
+    });
+    const pb = playbookData();
+    const triages = triageList();
+    const gates = pb.pinned_gates || [];
+    const triggers = pb.triggered_recommendations || [];
+    const allDone = pb.pinned_total > 0 && pb.pinned_done === pb.pinned_total;
+    badge.className = allDone ? "badge badge-success" : (pb.pinned_total ? "badge badge-warn" : "badge badge-muted");
+    badge.textContent = `${pb.pinned_done || 0}/${pb.pinned_total || 0} gates`;
+
+    const gatesHtml = gates.length ? gates.map((g) => `<div class="gov-item">
+      <div class="gov-item-head">
+        <div><strong>${esc(g.name)}</strong> <span class="badge badge-muted">Tier ${g.tier}</span></div>
+        <div><span class="badge ${g.status === "done" ? "badge-success" : "badge-warn"}">${g.status === "done" ? "Done" : "Pending"}</span> <span class="muted">${esc(g.detail || "")}</span></div>
+      </div>
+    </div>`).join("") : `<p class="muted">No gates pinned yet.</p>`;
+
+    const trigHtml = triggers.length ? triggers.map((tr) => `<div class="decide-alert">
+      <strong>${esc(tr.method_name)}</strong> (<code>${esc(tr.code)}</code> · Tier ${tr.tier})${tr.already_pinned ? ` <span class="badge badge-muted">pinned</span>` : ""}<br/>
+      ${esc(tr.reason)}
+    </div>`).join("") : `<p class="muted">No extra risk triggers fired.</p>`;
+
+    const triHtml = triages.length ? triages.map((t) => {
+      const ev = t.evaluation || {};
+      let sum = ev.summary || ev.guidance || "";
+      if (t.kind === "door_triage" && ev.tier_label) sum = `${ev.tier_label} — ${ev.guidance || ""}`;
+      const delBtn = state.isSnapshot ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-tri-del="${esc(t.id)}">Delete</button>`;
+      return `<div class="gov-item">
+        <div class="gov-item-head">
+          <div><strong>${esc(t.id)}</strong> · ${esc(t.title)} <span class="badge badge-muted">${esc(t.kind)}</span> <span class="badge badge-muted">${esc(t.tlp || "TLP:RED")}</span></div>
+          ${delBtn}
+        </div>
+        <div class="muted">${esc(sum)}</div>
+      </div>`;
+    }).join("") : `<p class="muted">No triage or KO checks saved yet.</p>`;
+
+    body.innerHTML = `
+      <p class="muted" style="margin:0;">Playbook: <strong>${esc(pb.preset_id || "research")}</strong> · ${pb.pinned_done || 0}/${pb.pinned_total || 0} pinned gates done · ${triggers.length} fact trigger${triggers.length === 1 ? "" : "s"} active.</p>
+      <details class="learn-more">
+        <summary>Pinned workflow gates (${pb.pinned_done || 0}/${pb.pinned_total || 0})</summary>
+        <div class="gov-list">${gatesHtml}</div>
+      </details>
+      <details class="learn-more">
+        <summary>Fact-triggered recommendations (${triggers.length})</summary>
+        <div class="gov-list">${trigHtml}</div>
+      </details>
+      <details class="learn-more">
+        <summary>Saved <span class="term" data-term="two-way-door">triage</span>, <span class="term" data-term="ko-criteria">KO</span> &amp; WRAP checks (${triages.length})</summary>
+        <div class="gov-list">${triHtml}</div>
+      </details>
+    `;
+    body.querySelectorAll("[data-tri-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.triDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/triage/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+  }
+  function openTriageDialog() {
+    if (state.isSnapshot) return;
+    openModal("Quick triage, KO rules & WRAP", `
+      <form id="triageForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" placeholder="e.g., Vendor shortlist or reversible pilot" /></label>
+        <label class="field"><span>Check type</span>
+          <select name="kind" id="triageKindSel">
+            <option value="door_triage">1-Way vs. 2-Way Door (reversibility &amp; stakes)</option>
+            <option value="ko_satisficing">KO criteria filter (pass/fail elimination)</option>
+            <option value="wrap_10_10_10">10-10-10 / WRAP framing check</option>
+          </select>
+        </label>
+        <div id="triageDoorFields">
+          <label class="field"><span>Reversibility</span>
+            <select name="reversibility">
+              <option value="two_way">2-Way Door (reversible)</option>
+              <option value="one_way">1-Way Door (hard to reverse)</option>
+            </select>
+          </label>
+          <label class="field"><span>Stakes</span>
+            <select name="stakes">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label class="field"><span>Notes <span class="muted">(optional)</span></span><textarea name="door_notes" rows="2"></textarea></label>
+        </div>
+        <div id="triageKoFields" class="hidden">
+          <label class="field"><span>KO rules (comma-separated)</span><input type="text" name="ko_rules" value="GDPR compliant, Local AI ready" /></label>
+          <label class="field"><span>Options &amp; pass/fail (one per line: Name | yes, no)</span>
+            <textarea name="ko_rows" rows="3">Option A | yes, yes
+Option B | yes, no
+Option C | no, no</textarea>
+          </label>
+        </div>
+        <div id="triageWrapFields" class="hidden">
+          <label class="field"><span>Number of genuine options considered</span><input type="number" name="options_count" min="0" max="50" value="3" /></label>
+          <label class="field"><span>In 10 minutes</span><input type="text" name="ten_minutes" placeholder="Short-term reaction or friction" /></label>
+          <label class="field"><span>In 10 months</span><input type="text" name="ten_months" placeholder="Operational consequence" /></label>
+          <label class="field"><span>In 10 years</span><input type="text" name="ten_years" placeholder="Long-term impact" /></label>
+          <label class="field"><span>Reality test <span class="muted">(optional)</span></span><input type="text" name="reality_test" placeholder="e.g., Small 2-week pilot" /></label>
+          <label class="field"><span>Tripwire <span class="muted">(optional: when to stop/revisit)</span></span><input type="text" name="tripwire" placeholder="e.g., Abort if error rate > 2%" /></label>
+        </div>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-tp-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save triage</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#triageForm");
+    const kindSel = form.querySelector("#triageKindSel");
+    const sync = () => {
+      form.querySelector("#triageDoorFields").classList.toggle("hidden", kindSel.value !== "door_triage");
+      form.querySelector("#triageKoFields").classList.toggle("hidden", kindSel.value !== "ko_satisficing");
+      form.querySelector("#triageWrapFields").classList.toggle("hidden", kindSel.value !== "wrap_10_10_10");
+    };
+    kindSel.addEventListener("change", sync);
+    sync();
+    form.querySelector("[data-tp-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const kind = String(fd.get("kind"));
+      let params = {};
+      if (kind === "door_triage") {
+        params = { reversibility: fd.get("reversibility"), stakes: fd.get("stakes"), notes: fd.get("door_notes") };
+      } else if (kind === "ko_satisficing") {
+        const koRules = String(fd.get("ko_rules") || "").split(",").map((s) => s.trim()).filter(Boolean).map((label, i) => ({ id: `r${i + 1}`, label, type: "boolean" }));
+        const options = [];
+        const evaluations = {};
+        String(fd.get("ko_rows") || "").split("\n").map((l) => l.trim()).filter(Boolean).forEach((line, i) => {
+          const [name, valsRaw] = line.split("|").map((p) => p.trim());
+          const oid = `opt_${i + 1}`;
+          options.push({ id: oid, name: name || oid });
+          const vals = String(valsRaw || "").split(",").map((v) => v.trim());
+          evaluations[oid] = {};
+          koRules.forEach((r, j) => { evaluations[oid][r.id] = vals[j] || "no"; });
+        });
+        params = { options, ko_rules: koRules, evaluations };
+      } else {
+        params = {
+          options_count: Number(fd.get("options_count") || 0),
+          ten_minutes: fd.get("ten_minutes"),
+          ten_months: fd.get("ten_months"),
+          ten_years: fd.get("ten_years"),
+          reality_test: fd.get("reality_test"),
+          tripwire: fd.get("tripwire"),
+        };
+      }
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/triage/save", {
+            space_id: spaceId(), researcher: me(), title: fd.get("title"), kind, tlp: fd.get("tlp"), params,
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.triage.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openPlaybookDialog() {
+    if (state.isSnapshot) return;
+    const pb = playbookData();
+    const presets = pb.presets || [];
+    const catalog = pb.catalog || [];
+    const currentSet = new Set((pb.pinned_gates || []).map((g) => g.method_id));
+    openModal("Pin decision playbook gates", `
+      <form id="playbookForm" class="form-stack">
+        <label class="field"><span>Preset template</span>
+          <select name="preset_id" id="playbookPresetSel">
+            ${presets.map((p) => `<option value="${esc(p.id)}" ${p.id === pb.preset_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+            <option value="custom" ${pb.preset_id === "custom" ? "selected" : ""}>Custom</option>
+          </select>
+        </label>
+        <div class="field"><span>Pinned mandatory gates</span>
+          <div id="playbookGatesBox">
+            ${catalog.map((m) => `<label class="checkbox-inline"><input type="checkbox" name="gate" value="${esc(m.id)}" ${currentSet.has(m.id) ? "checked" : ""} /> <span>${esc(m.name)} (Tier ${m.tier})</span></label>`).join("")}
+          </div>
+        </div>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-tp-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save playbook</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#playbookForm");
+    const presetSel = form.querySelector("#playbookPresetSel");
+    presetSel.addEventListener("change", () => {
+      const pr = presets.find((p) => p.id === presetSel.value);
+      if (!pr) return;
+      const set = new Set(pr.pinned_gates || []);
+      form.querySelectorAll('input[name="gate"]').forEach((cb) => { cb.checked = set.has(cb.value); });
+    });
+    form.querySelector("[data-tp-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const pinnedGates = Array.from(form.querySelectorAll('input[name="gate"]:checked')).map((cb) => cb.value);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/playbook/save", {
+            space_id: spaceId(), researcher: me(),
+            preset_id: fd.get("preset_id"), pinned_gates: pinnedGates, tlp: fd.get("tlp"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved playbook (${pinnedGates.length} pinned gates).`, "success");
         } catch (err) { showToast(err.message, "error"); }
       });
     });
