@@ -112,7 +112,7 @@ from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
-from .decision_models import mcda_store
+from .decision_models import cba_store, mcda_store
 from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
 from . import places
 from .place_http import PlaceFailed, list_models
@@ -478,6 +478,13 @@ def _assemble_workspace_payload(
     # Exports (include_copilot_sessions=False) leave this machine: never embed local filesystem
     # paths, which usually contain the researcher's user name.
     is_export = not include_copilot_sessions
+    mcda_list = mcda_store.load_mcda_matrices(space_dir, for_export=is_export or exclude_tlp_red)
+    cba_list = cba_store.load_cba_analyses(
+        space_dir,
+        vault=vault,
+        mcda_matrices=mcda_list,
+        for_export=is_export or exclude_tlp_red,
+    )
     return {
         "vault_root": "" if is_export else str(vault_dir),
         "is_example_project": not is_export and is_example_project(vault_dir),
@@ -530,7 +537,9 @@ def _assemble_workspace_payload(
         # challenges of shared hypotheses; reviewer names, comments and decisions stay local.
         "reviews": review_loop.load_reviews(space_dir, vault, for_export=is_export or exclude_tlp_red),
         # CT-B104: weighted comparisons (MCDA) with criteria lock and sensitivity; kept local on export.
-        "mcda": mcda_store.load_mcda_matrices(space_dir, for_export=is_export or exclude_tlp_red),
+        "mcda": mcda_list,
+        # CT-B105: evidence-linked Cost-Benefit Analyses (monetary separate from MCDA); kept local on export.
+        "cba": cba_list,
         "project_status": get_project_status_payload(vault_dir),
     }
 
@@ -1548,6 +1557,32 @@ def make_handler(vault_dir: Path):
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
 
+        def _handle_cba_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B105 evidence-linked Cost-Benefit Analysis endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/cba/save":
+                    mcda_list = mcda_store.load_mcda_matrices(space_dir, for_export=False)
+                    saved = cba_store.save_cba_analysis(
+                        space_dir, body, researcher=user, vault=vault, mcda_matrices=mcda_list
+                    )
+                    self._send_json(200, {"cba": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/cba/delete":
+                    cba_id = str(body.get("id") or body.get("cba_id") or "")
+                    cba_store.delete_cba_analysis(space_dir, cba_id)
+                    self._send_json(200, {"deleted": cba_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except cba_store.CBAInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+
         def _handle_post(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
@@ -1922,6 +1957,10 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/mcda/"):
                 self._handle_mcda_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/cba/"):
+                self._handle_cba_post(parsed.path, body)
                 return
 
             if parsed.path == "/api/synthesis/propose":

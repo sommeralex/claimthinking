@@ -3388,6 +3388,18 @@ body:has(#view-case.active) .ask-ai-fab { display: none; }
 @media (max-width: 640px) {
   .mcda-slider-row, .mcda-opt-row, .mcda-crit-row { grid-template-columns: 1fr; }
 }
+#view-decide { padding-bottom: var(--space-7); }
+.cba-tornado-list { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+.cba-tornado-row { display: grid; grid-template-columns: minmax(140px, 1.3fr) minmax(120px, 2fr) auto; gap: var(--space-3); align-items: center; font-size: var(--fs-2); }
+.cba-bar-track { height: 12px; background: var(--bg-sunken); border-radius: var(--r-control); overflow: hidden; border: 1px solid var(--border); }
+.cba-bar-fill { height: 100%; background: var(--accent); border-radius: var(--r-control); }
+.cba-mc-grid { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); font-size: var(--fs-2); }
+.cba-mc-stat { padding: var(--space-2) var(--space-3); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--r-control); }
+.cba-item-row { display: grid; grid-template-columns: minmax(130px, 1.3fr) 90px 90px 80px 80px 80px minmax(110px, 1fr) auto; gap: var(--space-1); align-items: center; }
+.cba-item-row input, .cba-item-row select { min-width: 0; }
+@media (max-width: 820px) {
+  .cba-tornado-row, .cba-item-row { grid-template-columns: 1fr 1fr; }
+}
 
 /* CT-B54: the line that says where the data goes. Colours of this line mean the processing place only. */
 .data-path-bar {

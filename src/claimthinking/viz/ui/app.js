@@ -218,6 +218,12 @@
     pareto: ["Pareto frontier", "The options where no other option is better on every criterion at the same time.", "If option A beats option B on every criterion (or ties on some and beats on at least one), B is dominated and sits off the Pareto frontier. Picking among frontier options always involves an explicit trade-off."],
     sensitivity: ["Tipping-point sensitivity", "How much a single criterion weight must change before another option takes rank 1.", "If a small change (under 20%) flips the winner, the ranking is marked critical/fragile. Large changes (over 50%) mean the recommendation is stable."],
     "criteria-lock": ["Criteria lock", "Freezes criteria and weights with a timestamp and SHA-256 fingerprint before scoring.", "Prevents quiet post-hoc weight adjustments to force a preferred outcome. Once locked, any change to names, weights or directions requires a written reason that stays visible in the weight-change history."],
+    cba: ["Cost-benefit analysis (CBA)", "Evaluates monetary costs and benefits separately from non-monetary criteria, with source checks on every figure.", "Kosten-Nutzen-Rechnung (KNR). Every line item carries low / base / high bounds and a source status (verified quote, attributed estimate, or unverified). Non-monetary criteria stay in MCDA instead of being forced into fake currency values."],
+    npv: ["Net present value (NPV)", "Total discounted benefits minus total discounted costs over the chosen time horizon.", "A positive NPV means benefits outweigh costs after accounting for time value of money (discount rate). The range worst–best pairs high costs with low benefits against low costs with high benefits."],
+    irr: ["Internal rate of return (IRR)", "The annual discount rate at which NPV becomes zero.", "Shows the project's effective annual return rate. Undefined when all cashflows share the same sign or never cross zero in the tested range."],
+    tco: ["Total cost of ownership (TCO)", "All one-time and recurring costs over the horizon, discounted to present value.", "Includes upfront investment, operating expenses, maintenance, and exit costs — not just the purchase price."],
+    tornado: ["Tornado sensitivity", "Ranks which single cost or benefit item swings NPV the most between its low and high bound.", "Bars are sorted largest swing first so decision-makers see immediately which three assumptions need the strongest evidence."],
+    montecarlo: ["Monte-Carlo simulation", "Runs thousands of deterministic-seed scenarios across every item's low / base / high triangle bounds.", "Reports P10 (downside), P50 (median), P90 (upside), and the share of runs with positive NPV. Always reproducible because the seed is stored."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -4578,6 +4584,11 @@
     });
     (state.workspace.claims || []).filter((c) => !c.verified && c.status !== "rejected" && ((c.supports || []).length || (c.contradicts || []).length))
       .forEach((c) => out.push({ hid: (c.supports || [])[0] || (c.contradicts || [])[0], text: `quote ${c.id} is not verified word for word` }));
+    cbaList().forEach((c) => {
+      ((c.analysis && c.analysis.findings) || [])
+        .filter((f) => f.code === "CBA-UNVERIFIED-CLAIM-REF" || f.code === "CBA-MAJORITY-UNSOURCED")
+        .forEach((f) => out.push({ hid: c.id, text: f.message }));
+    });
     return out;
   }
   function changedSince(d) {
@@ -4615,6 +4626,7 @@
       </div>`;
     }).join("") : `<p class="muted">No decision recorded yet.</p>`;
     renderDecideMcda();
+    renderDecideCba();
   }
 
   // ------------------------------------------------------------------ CT-B104 MCDA
@@ -4652,7 +4664,7 @@
       badge.className = "badge badge-muted";
       badge.textContent = "None yet";
       if (selWrap) { selWrap.classList.add("hidden"); selWrap.innerHTML = ""; }
-      body.innerHTML = `<p class="muted">Compare options across monetary and non-monetary criteria, freeze weights before scoring with a <span class="term" data-term="criteria-lock">criteria lock</span>, and inspect <span class="term" data-term="sensitivity">tipping-point sensitivity</span>.</p>`;
+      body.innerHTML = `<p class="muted">Weigh options with a <span class="term" data-term="criteria-lock">criteria lock</span> and <span class="term" data-term="sensitivity">sensitivity</span>.</p>`;
       return;
     }
     const m = activeMcda();
@@ -5009,6 +5021,20 @@
         L.push("");
       });
     }
+    const cbas = cbaList();
+    if (cbas.length) {
+      L.push("## Cost-benefit analysis (CBA)", "");
+      cbas.forEach((c) => {
+        const an = c.analysis || {};
+        L.push(`### ${c.id} · ${c.title} (${an.currency}, ${an.horizon_years} yrs, discount ${(Number(an.discount_rate || 0) * 100).toFixed(1)}%)`, "");
+        (an.options || []).forEach((o) => {
+          const s = o.scenarios || {};
+          L.push(`- **${o.label}**: TCO ${s.base.pv_cost} · Base NPV ${s.base.npv} (worst–best ${s.worst.npv} to ${s.best.npv}) · P(NPV>0) ${o.monte_carlo.prob_positive_npv}% · Verified quotes ${o.evidence.verified_share_pct}%`);
+        });
+        (an.findings || []).forEach((f) => L.push(`  - [${f.severity}] ${f.code}: ${f.message}`));
+        L.push("");
+      });
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([L.join("\n")], { type: "text/markdown" }));
     a.download = `decision-brief-${spaceId()}.md`;
@@ -5028,6 +5054,322 @@
     $("decideRecordBtn").addEventListener("click", openDecisionDialog);
     $("decideDownloadBtn").addEventListener("click", downloadDecisionBrief);
     if ($("mcdaNewBtn")) $("mcdaNewBtn").addEventListener("click", () => openMcdaEditorDialog(null));
+    if ($("cbaNewBtn")) $("cbaNewBtn").addEventListener("click", () => openCbaEditorDialog(null));
+  }
+
+  // ------------------------------------------------------------------ CT-B105 CBA / KNR
+  let activeCbaId = "";
+
+  function cbaList() {
+    return (state.workspace && Array.isArray(state.workspace.cba)) ? state.workspace.cba : [];
+  }
+  function activeCba() {
+    const list = cbaList();
+    if (!list.length) return null;
+    const found = list.find((c) => c.id === activeCbaId);
+    if (found) return found;
+    activeCbaId = list[0].id;
+    return list[0];
+  }
+  function fmtMoney(val, currency) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "–";
+    return `${Number(val).toLocaleString("en-US", { maximumFractionDigits: 0 })} ${currency || "EUR"}`;
+  }
+  function renderDecideCba() {
+    const body = $("decideCbaBody");
+    const selWrap = $("decideCbaSelector");
+    const badge = $("cbaStatusBadge");
+    const newBtn = $("cbaNewBtn");
+    if (!body || !badge) return;
+    if (state.isSnapshot) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "Local only";
+      if (newBtn) newBtn.classList.add("hidden");
+      if (selWrap) selWrap.classList.add("hidden");
+      body.innerHTML = `<p class="muted">Cost-benefit analyses are kept only in the app on your own computer.</p>`;
+      return;
+    }
+    if (newBtn) newBtn.classList.remove("hidden");
+    const list = cbaList();
+    if (!list.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      if (selWrap) { selWrap.classList.add("hidden"); selWrap.innerHTML = ""; }
+      body.innerHTML = `<p class="muted">Monetary <span class="term" data-term="npv">NPV</span>, <span class="term" data-term="tco">TCO</span> and <span class="term" data-term="irr">IRR</span> with source checks.</p>`;
+      return;
+    }
+    const c = activeCba();
+    const an = c.analysis || {};
+    const cur = an.currency || c.currency || "EUR";
+    const opts = an.options || [];
+    const findings = an.findings || [];
+    const errCount = findings.filter((f) => f.severity === "error").length;
+    const warnCount = findings.filter((f) => f.severity === "warning").length;
+    badge.className = errCount ? "badge badge-danger" : (warnCount ? "badge badge-warn" : "badge badge-success");
+    badge.textContent = errCount
+      ? `${errCount} source error${errCount === 1 ? "" : "s"}`
+      : (warnCount ? `${warnCount} warning${warnCount === 1 ? "" : "s"}` : `${cur} · ${an.horizon_years}y`);
+
+    if (list.length > 1 && selWrap) {
+      selWrap.classList.remove("hidden");
+      selWrap.innerHTML = `<label class="toolbar-field"><span class="muted">Analysis:</span><select id="cbaSelect">${list.map((x) => `<option value="${esc(x.id)}"${x.id === c.id ? " selected" : ""}>${esc(x.id)} · ${esc(x.title)}</option>`).join("")}</select></label>`;
+      selWrap.querySelector("#cbaSelect").addEventListener("change", (ev) => { activeCbaId = ev.target.value; renderDecideCba(); });
+    } else if (selWrap) {
+      selWrap.classList.add("hidden");
+      selWrap.innerHTML = "";
+    }
+
+    const alerts = findings.filter((f) => f.severity === "error" || f.severity === "warning");
+    const evLabel = {
+      verified_quote: ["badge-success", "Verified quote"],
+      claim_linked_unchecked: ["badge-info", "Claim linked"],
+      attributed_estimate: ["badge-muted", "Attributed estimate"],
+      unverified: ["badge-warn", "Unverified"],
+      broken_claim_ref: ["badge-danger", "Broken quote ref"],
+    };
+    const topOpt = opts.find((o) => o.id === an.winner_option_id) || opts[0];
+    const maxSwing = topOpt && topOpt.tornado && topOpt.tornado.length ? topOpt.tornado[0].swing : 0;
+    const nonMonRows = an.monetary_vs_non_monetary || [];
+
+    body.innerHTML = `
+      <div class="mcda-meta-row">
+        <div>
+          <strong>${esc(c.title)}</strong>${c.question ? ` <span class="muted">— ${esc(c.question)}</span>` : ""}
+          <div class="muted">${an.horizon_years} yrs · discount ${(Number(an.discount_rate || 0) * 100).toFixed(1)}% · seed ${esc(String(c.mc_seed ?? 42))} ${c.tlp === "TLP:RED" ? `<span class="badge badge-muted">Private</span>` : ""}</div>
+        </div>
+        <div class="mcda-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="cbaEditBtn">Edit figures &amp; sources…</button>
+        </div>
+      </div>
+      ${alerts.length ? `<div class="decide-alert">${alerts.map((f) => `<div><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`).join("")}</div>` : ""}
+      <div class="table-scroll">
+        <table class="decide-table">
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th><span class="term" data-term="tco">TCO (PV)</span></th>
+              <th><span class="term" data-term="npv">Base NPV</span></th>
+              <th>Worst – Best NPV</th>
+              <th><span class="term" data-term="irr">IRR</span></th>
+              <th>Payback</th>
+              <th>P(NPV &gt; 0)</th>
+              <th>Verified quotes</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${opts.map((o) => {
+              const s = o.scenarios || {};
+              const base = s.base || {};
+              const worst = s.worst || {};
+              const best = s.best || {};
+              const mc = o.monte_carlo || {};
+              const vShare = (o.evidence && o.evidence.verified_share_pct) ?? 0;
+              const vCls = vShare >= 50 ? "badge-success" : "badge-warn";
+              return `<tr>
+                <td>${o.hypothesis_id ? `<button type="button" class="chip-link" data-hyp-card="${esc(o.hypothesis_id)}">${esc(o.hypothesis_id)}</button> ` : ""}<strong>${esc(o.label)}</strong></td>
+                <td>${fmtMoney(base.pv_cost, cur)}</td>
+                <td><strong>${fmtMoney(base.npv, cur)}</strong></td>
+                <td>${fmtMoney(worst.npv, cur)} – ${fmtMoney(best.npv, cur)}</td>
+                <td>${base.irr !== null && base.irr !== undefined ? `${(base.irr * 100).toFixed(1)}%` : "–"}</td>
+                <td>${base.payback_years !== null && base.payback_years !== undefined ? `${base.payback_years} y` : "–"}</td>
+                <td>${mc.prob_positive_npv !== undefined ? `${mc.prob_positive_npv}%` : "–"}</td>
+                <td><span class="badge ${vCls}">${vShare}%</span></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+      ${topOpt ? `<details class="learn-more">
+        <summary><span class="term" data-term="tornado">Tornado sensitivity</span> &amp; <span class="term" data-term="montecarlo">Monte-Carlo</span> (${esc(topOpt.label)})</summary>
+        <div class="cba-mc-grid">
+          <div class="cba-mc-stat"><strong>P10:</strong> ${fmtMoney(topOpt.monte_carlo.p10_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>P50 (median):</strong> ${fmtMoney(topOpt.monte_carlo.p50_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>P90:</strong> ${fmtMoney(topOpt.monte_carlo.p90_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>Mean:</strong> ${fmtMoney(topOpt.monte_carlo.mean_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>Runs:</strong> ${topOpt.monte_carlo.iterations} (seed ${topOpt.monte_carlo.seed})</div>
+        </div>
+        ${(topOpt.tornado || []).length ? `<div class="cba-tornado-list">${topOpt.tornado.slice(0, 6).map((t) => {
+          const pct = maxSwing > 0 ? Math.max(4, Math.round((t.swing / maxSwing) * 100)) : 4;
+          return `<div class="cba-tornado-row">
+            <div><strong>${esc(t.label)}</strong> <span class="muted">(${esc(t.direction)})</span></div>
+            <div class="cba-bar-track"><div class="cba-bar-fill" style="width:${pct}%"></div></div>
+            <div>± ${fmtMoney(t.swing / 2, cur)}</div>
+          </div>`;
+        }).join("")}</div>` : `<p class="muted">Set low &lt; high on at least one item to see sensitivity swings.</p>`}
+      </details>` : ""}
+      <details class="learn-more">
+        <summary>Line items &amp; source status</summary>
+        ${opts.map((o) => `<div style="margin-top:8px;"><strong>${esc(o.label)}</strong>
+          <div class="table-scroll"><table class="decide-table">
+            <thead><tr><th>Item</th><th>Type</th><th>Years</th><th>Low / Base / High</th><th>Source status</th></tr></thead>
+            <tbody>${(o.items || []).map((it) => {
+              const [cls, txt] = evLabel[it.evidence_status] || ["badge-muted", it.evidence_status];
+              const yrs = it.recurrence === "one_time" ? `Y${it.start_year}` : `Y${it.start_year}–Y${it.end_year}`;
+              const refText = (it.claim_ids || []).length ? ` (${it.claim_ids.map(esc).join(", ")})` : (it.source_author ? ` (${esc(it.source_author)})` : "");
+              return `<tr><td>${esc(it.label)}</td><td>${esc(it.direction)}</td><td>${yrs}</td><td>${fmtMoney(it.low, cur)} / <strong>${fmtMoney(it.base, cur)}</strong> / ${fmtMoney(it.high, cur)}</td><td><span class="badge ${cls}">${esc(txt)}</span>${refText}</td></tr>`;
+            }).join("")}</tbody>
+          </table></div></div>`).join("")}
+      </details>
+      ${((c.non_monetary && (c.non_monetary.linked_mcda_id || c.non_monetary.notes)) || nonMonRows.some((r) => r.mcda_score !== null)) ? `<details class="learn-more">
+        <summary>Monetary vs. non-monetary comparison${an.linked_mcda_title ? ` (${esc(an.linked_mcda_title)})` : ""}</summary>
+        ${c.non_monetary && c.non_monetary.notes ? `<p class="muted">${esc(c.non_monetary.notes)}</p>` : ""}
+        <div class="table-scroll"><table class="decide-table">
+          <thead><tr><th>Option</th><th>Base NPV</th><th>MCDA score</th><th>Pareto</th></tr></thead>
+          <tbody>${nonMonRows.map((r) => `<tr><td><strong>${esc(r.label)}</strong></td><td>${fmtMoney(r.base_npv, cur)}</td><td>${r.mcda_score !== null ? `${Number(r.mcda_score).toFixed(1)} / 100` : "–"}</td><td>${r.pareto_optimal === true ? `<span class="badge badge-success">Optimal</span>` : (r.pareto_optimal === false ? `<span class="badge badge-muted">Dominated</span>` : "–")}</td></tr>`).join("")}</tbody>
+        </table></div>
+      </details>` : ""}
+    `;
+    const editBtn = body.querySelector("#cbaEditBtn");
+    if (editBtn) editBtn.addEventListener("click", () => openCbaEditorDialog(c));
+  }
+
+  function openCbaEditorDialog(existing = null) {
+    if (state.isSnapshot) {
+      showToast("Cost-benefit analyses run only in the app on your own computer.", "info");
+      return;
+    }
+    const mcdaOpts = mcdaList();
+    const options = existing
+      ? (existing.options || []).map((o) => ({ ...o, items: (o.items || []).map((it) => ({ ...it })) }))
+      : [{
+        id: "opt-a",
+        label: "Option A",
+        hypothesis_id: "",
+        items: [
+          { id: "capex", label: "Setup cost", direction: "cost", recurrence: "one_time", start_year: 0, end_year: 0, low: 50000, base: 60000, high: 80000, claim_ids: [], source_author: "", source_note: "" },
+          { id: "saving", label: "Annual benefit", direction: "benefit", recurrence: "annual", start_year: 1, end_year: 5, low: 20000, base: 30000, high: 40000, claim_ids: [], source_author: "", source_note: "" },
+        ],
+      }];
+    const linkedMcda = (existing && existing.non_monetary && existing.non_monetary.linked_mcda_id) || "";
+    const nonMonNotes = (existing && existing.non_monetary && existing.non_monetary.notes) || "";
+
+    openModal(existing ? `Edit ${existing.id}` : "New cost-benefit analysis", `
+      <form id="cbaForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" value="${esc(existing ? existing.title : "")}" placeholder="e.g., Automation investment 2027" /></label>
+        <label class="field"><span>Question <span class="muted">(optional)</span></span><input type="text" name="question" maxlength="500" value="${esc(existing ? existing.question : "")}" placeholder="e.g., Does the investment pay back within 5 years?" /></label>
+        <div class="mcda-row-inline" style="grid-template-columns:1fr 1fr 1fr 1fr;">
+          <label class="field"><span>Currency</span><input type="text" name="currency" maxlength="8" value="${esc((existing && existing.currency) || "EUR")}" /></label>
+          <label class="field"><span>Horizon (yrs)</span><input type="number" name="horizon_years" min="1" max="30" value="${(existing && existing.horizon_years) || 5}" /></label>
+          <label class="field"><span>Discount rate</span><input type="number" name="discount_rate" step="0.01" min="0" max="1" value="${(existing && existing.discount_rate) ?? 0.08}" /></label>
+          <label class="field"><span>Privacy level</span>
+            <select name="tlp">${["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"].map((lvl) => `<option value="${lvl}"${((existing && existing.tlp) || "TLP:RED") === lvl ? " selected" : ""}>${lvl}</option>`).join("")}</select>
+          </label>
+        </div>
+        <div class="field">
+          <span>Options &amp; monetary items <span class="muted">(low / base / high, comma-separated claim IDs or source)</span></span>
+          <div id="cbaOptionsWrap" class="mcda-editor-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="cbaAddOptBtn">+ Add option</button>
+        </div>
+        <label class="field"><span>Linked MCDA (non-monetary criteria)</span>
+          <select name="linked_mcda_id">
+            <option value="">None</option>
+            ${mcdaOpts.map((m) => `<option value="${esc(m.id)}"${linkedMcda === m.id ? " selected" : ""}>${esc(m.id)} · ${esc(m.title)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="field"><span>Non-monetary notes <span class="muted">(optional)</span></span><textarea name="non_monetary_notes" rows="2" maxlength="2000" placeholder="e.g., Strategic resilience, compliance, staff retention">${esc(nonMonNotes)}</textarea></label>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-cba-cancel>Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save changes" : "Create analysis"}</button>
+        </div>
+      </form>`, true, "");
+
+    const form = $("modalBody").querySelector("#cbaForm");
+    const optWrap = form.querySelector("#cbaOptionsWrap");
+    function renderOpts() {
+      optWrap.innerHTML = options.map((o, oi) => `<div class="card">
+        <div class="mcda-row-inline mcda-opt-row">
+          <input type="text" data-co-id="${oi}" value="${esc(o.id)}" placeholder="Option ID" aria-label="Option ${oi + 1} ID" />
+          <input type="text" data-co-label="${oi}" value="${esc(o.label)}" placeholder="Option name" aria-label="Option ${oi + 1} name" />
+          <button type="button" class="btn btn-ghost btn-sm" data-co-del="${oi}">Remove</button>
+        </div>
+        <div class="mcda-editor-grid" style="margin-top:8px;">
+          ${(o.items || []).map((it, ii) => `<div class="cba-item-row">
+            <input type="text" data-ci-label="${oi}:${ii}" value="${esc(it.label)}" placeholder="Label" aria-label="Item label" />
+            <select data-ci-dir="${oi}:${ii}" aria-label="Direction"><option value="cost"${it.direction === "cost" ? " selected" : ""}>Cost</option><option value="benefit"${it.direction === "benefit" ? " selected" : ""}>Benefit</option></select>
+            <select data-ci-rec="${oi}:${ii}" aria-label="Recurrence"><option value="one_time"${it.recurrence === "one_time" ? " selected" : ""}>One-time</option><option value="annual"${it.recurrence === "annual" ? " selected" : ""}>Annual</option></select>
+            <input type="number" step="any" min="0" data-ci-low="${oi}:${ii}" value="${it.low}" placeholder="Low" aria-label="Low value" />
+            <input type="number" step="any" min="0" data-ci-base="${oi}:${ii}" value="${it.base}" placeholder="Base" aria-label="Base value" />
+            <input type="number" step="any" min="0" data-ci-high="${oi}:${ii}" value="${it.high}" placeholder="High" aria-label="High value" />
+            <input type="text" data-ci-src="${oi}:${ii}" value="${esc((it.claim_ids || []).length ? it.claim_ids.join(", ") : (it.source_author || ""))}" placeholder="C-001 or source" aria-label="Claim ID or source" />
+            <button type="button" class="btn btn-ghost btn-sm" data-ci-del="${oi}:${ii}" aria-label="Remove item">✕</button>
+          </div>`).join("")}
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-ci-add="${oi}" style="margin-top:6px;">+ Add item</button>
+      </div>`).join("");
+
+      const parseKey = (el, attr) => el.getAttribute(attr).split(":").map(Number);
+      optWrap.querySelectorAll("[data-co-id]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.coId)].id = el.value.trim(); }));
+      optWrap.querySelectorAll("[data-co-label]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.coLabel)].label = el.value.trim(); }));
+      optWrap.querySelectorAll("[data-co-del]").forEach((el) => el.addEventListener("click", () => { if (options.length > 1) { options.splice(Number(el.dataset.coDel), 1); renderOpts(); } }));
+      optWrap.querySelectorAll("[data-ci-add]").forEach((el) => el.addEventListener("click", () => {
+        const oi = Number(el.dataset.ciAdd);
+        options[oi].items.push({ id: `item-${options[oi].items.length + 1}`, label: "New item", direction: "cost", recurrence: "annual", start_year: 1, end_year: Number(form.horizon_years.value || 5), low: 0, base: 0, high: 0, claim_ids: [], source_author: "", source_note: "" });
+        renderOpts();
+      }));
+      optWrap.querySelectorAll("[data-ci-del]").forEach((el) => el.addEventListener("click", () => {
+        const [oi, ii] = parseKey(el, "data-ci-del");
+        if (options[oi].items.length > 1) { options[oi].items.splice(ii, 1); renderOpts(); }
+      }));
+      optWrap.querySelectorAll("[data-ci-label]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-label"); options[oi].items[ii].label = el.value.trim(); }));
+      optWrap.querySelectorAll("[data-ci-dir]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-dir"); options[oi].items[ii].direction = el.value; }));
+      optWrap.querySelectorAll("[data-ci-rec]").forEach((el) => el.addEventListener("change", () => {
+        const [oi, ii] = parseKey(el, "data-ci-rec");
+        options[oi].items[ii].recurrence = el.value;
+        options[oi].items[ii].start_year = el.value === "one_time" ? 0 : 1;
+        options[oi].items[ii].end_year = el.value === "one_time" ? 0 : Number(form.horizon_years.value || 5);
+      }));
+      optWrap.querySelectorAll("[data-ci-low]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-low"); options[oi].items[ii].low = Number(el.value || 0); }));
+      optWrap.querySelectorAll("[data-ci-base]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-base"); options[oi].items[ii].base = Number(el.value || 0); }));
+      optWrap.querySelectorAll("[data-ci-high]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-high"); options[oi].items[ii].high = Number(el.value || 0); }));
+      optWrap.querySelectorAll("[data-ci-src]").forEach((el) => el.addEventListener("change", () => {
+        const [oi, ii] = parseKey(el, "data-ci-src");
+        const val = el.value.trim();
+        if (/^C-\d+/i.test(val)) {
+          options[oi].items[ii].claim_ids = val.split(",").map((s) => s.trim()).filter(Boolean);
+          options[oi].items[ii].source_author = "";
+        } else {
+          options[oi].items[ii].claim_ids = [];
+          options[oi].items[ii].source_author = val;
+        }
+      }));
+    }
+    renderOpts();
+    form.querySelector("#cbaAddOptBtn").addEventListener("click", () => {
+      options.push({
+        id: `opt-${options.length + 1}`,
+        label: `Option ${options.length + 1}`,
+        hypothesis_id: "",
+        items: [{ id: "cost-1", label: "Setup cost", direction: "cost", recurrence: "one_time", start_year: 0, end_year: 0, low: 0, base: 0, high: 0, claim_ids: [], source_author: "", source_note: "" }],
+      });
+      renderOpts();
+    });
+    form.querySelector("[data-cba-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/cba/save", {
+            space_id: spaceId(),
+            researcher: me(),
+            id: existing ? existing.id : "",
+            title: fd.get("title"),
+            question: fd.get("question"),
+            currency: fd.get("currency"),
+            horizon_years: Number(fd.get("horizon_years") || 5),
+            discount_rate: Number(fd.get("discount_rate") ?? 0.08),
+            tlp: fd.get("tlp"),
+            options,
+            non_monetary: { linked_mcda_id: fd.get("linked_mcda_id") || "", notes: fd.get("non_monetary_notes") || "" },
+          });
+          state.workspace = res.workspace;
+          activeCbaId = res.cba.id;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.cba.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
   }
 
   function openHypothesisCard(hid, versionIdx = null) {

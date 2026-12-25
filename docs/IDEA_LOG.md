@@ -1608,3 +1608,18 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Privacy & MCP isolation:** Stored under `<space>/reviews/mcda/MCDA-001.md`; missing/invalid TLP defaults to `TLP:RED`, static exports return `[]`, and restricted MCP views never read `reviews/`.
   - **Screenshot note:** On the static demo `audit-decide.png`, the bottom-right floating `Ask AI demo` pill overlaps the `Local only` badge of the new MCDA card header (same class of floating-button overlap as `CT-B51`). Left as a tracked gap rather than expanding scope outside `CT-B104`.
 - **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/{__init__.py,mcda.py,mcda_store.py}`, `tests/fixtures/mcda_shared_v1.json`, `tests/test_mcda.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`.
+
+---
+
+## 2026-12-25 — Evidence-linked Cost-Benefit Analysis (CBA / KNR) with Tornado & Monte-Carlo (CT-B105)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `cba`, `knr`, `npv`, `irr`, `tco`, `tornado`, `monte-carlo`, `evidence`, `decision-intelligence`
+- **User Prompt / Core Idea:** Continue Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md) with `CT-B105`.
+- **Synthesis / Architectural Implication:**
+  - **Strict separation of money vs. non-monetary value:** Monetary cashflows (TCO, NPV, BCR, IRR, payback, `[low, base, high]` bounds) stay in `cba.py`; non-monetary criteria stay in MCDA (`mcda.py`). When linked, both sit side-by-side in a 2D Pareto table without inventing fake euro values for compliance or resilience.
+  - **Real quote check caught a model-field nuance:** `claim.verification` is a `QuoteVerificationResult` object (`.status == VerificationStatus.VERIFIED`), not the enum itself. Caught immediately by testing against `examples/exoplanet_vault`.
+  - **Reproducible uncertainty:** Triangular Monte-Carlo stores its `mc_seed` so boards and auditors get identical P10/P50/P90/prob-positive figures on every reload.
+  - **Word-budget discipline:** Adding two cards to `6 Decide` pushed above-the-fold words to 167 (> 150) on `check_ui-home`. Tightening both empty-state prompts restored `20 of 20` passing browser parts.
+- **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/{cba.py,cba_store.py,__init__.py}`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`, `tests/test_cba.py`.
