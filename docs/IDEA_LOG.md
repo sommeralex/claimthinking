@@ -1400,6 +1400,22 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Word for word means whole words and whole numbers (CT-B121)
+
+- **Date:** 2026-12-25
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `quote-verification`, `false-positive`, `evidence`
+- **User Prompt / Core Idea:** Go on with the next step after CT-B120: the older check of claims accepted parts of numbers and words, and verified claims count as evidence in the Hypothesis Matrix.
+- **Synthesis & Architectural Implications:**
+  - **One rule in one place:** claims and AI answers use the same `quote_match.py`. Two implementations had already drifted apart after a few hours.
+  - **The sign belongs to the number:** "5 K" is not verified where the page says "−5 K", nor "0.05" where it says "<0.05" without a space. A quote has to include the sign.
+  - **Claims stay stricter than AI answers:** a claim is a recorded quote, so its case and punctuation must agree; in running text a changed first letter is normal.
+  - **Found while sharing the code:** the check of the same day (CT-B120) took "dip—caused" for one word and rejected the true quote "caused by dust". Dashes between parts of a sentence are now kept apart from hyphens.
+  - **Checked before and after:** all 21 claims of the example projects keep their result (20 verified, C-007 is wrong on purpose). Projects of researchers were not looked at.
+- **Status / Linked Files:** `verified` + [`quote_match.py`](../src/claimthinking/quote_match.py), [`verifier.py`](../src/claimthinking/verifier.py), [`reply_quotes.py`](../src/claimthinking/reply_quotes.py), [`test_quote_match.py`](../tests/test_quote_match.py), CT-B121.
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
