@@ -451,6 +451,42 @@ await shot("interaction-comparison-scrolled");
 await evaluate(`(() => { const sc = document.getElementById("homeComparisonTable").parentElement; sc.style.maxWidth = ""; sc.scrollLeft = 0; sc.dispatchEvent(new Event("scroll")); })()`);
 }
 
+
+// CT-B119: Home for business decisions, the Decide tabs, and German wording that leaves quotes alone.
+if (part("home") && ownsServer) {
+  where = "interaction/business-home";
+  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`localStorage.setItem("ct_space", "austria-bjr-erp")`);
+  await send("Page.navigate", { url: `${BASE}?business=1#home` });
+  await sleep(3000);
+  const visible = (sel) => `(() => { const e = document.querySelector('${sel}'); return !!e && e.checkVisibility(); })()`;
+  await expect("a business project opens the business Home", `document.getElementById("view-home").dataset.audience === "business" && ${visible('#homeHeroDecision')} && !${visible('#homeHeroGraphic')}`);
+  await shot("home-business");
+  await evaluate(`document.querySelector('[data-audience-choice="research"]').click()`);
+  await sleep(300);
+  await expect("the reader can switch to the research Home", `${visible('#homeHeroGraphic')} && !${visible('#homeHeroDecision')}`);
+  await evaluate(`document.querySelector('[data-audience-choice="business"]').click()`);
+  await sleep(300);
+  await evaluate(`document.querySelector('.scrolly-step[data-step-idx="2"] [data-jump-view]').click()`);
+  await sleep(700);
+  await expect("the costs chapter opens the comparison tab", `location.hash === "#decide" && ${visible('#decideCbaCard')} && !${visible('#decideGovCard')}`);
+  await expect("a business project says option, not hypothesis", `/Where the options stand/.test(document.getElementById("decide-overview").textContent)`);
+  await evaluate(`document.querySelector('[data-lang-choice="de"]').click(); document.getElementById("topbarMenu").open = true`);
+  await sleep(800);
+  await expect("German reaches the decision cards", `/Kosten und Nutzen/.test(document.getElementById("decideCbaCard").textContent)`);
+  await expect("the open menu is not cut off", `(() => { const r = document.querySelector(".topbar-menu-popover").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()`);
+  await overflowCheck();
+  await shot("decide-business-de");
+  // A quote that happens to equal a menu word stays as it is.
+  await evaluate(`(() => { const q = document.createElement("blockquote"); q.id = "wordingProbe"; q.textContent = "Settings"; document.body.append(q); const s = document.createElement("span"); s.id = "wordingProbe2"; s.textContent = "Settings"; document.body.append(s); })()`);
+  await sleep(200);
+  await expect("quotes are never reworded", `document.getElementById("wordingProbe").textContent === "Settings" && document.getElementById("wordingProbe2").textContent === "Einstellungen"`);
+  await evaluate(`document.getElementById("wordingProbe").remove(); document.getElementById("wordingProbe2").remove(); document.getElementById("topbarMenu").open = false; document.querySelector('[data-lang-choice="en"]').click()`);
+  await sleep(600);
+  await expect("switching back to English restores the texts", `/Cost-benefit analysis/.test(document.getElementById("decideCbaCard").textContent) && document.querySelector('.nav-tab[data-view="settings"]').textContent.trim() === "Settings"`);
+  await evaluate(`localStorage.removeItem("ct_space"); localStorage.removeItem("ct_audience")`);
+}
+
 if (part("map")) {
 where = "interaction/consequence";
 await evaluate(`location.hash = "#ach"`);

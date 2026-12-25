@@ -9,17 +9,14 @@
 
 | Dimension | Claimthinking | Peacethinking |
 | :--- | :--- | :--- |
-| Role in the Ecosystem | Rational, evidence-checked core (entry point) | Full superset including human & conflict resolution |
-| Primary Focus | Scientific research, complex business & personal decisions | Interpersonal/organizational conflicts, mediation & negotiation |
-| Method Scope | Epistemic proof, MCDA, CBA/KNR, game theory, deep uncertainty, stopping rules, governance | All rational/math/game-theory methods plus 84 psychological, emotional & communication models |
-| Psychological Profiling | Intentionally excluded (safe for boards & works councils) | Core capability (emotions, distortions, escalation, manipulation detection) |
-| Fact & Quote Verification | Strict code-verified verbatim quotes, page locators, SI unit checks & SHA-256 hashes | Argument/fallacy analysis & provenance checks; links to Claimthinking for deep PDF proof |
-| Corporate Governance (DACH) | AT/DE BJR readiness checks, tamper-evident dissents, decision debt, EU AI Act Art. 50 block | Not primary focus; receives deadlocked cases for mediated resolution |
-| Game Theory & Fair Division | Nash, Kalai-Smorodinsky, BATNA/ZOPA, PD/Stag/Chicken, Shapley, Adjusted Winner, Knaster + Principal-Agent | Same core math engines (parity via shared JSON fixtures) + facilitated multi-party dialogue |
-| Process Guidance | Deterministic fact-based triggers + planned Decision Playbooks | Interactive Dialog-Workflow Editor (state-machine driven) |
-| Privacy & Offline Mode | Local-first (TLP:RED default, Ollama/MLX, plain Markdown + Git) | Cloud/self-hosted platform; integrates with local privacy boundaries |
-| Typical Starting User | Researchers, CFOs, executives, auditors, public procurement | Mediators, HR/Ombuds offices, conflict managers, negotiation teams |
-| Case Migration | Exports deadlocked cases via `ct-pt-case-v1` (built `CT-B111`) with TLP guard & pseudonymization | Returns negotiated options to Claimthinking for rational verification |
+| Use it when | You need to know what is true and which option is better | People disagree, trust is damaged or talks are stuck |
+| What it does | Checks quotes and figures, compares options and costs, records objections | Helps the people involved to talk, negotiate and agree |
+| Methods | Facts, criteria, costs, interests, votes | The same mathematics, plus psychology, communication and mediation |
+| Looks at emotions and behaviour | No, on purpose: it judges facts, never people | Yes, this is its core |
+| Record for the board | Yes, for Austria and Germany | No, records the agreement |
+| Where your data is | On your computer by default | On the platform, or hosted by you |
+| Who starts here | Researchers, management, finance, audit, procurement | Mediators, HR, ombuds offices, negotiators |
+| Passing a case on | Exports a case as a file, private items left out | Import is planned |
 
 ---
 
@@ -39,6 +36,21 @@
 | Board & Compliance Dossiers | Focused on agreement & mediation records | Built-in AT/DE BJR readiness, dissents, decision debt & EU AI Act Art. 50 provenance |
 | Privacy Model | Platform & guided workflows; respects TLP handoff rules | Offline-first Markdown + Git; `TLP:RED` stays on-device by default |
 | Working Together | Receives escalated deadlocks (`ct-pt-case-v1`) when rational models hit human friction | Verifies facts and stress-tests agreements returned from Peacethinking |
+
+### German Table (Claimthinking Home)
+
+> Shown on Home when the interface is German. Same rows, same column order as the English table above.
+
+| Kriterium | Claimthinking | Peacethinking |
+| :--- | :--- | :--- |
+| Wann verwenden? | Wenn zu klären ist, was stimmt und welche Option besser ist | Wenn Menschen streiten, Vertrauen fehlt oder Gespräche feststecken |
+| Was es tut | Prüft Zitate und Zahlen, vergleicht Optionen und Kosten, hält Einwände fest | Hilft den Beteiligten beim Reden, Verhandeln und Einigen |
+| Methoden | Fakten, Kriterien, Kosten, Interessen, Abstimmungen | Dieselbe Mathematik, dazu Psychologie, Kommunikation und Mediation |
+| Blick auf Gefühle und Verhalten | Nein, mit Absicht: beurteilt Fakten, nie Menschen | Ja, das ist der Kern |
+| Protokoll für das Gremium | Ja, für Österreich und Deutschland | Nein, hält die Einigung fest |
+| Wo die Daten liegen | Standardmäßig auf Ihrem Computer | Auf der Plattform oder selbst betrieben |
+| Wer hier beginnt | Forschung, Geschäftsführung, Finanzen, Revision, Einkauf | Mediation, Personal, Ombudsstellen, Verhandlungsteams |
+| Einen Fall weitergeben | Exportiert den Fall als Datei, Privates bleibt draußen | Import ist geplant |
 
 ### German Copy (for DACH Marketing / Landing Pages)
 
