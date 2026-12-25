@@ -1310,6 +1310,22 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Rational Decision Method Catalog, Peacethinking Superset Boundary, Hybrid Playbooks & Dual Comparison Tables
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B108`, `CT-B116`, `CT-B117`, `CT-B118`, `decision-methods`, `peacethinking`, `comparison`, `game-theory`
+- **User Prompt / Core Idea:** Proceed with Phase 2 (`CT-B108`) and answer three questions: (1) whether Claimthinking's decision-method toolkit is truly complete across simple (e.g., Optimal Stopping) and complex tools, (2) how the catalog maps to Peacethinking and how optimal method recommendations should work (automated vs. configurable workflow pinning like Peacethinking's Dialog-Workflow Editor), and (3) add a competitor comparison table covering Voyager/Mistral/decision tools plus a dedicated Claimthinking vs. Peacethinking table (and prepare the reciprocal comparison for Peacethinking).
+- **Synthesis & Architectural Implications:**
+  - **Superset boundary confirmed:** Peacethinking (`toolkit-registry.ts`, 119 methods across 14 categories) stays the **superset** covering rational + 84 psychological/emotional/conflict methods. Claimthinking intentionally stays strictly **rational, mathematical, game-theoretic, epistemic-proof, and corporate-governance** (no psychological profiling, keeping it safe for corporate boards and works councils).
+  - **Complete 3-tier catalog audit:** Identified genuine gaps beyond MCDA/CBA/BJR and grouped them into Tier 1 (1-Way/2-Way Door, Satisficing/KO, 10-10-10/WRAP, Optimal Stopping), Tier 2 (Decision Trees & `EVPI`/`EVSI`, Deep Uncertainty, Reference-Class Forecasting), and Tier 3 (Game Theory, Principal-Agent, Fair Division, Social Choice, Econometrics/DAG, Real Options, Portfolio Optimization). Shipped Optimal Stopping (exact harmonic `k* = r - 1` / ~37% rule), Deep Uncertainty (Wald Maximin, Savage Minimax Regret, Laplace, Hurwicz), Principal-Agent & Veto Matrix, and all 14 Peacethinking game-theory/fairness/fair-division algorithms with bit-exact parity inside `CT-B108`. Tracked remaining gaps as `CT-B116..CT-B118`.
+  - **Bit-exact JS/Python parity lesson:** JavaScript `fairness.ts:pseudoRandom` retains `* 0x45d9f3b` in IEEE-754 float64 before `>>`/`^` applies `ToInt32`; replicating that exact float64-then-int32 sequence matched Monte Carlo Shapley (`n=6`, 200 samples) bit-for-bit.
+  - **Hybrid method recommendation (`CT-B118`):** Reject purely score-based auto-pickers (Peacethinking's A9 audit showed fixed `0.75` thresholds suppressed 41 methods). Combine Layer 1 deterministic fact-based risk triggers with Layer 2 configurable Decision Playbooks (admin-pinned mandatory gates per template, inspired by Peacethinking's Dialog-Workflow Editor).
+  - **Dual comparison tables + cross-repo restraint:** Added `OpenAI Voyager`, `Mistral Discovery / Vibe`, `Cloverpop / 1000minds`, and `Sherpany / Brainloop` plus a `Rational decisions & board governance` group to `docs/FEATURES.md §7` (live Home table), added a dedicated `Claimthinking vs. Peacethinking` table parsed live from `docs/CLAIMTHINKING_VS_PEACETHINKING.md`, and staged a ready EN/DE reciprocal spec in that same doc without editing sibling repo `peacethinking.ai` before owner approval.
+- **Status / Linked Files:** `verified` (`CT-B108`) / `planned` (`CT-B116..CT-B118`) · [`game_theory.py`](../src/claimthinking/decision_models/game_theory.py), [`game_theory_store.py`](../src/claimthinking/decision_models/game_theory_store.py), [`gametheory_shared_v1.json`](../tests/fixtures/gametheory_shared_v1.json), [`DECISION_METHOD_CATALOG.md`](DECISION_METHOD_CATALOG.md), [`CLAIMTHINKING_VS_PEACETHINKING.md`](CLAIMTHINKING_VS_PEACETHINKING.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

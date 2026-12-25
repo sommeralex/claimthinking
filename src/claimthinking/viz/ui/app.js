@@ -229,6 +229,13 @@
     "decision-debt": ["Decision debt", "Tracks open or deferred decisions with an owner, deadline, and estimated weekly delay cost.", "Prevents uncomfortable decisions from being quietly shelved. Every deferral requires a written reason preserved permanently in the deferral log."],
     "eu-ai-act": ["EU AI Act Art. 50 provenance", "Mandatory transparency metadata distinguishing verified human evidence from AI synthesis.", "In force since 2026-08-02. Every Board Dossier logs the processing place, models used, code-verified quote count, and human oversight statement."],
     lens: ["Domain lens", "Switches the 6 workflow labels between Research, Business, and Personal.", "Your files, deterministic checks, and privacy rules stay identical across all lenses — only the vocabulary adapts to your audience."],
+    "game-theory": ["Game theory", "Mathematical models for strategic decisions where outcomes depend on multiple parties' choices.", "Includes Nash/Kalai-Smorodinsky bargaining, BATNA/ZOPA, Prisoner's Dilemma, Stag Hunt, Chicken, Repeated Games, Shapley, Adjusted Winner, and Knaster. Uses pure deterministic code synced with Peacethinking via shared fixtures."],
+    "principal-agent": ["Principal-agent problem", "When a decision-maker or department has different incentives than the organization as a whole.", "Flags stakeholders whose preferred option differs from the organization's top choice, and highlights veto-holders who could block implementation."],
+    "optimal-stopping": ["Optimal stopping (37% rule)", "Deciding when to stop searching sequential candidates and commit to the next best option.", "Explores the first k* candidates to set a benchmark (exact harmonic rule approaching N/e ≈ 36.8%), then picks the first later candidate that strictly beats that benchmark."],
+    "minimax-regret": ["Minimax regret (Savage)", "Choosing the option with the smallest worst-case missed opportunity when state probabilities are unknown.", "Compares every option against the best outcome in each future state (deep uncertainty), alongside Wald Maximin, Laplace, and Hurwicz."],
+    zopa: ["ZOPA (Zone of Possible Agreement)", "The overlap between every party's acceptable range in a negotiation.", "If no overlap exists, a deal cannot close until at least one party adjusts its expectations or expands the package."],
+    batna: ["BATNA (Best Alternative to Negotiated Agreement)", "Each party's strongest outside option if talks fail.", "A rational party accepts a proposal only when its payoff meets or beats its BATNA."],
+    shapley: ["Shapley value", "Each participant's fair share based on average marginal contribution across all coalitions.", "Exact over all permutations for up to 5 participants and deterministic Monte Carlo above 5, matching Peacethinking bit-for-bit."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -2950,6 +2957,20 @@
       }
     }
 
+    const ptCmp = ps.peacethinking_comparison || { columns: [], rows: [] };
+    if ($("homePeacethinkingTable") && ptCmp.rows && ptCmp.rows.length) {
+      $("homePeacethinkingTable").innerHTML = `
+        <thead><tr><th scope="col">Dimension</th><th scope="col">Claimthinking</th><th scope="col">Peacethinking</th></tr></thead>
+        <tbody>${ptCmp.rows.map((r) => `<tr>
+          <td><strong>${esc(r.dimension)}</strong></td>
+          <td>${esc(r.claimthinking)}</td>
+          <td>${esc(r.peacethinking)}</td>
+        </tr>`).join("")}</tbody>`;
+      if ($("homePeacethinkingNote")) {
+        $("homePeacethinkingNote").textContent = "Read live from docs/CLAIMTHINKING_VS_PEACETHINKING.md. The reciprocal comparison spec for peacethinking.ai lives in the same document.";
+      }
+    }
+
     const sync = ps.home_sync_status || { commits_since_sync: 0, threshold: 20, refresh_due: false, status_label: "Home Synced", refresh_prompt: "" };
     $("homeSyncBadge").textContent = sync.refresh_due ? "Narrative Refresh Due" : "Home Synced";
     $("homeSyncBadge").className = `badge ${sync.refresh_due ? "badge-warn" : "badge-success"}`;
@@ -4713,6 +4734,7 @@
     renderDecideMcda();
     renderDecideCba();
     renderDecideGovernance();
+    renderDecideGameTheory();
   }
 
   // ------------------------------------------------------------------ CT-B104 MCDA
@@ -5147,6 +5169,8 @@
     if ($("govDissentBtn")) $("govDissentBtn").addEventListener("click", () => openDissentDialog());
     if ($("govDebtBtn")) $("govDebtBtn").addEventListener("click", () => openDebtDialog(null));
     if ($("govDossierBtn")) $("govDossierBtn").addEventListener("click", () => downloadBoardDossier());
+    if ($("gameQuickBtn")) $("gameQuickBtn").addEventListener("click", () => openGameQuickDialog());
+    if ($("gameNewBtn")) $("gameNewBtn").addEventListener("click", () => openGameEditorDialog());
   }
 
   // ------------------------------------------------------------------ CT-B106 / CT-B107 Governance
@@ -5362,6 +5386,237 @@
     if (state.isSnapshot) { showToast("Board dossiers are generated locally on your computer.", "info"); return; }
     window.location.href = `/api/governance/dossier?space=${encodeURIComponent(spaceId())}`;
     showToast("Downloading Board Decision Dossier (HTML + SHA-256). Check classification before sharing.", "info");
+  }
+
+  // ------------------------------------------------------------------ CT-B108 Game Theory & Strategic Models
+  function gameAnalyses() {
+    return (state.workspace && Array.isArray(state.workspace.game_theory)) ? state.workspace.game_theory : [];
+  }
+  function renderDecideGameTheory() {
+    const body = $("decideGameBody");
+    const badge = $("gameStatusBadge");
+    if (!body || !badge) return;
+    const hideBtns = (hide) => {
+      ["gameQuickBtn", "gameNewBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    };
+    const items = gameAnalyses();
+    hideBtns(Boolean(state.isSnapshot));
+    if (!items.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      body.innerHTML = `<p class="muted" style="margin:0;">${state.isSnapshot ? "No public strategic checks in this snapshot." : "No strategic checks saved yet."}</p>`;
+      return;
+    }
+    const highRisk = items.filter((g) => g.evaluation && g.evaluation.implementation_risk === "high").length;
+    badge.className = highRisk ? "badge badge-danger" : "badge badge-success";
+    badge.textContent = `${items.length} saved`;
+    body.innerHTML = items.map((g) => {
+      const ev = g.evaluation || {};
+      let summary = "";
+      if (g.kind === "principal_agent" && !ev.error) {
+        const divCount = (ev.divergent_agents || []).length;
+        const vetoCount = (ev.veto_risks || []).length;
+        summary = `Org top choice: <strong>${esc(ev.best_org_option_name || "")}</strong> · Risk: <span class="badge ${ev.implementation_risk === "high" ? "badge-danger" : (ev.implementation_risk === "medium" ? "badge-warn" : "badge-success")}">${esc(ev.implementation_risk || "low")}</span> · ${divCount} divergent, ${vetoCount} veto risk(s).`;
+      } else if (g.kind === "optimal_stopping" && !ev.error) {
+        summary = `Explore first <strong>${ev.explore_count}/${ev.total_candidates}</strong> (${Math.round((ev.explore_ratio || 0) * 100)}%) · Success odds: ${Math.round((ev.success_probability || 0) * 100)}%.`;
+      } else if (g.kind === "deep_uncertainty" && !ev.error) {
+        const w = ev.winners || {};
+        summary = `Wald Maximin: <strong>${esc(w.wald_maximin || "-")}</strong> · Minimax Regret: <strong>${esc(w.savage_minimax_regret || "-")}</strong> · Hurwicz: <strong>${esc(w.hurwicz || "-")}</strong>.`;
+      } else if (ev.error) {
+        summary = `<span class="badge badge-danger">${esc(ev.error)}</span>`;
+      } else {
+        summary = `Model: <code>${esc(g.kind)}</code>`;
+      }
+      const findingsHtml = (ev.findings || []).map((f) =>
+        `<div class="decide-alert"><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`
+      ).join("");
+      const deleteBtn = state.isSnapshot ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-gt-del="${esc(g.id)}">Delete</button>`;
+      return `<details class="learn-more">
+        <summary><strong>${esc(g.id)}</strong> · ${esc(g.title)} <span class="badge badge-muted">${esc(g.tlp || "TLP:RED")}</span></summary>
+        <p>${summary}</p>
+        ${g.notes ? `<p class="muted">${esc(g.notes)}</p>` : ""}
+        ${findingsHtml}
+        ${deleteBtn ? `<div class="form-actions">${deleteBtn}</div>` : ""}
+      </details>`;
+    }).join("");
+    body.querySelectorAll("[data-gt-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.gtDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/gametheory/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+  }
+  function openGameEditorDialog() {
+    if (state.isSnapshot) return;
+    openModal("New principal-agent check", `
+      <form id="gamePaForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" placeholder="e.g., Supplier switch — incentive &amp; veto check" /></label>
+        <label class="field"><span>Option A name</span><input type="text" name="opt_a" required value="Option A" /></label>
+        <label class="field"><span>Option B name</span><input type="text" name="opt_b" required value="Option B" /></label>
+        <label class="field"><span>Stakeholders (one per line: Name | Principal? yes/no | Veto? yes/no | Payoff A | Payoff B | Status quo)</span>
+          <textarea name="rows" rows="4" required>Executive Board | yes | no | 8 | 3 | 0
+Department Lead | no | yes | -1 | 6 | 1
+Controlling | yes | no | 5 | 4 | 0</textarea>
+        </label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <label class="field"><span>Notes <span class="muted">(optional mitigation plan)</span></span><textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gt-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save strategic check</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#gamePaForm");
+    form.querySelector("[data-gt-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const optA = String(fd.get("opt_a") || "Option A").trim();
+      const optB = String(fd.get("opt_b") || "Option B").trim();
+      const stakeholders = [];
+      const payoffs = {};
+      String(fd.get("rows") || "").split("\n").map((l) => l.trim()).filter(Boolean).forEach((line, idx) => {
+        const parts = line.split("|").map((p) => p.trim());
+        const sid = `s${idx + 1}`;
+        stakeholders.push({
+          id: sid,
+          name: parts[0] || `Stakeholder ${idx + 1}`,
+          is_principal: (parts[1] || "").toLowerCase().startsWith("y"),
+          has_veto: (parts[2] || "").toLowerCase().startsWith("y"),
+          status_quo_payoff: Number(parts[5] || 0),
+        });
+        payoffs[sid] = { opt_a: Number(parts[3] || 0), opt_b: Number(parts[4] || 0) };
+      });
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/gametheory/save", {
+            space_id: spaceId(), researcher: me(),
+            title: fd.get("title"), kind: "principal_agent", tlp: fd.get("tlp"), notes: fd.get("notes"),
+            params: { options: [{ id: "opt_a", name: optA }, { id: "opt_b", name: optB }], stakeholders, payoffs },
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.analysis.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openGameQuickDialog() {
+    if (state.isSnapshot) return;
+    openModal("Optimal stopping & deep uncertainty", `
+      <form id="gameQuickForm" class="form-stack">
+        <label class="field"><span>Calculator</span>
+          <select name="kind" id="gameQuickKind">
+            <option value="optimal_stopping">Optimal stopping (37% / exact harmonic rule)</option>
+            <option value="deep_uncertainty">Deep uncertainty (Wald Maximin &amp; Savage Minimax Regret)</option>
+          </select>
+        </label>
+        <div id="gameQuickStopFields">
+          <label class="field"><span>Total candidates (N)</span><input type="number" name="total_candidates" min="1" max="10000" value="12" /></label>
+          <label class="field"><span>Already reviewed</span><input type="number" name="explored_so_far" min="0" max="10000" value="2" /></label>
+          <label class="field"><span>Best score seen so far <span class="muted">(optional)</span></span><input type="number" name="best_observed_score" step="any" placeholder="e.g., 7.5" /></label>
+        </div>
+        <div id="gameQuickUncFields" class="hidden">
+          <label class="field"><span>Future states (comma-separated)</span><input type="text" name="states" value="Boom, Base, Recession" /></label>
+          <label class="field"><span>Options (one per line: Name | state payoffs comma-separated)</span>
+            <textarea name="opt_rows" rows="3">Expand | 100, 40, -30
+Pilot | 55, 35, 5
+Hold | 10, 10, 10</textarea>
+          </label>
+          <label class="field"><span>Hurwicz optimism (0 = pessimistic, 1 = optimistic)</span><input type="number" name="hurwicz_alpha" min="0" max="1" step="0.1" value="0.5" /></label>
+        </div>
+        <div id="gameQuickResult" class="muted"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-gt-cancel>Close</button>
+          <button type="button" class="btn btn-secondary" id="gameQuickSaveBtn">Save to project</button>
+          <button type="submit" class="btn btn-primary">Calculate</button>
+        </div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#gameQuickForm");
+    const kindSel = form.querySelector("#gameQuickKind");
+    const stopBox = form.querySelector("#gameQuickStopFields");
+    const uncBox = form.querySelector("#gameQuickUncFields");
+    const outBox = form.querySelector("#gameQuickResult");
+    kindSel.addEventListener("change", () => {
+      const isStop = kindSel.value === "optimal_stopping";
+      stopBox.classList.toggle("hidden", !isStop);
+      uncBox.classList.toggle("hidden", isStop);
+      outBox.innerHTML = "";
+    });
+    const buildPayload = () => {
+      const fd = new FormData(form);
+      const kind = String(fd.get("kind"));
+      if (kind === "optimal_stopping") {
+        const bestRaw = String(fd.get("best_observed_score") || "").trim();
+        return {
+          kind,
+          title: `Optimal stopping (N=${fd.get("total_candidates")})`,
+          params: {
+            total_candidates: Number(fd.get("total_candidates") || 1),
+            explored_so_far: Number(fd.get("explored_so_far") || 0),
+            best_observed_score: bestRaw === "" ? null : Number(bestRaw),
+          },
+        };
+      }
+      const states = String(fd.get("states") || "").split(",").map((s) => s.trim()).filter(Boolean).map((name, i) => ({ id: `st_${i + 1}`, name }));
+      const options = [];
+      const payoffs = {};
+      String(fd.get("opt_rows") || "").split("\n").map((l) => l.trim()).filter(Boolean).forEach((line, i) => {
+        const [name, valsRaw] = line.split("|").map((p) => p.trim());
+        const oid = name || `opt_${i + 1}`;
+        options.push({ id: oid, name: oid });
+        const vals = String(valsRaw || "").split(",").map((v) => Number(v.trim() || 0));
+        payoffs[oid] = {};
+        states.forEach((st, j) => { payoffs[oid][st.id] = Number.isFinite(vals[j]) ? vals[j] : 0; });
+      });
+      return {
+        kind,
+        title: "Deep uncertainty comparison",
+        params: { options, states, payoffs, hurwicz_alpha: Number(fd.get("hurwicz_alpha") || 0.5) },
+      };
+    };
+    form.querySelector("[data-gt-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const payload = buildPayload();
+      await runBusy(form.querySelector("button[type=submit]"), "Calculating…", async () => {
+        try {
+          const res = await apiPost("/api/gametheory/evaluate", { space_id: spaceId(), kind: payload.kind, params: payload.params });
+          const r = res.evaluation || {};
+          if (payload.kind === "optimal_stopping") {
+            outBox.innerHTML = `<div class="decide-alert"><strong>Explore first ${r.explore_count} of ${r.total_candidates}</strong> (${Math.round((r.explore_ratio || 0) * 100)}%, success odds ${Math.round((r.success_probability || 0) * 100)}%).<br/>${esc(r.recommendation || "")}</div>`;
+          } else {
+            const w = r.winners || {};
+            outBox.innerHTML = `<div class="decide-alert"><strong>Wald Maximin:</strong> ${esc(w.wald_maximin || "-")} · <strong>Savage Minimax Regret:</strong> ${esc(w.savage_minimax_regret || "-")} · <strong>Laplace:</strong> ${esc(w.laplace || "-")} · <strong>Hurwicz:</strong> ${esc(w.hurwicz || "-")}</div>`;
+          }
+        } catch (err) { outBox.textContent = err.message; }
+      });
+    });
+    form.querySelector("#gameQuickSaveBtn").addEventListener("click", async (ev) => {
+      const payload = buildPayload();
+      await runBusy(ev.currentTarget, "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/gametheory/save", { space_id: spaceId(), researcher: me(), tlp: "TLP:RED", ...payload });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.analysis.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
   }
 
   // ------------------------------------------------------------------ CT-B105 CBA / KNR

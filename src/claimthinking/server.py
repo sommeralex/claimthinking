@@ -112,7 +112,7 @@ from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
-from .decision_models import cba_store, governance, mcda_store
+from .decision_models import cba_store, game_theory, game_theory_store, governance, mcda_store
 from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
 from . import places
 from .place_http import PlaceFailed, list_models
@@ -486,6 +486,7 @@ def _assemble_workspace_payload(
         mcda_matrices=mcda_list,
         for_export=is_export or exclude_tlp_red,
     )
+    game_theory_list = game_theory_store.load_game_analyses(space_dir, for_export=is_export or exclude_tlp_red)
     governance_data = governance.load_governance_payload(
         space_dir,
         vault=vault,
@@ -551,6 +552,8 @@ def _assemble_workspace_payload(
         "mcda": mcda_list,
         # CT-B105: evidence-linked Cost-Benefit Analyses (monetary separate from MCDA); kept local on export.
         "cba": cba_list,
+        # CT-B108: game theory, principal-agent, optimal stopping & deep uncertainty (TLP:RED omitted on export).
+        "game_theory": game_theory_list,
         # CT-B106/CT-B107: BJR linter, dissenting opinions, Decision Debt, EU AI Act Art. 50 provenance.
         "governance": governance_data,
         "project_templates": PROJECT_TEMPLATES,
@@ -1643,6 +1646,41 @@ def make_handler(vault_dir: Path):
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
 
+        def _handle_gametheory_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B108 game theory, principal-agent, optimal stopping & deep uncertainty endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/gametheory/evaluate":
+                    kind = str(body.get("kind") or "")
+                    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                    result = game_theory.evaluate_game_model(kind, params)
+                    self._send_json(200, {"kind": kind, "evaluation": result})
+                    return
+                if path == "/api/gametheory/save":
+                    saved = game_theory_store.save_game_analysis(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"analysis": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/gametheory/delete":
+                    analysis_id = str(body.get("id") or body.get("analysis_id") or "")
+                    game_theory_store.delete_game_analysis(space_dir, analysis_id)
+                    self._send_json(
+                        200,
+                        {"deleted": analysis_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except game_theory_store.GameTheoryInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
         def _handle_governance_post(self, path: str, body: Dict[str, Any]) -> None:
             """Handle CT-B106/CT-B107 governance endpoints (Decision Debt & Dissenting Opinions)."""
             space_id = str(body.get("space_id") or "default")
@@ -2071,6 +2109,10 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/cba/"):
                 self._handle_cba_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/gametheory/"):
+                self._handle_gametheory_post(parsed.path, body)
                 return
 
             if parsed.path.startswith("/api/governance/"):
