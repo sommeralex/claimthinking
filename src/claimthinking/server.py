@@ -112,7 +112,7 @@ from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
-from .decision_models import cba_store, game_theory, game_theory_store, governance, mcda_store
+from .decision_models import cba_store, game_theory, game_theory_store, governance, mcda_store, social_choice, social_choice_store
 from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
 from . import places
 from .place_http import PlaceFailed, list_models
@@ -487,6 +487,8 @@ def _assemble_workspace_payload(
         for_export=is_export or exclude_tlp_red,
     )
     game_theory_list = game_theory_store.load_game_analyses(space_dir, for_export=is_export or exclude_tlp_red)
+    voting_list = social_choice_store.load_votes(space_dir, for_export=is_export or exclude_tlp_red)
+    calibration_data = social_choice_store.load_calibration_payload(space_dir, for_export=is_export or exclude_tlp_red)
     governance_data = governance.load_governance_payload(
         space_dir,
         vault=vault,
@@ -554,6 +556,9 @@ def _assemble_workspace_payload(
         "cba": cba_list,
         # CT-B108: game theory, principal-agent, optimal stopping & deep uncertainty (TLP:RED omitted on export).
         "game_theory": game_theory_list,
+        # CT-B109: committee voting (Condorcet, IRV, Approval, Weighted) & Brier-score forecast calibration.
+        "voting": voting_list,
+        "calibration": calibration_data,
         # CT-B106/CT-B107: BJR linter, dissenting opinions, Decision Debt, EU AI Act Art. 50 provenance.
         "governance": governance_data,
         "project_templates": PROJECT_TEMPLATES,
@@ -1681,6 +1686,85 @@ def make_handler(vault_dir: Path):
             except ValueError as exc:
                 self._send_json(400, {"code": "bad_input", "error": str(exc)})
 
+        def _handle_voting_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B109 committee voting endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/voting/evaluate":
+                    method = str(body.get("method") or "ranked")
+                    ballots = body.get("ballots") if isinstance(body.get("ballots"), list) else []
+                    option_ids = [str(o) for o in (body.get("option_ids") or [])]
+                    budget = float(body.get("point_budget", 100))
+                    res = social_choice.evaluate_committee_vote(method, ballots, option_ids, budget)
+                    self._send_json(200, {"evaluation": res})
+                    return
+                if path == "/api/voting/save":
+                    saved = social_choice_store.save_vote(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"vote": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/voting/delete":
+                    vote_id = str(body.get("id") or body.get("vote_id") or "")
+                    social_choice_store.delete_vote(space_dir, vote_id)
+                    self._send_json(
+                        200,
+                        {"deleted": vote_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except social_choice_store.VotingInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
+        def _handle_calibration_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B109 forecast calibration endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/calibration/save":
+                    saved = social_choice_store.save_forecast(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"forecast": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/calibration/resolve":
+                    updated = social_choice_store.resolve_forecast(
+                        space_dir,
+                        str(body.get("id") or body.get("forecast_id") or ""),
+                        bool(body.get("actual_outcome")),
+                        note=str(body.get("note") or ""),
+                        researcher=user,
+                    )
+                    self._send_json(
+                        200,
+                        {"forecast": updated, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/calibration/delete":
+                    fid = str(body.get("id") or body.get("forecast_id") or "")
+                    social_choice_store.delete_forecast(space_dir, fid)
+                    self._send_json(
+                        200,
+                        {"deleted": fid, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except social_choice_store.CalibrationInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
         def _handle_governance_post(self, path: str, body: Dict[str, Any]) -> None:
             """Handle CT-B106/CT-B107 governance endpoints (Decision Debt & Dissenting Opinions)."""
             space_id = str(body.get("space_id") or "default")
@@ -2113,6 +2197,14 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/gametheory/"):
                 self._handle_gametheory_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/voting/"):
+                self._handle_voting_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/calibration/"):
+                self._handle_calibration_post(parsed.path, body)
                 return
 
             if parsed.path.startswith("/api/governance/"):

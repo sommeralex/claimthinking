@@ -236,6 +236,10 @@
     zopa: ["ZOPA (Zone of Possible Agreement)", "The overlap between every party's acceptable range in a negotiation.", "If no overlap exists, a deal cannot close until at least one party adjusts its expectations or expands the package."],
     batna: ["BATNA (Best Alternative to Negotiated Agreement)", "Each party's strongest outside option if talks fail.", "A rational party accepts a proposal only when its payoff meets or beats its BATNA."],
     shapley: ["Shapley value", "Each participant's fair share based on average marginal contribution across all coalitions.", "Exact over all permutations for up to 5 participants and deterministic Monte Carlo above 5, matching Peacethinking bit-for-bit."],
+    condorcet: ["Condorcet winner", "An option that beats every other option in a head-to-head majority vote.", "If preferences form a cycle (A beats B, B beats C, C beats A), no Condorcet winner exists and committee votes can depend on agenda order."],
+    irv: ["Instant runoff voting (IRV)", "Ranked-choice voting that eliminates the lowest first-choice option round by round.", "Claimthinking runs IRV alongside Condorcet pairwise checks to flag when the elimination order changes the winner."],
+    "brier-score": ["Brier score", "Measures forecast accuracy from 0 (perfect) to 1 (worst) by averaging squared probability errors.", "Decomposes into Reliability (calibration error, lower is better), Resolution (discrimination, higher is better), and Uncertainty (base rate)."],
+    calibration: ["Forecast calibration", "Tracks whether events predicted at 80% actually happen about 80% of the time.", "Logs open predictions and resolved outcomes with Brier score, Expected Calibration Error (ECE), and Platt scaling synced with Peacethinking."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -4735,6 +4739,7 @@
     renderDecideCba();
     renderDecideGovernance();
     renderDecideGameTheory();
+    renderDecideVoteCal();
   }
 
   // ------------------------------------------------------------------ CT-B104 MCDA
@@ -5171,6 +5176,8 @@
     if ($("govDossierBtn")) $("govDossierBtn").addEventListener("click", () => downloadBoardDossier());
     if ($("gameQuickBtn")) $("gameQuickBtn").addEventListener("click", () => openGameQuickDialog());
     if ($("gameNewBtn")) $("gameNewBtn").addEventListener("click", () => openGameEditorDialog());
+    if ($("voteNewBtn")) $("voteNewBtn").addEventListener("click", () => openVoteEditorDialog());
+    if ($("calNewBtn")) $("calNewBtn").addEventListener("click", () => openForecastDialog());
   }
 
   // ------------------------------------------------------------------ CT-B106 / CT-B107 Governance
@@ -5614,6 +5621,271 @@ Hold | 10, 10, 10</textarea>
           closeModal();
           renderDecideView();
           showToast(`Saved ${res.analysis.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ CT-B109 Committee Voting & Forecast Calibration
+  function votesList() {
+    return (state.workspace && Array.isArray(state.workspace.voting)) ? state.workspace.voting : [];
+  }
+  function calibrationData() {
+    return (state.workspace && state.workspace.calibration) || { forecasts: [], open_count: 0, resolved_count: 0, brier: null, ece: null, platt: null };
+  }
+  function renderDecideVoteCal() {
+    const body = $("decideVoteCalBody");
+    const badge = $("voteCalStatusBadge");
+    if (!body || !badge) return;
+    const hideBtns = (hide) => {
+      ["voteNewBtn", "calNewBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    };
+    hideBtns(Boolean(state.isSnapshot));
+    const votes = votesList();
+    const cal = calibrationData();
+    const forecasts = cal.forecasts || [];
+    if (!votes.length && !forecasts.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      body.innerHTML = `<p class="muted" style="margin:0;">${state.isSnapshot ? "No public votes or forecasts in this snapshot." : "No committee votes or forecasts recorded yet."}</p>`;
+      return;
+    }
+    const alerts = votes.reduce((n, v) => n + ((v.evaluation && v.evaluation.findings) ? v.evaluation.findings.length : 0), 0);
+    badge.className = alerts ? "badge badge-warn" : "badge badge-success";
+    badge.textContent = `${votes.length} vote${votes.length === 1 ? "" : "s"} · ${forecasts.length} forecast${forecasts.length === 1 ? "" : "s"}`;
+
+    const votesHtml = votes.length ? votes.map((v) => {
+      const ev = v.evaluation || {};
+      const findings = (ev.findings || []).map((f) => `<div class="decide-alert"><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`).join("");
+      const delBtn = state.isSnapshot ? "" : `<div class="form-actions"><button type="button" class="btn btn-ghost btn-sm" data-vote-del="${esc(v.id)}">Delete</button></div>`;
+      const condNote = v.method === "ranked"
+        ? ` · <span class="term" data-term="condorcet">Condorcet</span>: <strong>${esc(ev.condorcet_winner || "cycle / none")}</strong>`
+        : "";
+      return `<div class="gov-item">
+        <div class="gov-item-head">
+          <div><strong>${esc(v.id)}</strong> · ${esc(v.title)} <span class="badge badge-muted">${esc(v.method)}</span> <span class="badge badge-muted">${esc(v.tlp || "TLP:RED")}</span></div>
+          <div>Winner: <strong>${esc(ev.winner || "-")}</strong>${condNote}</div>
+        </div>
+        ${v.notes ? `<div class="muted">${esc(v.notes)}</div>` : ""}
+        ${findings}
+        ${delBtn}
+      </div>`;
+    }).join("") : `<p class="muted">No committee votes recorded yet.</p>`;
+
+    const brier = cal.brier || { brierScore: 0, reliability: 0, resolution: 0, uncertainty: 0 };
+    const ece = cal.ece || { ece: 0, n: 0, interpretation: "well_calibrated" };
+    const calSummary = cal.resolved_count
+      ? `<p class="muted"><span class="term" data-term="brier-score">Brier</span>: <strong>${brier.brierScore}</strong> · ECE: <strong>${ece.ece}</strong> (${esc(ece.interpretation.replace(/_/g, " "))}) · ${cal.resolved_count} resolved, ${cal.open_count} open.</p>`
+      : `<p class="muted">${cal.open_count} open forecast${cal.open_count === 1 ? "" : "s"}; resolve predictions to compute Brier score and ECE.</p>`;
+    const fcHtml = forecasts.length ? forecasts.map((f) => {
+      const pct = Math.round((Number(f.probability) || 0) * 100);
+      const statusBadge = f.status === "resolved"
+        ? `<span class="badge ${f.actual_outcome ? "badge-success" : "badge-danger"}">Outcome: ${f.actual_outcome ? "Yes" : "No"}</span>`
+        : `<span class="badge badge-warn">Open</span>`;
+      const actions = state.isSnapshot ? "" : `
+        ${f.status !== "resolved" ? `<button type="button" class="btn btn-secondary btn-sm" data-cal-resolve="${esc(f.id)}">Resolve…</button>` : ""}
+        <button type="button" class="btn btn-ghost btn-sm" data-cal-del="${esc(f.id)}">Delete</button>`;
+      return `<div class="gov-item">
+        <div class="gov-item-head">
+          <div><strong>${esc(f.id)}</strong> · ${esc(f.statement)} <span class="badge badge-muted">${pct}%</span></div>
+          <div class="mcda-actions">${statusBadge}${actions}</div>
+        </div>
+        ${f.due_date ? `<div class="muted">Due ${esc(f.due_date)}${f.target_id ? ` · ${esc(f.target_id)}` : ""}</div>` : ""}
+        ${f.resolution_note ? `<div class="muted">${esc(f.resolution_note)}</div>` : ""}
+      </div>`;
+    }).join("") : `<p class="muted">No forecasts tracked yet.</p>`;
+
+    body.innerHTML = `
+      <details class="learn-more">
+        <summary>Committee votes (${votes.length}) · <span class="term" data-term="irv">IRV</span>, <span class="term" data-term="condorcet">Condorcet</span>, approval &amp; weighted</summary>
+        <div class="gov-list">${votesHtml}</div>
+      </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="brier-score">Forecast calibration</span> (${forecasts.length})</summary>
+        ${calSummary}
+        <div class="gov-list">${fcHtml}</div>
+      </details>
+    `;
+    body.querySelectorAll("[data-vote-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.voteDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/voting/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+    body.querySelectorAll("[data-cal-resolve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const f = forecasts.find((x) => x.id === btn.dataset.calResolve);
+        if (f) openResolveForecastDialog(f);
+      });
+    });
+    body.querySelectorAll("[data-cal-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.calDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/calibration/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+  }
+  function openVoteEditorDialog() {
+    if (state.isSnapshot) return;
+    openModal("New committee vote", `
+      <form id="voteForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" placeholder="e.g., Board selection for Q1 supplier" /></label>
+        <label class="field"><span>Method</span>
+          <select name="method" id="voteMethodSel">
+            <option value="ranked">Ranked (IRV + Condorcet cycle check)</option>
+            <option value="approval">Approval (pick any acceptable options)</option>
+            <option value="weighted">Weighted (distribute 100 points)</option>
+          </select>
+        </label>
+        <label class="field"><span>Options (comma-separated)</span><input type="text" name="options" required value="Option A, Option B, Option C" /></label>
+        <label class="field"><span id="voteBallotsLabel">Ballots (one per line: Voter | Option A > Option B > Option C)</span>
+          <textarea name="ballots" rows="4" required>Member 1 | Option A > Option B > Option C
+Member 2 | Option B > Option A > Option C
+Member 3 | Option C > Option B > Option A</textarea>
+        </label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-vc-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save vote</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#voteForm");
+    const methodSel = form.querySelector("#voteMethodSel");
+    const labelEl = form.querySelector("#voteBallotsLabel");
+    methodSel.addEventListener("change", () => {
+      if (methodSel.value === "ranked") labelEl.textContent = "Ballots (one per line: Voter | Option A > Option B > Option C)";
+      else if (methodSel.value === "approval") labelEl.textContent = "Ballots (one per line: Voter | Option A, Option B)";
+      else labelEl.textContent = "Ballots (one per line: Voter | Option A=50, Option B=30, Option C=20)";
+    });
+    form.querySelector("[data-vc-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const method = String(fd.get("method"));
+      const optionIds = String(fd.get("options") || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const lines = String(fd.get("ballots") || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const ballots = lines.map((line, i) => {
+        const [voterRaw, specRaw] = line.split("|").map((p) => p.trim());
+        const participantId = voterRaw || `Member ${i + 1}`;
+        const spec = specRaw || "";
+        if (method === "ranked") {
+          return { participantId, rankings: spec.split(">").map((o) => o.trim()).filter(Boolean).map((optionId, idx) => ({ optionId, rank: idx + 1 })) };
+        }
+        if (method === "approval") {
+          return { participantId, approvedOptionIds: spec.split(",").map((o) => o.trim()).filter(Boolean) };
+        }
+        return {
+          participantId,
+          allocations: spec.split(",").map((p) => p.trim()).filter(Boolean).map((pair) => {
+            const [optionId, pts] = pair.split("=").map((x) => x.trim());
+            return { optionId, points: Number(pts || 0) };
+          }),
+        };
+      });
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/voting/save", {
+            space_id: spaceId(), researcher: me(), title: fd.get("title"),
+            method, option_ids: optionIds, point_budget: 100, ballots, tlp: fd.get("tlp"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.vote.id}. Winner: ${res.vote.evaluation.winner || "-"}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openForecastDialog() {
+    if (state.isSnapshot) return;
+    const defDue = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    openModal("Track a forecast", `
+      <form id="calForm" class="form-stack">
+        <label class="field"><span>Testable forecast statement</span><input type="text" name="statement" required maxlength="400" placeholder="e.g., Phase 1 launches on or before June 30" /></label>
+        <label class="field"><span>Estimated probability (%)</span><input type="number" name="probability_pct" min="0" max="100" step="1" required value="70" /></label>
+        <label class="field"><span>Due date</span><input type="date" name="due_date" value="${esc(defDue)}" /></label>
+        <label class="field"><span>Linked record ID <span class="muted">(optional, e.g. D-001 or CBA-001)</span></span><input type="text" name="target_id" maxlength="64" /></label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-vc-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save forecast</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#calForm");
+    form.querySelector("[data-vc-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/calibration/save", {
+            space_id: spaceId(), researcher: me(),
+            statement: fd.get("statement"),
+            probability: Number(fd.get("probability_pct") || 0) / 100,
+            due_date: fd.get("due_date"),
+            target_id: fd.get("target_id"),
+            tlp: fd.get("tlp"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Tracking ${res.forecast.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openResolveForecastDialog(f) {
+    openModal(`Resolve ${f.id}`, `
+      <form id="calResolveForm" class="form-stack">
+        <p class="muted">${esc(f.statement)} (predicted ${Math.round((Number(f.probability) || 0) * 100)}%)</p>
+        <label class="field"><span>Actual outcome</span>
+          <select name="actual_outcome">
+            <option value="true">Yes — occurred</option>
+            <option value="false">No — did not occur</option>
+          </select>
+        </label>
+        <label class="field"><span>Resolution note <span class="muted">(optional)</span></span><textarea name="note" rows="2" maxlength="2000"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-vc-cancel>Cancel</button><button type="submit" class="btn btn-primary">Record outcome</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#calResolveForm");
+    form.querySelector("[data-vc-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/calibration/resolve", {
+            space_id: spaceId(), researcher: me(), id: f.id,
+            actual_outcome: String(fd.get("actual_outcome")) === "true",
+            note: fd.get("note"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Resolved ${f.id}. Brier score updated.`, "success");
         } catch (err) { showToast(err.message, "error"); }
       });
     });

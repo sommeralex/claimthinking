@@ -1326,6 +1326,20 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Reciprocal Peacethinking Comparison Table & CT-B109 Committee Voting / Forecast Calibration
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B109`, `social-choice`, `calibration`, `brier-score`, `peacethinking`, `cross-repo`
+- **User Prompt / Core Idea:** Execute Option A: land the reciprocal *Peacethinking vs. Claimthinking* comparison table in `peacethinking.ai` on an isolated branch, and implement `CT-B109` (Condorcet, IRV, Approval, Weighted committee voting + Brier-score/ECE/Platt forecast calibration) in Claimthinking.
+- **Synthesis & Architectural Implications:**
+  - **Cross-repo reciprocity:** Added `PeacethinkingVsClaimthinkingComparison.tsx` below `NaiveVsResolutionComparison` in `peacethinking.ai` (`feat/claimthinking-comparison-table`, commit `f367388e8`) with 66 matching EN/DE keys in `messages/{en,de}/PlatformDepth.json`, keeping `peacethinking.ai/main` untouched.
+  - **Bit-exact parity:** All 9 vector groups from `peacethinking.ai/app/lib/math/{socialChoice,calibration}.ts` matched bit-for-bit on the first run via `tests/fixtures/social_choice_calibration_shared_v1.json`.
+  - **Governance diagnostics:** Ranked committee votes automatically run both IRV and Condorcet pairwise comparison to flag `VOTE-CONDORCET-CYCLE` (cyclical majority preferences) and `VOTE-METHOD-DIVERGENCE` (elimination order flipping the winner). Forecasts track probability vs. outcome with `TLP:RED` default and Brier/ECE/Platt recalibration.
+- **Status / Linked Files:** `verified` (`CT-B109`) · [`social_choice.py`](../src/claimthinking/decision_models/social_choice.py), [`social_choice_store.py`](../src/claimthinking/decision_models/social_choice_store.py), [`social_choice_calibration_shared_v1.json`](../tests/fixtures/social_choice_calibration_shared_v1.json), [`test_social_choice.py`](../tests/test_social_choice.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
