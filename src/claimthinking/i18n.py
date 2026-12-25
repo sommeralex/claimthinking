@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from .i18n_strings import LENS_STRINGS, STRINGS_DE
+
 SUPPORTED_LANGS = ("en", "de")
 
 
@@ -35,12 +37,12 @@ UI_PACKS: Dict[str, Dict[str, Any]] = {
                 "decide": "Decide",
             },
             "business": {
-                "dms": "Documents & Data",
-                "ach": "Options & Goals",
-                "constellation": "Impact & Proof Map",
-                "linter": "Fact & Model Check",
-                "radar": "Objections & Board",
-                "decide": "Decision & Record (BJR)",
+                "dms": "Documents",
+                "ach": "Options",
+                "constellation": "Proof Map",
+                "linter": "Fact Check",
+                "radar": "Objections",
+                "decide": "Decision",
             },
             "personal": {
                 "dms": "Info & Documents",
@@ -50,32 +52,6 @@ UI_PACKS: Dict[str, Dict[str, Any]] = {
                 "radar": "Counterarguments & Advice",
                 "decide": "Decision",
             },
-        },
-        "nav": {
-            "home": "Home",
-            "help": "Help",
-            "settings": "Settings",
-            "tools": "Tools ▾",
-            "menu": "Menu",
-            "lang_label": "Language",
-            "new_project": "+ New project",
-            "share": "Share",
-            "data_path_more": "Where does my data go?",
-        },
-        "decide": {
-            "download_brief": "Download the brief",
-            "record_decision": "Record a decision…",
-            "mcda_new": "New weighted comparison…",
-            "cba_new": "New CBA…",
-            "gov_dissent": "Record objection…",
-            "gov_debt": "Track open decision…",
-            "gov_dossier": "Board dossier (HTML)",
-            "game_quick": "Stopping & regret…",
-            "game_new": "New strategic check…",
-            "vote_new": "New committee vote…",
-            "cal_new": "Track forecast…",
-            "triage_new": "Quick triage / KO…",
-            "playbook_edit": "Pin playbook…",
         },
         "dossier": {
             "title": "Board Decision Dossier",
@@ -109,10 +85,14 @@ UI_PACKS: Dict[str, Dict[str, Any]] = {
             "none": "none",
         },
         "glossary_de": {},
+        # Words a lens swaps on screen (CT-B119): {lens: {English text: other English text}}
+        "lens_strings": LENS_STRINGS,
     },
     "de": {
         "lang": "de",
         "label": "Deutsch (AT/DE/CH)",
+        # {English text on screen: German text} (CT-B119)
+        "strings": STRINGS_DE,
         "lenses": {
             "research": {
                 "dms": "Sammeln & Lesen",
@@ -123,12 +103,12 @@ UI_PACKS: Dict[str, Dict[str, Any]] = {
                 "decide": "Entscheiden",
             },
             "business": {
-                "dms": "Dokumente & Daten",
-                "ach": "Optionen & Ziele",
-                "constellation": "Wirkungs- & Beweiskarte",
-                "linter": "Fakten- & Modellcheck",
-                "radar": "Einwände & Gremium",
-                "decide": "Entscheidung & Protokoll (BJR)",
+                "dms": "Dokumente",
+                "ach": "Optionen",
+                "constellation": "Belegkarte",
+                "linter": "Faktencheck",
+                "radar": "Einwände",
+                "decide": "Entscheidung",
             },
             "personal": {
                 "dms": "Infos & Dokumente",
@@ -138,32 +118,6 @@ UI_PACKS: Dict[str, Dict[str, Any]] = {
                 "radar": "Gegenargumente & Rat",
                 "decide": "Entscheidung",
             },
-        },
-        "nav": {
-            "home": "Start",
-            "help": "Hilfe",
-            "settings": "Einstellungen",
-            "tools": "Werkzeuge ▾",
-            "menu": "Menü",
-            "lang_label": "Sprache",
-            "new_project": "+ Neues Projekt",
-            "share": "Teilen",
-            "data_path_more": "Wohin gehen meine Daten?",
-        },
-        "decide": {
-            "download_brief": "Kurzbericht laden",
-            "record_decision": "Entscheidung festhalten…",
-            "mcda_new": "Neue Nutzwertanalyse…",
-            "cba_new": "Neue KNR…",
-            "gov_dissent": "Einwand protokollieren…",
-            "gov_debt": "Offene Entscheidung…",
-            "gov_dossier": "Vorstands-Dossier (HTML)",
-            "game_quick": "Stopping & Regret…",
-            "game_new": "Neuer Strategie-Check…",
-            "vote_new": "Neue Abstimmung…",
-            "cal_new": "Prognose verfolgen…",
-            "triage_new": "Schnell-Triage / KO…",
-            "playbook_edit": "Playbook pinnen…",
         },
         "dossier": {
             "title": "Vorstands-Entscheidungsdossier",

@@ -289,51 +289,110 @@
     const packs = (state.workspace && state.workspace.i18n) || {};
     return packs[lang] || packs.en || null;
   }
-  function applyLanguage(lang) {
+  function applyLanguage(lang, remember = true) {
     const eff = String(lang || "en").toLowerCase().startsWith("de") ? "de" : "en";
-    try { localStorage.setItem("claimthinking_lang", eff); } catch (_err) {}
+    if (remember) { try { localStorage.setItem("claimthinking_lang", eff); } catch (_err) {} }
     document.documentElement.lang = eff;
     document.querySelectorAll("#langChoice [data-lang-choice]").forEach((b) => {
       const on = b.dataset.langChoice === eff;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", String(on));
     });
-    const pack = ((state.workspace && state.workspace.i18n) || {})[eff];
-    if (pack) {
-      const nav = pack.nav || {};
-      const dec = pack.decide || {};
-      if ($("langMenuLabel") && nav.lang_label) $("langMenuLabel").textContent = nav.lang_label;
-      if ($("newSpaceBtn") && nav.new_project) $("newSpaceBtn").textContent = nav.new_project;
-      if ($("shareSpaceBtn") && nav.share) $("shareSpaceBtn").textContent = nav.share;
-      const homeTab = document.querySelector('#topbarWorkflow .nav-tab[data-view="home"]');
-      if (homeTab && nav.home) homeTab.textContent = nav.home;
-      const helpTab = document.querySelector('.nav-tab[data-view="help"]');
-      if (helpTab && nav.help) helpTab.textContent = nav.help;
-      const settingsTab = document.querySelector('.nav-tab[data-view="settings"]');
-      if (settingsTab && nav.settings) settingsTab.textContent = nav.settings;
-      const dpMore = document.querySelector("#dataPathBar .data-path-more");
-      if (dpMore && nav.data_path_more) dpMore.textContent = nav.data_path_more;
-      const decideMap = {
-        decideDownloadBtn: dec.download_brief,
-        decideRecordBtn: dec.record_decision,
-        mcdaNewBtn: dec.mcda_new,
-        cbaNewBtn: dec.cba_new,
-        govDissentBtn: dec.gov_dissent,
-        govDebtBtn: dec.gov_debt,
-        govDossierBtn: dec.gov_dossier,
-        gameQuickBtn: dec.game_quick,
-        gameNewBtn: dec.game_new,
-        voteNewBtn: dec.vote_new,
-        calNewBtn: dec.cal_new,
-        triageNewBtn: dec.triage_new,
-        playbookEditBtn: dec.playbook_edit,
-      };
-      Object.entries(decideMap).forEach(([id, txt]) => {
-        if ($(id) && txt) $(id).textContent = txt;
-      });
+    applyActiveLens(activeLens());
+    startWording();
+  }
+
+  const activeLens = () => (((state.workspace || {}).active_space) || {}).lens || "research";
+
+  /* ---------------- CT-B119: wording by reader and language ----------------
+     Screens are written once, in English, for research. For a business project the packs swap a few
+     words ("hypothesis" -> "option"), and the German pack translates whole texts. Only a text that
+     matches an entry completely is replaced. Quotes, pages and code are never touched: a verbatim
+     quote must stay verbatim. */
+  const WORDING_KEEP = "script, style, code, pre, kbd, textarea, blockquote, [contenteditable], .quote-box, .question-quote, .hc-excerpt, .reader-split, [data-verbatim], #activeSpaceSelect, #copilotMessagesBox";
+  const WORDING_ATTRS = ["title", "placeholder", "aria-label"];
+  let wording = null; // { exact: Map, patterns: [[RegExp, template]] } or null when nothing is replaced
+  let wordingObserver = null;
+  const wordingOriginals = new Map(); // node -> [original, shown]
+  function buildWording() {
+    const packs = (state.workspace && state.workspace.i18n) || {};
+    const lensWords = ((packs.en || {}).lens_strings || {})[activeLens()] || {};
+    const de = currentLang() === "de" ? ((packs.de || {}).strings || {}) : null;
+    const pairs = new Map(Object.entries(lensWords));
+    if (de) {
+      Object.entries(de).forEach(([en, txt]) => { if (!pairs.has(en)) pairs.set(en, txt); });
+      Object.entries(lensWords).forEach(([en, biz]) => pairs.set(en, de[biz] || biz));
     }
-    const active = ((state.workspace && state.workspace.active_space) || {});
-    applyActiveLens(active.lens || "research");
+    if (!pairs.size) return null;
+    const exact = new Map(), patterns = [];
+    pairs.forEach((txt, en) => {
+      if (!/\{[nx]\d?\}/.test(en)) { exact.set(en, txt); return; }
+      const names = [];
+      const source = en.split(/(\{[nx]\d?\})/).map((part) => {
+        if (!/^\{[nx]\d?\}$/.test(part)) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        names.push(part);
+        return part[1] === "n" ? "([-\\d.,]+)" : "(.+?)";
+      }).join("");
+      patterns.push([new RegExp(`^${source}$`), txt, names]);
+    });
+    return { exact, patterns };
+  }
+  function reword(raw) {
+    const text = raw.replace(/\s+/g, " ").trim();
+    if (!wording || !text || !/[A-Za-z]/.test(text)) return raw;
+    let out = wording.exact.get(text);
+    if (out === undefined) {
+      for (const [re, tpl, names] of wording.patterns) {
+        const m = re.exec(text);
+        if (m) { out = names.reduce((acc, name, i) => acc.split(name).join(m[i + 1]), tpl); break; }
+      }
+    }
+    return out === undefined ? raw : raw.match(/^\s*/)[0] + out + raw.match(/\s*$/)[0];
+  }
+  const t = (text) => reword(text);
+  function rewordTree(root) {
+    if (!wording) return;
+    const doText = (node) => {
+      const parent = node.parentElement;
+      if (!parent || parent.closest(WORDING_KEEP)) return;
+      const next = reword(node.data);
+      if (next !== node.data) { wordingOriginals.set(node, [node.data, next]); node.data = next; }
+    };
+    if (root.nodeType === 3) { doText(root); return; }
+    if (root.nodeType !== 1) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) doText(walker.currentNode);
+    const attrSel = WORDING_ATTRS.map((a) => `[${a}]`).join(",");
+    [...(root.matches(attrSel) ? [root] : []), ...root.querySelectorAll(attrSel)].forEach((el) => {
+      if (el.closest("blockquote, .quote-box, .hc-excerpt, [data-verbatim]")) return;
+      WORDING_ATTRS.forEach((a) => {
+        const cur = el.getAttribute(a);
+        const next = cur && reword(cur);
+        if (next && next !== cur) { wordingOriginals.set(el.getAttributeNode(a), [cur, next]); el.setAttribute(a, next); }
+      });
+    });
+  }
+  function startWording() {
+    if (wordingObserver) wordingObserver.disconnect();
+    wordingOriginals.forEach(([original, shown], node) => {
+      if (node.nodeType === 3 ? node.data === shown : node.value === shown) {
+        if (node.nodeType === 3) node.data = original; else node.value = original;
+      }
+    });
+    wordingOriginals.clear();
+    wording = buildWording();
+    if (!wording) return;
+    rewordTree(document.body);
+    wordingObserver = wordingObserver || new MutationObserver((records) => {
+      records.forEach((r) => {
+        if (r.type === "childList") r.addedNodes.forEach(rewordTree);
+        else if (r.type === "characterData") rewordTree(r.target);
+        else rewordTree(r.target);
+      });
+      wordingOriginals.forEach((_v, node) => { if (!(node.nodeType === 3 ? node.isConnected : node.ownerElement && node.ownerElement.isConnected)) wordingOriginals.delete(node); });
+      wordingObserver.takeRecords(); // our own changes
+    });
+    wordingObserver.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: WORDING_ATTRS });
   }
 
   function openGlossary(key) {
@@ -622,7 +681,11 @@
     });
     document.querySelectorAll("#langChoice [data-lang-choice]").forEach((b) => {
       b.addEventListener("click", () => {
+        // A ?lang= in the address would win over the choice made here.
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("lang")) { url.searchParams.delete("lang"); history.replaceState(null, "", url); }
         applyLanguage(b.dataset.langChoice);
+        if (state.workspace) renderAll();
         showToast(b.dataset.langChoice === "de" ? "Sprache: Deutsch (AT/DE/CH)." : "Language: English.", "info");
       });
     });
@@ -843,8 +906,47 @@
     });
   }
 
+  // ---- CT-B119: Home speaks to researchers or to people who prepare a business decision.
+  function homeAudience() {
+    const asked = (new URLSearchParams(window.location.search).get("for") || "").toLowerCase();
+    if (state.audience) return state.audience;
+    if (asked === "business" || asked === "research") return asked;
+    try {
+      const saved = localStorage.getItem("ct_audience");
+      if (saved === "business" || saved === "research") return saved;
+    } catch (_err) { /* storage may be blocked */ }
+    return activeLens() === "business" ? "business" : "research";
+  }
+  function bindAudience() {
+    document.querySelectorAll("[data-audience-choice]").forEach((b) => b.addEventListener("click", () => {
+      state.audience = b.dataset.audienceChoice;
+      try { localStorage.setItem("ct_audience", state.audience); } catch (_err) { /* storage may be blocked */ }
+      state.homeChapter = 0;
+      renderHomeView();
+    }));
+    document.querySelectorAll("[data-start-decision]").forEach((b) => b.addEventListener("click", () => {
+      if (state.isSnapshot) {
+        const install = $("homeRunLocal");
+        install.scrollIntoView({ behavior: "smooth", block: "start" });
+        showToast("Your own decisions need the app on your computer. Here is how to install it.", "info");
+        return;
+      }
+      openNewSpaceModal("investment_bjr");
+    }));
+    document.querySelectorAll("[data-example-decision]").forEach((b) => b.addEventListener("click", async () => {
+      const known = ((state.workspace || {}).spaces || []).some((s) => s.id === EXAMPLE_DECISION.space);
+      if (state.isSnapshot || !known) {
+        $("scrollyStepsContainer").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      await switchSpace(EXAMPLE_DECISION.space);
+      switchView("decide");
+    }));
+  }
+
   function bindControls() {
     bindReviewControls();
+    bindAudience();
     document.addEventListener("click", (e) => {
       const termEl = e.target.closest && e.target.closest("[data-term]");
       if (termEl) {
@@ -1399,7 +1501,7 @@
     });
 
     $("activeSpaceSelect").addEventListener("change", (e) => switchSpace(e.target.value));
-    $("newSpaceBtn").addEventListener("click", openNewSpaceModal);
+    $("newSpaceBtn").addEventListener("click", () => openNewSpaceModal());
     $("shareSpaceBtn").addEventListener("click", () => {
       if (state.isSnapshot) {
         showToast("Static demo snapshot mode — export runs on local server.", "info");
@@ -1747,7 +1849,7 @@
 
     const LENS_LABELS = {
       research: { dms: "Collect & Read", ach: "Hypotheses", constellation: "Evidence Map", linter: "Check", radar: "Challenge & Team", decide: "Decide" },
-      business: { dms: "Documents & Data", ach: "Options & Goals", constellation: "Impact & Proof Map", linter: "Fact & Model Check", radar: "Objections & Board", decide: "Decision & Record" },
+      business: { dms: "Documents", ach: "Options", constellation: "Proof Map", linter: "Fact Check", radar: "Objections", decide: "Decision" },
       personal: { dms: "Info & Documents", ach: "My Options", constellation: "Overview", linter: "Sanity Check", radar: "Counterarguments", decide: "Decision" },
     };
     function applyActiveLens(lens) {
@@ -1767,10 +1869,14 @@
         } else if (step && step.nextSibling) {
           btn.insertBefore(document.createTextNode(text), step.nextSibling);
         }
+        // The page title says the same as the tab that opened it (Check has its own, longer title).
+        const heading = view === "linter" ? null : document.querySelector(`#view-${view} .view-toolbar h2`);
+        const headingText = heading && [...heading.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+        if (headingText) headingText.textContent = text;
       });
     }
 
-  function openNewSpaceModal() {
+  function openNewSpaceModal(template = "") {
     if (state.isSnapshot) {
       showToast("Creating projects needs the app installed on your computer. This online demo is read-only.", "info");
       return;
@@ -1876,6 +1982,10 @@
         if (auto) lensSel.value = auto;
       });
     }
+    if (TMPL_LENS[template] !== undefined && tmplSel) {
+      tmplSel.value = template;
+      if (TMPL_LENS[template]) lensSel.value = TMPL_LENS[template];
+    }
     syncKind();
 
     spaceForm.addEventListener("submit", async (e) => {
@@ -1949,13 +2059,77 @@
       restoreCopilotSessionsFromWorkspace();
       renderCopilotAwareness();
     }
+    applyLanguage(currentLang(), false);
     updateScrollyProgress();
   }
 
   /* =====================================================================
      VIEW 0: APPLE-STYLE SCROLLYTELLING HOME OVERVIEW (LIVE DATA-DRIVEN)
      ===================================================================== */
+  // The fictional example decision told on Home. tests/test_business_home.py compares every figure with
+  // what the engines compute from the example project, so the story cannot drift from the product.
+  const EXAMPLE_DECISION = { space: "austria-bjr-erp", company: "AlpenWerk AG", scoreA: 70, scoreB: 30, worstA: 79453, worstB: -50620, bestA: 279198, bestB: 219089, checks: 7, quotes: 4 };
+  const eurK = (v) => fmtMoney(Math.round(v / 1000) * 1000, "EUR");
+
+  function buildBusinessChapters() {
+    const d = EXAMPLE_DECISION;
+    const step = (view) => {
+      const tab = document.querySelector(`#topbarWorkflow .nav-tab[data-view="${view}"], #topbarMobileNav .nav-tab[data-view="${view}"]`);
+      const text = tab ? [...tab.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join("") : view;
+      return `${text} →`;
+    };
+    return [
+      { eyebrow: "01 · Facts", pillText: `${d.quotes} of ${d.quotes} quotes found`, pillKind: "badge-success", headline: "Check what the offer really says.", pitch: "Add offers, reports and minutes. Code finds each quote on its page or flags it.", targetView: "dms", stageKind: "biz-facts" },
+      { eyebrow: "02 · Options", pillText: "Weights fixed first", pillKind: "badge-info", headline: "Compare options by the same yardstick.", pitch: "Agree on criteria and weights before anyone sees the scores.", targetView: "decide", targetPanel: "decide-compare", stageKind: "biz-options" },
+      { eyebrow: "03 · Costs", pillText: "Worst case shown", pillKind: "badge-warn", headline: "See the worst case before you sign.", pitch: "Costs and benefits as a range from worst to best, not as one hopeful number.", targetView: "decide", targetPanel: "decide-compare", stageKind: "biz-costs" },
+      { eyebrow: "04 · Objections", pillText: "Stays on record", pillKind: "badge-info", headline: "Keep disagreement in the file.", pitch: "An objection stays visible with its answer. Overruling it needs a written reason.", targetView: "decide", targetPanel: "decide-overview", stageKind: "biz-objections" },
+      { eyebrow: "05 · Record", pillText: `${d.checks} of ${d.checks} points`, pillKind: "badge-success", headline: "Hand the board one record.", pitch: "Options, sources, costs, objections and decision in one document you can print.", targetView: "decide", targetPanel: "decide-overview", stageKind: "biz-record" },
+    ].map((ch, idx) => ({ ...ch, idx, features: [], ctaLabel: step(ch.targetView) }));
+  }
+
+  function businessCostRange() {
+    const d = EXAMPLE_DECISION, lo = -100000, hi = 300000, x = (v) => 20 + ((v - lo) / (hi - lo)) * 320;
+    const row = (y, name, worst, best) => `
+      <text x="20" y="${y - 12}" class="biz-svg-label">${esc(t(name))}</text>
+      <line x1="${x(worst)}" x2="${x(best)}" y1="${y}" y2="${y}" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" />
+      ${worst < 0 ? `<line x1="${x(worst)}" x2="${x(0)}" y1="${y}" y2="${y}" stroke="var(--bad)" stroke-width="10" stroke-linecap="round" />` : ""}
+      <text x="${x(worst)}" y="${y + 21}" text-anchor="middle" class="biz-svg-value${worst < 0 ? " is-bad" : ""}">${eurK(worst)}</text>
+      <text x="${x(best)}" y="${y + 21}" text-anchor="middle" class="biz-svg-value">${eurK(best)}</text>`;
+    return `<svg class="biz-svg" viewBox="0 0 360 160" role="img" aria-label="${esc(t("Value after five years from worst to best case. Own servers stay positive; the US cloud can lose money."))}">
+      <line x1="${x(0)}" x2="${x(0)}" y1="8" y2="140" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="4 3" />
+      <text x="${x(0)}" y="155" text-anchor="middle" class="biz-svg-label">€0</text>
+      ${row(38, "Own servers", d.worstA, d.bestA)}${row(104, "US cloud", d.worstB, d.bestB)}</svg>`;
+  }
+
+  function businessOptionBars() {
+    const d = EXAMPLE_DECISION;
+    return [["Own servers", d.scoreA, "var(--accent)"], ["US cloud", d.scoreB, "var(--muted)"]].map(([name, v, color]) => `
+      <div class="scrolly-bar-row" style="margin-bottom:8px;">
+        <div class="scrolly-bar-meta"><span>${name}</span><span>${v} <span>of 100 points</span></span></div>
+        <div class="scrolly-bar-track"><div class="scrolly-bar-fill" style="width:${v}%;background:${color};"></div></div>
+      </div>`).join("");
+  }
+
+  function renderBusinessStage(kind) {
+    const note = `<p class="muted biz-note">Fictional example: ${EXAMPLE_DECISION.company} chooses new business software.</p>`;
+    const card = (cls, title, badge, text) => `<div class="story-proof-card ${cls}"><div class="biz-card-head"><strong>${title}</strong>${badge}</div><div class="muted">${text}</div></div>`;
+    if (kind === "biz-facts") return `<div class="profiles-stack">
+      ${card("is-good", "Setup costs EUR 180,000", `<span class="badge badge-success">Found in the document</span>`, "The cost estimate says exactly this.")}
+      ${card("is-bad", "A quote nobody can find", `<span class="badge badge-danger">Flagged</span>`, "It does not count until somebody corrects it.")}</div>${note}`;
+    if (kind === "biz-options") return `<div>${businessOptionBars()}</div>
+      <div class="profile-card"><strong>Three criteria, fixed in advance</strong><div class="muted">Data control 40% · fit with daily work 30% · setup cost 30%</div></div>${note}`;
+    if (kind === "biz-costs") return `<div><div class="section-label">Value after five years, worst to best case</div>${businessCostRange()}</div>${note}`;
+    if (kind === "biz-objections") return `<div class="profiles-stack">
+      ${card("is-warn", "Objection from the head of IT", `<span class="badge badge-warn">On record</span>`, "6% of the workflows are missing. The first year may cost more support.")}
+      ${card("is-good", "Answer from the CFO", `<span class="badge badge-success">Addressed</span>`, "EUR 40,000 set aside, fixed milestones in the contract.")}</div>${note}`;
+    return `<div class="profiles-stack"><div class="profile-card biz-record">
+      <strong>What the record contains</strong>
+      <ul>${["Options compared", "Counter-evidence looked for", "Figures and quotes checked", "Worst case and risks named", "Conflicts of interest declared", "Objections answered", "No overdue decision left"].map((x) => `<li><span aria-hidden="true">✓</span> <span>${x}</span></li>`).join("")}</ul></div></div>
+      <p class="muted biz-note">Fictional example. Helps with documentation; not legal advice.</p>`;
+  }
+
   function buildHomeChapters(ps, ws) {
+    if (homeAudience() === "business") return buildBusinessChapters();
     const categories = ps.categories && ps.categories.length ? ps.categories : [];
     const features = ps.features || [];
     const pickCat = (needle) => {
@@ -2063,6 +2237,7 @@
     const totalClaims = (ws.claims || []).length;
     const redCount = countPrivateItems(ws).total;
 
+    if (ch.stageKind.startsWith("biz-")) return renderBusinessStage(ch.stageKind);
     if (ch.stageKind === "quotes") {
       return `
         <div>
@@ -2838,6 +3013,23 @@
     return index;
   }
 
+  // Business readers see the tools and rows that matter to them; the table itself stays one (docs/FEATURES.md).
+  function businessComparison(usp, audience) {
+    if (audience !== "business" || !(usp.columns || []).length) return usp;
+    const tools = ["Cloverpop / 1000minds", "Sherpany / Brainloop", "NotebookLM", "OpenAI Voyager"].map((n) => usp.columns.indexOf(n)).filter((i) => i >= 0);
+    const ours = usp.columns.length - 1;
+    const ids = ["CT-005", "CT-049"];
+    const board = usp.rows.filter((r) => /decisions/i.test(r.group || ""));
+    const trust = usp.rows.filter((r) => ids.some((id) => (r.feature_ids || []).includes(id))).map((r) => ({ ...r, group: "Facts and privacy" }));
+    return { ...usp, columns: [...tools, ours].map((i) => usp.columns[i]), rows: [...board, ...trust].map((r) => ({ ...r, values: [...tools, ours].map((i) => r.values[i]) })) };
+  }
+
+  function openChapterView(ch) {
+    switchView(ch.targetView);
+    const tab = ch.targetPanel && document.querySelector(`.sub-tab[data-subpanel="${ch.targetPanel}"]`);
+    if (tab) tab.click();
+  }
+
   function syncHomeActiveChapter(chapters, idx) {
     const safeIdx = Math.max(0, Math.min(chapters.length - 1, idx));
     state.homeChapter = safeIdx;
@@ -2854,7 +3046,7 @@
     $("scrollyStageBody").innerHTML = renderHomeStageMarkup(ch, ps, state.workspace);
     $("scrollyStageCaption").textContent = ch.eyebrow;
     $("scrollyStageJumpBtn").textContent = ch.ctaLabel;
-    $("scrollyStageJumpBtn").onclick = () => switchView(ch.targetView);
+    $("scrollyStageJumpBtn").onclick = () => openChapterView(ch);
   }
 
   function renderHomeView() {
@@ -2880,6 +3072,20 @@
     // No number tiles above the story (owner, 2026-12-08): figures without context mean nothing to a newcomer;
     // each chapter shows its own figure where it is explained.
 
+    const audience = homeAudience();
+    $("view-home").dataset.audience = audience;
+    document.querySelectorAll("[data-audience-choice]").forEach((b) => {
+      const on = b.dataset.audienceChoice === audience;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    if (audience === "business") {
+      $("homeHeroDecision").innerHTML = `<div class="section-label">New business software: which option?</div>
+        <div>${businessOptionBars()}</div>
+        <div class="hero-decision-facts"><span class="badge badge-success">Sources checked</span><span class="badge badge-warn">1 objection, answered</span><span class="badge badge-danger">US cloud: loss in the worst case</span></div>
+        <p class="muted biz-note">Fictional example: ${EXAMPLE_DECISION.company}</p>`;
+    }
+
     const chapters = buildHomeChapters(ps, ws);
     $("scrollyStepsContainer").innerHTML = chapters.map((ch) => `
       <article class="scrolly-step${ch.idx === state.homeChapter ? " is-active" : ""}" data-step-idx="${ch.idx}">
@@ -2892,20 +3098,6 @@
         <div style="margin-bottom:10px;">
           <button type="button" class="btn btn-secondary btn-sm" data-jump-view="${esc(ch.targetView)}">${esc(ch.ctaLabel)}</button>
         </div>
-        ${ch.features.length ? `
-          <details class="disclosure scrolly-nerdy-toggle">
-            <summary><span>${esc(ch.techLabel || "Technical specs")}</span></summary>
-            <div class="scrolly-feature-pills" style="margin-top:8px;margin-bottom:0;">
-              ${ch.features.map((f) => `
-                <details class="scrolly-feature-item">
-                  <summary><strong class="mono">${esc(f.id)}</strong> <span>${esc(f.feature.split("(")[0].trim())}</span></summary>
-                  <div class="muted" style="margin-top:5px;font-size:12px;line-height:1.45;">
-                    ${esc(f.notes)}
-                    <div class="mono" style="margin-top:3px;font-size:12px;opacity:0.8;">${esc((f.modules || []).join(", "))} · <span class="badge ${f.status === "verified" ? "badge-success" : "badge-info"}">${esc(f.status)}</span></div>
-                  </div>
-                </details>`).join("")}
-            </div>
-          </details>` : ""}
       </article>`).join("");
 
     $("scrollyStageDots").innerHTML = chapters.map((ch) => `
@@ -2914,12 +3106,8 @@
     $("scrollyStepsContainer").querySelectorAll("[data-jump-view]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        switchView(btn.dataset.jumpView);
+        openChapterView(chapters[Number(btn.closest("[data-step-idx]").dataset.stepIdx)]);
       });
-    });
-
-    $("scrollyStepsContainer").querySelectorAll("details.scrolly-nerdy-toggle, details.scrolly-feature-item").forEach((det) => {
-      det.addEventListener("click", (e) => e.stopPropagation());
     });
 
     $("scrollyStepsContainer").querySelectorAll(".scrolly-step").forEach((card) => {
@@ -2978,7 +3166,7 @@
       </div>
     `;
 
-    const usp = ps.usp_comparison || { columns: [], rows: [] };
+    const usp = businessComparison(ps.usp_comparison || { columns: [], rows: [] }, audience);
     if (usp.columns && usp.columns.length) {
       const others = usp.columns.slice(0, -1);
       const table = $("homeComparisonTable");
@@ -3037,11 +3225,14 @@
       }
       requestAnimationFrame(markScroll);
       if ($("homeComparisonNote")) {
-        $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row marked "Next:" switches to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
+        $("homeComparisonNote").textContent = audience === "business"
+          ? "The columns of the other tools are our own assessment of their usual setup."
+          : `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row marked "Next:" switches to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
       }
     }
 
-    const ptCmp = ps.peacethinking_comparison || { columns: [], rows: [] };
+    const ptAll = ps.peacethinking_comparison || { columns: [], rows: [] };
+    const ptCmp = currentLang() === "de" && (ptAll.rows_de || []).length ? { ...ptAll, rows: ptAll.rows_de } : ptAll;
     if ($("homePeacethinkingTable") && ptCmp.rows && ptCmp.rows.length) {
       $("homePeacethinkingTable").innerHTML = `
         <thead><tr><th scope="col">Dimension</th><th scope="col">Claimthinking</th><th scope="col">Peacethinking</th></tr></thead>
@@ -3051,7 +3242,7 @@
           <td>${esc(r.peacethinking)}</td>
         </tr>`).join("")}</tbody>`;
       if ($("homePeacethinkingNote")) {
-        $("homePeacethinkingNote").textContent = "Read live from docs/CLAIMTHINKING_VS_PEACETHINKING.md. The reciprocal comparison spec for peacethinking.ai lives in the same document.";
+        $("homePeacethinkingNote").textContent = "A case can be handed over as a file. Peacethinking cannot read that file yet; its import is planned.";
       }
     }
 
@@ -5295,17 +5486,18 @@
     badge.textContent = `BJR ${bjr.passed_count}/${bjr.total_checks}`;
 
     body.innerHTML = `
-      <p class="muted" style="margin:0;">${bjr.ready ? "No blocking BJR gaps." : `${bjr.errors} blocking gap${bjr.errors === 1 ? "" : "s"} before decision.`} ${esc(bjr.disclaimer || "")}</p>
+      <p class="muted" style="margin:0;">${bjr.ready ? "Nothing essential is missing." : `Still missing before the decision: ${bjr.errors}`}</p>
       <details class="learn-more">
         <summary>BJR checklist (${bjr.passed_count}/${bjr.total_checks}) &amp; <span class="term" data-term="eu-ai-act">EU AI Act Art. 50</span> provenance</summary>
         <div class="table-scroll"><table class="gov-check-table">
-          <thead><tr><th>Rule</th><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+          <thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
           <tbody>${(bjr.checks || []).map((c) => `<tr>
-            <td><code>${esc(c.code)}</code></td><td>${esc(c.label)}</td>
+            <td title="${esc(c.code)}">${esc(c.label)}</td>
             <td><span class="badge ${c.passed ? "badge-success" : (c.severity === "error" ? "badge-danger" : "badge-warn")}">${c.passed ? "Pass" : esc(c.severity)}</span></td>
             <td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
         </table></div>
         ${(bjr.info_notes || []).map((n) => `<div class="decide-alert"><strong>${esc(n.code)}:</strong> ${esc(n.message)}</div>`).join("")}
+        <p class="muted">${esc(bjr.disclaimer || "")}</p>
         <p class="muted"><strong>EU AI Act Art. 50:</strong> ${esc(aiProv.processing_place || "local")} · ${aiProv.verified_quote_count || 0}/${aiProv.total_quote_count || 0} quotes verified by code · models: ${esc((aiProv.models_used || []).join(", ") || "none")}.</p>
       </details>
       <details class="learn-more">
@@ -5996,19 +6188,19 @@ Member 3 | Option C > Option B > Option A</textarea>
     const triggers = pb.triggered_recommendations || [];
     const allDone = pb.pinned_total > 0 && pb.pinned_done === pb.pinned_total;
     badge.className = allDone ? "badge badge-success" : (pb.pinned_total ? "badge badge-warn" : "badge badge-muted");
-    badge.textContent = `${pb.pinned_done || 0}/${pb.pinned_total || 0} gates`;
+    badge.textContent = `${pb.pinned_done || 0}/${pb.pinned_total || 0} steps`;
 
     const gatesHtml = gates.length ? gates.map((g) => `<div class="gov-item">
       <div class="gov-item-head">
-        <div><strong>${esc(g.name)}</strong> <span class="badge badge-muted">Tier ${g.tier}</span></div>
+        <div><strong>${esc(g.name)}</strong></div>
         <div><span class="badge ${g.status === "done" ? "badge-success" : "badge-warn"}">${g.status === "done" ? "Done" : "Pending"}</span> <span class="muted">${esc(g.detail || "")}</span></div>
       </div>
     </div>`).join("") : `<p class="muted">No gates pinned yet.</p>`;
 
     const trigHtml = triggers.length ? triggers.map((tr) => `<div class="decide-alert">
-      <strong>${esc(tr.method_name)}</strong> (<code>${esc(tr.code)}</code> · Tier ${tr.tier})${tr.already_pinned ? ` <span class="badge badge-muted">pinned</span>` : ""}<br/>
+      <strong title="${esc(tr.code)}">${esc(tr.method_name)}</strong>${tr.already_pinned ? ` <span class="badge badge-muted">pinned</span>` : ""}<br/>
       ${esc(tr.reason)}
-    </div>`).join("") : `<p class="muted">No extra risk triggers fired.</p>`;
+    </div>`).join("") : `<p class="muted">Nothing extra needed right now.</p>`;
 
     const triHtml = triages.length ? triages.map((t) => {
       const ev = t.evaluation || {};
@@ -6025,13 +6217,13 @@ Member 3 | Option C > Option B > Option A</textarea>
     }).join("") : `<p class="muted">No triage or KO checks saved yet.</p>`;
 
     body.innerHTML = `
-      <p class="muted" style="margin:0;">Playbook: <strong>${esc(pb.preset_id || "research")}</strong> · ${pb.pinned_done || 0}/${pb.pinned_total || 0} pinned gates done · ${triggers.length} fact trigger${triggers.length === 1 ? "" : "s"} active.</p>
+      <p class="muted" style="margin:0;">${pb.pinned_done || 0} of ${pb.pinned_total || 0} steps done.</p>
       <details class="learn-more">
-        <summary>Pinned workflow gates (${pb.pinned_done || 0}/${pb.pinned_total || 0})</summary>
+        <summary>Chosen steps (${pb.pinned_done || 0}/${pb.pinned_total || 0})</summary>
         <div class="gov-list">${gatesHtml}</div>
       </details>
       <details class="learn-more">
-        <summary>Fact-triggered recommendations (${triggers.length})</summary>
+        <summary>What your facts also call for (${triggers.length})</summary>
         <div class="gov-list">${trigHtml}</div>
       </details>
       <details class="learn-more">
@@ -6039,8 +6231,8 @@ Member 3 | Option C > Option B > Option A</textarea>
         <div class="gov-list">${triHtml}</div>
       </details>
       <details class="learn-more">
-        <summary><span class="term" data-term="case-migration">Peacethinking handoff</span> (ct-pt-case-v1 · ${(state.workspace && Array.isArray(state.workspace.migrations)) ? state.workspace.migrations.length : 0})</summary>
-        <p class="muted">Export verified quotes, options, stakeholders, and objections to Peacethinking (TLP-guarded, optional pseudonymization) — or import mediated options back for rational verification.</p>
+        <summary><span class="term" data-term="case-migration">Peacethinking handoff</span> (${(state.workspace && Array.isArray(state.workspace.migrations)) ? state.workspace.migrations.length : 0})</summary>
+        <p class="muted">Hand this case over as a file when people are stuck in conflict. Private items are left out unless you decide otherwise. Peacethinking cannot read the file yet; its import is planned.</p>
         ${state.isSnapshot ? "" : `<div class="form-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-mig-export>Export to Peacethinking…</button>
           <button type="button" class="btn btn-secondary btn-sm" data-mig-import>Import from Peacethinking…</button>
@@ -6227,7 +6419,7 @@ Option C | no, no</textarea>
   }
   function openMigrationExportDialog() {
     if (state.isSnapshot) return;
-    openModal("Export case to Peacethinking (ct-pt-case-v1)", `
+    openModal("Export case for Peacethinking", `
       <form id="migExportForm" class="form-stack">
         <label class="field"><span>Destination</span>
           <select name="destination_kind" id="migDestSel">
@@ -6296,7 +6488,7 @@ Option C | no, no</textarea>
   }
   function openMigrationImportDialog() {
     if (state.isSnapshot) return;
-    openModal("Import case from Peacethinking (ct-pt-case-v1)", `
+    openModal("Import case from Peacethinking", `
       <form id="migImportForm" class="form-stack">
         <label class="field"><span>Paste ct-pt-case-v1 JSON</span>
           <textarea name="bundle_json" rows="7" required placeholder='{"schema":"ct-pt-case-v1","case_meta":{"title":"..."},"options":[{"title":"Option A"}]}'></textarea>
@@ -6346,7 +6538,7 @@ Option C | no, no</textarea>
   }
   function fmtMoney(val, currency) {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "–";
-    return `${Number(val).toLocaleString("en-US", { maximumFractionDigits: 0 })} ${currency || "EUR"}`;
+    return `${Number(val).toLocaleString(currentLang() === "de" ? "de-DE" : "en-US", { maximumFractionDigits: 0 })} ${currency || "EUR"}`;
   }
   function renderDecideCba() {
     const body = $("decideCbaBody");
@@ -6414,7 +6606,7 @@ Option C | no, no</textarea>
           <button type="button" class="btn btn-secondary btn-sm" id="cbaEditBtn">Edit figures &amp; sources…</button>
         </div>
       </div>
-      ${alerts.length ? `<div class="decide-alert">${alerts.map((f) => `<div><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`).join("")}</div>` : ""}
+      ${alerts.length ? `<div class="decide-alert">${alerts.map((f) => `<div title="${esc(f.code)}">${esc(f.message)}</div>`).join("")}</div>` : ""}
       <div class="table-scroll">
         <table class="decide-table">
           <thead>

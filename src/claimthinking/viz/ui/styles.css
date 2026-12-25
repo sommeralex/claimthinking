@@ -2099,7 +2099,7 @@ body:has(#view-settings.active :is(#snapshotSettings, #snapshotClientPilot):not(
   .ask-ai-fab::after { display: none; }
   .ask-ai-fab:hover { transform: none; }
 }
-.toast-region { bottom: 78px; }
+.toast-region { right: auto; left: 50%; transform: translateX(-50%); bottom: 18px; } /* centred: the right edge holds card buttons and Ask AI */
 
 .jobs-pill {
   display: inline-flex;
@@ -2494,6 +2494,8 @@ details.finding.sev-info { border-left-color: var(--accent); }
 .seg-radio input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
 details.learn-more { margin-top: 6px; font-size: var(--fs-2); }
 details.learn-more > summary { cursor: pointer; color: var(--accent); font-weight: 600; display: inline-flex; min-height: 32px; align-items: center; }
+/* A flex box drops the spaces between text and glossary words. */
+details.learn-more > summary:has(.term) { display: block; width: fit-content; padding: 6px 0; }
 details.learn-more ul { margin: 6px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .upload-progress { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .upload-progress:empty { display: none; }
@@ -2541,7 +2543,7 @@ body.is-dragging-files::after {
 
 /* ---------- Top bars: never push controls off-screen (long project names, long model names) ---------- */
 .topbar > *, .space-bar-left, .space-bar-right { min-width: 0; }
-.topbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+.topbar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; } /* stays right when the bar wraps, so the menu below it is never cut off */
 .space-context-bar select { max-width: min(340px, 42vw); text-overflow: ellipsis; }
 #ollamaRuntimePill { white-space: nowrap; }
 
@@ -3436,3 +3438,37 @@ body:has(#view-case.active) .ask-ai-fab { display: none; }
   .data-path-bar { grid-column: 1 / -1; min-height: 44px; }
   .data-path-more { display: none; }
 }
+
+/* ---------- CT-B119: Home for research or business decisions ---------- */
+#view-home[data-audience="business"] [data-for="research"],
+#view-home[data-audience="research"] [data-for="business"] { display: none; }
+.audience-switch { display: flex; width: fit-content; margin: 0 auto var(--space-4) 0; }
+.audience-switch .seg-btn { min-height: var(--control-h); padding-inline: var(--space-4); font-size: var(--fs-2); }
+.hero-decision { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 0; }
+.hero-decision-facts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.biz-note { margin: 0; font-size: var(--fs-1); }
+.biz-card-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-1); }
+.biz-svg { display: block; width: 100%; height: auto; margin-top: var(--space-2); }
+.biz-svg-label, .biz-svg-value { font-size: 12px; fill: var(--muted); }
+.biz-svg-value { font-weight: 700; fill: var(--ink); }
+.biz-svg-value.is-bad { fill: var(--bad); }
+.biz-record ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--fs-2); }
+.biz-record li > span:first-child { color: var(--good); font-weight: 700; }
+.biz-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
+.biz-answers p { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--fs-2); }
+@media (max-width: 640px) {
+  .audience-switch { width: auto; }
+  .audience-switch .seg-btn { flex: 1; min-height: 44px; padding-inline: var(--space-2); }
+  /* On a phone Ask AI is a round button, so it hides less of the page. Its state stays in the title. */
+  .ask-ai-fab { min-height: 48px; min-width: 48px; padding: 0; justify-content: center; }
+  .ask-ai-fab:not(.is-busy) > :not(.fab-spark) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* A shadow at the edge says that a table goes on sideways. */
+  .card .table-scroll {
+    background:
+      linear-gradient(to right, var(--bg-surface) 30%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--bg-surface) 30%, transparent) right / 40px 100% no-repeat local,
+      linear-gradient(to right, rgba(100, 116, 139, 0.45), transparent) left / 14px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(100, 116, 139, 0.45), transparent) right / 14px 100% no-repeat scroll;
+  }
+}
+#view-decide .sub-panel > .mt-md { margin-top: var(--space-4); }

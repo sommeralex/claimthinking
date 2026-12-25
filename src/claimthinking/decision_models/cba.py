@@ -435,8 +435,8 @@ def compute_cba(
                 "severity": "warning",
                 "option_id": oid,
                 "message": (
-                    f"Option '{opt['label']}' has positive base NPV ({opt['scenarios']['base']['npv']} {currency}) "
-                    f"but turns negative in the worst case ({opt['scenarios']['worst']['npv']} {currency})."
+                    f"{opt['label']}: positive in the normal case ({opt['scenarios']['base']['npv']:,.0f} {currency}), "
+                    f"but a loss in the worst case ({opt['scenarios']['worst']['npv']:,.0f} {currency})."
                 ),
             })
 

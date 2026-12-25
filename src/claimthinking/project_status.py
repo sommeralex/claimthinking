@@ -300,7 +300,13 @@ def parse_usp_matrix(features_path: Path) -> Dict[str, Any]:
 
 
 def parse_peacethinking_comparison(doc_path: Path) -> Dict[str, Any]:
-    """Read the dedicated Claimthinking vs. Peacethinking table for the Home page."""
+    """The Claimthinking vs. Peacethinking table for the Home page, with its German rows."""
+    table = _comparison_table(doc_path, "Comparison Table (Claimthinking Home)")
+    table["rows_de"] = _comparison_table(doc_path, "German Table (Claimthinking Home)")["rows"]
+    return table
+
+
+def _comparison_table(doc_path: Path, heading: str) -> Dict[str, Any]:
     empty: Dict[str, Any] = {"columns": [], "rows": [], "source": "docs/CLAIMTHINKING_VS_PEACETHINKING.md"}
     if not doc_path.exists():
         return empty
@@ -308,7 +314,7 @@ def parse_peacethinking_comparison(doc_path: Path) -> Dict[str, Any]:
     try:
         start = next(
             i for i, ln in enumerate(lines)
-            if ln.lstrip().startswith("##") and "Comparison Table (Claimthinking Home)" in ln
+            if ln.lstrip().startswith("##") and heading in ln
         )
     except StopIteration:
         return empty
@@ -328,8 +334,8 @@ def parse_peacethinking_comparison(doc_path: Path) -> Dict[str, Any]:
         rows.append(
             {
                 "dimension": re.sub(r"[*_`]", "", cells[0]),
-                "claimthinking": cells[1],
-                "peacethinking": cells[2],
+                "claimthinking": cells[1].replace("`", ""),
+                "peacethinking": cells[2].replace("`", ""),
             }
         )
     return {

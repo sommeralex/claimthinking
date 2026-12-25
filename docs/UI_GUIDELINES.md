@@ -67,6 +67,14 @@ Defined once in `:root` of `styles.css`. Use the variable, never a raw number.
 - **[audit] case-steps, follow-links** The five presentation steps use one segmented control and
   keep the source beside the question. Follow links shows direct neighbours, labels each relation
   in words and gives a way back to the previous selection. Each linked item is at least 38 px tall.
+- **Two readers on Home (CT-B119)** `data-for="research"` and `data-for="business"` show a block to one
+  reader only; the switch is the shared `.segmented` control. Business blocks name what the reader
+  gets and leave method names (MCDA, NPV, BJR) to explanations.
+- **Long views use sub-tabs** A view with more than four cards groups them under `.sub-tabs`.
+- **Wording per project type and language** New visible texts are written in English in the screen; the
+  German text, and the business word where "hypothesis" does not fit, go into
+  `src/claimthinking/i18n_strings.py` in the same change. Quotes and page text carry one of the
+  classes in `WORDING_KEEP` (`app.js`), so they are never reworded.
 - **Word budget [verify-ui]** At most 150 visible words above the fold at 1440×900, which is about
   40 s of reading at 238 words per minute (Brysbaert 2019). Longer text goes into `ⓘ` or
   `details.learn-more`.

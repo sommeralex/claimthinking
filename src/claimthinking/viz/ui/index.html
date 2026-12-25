@@ -142,8 +142,13 @@
     <main class="main-stage">
 
       <!-- VIEW 0: SCROLLYTELLING HOME OVERVIEW (LIVE FROM FEATURES.md) -->
-      <section class="view active" id="view-home">
+      <section class="view active" id="view-home" data-audience="research">
         <div class="scrolly-hero">
+          <!-- CT-B119: two readers, two stories. data-for shows a block to one of them only. -->
+          <div class="segmented audience-switch" id="audienceSwitch" role="group" aria-label="Who is this page for?">
+            <button type="button" class="seg-btn" data-audience-choice="research">For research</button>
+            <button type="button" class="seg-btn" data-audience-choice="business">For business decisions</button>
+          </div>
           <div class="hero-top-grid">
             <div class="hero-copy-col">
               <div class="hero-emblem-wrap" aria-hidden="true">
@@ -163,6 +168,7 @@
                   <path d="M34.8 9.2 L35.8 12.1 L38.7 13.1 L35.8 14.1 L34.8 17.0 L33.8 14.1 L30.9 13.1 L33.8 12.1 Z" fill="#fbbf24" />
                 </svg>
               </div>
+              <div data-for="research">
               <h1 class="scrolly-headline" data-ds="hero">
                 Every hypothesis, <span class="scrolly-headline-accent">tested on every page.</span>
               </h1>
@@ -184,10 +190,21 @@
                 </button>
                 <a class="btn btn-ghost scrolly-cta-lg" id="homePdfGuideLink" href="/api/docs/updated-guide.pdf" target="_blank" rel="noopener noreferrer">Overview (PDF)</a>
               </div>
+              </div>
+              <div data-for="business">
+                <h1 class="scrolly-headline" data-ds="hero">
+                  Every decision, <span class="scrolly-headline-accent">backed by checked facts.</span>
+                </h1>
+                <p class="scrolly-lead">Compare options, costs and objections in one place. Figures link to the page they come from, missing sources are flagged, and the board gets one record of how you decided.</p>
+                <div class="scrolly-cta-row">
+                  <button type="button" class="btn btn-primary scrolly-cta-lg" data-start-decision>Start a decision</button>
+                  <button type="button" class="btn btn-secondary scrolly-cta-lg" data-example-decision>See an example decision</button>
+                </div>
+              </div>
             </div>
 
             <div class="hero-visual-panel ct-dot-plate" aria-hidden="true">
-              <svg id="homeHeroGraphic" viewBox="0 0 420 232" width="100%">
+              <svg id="homeHeroGraphic" data-for="research" viewBox="0 0 420 232" width="100%">
                 <!-- Archived Document Sheet -->
                 <path d="M18 18 H158 L176 36 V196 H18 Z" fill="var(--bg-page)" stroke="var(--border)" stroke-width="1.5" />
                 <path d="M158 18 V36 H176" fill="none" stroke="var(--border)" stroke-width="1.5" />
@@ -228,6 +245,7 @@
                   <text x="6" y="16" text-anchor="middle" font-size="11" font-weight="600" fill="var(--violet)">AI proposal (checked)</text>
                 </g>
               </svg>
+              <div class="hero-decision" id="homeHeroDecision" data-for="business"></div>
             </div>
           </div>
         </div>
@@ -249,7 +267,7 @@
           </div>
         </div>
 
-        <section class="card why-section home-block" aria-labelledby="whyHeading">
+        <section class="card why-section home-block" data-for="research" aria-labelledby="whyHeading">
           <h2 id="whyHeading" class="home-block-title">Who gets to combine research into new findings?</h2>
           <p class="why-lead">AI companies can read everything that is published and announce what they find by combining it. We think research groups should be able to do this themselves, with people they trust, and keep the credit for their work.</p>
           <details class="disclosure why-details">
@@ -264,7 +282,20 @@
           </details>
         </section>
 
-        <section class="home-block hidden" id="homeReplay" aria-labelledby="homeReplayHeading">
+        <section class="card home-block" data-for="business" aria-labelledby="bizWhyHeading">
+          <h2 id="bizWhyHeading" class="home-block-title">What you can show when somebody asks later</h2>
+          <div class="biz-answers">
+            <div><strong>Which options did you compare?</strong><p>All options with the same criteria. You can fix the weights before scoring; a later change then needs a written reason.</p></div>
+            <div><strong>Where do the figures come from?</strong><p>The document and page. Code checks quotes word for word; AI text never counts as evidence.</p></div>
+            <div><strong>Who disagreed, and what did you do?</strong><p>Objections stay in the record together with your answer.</p></div>
+            <div><strong>Who saw our documents?</strong><p>They stay on this computer unless you allow another place. The line at the top always shows it.</p></div>
+          </div>
+          <details class="learn-more"><summary>What this does not do</summary>
+            <p>It helps you document a careful decision, for example for the <span class="term" data-term="bjr">Business Judgment Rule</span> in Austria and Germany. It is not legal advice and does not decide for you.</p>
+          </details>
+        </section>
+
+        <section class="home-block hidden" data-for="research" id="homeReplay" aria-labelledby="homeReplayHeading">
           <h2 class="home-block-title" id="homeReplayHeading">Could AI replace an analyst subscription?</h2>
           <section class="card workflow-player" aria-labelledby="workflowHeading">
             <div class="workflow-player-header">
@@ -323,8 +354,8 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
         <div class="card home-block" id="homeEcosystemCard">
           <div class="card-header">
             <div>
-              <h2 class="home-block-title">Claimthinking vs. Peacethinking</h2>
-              <p class="usp-instruction">Same ecosystem, clear boundary: Claimthinking stays strictly rational and evidence-checked; Peacethinking adds human, psychological, and conflict resolution models.</p>
+              <h2 class="home-block-title">Claimthinking or Peacethinking?</h2>
+              <p class="usp-instruction">Claimthinking checks facts, options and costs. Peacethinking helps when people are in conflict.</p>
             </div>
           </div>
           <div class="table-scroll">
@@ -333,7 +364,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
           <p class="muted usp-note" id="homePeacethinkingNote"></p>
         </div>
 
-        <details class="disclosure usp-section home-block" id="homeTechDetails">
+        <details class="disclosure usp-section home-block" data-for="research" id="homeTechDetails">
           <summary>
             <span>For developers: storage, Git progress, home page refresh</span>
             <span class="badge badge-info" id="homeSyncBadge">Home Synced</span>
@@ -350,7 +381,16 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
           </div>
         </details>
 
-        <div class="scrolly-close home-block">
+        <div class="scrolly-close home-block" data-for="business">
+          <h2 class="home-block-title">Which decision is next?</h2>
+          <p class="muted" style="max-width:620px;margin:0 auto 16px;">Create a project from a template, add your offers and figures, then compare the options.</p>
+          <div class="scrolly-cta-row" style="margin-bottom:0;">
+            <button type="button" class="btn btn-primary btn-sm" data-start-decision>Start a decision</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-example-decision>See an example decision</button>
+          </div>
+        </div>
+
+        <div class="scrolly-close home-block" data-for="research">
           <h2 class="home-block-title">Ready to test your first hypothesis?</h2>
           <p class="muted" id="homeCloseSub" style="max-width:620px;margin:0 auto 16px;">Start with your own documents, then write a hypothesis that could be proven wrong.</p>
           <div class="scrolly-cta-row" style="margin-bottom:0;">
@@ -1159,6 +1199,13 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <button type="button" class="btn btn-primary" id="decideRecordBtn">Record a decision…</button>
           </div>
         </div>
+        <div class="sub-tabs" id="decideSubTabs">
+          <button class="sub-tab active" data-subpanel="decide-overview" title="Where things stand, what is open, what was decided, and the record for the board">Overview &amp; record</button>
+          <button class="sub-tab" data-subpanel="decide-compare" title="Compare options by weighted criteria and by costs and benefits">Compare options</button>
+          <button class="sub-tab" data-subpanel="decide-strategy" title="Interests and vetoes, committee votes, forecasts">Interests &amp; votes</button>
+          <button class="sub-tab" data-subpanel="decide-steps" title="How careful does this decision need to be? Which steps are still missing?">Steps &amp; handover</button>
+        </div>
+        <div class="sub-panel active" id="decide-overview">
         <div class="card">
           <div class="card-header"><h3>Where the hypotheses stand</h3><span class="badge badge-muted" id="decideCountBadge"></span></div>
           <div id="decideStandings"></div>
@@ -1166,7 +1213,7 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <p>Like the <span class="term" data-term="ach">Hypothesis Matrix</span>: first the hypotheses with the fewest checked quotes against them, then those with more quotes for them. A quote against weighs more than a quote for, because supporting evidence is easy to find for almost any idea. Reviewers' views and AI challenges are shown next to it but do not change the order: they are opinions, not evidence.</p>
           </details>
         </div>
-        <div class="two-col-grid">
+        <div class="two-col-grid mt-md">
           <div class="card">
             <div class="card-header"><h3>What is still open</h3><span class="badge badge-warn" id="decideOpenBadge"></span></div>
             <ul id="decideOpenList" class="decide-open"></ul>
@@ -1176,7 +1223,21 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <div id="decideHistory" class="review-list"></div>
           </div>
         </div>
-        <div class="card mt-md" id="decideMcdaCard">
+        <div class="card mt-md" id="decideGovCard">
+          <div class="card-header">
+            <h3>Record for the board (<span class="term" data-term="bjr">BJR</span>)</h3>
+            <div class="toolbar-group">
+              <span class="badge badge-muted" id="govStatusBadge"></span>
+              <button type="button" class="btn btn-secondary btn-sm" id="govDissentBtn">Record objection…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="govDebtBtn">Track open decision…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="govDossierBtn">Download board record</button>
+            </div>
+          </div>
+          <div id="decideGovBody"></div>
+        </div>
+        </div>
+        <div class="sub-panel" id="decide-compare">
+        <div class="card" id="decideMcdaCard">
           <div class="card-header">
             <h3>Weighted comparison (<span class="term" data-term="mcda">MCDA</span>)</h3>
             <div class="toolbar-group">
@@ -1192,56 +1253,49 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <h3>Cost-benefit analysis (<span class="term" data-term="cba">CBA</span>)</h3>
             <div class="toolbar-group">
               <span class="badge badge-muted" id="cbaStatusBadge"></span>
-              <button type="button" class="btn btn-secondary btn-sm" id="cbaNewBtn">New CBA…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="cbaNewBtn">New cost-benefit analysis…</button>
             </div>
           </div>
           <div id="decideCbaSelector" class="mcda-toolbar hidden"></div>
           <div id="decideCbaBody"></div>
         </div>
-        <div class="card mt-md" id="decideGovCard">
-          <div class="card-header">
-            <h3>Board governance (<span class="term" data-term="bjr">BJR</span> &amp; <span class="term" data-term="decision-debt">decision debt</span>)</h3>
-            <div class="toolbar-group">
-              <span class="badge badge-muted" id="govStatusBadge"></span>
-              <button type="button" class="btn btn-secondary btn-sm" id="govDissentBtn">Record objection…</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="govDebtBtn">Track open decision…</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="govDossierBtn">Board dossier (HTML)</button>
-            </div>
-          </div>
-          <div id="decideGovBody"></div>
         </div>
-        <div class="card mt-md" id="decideGameCard">
+        <div class="sub-panel" id="decide-strategy">
+        <div class="card" id="decideGameCard">
           <div class="card-header">
-            <h3>Strategic models (<span class="term" data-term="game-theory">game theory</span> &amp; <span class="term" data-term="optimal-stopping">stopping</span>)</h3>
+            <h3>Interests and negotiation (<span class="term" data-term="game-theory">game theory</span>)</h3>
             <div class="toolbar-group">
               <span class="badge badge-muted" id="gameStatusBadge"></span>
-              <button type="button" class="btn btn-secondary btn-sm" id="gameQuickBtn">Stopping &amp; regret…</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="gameNewBtn">New strategic check…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="gameQuickBtn">When to stop searching…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="gameNewBtn">Check interests…</button>
             </div>
           </div>
           <div id="decideGameBody"></div>
         </div>
         <div class="card mt-md" id="decideVoteCalCard">
           <div class="card-header">
-            <h3>Committee voting &amp; <span class="term" data-term="calibration">forecast calibration</span></h3>
+            <h3>Votes and <span class="term" data-term="calibration">forecasts</span></h3>
             <div class="toolbar-group">
               <span class="badge badge-muted" id="voteCalStatusBadge"></span>
-              <button type="button" class="btn btn-secondary btn-sm" id="voteNewBtn">New committee vote…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="voteNewBtn">New vote…</button>
               <button type="button" class="btn btn-secondary btn-sm" id="calNewBtn">Track forecast…</button>
             </div>
           </div>
           <div id="decideVoteCalBody"></div>
         </div>
-        <div class="card mt-md" id="decidePlaybookCard">
+        </div>
+        <div class="sub-panel" id="decide-steps">
+        <div class="card" id="decidePlaybookCard">
           <div class="card-header">
-            <h3>Triage &amp; <span class="term" data-term="decision-playbook">decision playbook</span></h3>
+            <h3><span class="term" data-term="decision-playbook">Decision steps</span></h3>
             <div class="toolbar-group">
               <span class="badge badge-muted" id="playbookStatusBadge"></span>
-              <button type="button" class="btn btn-secondary btn-sm" id="triageNewBtn">Quick triage / KO…</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="playbookEditBtn">Pin playbook…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="triageNewBtn">Quick check…</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="playbookEditBtn">Choose the steps…</button>
             </div>
           </div>
           <div id="decidePlaybookBody"></div>
+        </div>
         </div>
       </section>
 

@@ -1724,3 +1724,18 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Authentic fictional BJR demo:** `examples/exoplanet_vault/spaces/austria-bjr-erp` was seeded through the real Python engines (`save_mcda_matrix`, `lock_mcda_criteria`, `save_cba_analysis`, `record_dissent`, `resolve_dissent`, `save_decision_debt`, `record_decision`) so every SHA-256 hash and quote check is genuine: 4/4 quotes verified, linter 0 issues, `MCDA-001` locked, `CBA-001` 100% verified quote share, `DIS-001` integrity OK, and **7/7 BJR checks ready**.
   - **Full verification without CPU contention:** Running the Python suite (`415 OK`) and `verify-ui` (`20/20 passed`) sequentially eliminated the parallel timing flake seen earlier in `check_ui-questions`.
 - **Status / Linked Files:** `verified` — `src/claimthinking/{spaces.py,server.py}`, `src/claimthinking/viz/ui/app.js`, `examples/exoplanet_vault/spaces/austria-bjr-erp/`, `tests/{demo_vault.py,test_lenses_and_bjr_demo.py}`. **Phase 1 (`CT-B103..CT-B107`) complete.**
+
+---
+
+## 2026-12-25 — A business view on Home, and what to share with Peacethinking (CT-B119)
+
+- **Date:** 2026-12-25
+- **Active Model:** Claude Opus 5.6
+- **Topic / Tags:** `business`, `home`, `plain-language`, `german`, `peacethinking`, `shared-methods`
+- **User Prompt / Core Idea:** The page still looks very nerdy and lacks a business view. Could the two products share code, because they could share the method toolkits, with Peacethinking as the superset?
+- **Synthesis / Architectural Implication:**
+  - **Two readers, two stories, one engine:** A lens that renames six tabs does not make a business view. Home now tells executives about one decision (facts, options, worst case, objections, record) and leaves method names to the explanations.
+  - **Words are data:** One word list per project type and one for German, applied to complete texts only. A quote is never reworded, even when it equals a menu word.
+  - **Share the method toolkit, not the engine:** Definitions, rules, texts and test cases can live in one module that both products read, with Peacethinking adding the psychological methods on top. The calculations stay small and separate (Python offline here, TypeScript there) and must pass the same test cases. Sharing running code would make Claimthinking need Node or a server, against working offline.
+  - **Found on the way:** The shared test cases (`tests/fixtures/*_shared_v1.json`) and the case format `ct-pt-case-v1` are used only by Claimthinking so far. Parity with Peacethinking is therefore not checked automatically.
+- **Status / Linked Files:** `verified` — `src/claimthinking/i18n_strings.py`, `src/claimthinking/viz/ui/`, `tests/test_business_home.py`, `docs/CLAIMTHINKING_VS_PEACETHINKING.md`, `docs/METHOD_TOOLKIT_PLAN.md`.

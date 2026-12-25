@@ -22,7 +22,7 @@ class TestI18nPacks(unittest.TestCase):
     def test_en_and_de_key_parity_and_german_glossary(self) -> None:
         en = UI_PACKS["en"]
         de = UI_PACKS["de"]
-        for section in ("nav", "decide", "dossier"):
+        for section in ("dossier",):
             with self.subTest(section=section):
                 self.assertEqual(sorted(en[section].keys()), sorted(de[section].keys()))
         self.assertEqual(sorted(en["lenses"].keys()), sorted(de["lenses"].keys()))
