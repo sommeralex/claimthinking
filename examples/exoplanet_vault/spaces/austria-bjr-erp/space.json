@@ -1,0 +1,11 @@
+{
+  "id": "austria-bjr-erp",
+  "name": "AlpenWerk AG (Fictional): ERP & AI Decision (§ 84 AktG)",
+  "kind": "project",
+  "lens": "business",
+  "template": "investment_bjr",
+  "description": "Fictional Austrian industrial board decision demonstrating MCDA, evidence-linked CBA, BJR checklist, dissenting opinion, and decision debt.",
+  "source_projects": [],
+  "share_mode": "shareable_clear",
+  "created_at": "2026-12-25T00:00:00+00:00"
+}

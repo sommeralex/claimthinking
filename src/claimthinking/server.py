@@ -107,11 +107,12 @@ from .sessions import (
     eligible_history,
     select_history_within_budget,
 )
-from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
+from .spaces import PROJECT_TEMPLATES, create_space, list_spaces, load_space_vault, resolve_space_dir, set_space_lens
 from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
+from .decision_models import cba_store, game_theory, game_theory_store, governance, mcda_store, social_choice, social_choice_store
 from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
 from . import places
 from .place_http import PlaceFailed, list_models
@@ -477,6 +478,27 @@ def _assemble_workspace_payload(
     # Exports (include_copilot_sessions=False) leave this machine: never embed local filesystem
     # paths, which usually contain the researcher's user name.
     is_export = not include_copilot_sessions
+    reviews_data = review_loop.load_reviews(space_dir, vault, for_export=is_export or exclude_tlp_red)
+    mcda_list = mcda_store.load_mcda_matrices(space_dir, for_export=is_export or exclude_tlp_red)
+    cba_list = cba_store.load_cba_analyses(
+        space_dir,
+        vault=vault,
+        mcda_matrices=mcda_list,
+        for_export=is_export or exclude_tlp_red,
+    )
+    game_theory_list = game_theory_store.load_game_analyses(space_dir, for_export=is_export or exclude_tlp_red)
+    voting_list = social_choice_store.load_votes(space_dir, for_export=is_export or exclude_tlp_red)
+    calibration_data = social_choice_store.load_calibration_payload(space_dir, for_export=is_export or exclude_tlp_red)
+    governance_data = governance.load_governance_payload(
+        space_dir,
+        vault=vault,
+        reviews_data=reviews_data,
+        mcda_list=mcda_list,
+        cba_list=cba_list,
+        vault_dir=vault_dir,
+        space_id=space_id,
+        for_export=is_export or exclude_tlp_red,
+    )
     return {
         "vault_root": "" if is_export else str(vault_dir),
         "is_example_project": not is_export and is_example_project(vault_dir),
@@ -527,7 +549,19 @@ def _assemble_workspace_payload(
         "mcp_inbox": list_inbox_tasks(vault_dir),
         # CT-B99: AI challenges, review invitations and answers, decisions. Exports carry only AI
         # challenges of shared hypotheses; reviewer names, comments and decisions stay local.
-        "reviews": review_loop.load_reviews(space_dir, vault, for_export=is_export or exclude_tlp_red),
+        "reviews": reviews_data,
+        # CT-B104: weighted comparisons (MCDA) with criteria lock and sensitivity; kept local on export.
+        "mcda": mcda_list,
+        # CT-B105: evidence-linked Cost-Benefit Analyses (monetary separate from MCDA); kept local on export.
+        "cba": cba_list,
+        # CT-B108: game theory, principal-agent, optimal stopping & deep uncertainty (TLP:RED omitted on export).
+        "game_theory": game_theory_list,
+        # CT-B109: committee voting (Condorcet, IRV, Approval, Weighted) & Brier-score forecast calibration.
+        "voting": voting_list,
+        "calibration": calibration_data,
+        # CT-B106/CT-B107: BJR linter, dissenting opinions, Decision Debt, EU AI Act Art. 50 provenance.
+        "governance": governance_data,
+        "project_templates": PROJECT_TEMPLATES,
         "project_status": get_project_status_payload(vault_dir),
     }
 
@@ -1400,6 +1434,47 @@ def make_handler(vault_dir: Path):
                 })
                 return
 
+            if path == "/api/governance/dossier":
+                space_id = (qs.get("space") or ["default"])[0]
+                decision_id = (qs.get("decision") or [""])[0]
+                try:
+                    vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
+                except KeyError:
+                    self._send_json(404, {"error": f"Unknown project '{space_id}'."})
+                    return
+                reviews_data = review_loop.load_reviews(space_dir, vault, for_export=False)
+                mcda_list = mcda_store.load_mcda_matrices(space_dir, for_export=False)
+                cba_list = cba_store.load_cba_analyses(space_dir, vault=vault, mcda_matrices=mcda_list, for_export=False)
+                gov = governance.load_governance_payload(
+                    space_dir, vault=vault, reviews_data=reviews_data, mcda_list=mcda_list,
+                    cba_list=cba_list, vault_dir=vault_dir, space_id=space_id, for_export=False,
+                )
+                doc_html, dossier_sha = governance.render_board_dossier_html(
+                    space_name=str((space_meta or {}).get("name") or space_id),
+                    vault=vault,
+                    reviews_data=reviews_data,
+                    mcda_list=mcda_list,
+                    cba_list=cba_list,
+                    dissents=gov["dissents"],
+                    debt_items=gov["debt"],
+                    decision_id=decision_id,
+                    vault_dir=vault_dir,
+                    space_id=space_id,
+                )
+                fname = f"board-dossier-{re.sub(r'[^a-zA-Z0-9_-]', '-', space_id)}.html"
+                self._send_bytes(
+                    200,
+                    doc_html.encode("utf-8"),
+                    "text/html; charset=utf-8",
+                    {
+                        "Content-Disposition": f'attachment; filename="{fname}"',
+                        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline';",
+                        "X-Claimthinking-Dossier-SHA256": dossier_sha,
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
+                return
+
             if path == "/api/export/html":
                 space_id = (qs.get("space") or ["default"])[0]
                 shareable = (qs.get("shareable") or ["0"])[0] == "1"
@@ -1482,6 +1557,11 @@ def make_handler(vault_dir: Path):
                         researcher=user, rests_on=[str(x) for x in (body.get("rests_on") or [])],
                         rationale=str(body.get("rationale") or ""), open_risks=str(body.get("open_risks") or ""),
                         next_steps=str(body.get("next_steps") or ""), revisit_if=str(body.get("revisit_if") or ""),
+                        conflict_of_interest_declared=bool(body.get("conflict_of_interest_declared")),
+                        conflict_of_interest_note=str(body.get("conflict_of_interest_note") or ""),
+                        linked_mcda_id=str(body.get("linked_mcda_id") or ""),
+                        linked_cba_id=str(body.get("linked_cba_id") or ""),
+                        linked_debt_id=str(body.get("linked_debt_id") or ""),
                     )}
                 else:
                     self._send_json(404, {"error": f"Not found: {path}"})
@@ -1503,6 +1583,234 @@ def make_handler(vault_dir: Path):
                 return
             out["workspace"] = build_workspace_payload(vault_dir, space_id=space_id)
             self._send_json(200, out)
+
+        def _handle_mcda_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B104 weighted comparison (MCDA) endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/mcda/save":
+                    saved = mcda_store.save_mcda_matrix(space_dir, body, researcher=user, vault=vault)
+                    self._send_json(200, {"matrix": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/mcda/lock":
+                    locked = mcda_store.lock_mcda_criteria(
+                        space_dir,
+                        str(body.get("id") or body.get("matrix_id") or ""),
+                        researcher=user,
+                        note=str(body.get("note") or ""),
+                    )
+                    self._send_json(200, {"matrix": locked, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/mcda/simulate":
+                    matrix_id = str(body.get("id") or body.get("matrix_id") or "")
+                    analysis = mcda_store.simulate_mcda(
+                        space_dir,
+                        matrix_id,
+                        weight_overrides=body.get("weight_overrides") if isinstance(body.get("weight_overrides"), dict) else {},
+                    )
+                    self._send_json(200, {"matrix_id": matrix_id, "analysis": analysis})
+                    return
+                if path == "/api/mcda/delete":
+                    matrix_id = str(body.get("id") or body.get("matrix_id") or "")
+                    mcda_store.delete_mcda_matrix(space_dir, matrix_id)
+                    self._send_json(200, {"deleted": matrix_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except mcda_store.MCDAInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+
+        def _handle_cba_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B105 evidence-linked Cost-Benefit Analysis endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/cba/save":
+                    mcda_list = mcda_store.load_mcda_matrices(space_dir, for_export=False)
+                    saved = cba_store.save_cba_analysis(
+                        space_dir, body, researcher=user, vault=vault, mcda_matrices=mcda_list
+                    )
+                    self._send_json(200, {"cba": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/cba/delete":
+                    cba_id = str(body.get("id") or body.get("cba_id") or "")
+                    cba_store.delete_cba_analysis(space_dir, cba_id)
+                    self._send_json(200, {"deleted": cba_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except cba_store.CBAInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+
+        def _handle_gametheory_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B108 game theory, principal-agent, optimal stopping & deep uncertainty endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/gametheory/evaluate":
+                    kind = str(body.get("kind") or "")
+                    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                    result = game_theory.evaluate_game_model(kind, params)
+                    self._send_json(200, {"kind": kind, "evaluation": result})
+                    return
+                if path == "/api/gametheory/save":
+                    saved = game_theory_store.save_game_analysis(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"analysis": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/gametheory/delete":
+                    analysis_id = str(body.get("id") or body.get("analysis_id") or "")
+                    game_theory_store.delete_game_analysis(space_dir, analysis_id)
+                    self._send_json(
+                        200,
+                        {"deleted": analysis_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except game_theory_store.GameTheoryInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
+        def _handle_voting_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B109 committee voting endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/voting/evaluate":
+                    method = str(body.get("method") or "ranked")
+                    ballots = body.get("ballots") if isinstance(body.get("ballots"), list) else []
+                    option_ids = [str(o) for o in (body.get("option_ids") or [])]
+                    budget = float(body.get("point_budget", 100))
+                    res = social_choice.evaluate_committee_vote(method, ballots, option_ids, budget)
+                    self._send_json(200, {"evaluation": res})
+                    return
+                if path == "/api/voting/save":
+                    saved = social_choice_store.save_vote(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"vote": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/voting/delete":
+                    vote_id = str(body.get("id") or body.get("vote_id") or "")
+                    social_choice_store.delete_vote(space_dir, vote_id)
+                    self._send_json(
+                        200,
+                        {"deleted": vote_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except social_choice_store.VotingInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
+        def _handle_calibration_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B109 forecast calibration endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            _, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/calibration/save":
+                    saved = social_choice_store.save_forecast(space_dir, body, researcher=user)
+                    self._send_json(
+                        200,
+                        {"forecast": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/calibration/resolve":
+                    updated = social_choice_store.resolve_forecast(
+                        space_dir,
+                        str(body.get("id") or body.get("forecast_id") or ""),
+                        bool(body.get("actual_outcome")),
+                        note=str(body.get("note") or ""),
+                        researcher=user,
+                    )
+                    self._send_json(
+                        200,
+                        {"forecast": updated, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/calibration/delete":
+                    fid = str(body.get("id") or body.get("forecast_id") or "")
+                    social_choice_store.delete_forecast(space_dir, fid)
+                    self._send_json(
+                        200,
+                        {"deleted": fid, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except social_choice_store.CalibrationInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
+        def _handle_governance_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B106/CT-B107 governance endpoints (Decision Debt & Dissenting Opinions)."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/governance/debt/save":
+                    saved = governance.save_decision_debt(space_dir, body, researcher=user, vault=vault)
+                    self._send_json(200, {"debt": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/governance/debt/defer":
+                    updated = governance.defer_decision_debt(
+                        space_dir,
+                        str(body.get("id") or body.get("debt_id") or ""),
+                        new_due_date=str(body.get("new_due_date") or ""),
+                        reason=str(body.get("reason") or ""),
+                        researcher=user,
+                    )
+                    self._send_json(200, {"debt": updated, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/governance/debt/delete":
+                    debt_id = str(body.get("id") or body.get("debt_id") or "")
+                    governance.delete_decision_debt(space_dir, debt_id)
+                    self._send_json(200, {"deleted": debt_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/governance/dissent/add":
+                    saved = governance.record_dissent(space_dir, body, researcher=user, vault=vault)
+                    self._send_json(200, {"dissent": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/governance/dissent/resolve":
+                    updated = governance.resolve_dissent(
+                        space_dir,
+                        str(body.get("id") or body.get("dissent_id") or ""),
+                        action=str(body.get("action") or ""),
+                        reason=str(body.get("override_reason") or body.get("reason") or ""),
+                        researcher=user,
+                    )
+                    self._send_json(200, {"dissent": updated, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except governance.GovernanceInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
 
         def _handle_post(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -1786,6 +2094,7 @@ def make_handler(vault_dir: Path):
 
             if parsed.path == "/api/spaces":
                 try:
+                    user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
                     sp = create_space(
                         vault_dir,
                         name=str(body.get("name") or "").strip(),
@@ -1794,8 +2103,10 @@ def make_handler(vault_dir: Path):
                         source_projects=body.get("source_projects") or [],
                         share_mode=str(body.get("share_mode") or "shareable_clear"),
                         space_id=body.get("id"),
+                        lens=str(body.get("lens") or "research"),
+                        template=str(body.get("template") or "blank"),
+                        researcher=user,
                     )
-                    user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
                     record_agent_event(
                         vault_dir=vault_dir,
                         researcher=user,
@@ -1874,6 +2185,41 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/reviews/"):
                 self._handle_review_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/mcda/"):
+                self._handle_mcda_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/cba/"):
+                self._handle_cba_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/gametheory/"):
+                self._handle_gametheory_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/voting/"):
+                self._handle_voting_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/calibration/"):
+                self._handle_calibration_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/governance/"):
+                self._handle_governance_post(parsed.path, body)
+                return
+
+            if parsed.path == "/api/spaces/lens":
+                sid = str(body.get("space_id") or "default")
+                try:
+                    updated = set_space_lens(vault_dir, sid, str(body.get("lens") or ""))
+                    self._send_json(200, {"space": updated, "workspace": build_workspace_payload(vault_dir, space_id=sid)})
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
                 return
 
             if parsed.path == "/api/synthesis/propose":

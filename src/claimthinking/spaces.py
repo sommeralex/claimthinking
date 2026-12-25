@@ -10,16 +10,182 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .decision_models import save_cba_analysis, save_decision_debt, save_mcda_matrix
 from .graph import ResearchVault, _build_graph_topology, load_vault
 from .models import TLPLevel
 from .verifier import verify_all_claims
 
 
 _SPACES_DIRNAME = "spaces"
+VALID_LENSES = ("research", "business", "personal")
+
+PROJECT_TEMPLATES: Dict[str, Dict[str, Any]] = {
+    "blank": {
+        "id": "blank",
+        "name": "Blank project",
+        "lens": "research",
+        "description": "Start empty with no pre-seeded templates.",
+    },
+    "scientific_hypothesis": {
+        "id": "scientific_hypothesis",
+        "name": "Scientific hypothesis test",
+        "lens": "research",
+        "description": "Standard literature & hypothesis testing setup.",
+    },
+    "investment_bjr": {
+        "id": "investment_bjr",
+        "name": "Investment & Make-or-Buy (BJR AT/DE)",
+        "lens": "business",
+        "description": "Seeds MCDA matrix, linked CBA (NPV/TCO), and tracked open decision.",
+    },
+    "procurement_bvergg": {
+        "id": "procurement_bvergg",
+        "name": "Vendor selection & procurement (BVergG 2026)",
+        "lens": "business",
+        "description": "Seeds best-bidder MCDA matrix (Price, Quality, Delivery, Sustainability) and open decision.",
+    },
+    "strategy_org": {
+        "id": "strategy_org",
+        "name": "Strategy, location or org decision",
+        "lens": "business",
+        "description": "Seeds strategic MCDA matrix (Fit, Risk, Cost) and tracked board decision.",
+    },
+    "personal_decision": {
+        "id": "personal_decision",
+        "name": "Complex personal decision",
+        "lens": "personal",
+        "description": "Seeds a simplified private MCDA comparison (Long-term fit, Cost, Reversibility).",
+    },
+}
+
+
+def _normalize_lens(raw: Any, default: str = "research") -> str:
+    val = str(raw or "").strip().lower()
+    return val if val in VALID_LENSES else default
+
+
+def _seed_template_records(target_dir: Path, template_id: str, project_name: str, researcher: str) -> None:
+    """Seed editable TLP:RED starter artifacts for business/personal templates."""
+    due_14d = (datetime.now(timezone.utc).date() + timedelta(days=14)).isoformat()
+    actor = (researcher or "owner").strip()[:120] or "owner"
+    if template_id == "investment_bjr":
+        mcda = save_mcda_matrix(target_dir, {
+            "title": f"{project_name} — Criteria matrix",
+            "question": "Which option best balances impact, compliance, and risk?",
+            "tlp": "TLP:RED",
+            "options": [{"id": "opt-a", "label": "Option A"}, {"id": "opt-b", "label": "Option B"}],
+            "criteria": [
+                {"id": "impact", "name": "Strategic impact", "weight": 0.45, "is_benefit": True},
+                {"id": "compliance", "name": "Compliance & sovereignty", "weight": 0.3, "is_benefit": True},
+                {"id": "risk", "name": "Execution risk", "weight": 0.25, "is_benefit": False},
+            ],
+            "cells": [
+                {"option_id": "opt-a", "criterion_id": "impact", "score": 0},
+                {"option_id": "opt-a", "criterion_id": "compliance", "score": 0},
+                {"option_id": "opt-a", "criterion_id": "risk", "score": 0},
+                {"option_id": "opt-b", "criterion_id": "impact", "score": 0},
+                {"option_id": "opt-b", "criterion_id": "compliance", "score": 0},
+                {"option_id": "opt-b", "criterion_id": "risk", "score": 0},
+            ],
+        }, researcher=actor)
+        save_cba_analysis(target_dir, {
+            "title": f"{project_name} — Cost-benefit analysis",
+            "question": "Does the investment deliver positive NPV across scenarios?",
+            "currency": "EUR",
+            "horizon_years": 5,
+            "discount_rate": 0.08,
+            "tlp": "TLP:RED",
+            "options": [
+                {
+                    "id": "opt-a",
+                    "label": "Option A",
+                    "items": [
+                        {"id": "capex", "label": "Setup cost", "direction": "cost", "recurrence": "one_time", "start_year": 0, "low": 0, "base": 0, "high": 0, "source_note": "Replace with vendor quote"},
+                        {"id": "benefit", "label": "Annual benefit", "direction": "benefit", "recurrence": "annual", "start_year": 1, "end_year": 5, "low": 0, "base": 0, "high": 0, "source_note": "Replace with verified estimate"},
+                    ],
+                },
+                {
+                    "id": "opt-b",
+                    "label": "Option B",
+                    "items": [
+                        {"id": "capex", "label": "Setup cost", "direction": "cost", "recurrence": "one_time", "start_year": 0, "low": 0, "base": 0, "high": 0, "source_note": "Replace with vendor quote"},
+                        {"id": "benefit", "label": "Annual benefit", "direction": "benefit", "recurrence": "annual", "start_year": 1, "end_year": 5, "low": 0, "base": 0, "high": 0, "source_note": "Replace with verified estimate"},
+                    ],
+                },
+            ],
+            "non_monetary": {"linked_mcda_id": mcda["id"], "notes": "Score non-monetary criteria in MCDA-001."},
+        }, researcher=actor, mcda_matrices=[mcda])
+        save_decision_debt(target_dir, {
+            "question": f"Approve investment decision for {project_name}?",
+            "owner": actor,
+            "due_date": due_14d,
+            "weekly_delay_cost": 0,
+            "currency": "EUR",
+            "tlp": "TLP:RED",
+            "linked_mcda_id": mcda["id"],
+        }, researcher=actor)
+    elif template_id == "procurement_bvergg":
+        mcda = save_mcda_matrix(target_dir, {
+            "title": f"{project_name} — Best-bidder matrix (BVergG 2026)",
+            "question": "Which bidder achieves the best price-quality score?",
+            "tlp": "TLP:RED",
+            "options": [{"id": "bidder-a", "label": "Bidder A"}, {"id": "bidder-b", "label": "Bidder B"}],
+            "criteria": [
+                {"id": "price", "name": "Price (TCO)", "weight": 0.4, "is_benefit": False},
+                {"id": "quality", "name": "Technical quality", "weight": 0.35, "is_benefit": True},
+                {"id": "delivery", "name": "Delivery & SLA", "weight": 0.15, "is_benefit": True},
+                {"id": "sustainability", "name": "Sustainability", "weight": 0.1, "is_benefit": True},
+            ],
+            "cells": [],
+        }, researcher=actor)
+        save_decision_debt(target_dir, {
+            "question": f"Complete award decision for {project_name}?",
+            "owner": actor,
+            "due_date": due_14d,
+            "weekly_delay_cost": 0,
+            "currency": "EUR",
+            "tlp": "TLP:RED",
+            "linked_mcda_id": mcda["id"],
+        }, researcher=actor)
+    elif template_id == "strategy_org":
+        mcda = save_mcda_matrix(target_dir, {
+            "title": f"{project_name} — Strategic options",
+            "question": "Which strategic path should the board pursue?",
+            "tlp": "TLP:RED",
+            "options": [{"id": "opt-a", "label": "Option A"}, {"id": "opt-b", "label": "Option B"}],
+            "criteria": [
+                {"id": "fit", "name": "Strategic fit", "weight": 0.45, "is_benefit": True},
+                {"id": "risk", "name": "Execution risk", "weight": 0.3, "is_benefit": False},
+                {"id": "cost", "name": "Total cost", "weight": 0.25, "is_benefit": False},
+            ],
+            "cells": [],
+        }, researcher=actor)
+        save_decision_debt(target_dir, {
+            "question": f"Finalize strategic direction for {project_name}?",
+            "owner": actor,
+            "due_date": due_14d,
+            "weekly_delay_cost": 0,
+            "currency": "EUR",
+            "tlp": "TLP:RED",
+            "linked_mcda_id": mcda["id"],
+        }, researcher=actor)
+    elif template_id == "personal_decision":
+        save_mcda_matrix(target_dir, {
+            "title": f"{project_name} — Personal options",
+            "question": "Which choice fits my goals best?",
+            "tlp": "TLP:RED",
+            "options": [{"id": "opt-a", "label": "Option A"}, {"id": "opt-b", "label": "Option B"}],
+            "criteria": [
+                {"id": "fit", "name": "Long-term fit", "weight": 0.45, "is_benefit": True},
+                {"id": "cost", "name": "Cost & effort", "weight": 0.3, "is_benefit": False},
+                {"id": "reversible", "name": "Reversibility", "weight": 0.25, "is_benefit": True},
+            ],
+            "cells": [],
+        }, researcher=actor)
 _DEFAULT_MAXIMS = """---
 title: Research Methodology Maxims
 tlp: "TLP:RED"
@@ -47,6 +213,8 @@ def _default_space_meta(root_vault_dir: Path) -> Dict[str, Any]:
                 raw.setdefault("id", "default")
                 raw.setdefault("name", "Primary Project")
                 raw.setdefault("kind", "project")
+                raw["lens"] = _normalize_lens(raw.get("lens"))
+                raw.setdefault("template", "")
                 raw.setdefault("source_projects", [])
                 raw.setdefault("share_mode", "private_local")
                 return raw
@@ -61,6 +229,8 @@ def _default_space_meta(root_vault_dir: Path) -> Dict[str, Any]:
         "id": "default",
         "name": default_name,
         "kind": "project",
+        "lens": "research",
+        "template": "",
         "description": "Primary research workspace rooted at the vault directory.",
         "source_projects": [],
         "share_mode": "private_local",
@@ -108,6 +278,8 @@ def list_spaces(root_vault_dir: Path) -> List[Dict[str, Any]]:
                 "id": sid,
                 "name": str(meta.get("name") or sid),
                 "kind": str(meta.get("kind") or "project"),
+                "lens": _normalize_lens(meta.get("lens")),
+                "template": str(meta.get("template") or ""),
                 "description": str(meta.get("description") or ""),
                 "source_projects": list(meta.get("source_projects") or []),
                 "share_mode": str(meta.get("share_mode") or "shareable_clear"),
@@ -142,6 +314,9 @@ def create_space(
     source_projects: Optional[List[str]] = None,
     share_mode: str = "shareable_clear",
     space_id: Optional[str] = None,
+    lens: str = "research",
+    template: str = "blank",
+    researcher: str = "",
 ) -> Dict[str, Any]:
     """Create an isolated Project Space or a read-only-linked Cross-Project Bridge Instance."""
     root = Path(root_vault_dir)
@@ -151,6 +326,14 @@ def create_space(
     norm_kind = (kind or "project").strip().lower()
     if norm_kind not in ("project", "bridge"):
         raise ValueError("Space kind must be 'project' or 'bridge'.")
+
+    norm_template = (template or "blank").strip().lower()
+    if norm_template not in PROJECT_TEMPLATES:
+        norm_template = "blank"
+    raw_lens = (lens or "").strip().lower()
+    if raw_lens and raw_lens not in VALID_LENSES:
+        raise ValueError(f"Invalid lens '{lens}'. Must be one of: {', '.join(VALID_LENSES)}.")
+    norm_lens = raw_lens if raw_lens in VALID_LENSES else PROJECT_TEMPLATES[norm_template]["lens"]
 
     norm_share = (share_mode or "shareable_clear").strip().lower()
     if norm_share not in ("shareable_clear", "private_local"):
@@ -185,6 +368,8 @@ def create_space(
         "id": sid,
         "name": clean_name,
         "kind": norm_kind,
+        "lens": norm_lens,
+        "template": "" if norm_kind == "bridge" else norm_template,
         "description": (description or "").strip(),
         "source_projects": clean_sources,
         "share_mode": norm_share,
@@ -193,7 +378,36 @@ def create_space(
     (target_dir / "space.json").write_text(
         json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    if norm_kind == "project" and norm_template in ("investment_bjr", "procurement_bvergg", "strategy_org", "personal_decision"):
+        _seed_template_records(target_dir, norm_template, clean_name, researcher)
     return next(s for s in list_spaces(root) if s["id"] == sid)
+
+
+def set_space_lens(root_vault_dir: Path, space_id: str, lens: str) -> Dict[str, Any]:
+    """Change the domain lens (`research` | `business` | `personal`) of an existing project."""
+    norm_lens = str(lens or "").strip().lower()
+    if norm_lens not in VALID_LENSES:
+        raise ValueError(f"Invalid lens '{lens}'. Must be one of: {', '.join(VALID_LENSES)}.")
+    space_dir, meta = resolve_space_dir(root_vault_dir, space_id)
+    meta_file = space_dir / "space.json"
+    if meta_file.exists():
+        try:
+            raw = json.loads(meta_file.read_text(encoding="utf-8"))
+        except Exception:
+            raw = {}
+    else:
+        raw = {
+            "id": meta["id"],
+            "name": meta["name"],
+            "kind": meta["kind"],
+            "description": meta.get("description", ""),
+            "source_projects": list(meta.get("source_projects") or []),
+            "share_mode": meta.get("share_mode", "private_local"),
+            "created_at": meta.get("created_at", ""),
+        }
+    raw["lens"] = norm_lens
+    meta_file.write_text(json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
+    return next(s for s in list_spaces(root_vault_dir) if s["id"] == meta["id"])
 
 
 def load_space_vault(

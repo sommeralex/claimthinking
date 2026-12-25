@@ -1,0 +1,1815 @@
+{
+  "schema": "ecosystem-math-social-choice-calibration-v1",
+  "source": "peacethinking.ai/app/lib/math/{socialChoice,calibration}.ts",
+  "generated_at": "2026-12-25",
+  "vectors": {
+    "irv": {
+      "majority_round1": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                },
+                {
+                  "optionId": "B",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                }
+              ]
+            },
+            {
+              "participantId": "v4",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                }
+              ]
+            },
+            {
+              "participantId": "v5",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "instant_runoff",
+          "winner": "A",
+          "rounds": [
+            {
+              "roundNumber": 1,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 3
+                },
+                {
+                  "optionId": "B",
+                  "votes": 1
+                },
+                {
+                  "optionId": "C",
+                  "votes": 1
+                }
+              ],
+              "eliminated": null,
+              "majorityReached": true
+            }
+          ],
+          "finalRanking": [
+            {
+              "optionId": "A",
+              "score": 3,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "C",
+              "score": 2,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "B",
+              "score": 1,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "condorcetWinner": "A",
+          "totalBallots": 5
+        }
+      },
+      "multi_round_elimination": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v4",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v5",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "instant_runoff",
+          "winner": "C",
+          "rounds": [
+            {
+              "roundNumber": 1,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 2
+                },
+                {
+                  "optionId": "B",
+                  "votes": 1
+                },
+                {
+                  "optionId": "C",
+                  "votes": 2
+                }
+              ],
+              "eliminated": "B",
+              "majorityReached": false
+            },
+            {
+              "roundNumber": 2,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 2
+                },
+                {
+                  "optionId": "C",
+                  "votes": 3
+                }
+              ],
+              "eliminated": null,
+              "majorityReached": true
+            }
+          ],
+          "finalRanking": [
+            {
+              "optionId": "C",
+              "score": 3,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "A",
+              "score": 2,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "B",
+              "score": 1,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "condorcetWinner": "B",
+          "totalBallots": 5
+        }
+      },
+      "condorcet_vs_irv_divergence": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v4",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v5",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v6",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v7",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "A",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "instant_runoff",
+          "winner": "A",
+          "rounds": [
+            {
+              "roundNumber": 1,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 3
+                },
+                {
+                  "optionId": "B",
+                  "votes": 2
+                },
+                {
+                  "optionId": "C",
+                  "votes": 2
+                }
+              ],
+              "eliminated": "B",
+              "majorityReached": false
+            },
+            {
+              "roundNumber": 2,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 4
+                },
+                {
+                  "optionId": "C",
+                  "votes": 3
+                }
+              ],
+              "eliminated": null,
+              "majorityReached": true
+            }
+          ],
+          "finalRanking": [
+            {
+              "optionId": "A",
+              "score": 3,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "C",
+              "score": 2,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "B",
+              "score": 1,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "condorcetWinner": "B",
+          "totalBallots": 7
+        }
+      },
+      "tie_break_mentions": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "A",
+                  "rank": 2
+                }
+              ]
+            },
+            {
+              "participantId": "v4",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "A",
+                  "rank": 2
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "instant_runoff",
+          "winner": "A",
+          "rounds": [
+            {
+              "roundNumber": 1,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 2
+                },
+                {
+                  "optionId": "B",
+                  "votes": 1
+                },
+                {
+                  "optionId": "C",
+                  "votes": 1
+                }
+              ],
+              "eliminated": "C",
+              "majorityReached": false
+            },
+            {
+              "roundNumber": 2,
+              "voteCounts": [
+                {
+                  "optionId": "A",
+                  "votes": 3
+                },
+                {
+                  "optionId": "B",
+                  "votes": 1
+                }
+              ],
+              "eliminated": null,
+              "majorityReached": true
+            }
+          ],
+          "finalRanking": [
+            {
+              "optionId": "A",
+              "score": 3,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "B",
+              "score": 2,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "C",
+              "score": 1,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "condorcetWinner": "A",
+          "totalBallots": 4
+        }
+      }
+    },
+    "condorcet": {
+      "clear_winner": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v4",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v5",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "condorcet",
+          "winner": "B",
+          "pairwiseMatrix": [
+            {
+              "option1Id": "A",
+              "option2Id": "B",
+              "option1Wins": 2,
+              "option2Wins": 3,
+              "ties": 0
+            },
+            {
+              "option1Id": "A",
+              "option2Id": "C",
+              "option1Wins": 2,
+              "option2Wins": 3,
+              "ties": 0
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "C",
+              "option1Wins": 3,
+              "option2Wins": 2,
+              "ties": 0
+            }
+          ],
+          "copelandRanking": [
+            {
+              "optionId": "B",
+              "score": 2,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "C",
+              "score": 1,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "A",
+              "score": 0,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "totalBallots": 5
+        }
+      },
+      "paradox_cycle": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                },
+                {
+                  "optionId": "B",
+                  "rank": 2
+                },
+                {
+                  "optionId": "C",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                },
+                {
+                  "optionId": "A",
+                  "rank": 3
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "C",
+                  "rank": 1
+                },
+                {
+                  "optionId": "A",
+                  "rank": 2
+                },
+                {
+                  "optionId": "B",
+                  "rank": 3
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "condorcet",
+          "winner": null,
+          "pairwiseMatrix": [
+            {
+              "option1Id": "A",
+              "option2Id": "B",
+              "option1Wins": 2,
+              "option2Wins": 1,
+              "ties": 0
+            },
+            {
+              "option1Id": "A",
+              "option2Id": "C",
+              "option1Wins": 1,
+              "option2Wins": 2,
+              "ties": 0
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "C",
+              "option1Wins": 2,
+              "option2Wins": 1,
+              "ties": 0
+            }
+          ],
+          "copelandRanking": [
+            {
+              "optionId": "A",
+              "score": 1,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "B",
+              "score": 1,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "C",
+              "score": 1,
+              "rank": 1,
+              "isWinner": true
+            }
+          ],
+          "totalBallots": 3
+        }
+      },
+      "partial_ballots": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "rankings": [
+                {
+                  "optionId": "A",
+                  "rank": 1
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                },
+                {
+                  "optionId": "C",
+                  "rank": 2
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "rankings": [
+                {
+                  "optionId": "B",
+                  "rank": 1
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "condorcet",
+          "winner": "B",
+          "pairwiseMatrix": [
+            {
+              "option1Id": "A",
+              "option2Id": "B",
+              "option1Wins": 1,
+              "option2Wins": 2,
+              "ties": 0
+            },
+            {
+              "option1Id": "A",
+              "option2Id": "C",
+              "option1Wins": 1,
+              "option2Wins": 1,
+              "ties": 1
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "C",
+              "option1Wins": 2,
+              "option2Wins": 0,
+              "ties": 1
+            }
+          ],
+          "copelandRanking": [
+            {
+              "optionId": "B",
+              "score": 2,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "A",
+              "score": 0.5,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "C",
+              "score": 0.5,
+              "rank": 2,
+              "isWinner": false
+            }
+          ],
+          "totalBallots": 3
+        }
+      }
+    },
+    "approval": {
+      "standard": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "approvedOptionIds": [
+                "A",
+                "B"
+              ]
+            },
+            {
+              "participantId": "v2",
+              "approvedOptionIds": [
+                "B",
+                "C"
+              ]
+            },
+            {
+              "participantId": "v3",
+              "approvedOptionIds": [
+                "B"
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "approval",
+          "winner": "B",
+          "ranking": [
+            {
+              "optionId": "B",
+              "score": 3,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "A",
+              "score": 1,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "C",
+              "score": 1,
+              "rank": 2,
+              "isWinner": false
+            }
+          ],
+          "approvalRates": [
+            {
+              "optionId": "A",
+              "rate": 0.3333333333333333
+            },
+            {
+              "optionId": "B",
+              "rate": 1
+            },
+            {
+              "optionId": "C",
+              "rate": 0.3333333333333333
+            }
+          ],
+          "totalBallots": 3
+        }
+      },
+      "alphabetical_tiebreak": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "approvedOptionIds": [
+                "C",
+                "A"
+              ]
+            },
+            {
+              "participantId": "v2",
+              "approvedOptionIds": [
+                "B"
+              ]
+            },
+            {
+              "participantId": "v3",
+              "approvedOptionIds": [
+                "C",
+                "A"
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "method": "approval",
+          "winner": "A",
+          "ranking": [
+            {
+              "optionId": "A",
+              "score": 2,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "C",
+              "score": 2,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "B",
+              "score": 1,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "approvalRates": [
+            {
+              "optionId": "A",
+              "rate": 0.6666666666666666
+            },
+            {
+              "optionId": "B",
+              "rate": 0.3333333333333333
+            },
+            {
+              "optionId": "C",
+              "rate": 0.6666666666666666
+            }
+          ],
+          "totalBallots": 3
+        }
+      }
+    },
+    "weighted": {
+      "budget_100": {
+        "input": {
+          "ballots": [
+            {
+              "participantId": "v1",
+              "allocations": [
+                {
+                  "optionId": "A",
+                  "points": 60
+                },
+                {
+                  "optionId": "B",
+                  "points": 30
+                },
+                {
+                  "optionId": "C",
+                  "points": 10
+                }
+              ]
+            },
+            {
+              "participantId": "v2",
+              "allocations": [
+                {
+                  "optionId": "A",
+                  "points": 20
+                },
+                {
+                  "optionId": "B",
+                  "points": 50
+                },
+                {
+                  "optionId": "C",
+                  "points": 30
+                }
+              ]
+            },
+            {
+              "participantId": "v3",
+              "allocations": [
+                {
+                  "optionId": "A",
+                  "points": 10
+                },
+                {
+                  "optionId": "B",
+                  "points": 70
+                },
+                {
+                  "optionId": "C",
+                  "points": 20
+                }
+              ]
+            }
+          ],
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ],
+          "pointBudget": 100
+        },
+        "expected": {
+          "method": "weighted",
+          "winner": "B",
+          "ranking": [
+            {
+              "optionId": "B",
+              "score": 150,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "A",
+              "score": 90,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "C",
+              "score": 60,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "averagePoints": [
+            {
+              "optionId": "A",
+              "avgPoints": 30
+            },
+            {
+              "optionId": "B",
+              "avgPoints": 50
+            },
+            {
+              "optionId": "C",
+              "avgPoints": 20
+            }
+          ],
+          "totalBallots": 3,
+          "totalPointsBudget": 100
+        }
+      }
+    },
+    "validate_ranked_ballot": {
+      "valid": {
+        "input": {
+          "ballot": {
+            "participantId": "v1",
+            "rankings": [
+              {
+                "optionId": "A",
+                "rank": 1
+              },
+              {
+                "optionId": "B",
+                "rank": 2
+              },
+              {
+                "optionId": "C",
+                "rank": 3
+              }
+            ]
+          },
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "valid": true,
+          "errors": []
+        }
+      },
+      "invalid_duplicate_and_unknown": {
+        "input": {
+          "ballot": {
+            "participantId": "bad",
+            "rankings": [
+              {
+                "optionId": "A",
+                "rank": 1
+              },
+              {
+                "optionId": "A",
+                "rank": 1
+              },
+              {
+                "optionId": "Z",
+                "rank": 0
+              }
+            ]
+          },
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "expected": {
+          "valid": false,
+          "errors": [
+            "Unknown option: Z",
+            "Invalid rank 0 for option Z — must be a positive integer",
+            "Duplicate ranks detected — each option must have a unique rank",
+            "Duplicate option rankings detected"
+          ]
+        }
+      }
+    },
+    "validate_weighted_ballot": {
+      "valid": {
+        "input": {
+          "ballot": {
+            "participantId": "v1",
+            "allocations": [
+              {
+                "optionId": "A",
+                "points": 60
+              },
+              {
+                "optionId": "B",
+                "points": 30
+              },
+              {
+                "optionId": "C",
+                "points": 10
+              }
+            ]
+          },
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ],
+          "pointBudget": 100
+        },
+        "expected": {
+          "valid": true,
+          "errors": []
+        }
+      },
+      "invalid_sum_and_negative": {
+        "input": {
+          "ballot": {
+            "participantId": "bad",
+            "allocations": [
+              {
+                "optionId": "A",
+                "points": -5
+              },
+              {
+                "optionId": "B",
+                "points": 40
+              },
+              {
+                "optionId": "Z",
+                "points": 10
+              }
+            ]
+          },
+          "optionIds": [
+            "A",
+            "B",
+            "C"
+          ],
+          "pointBudget": 100
+        },
+        "expected": {
+          "valid": false,
+          "errors": [
+            "Negative points (-5) for option A",
+            "Unknown option: Z",
+            "Total points (45) does not equal budget (100)"
+          ]
+        }
+      }
+    },
+    "ece": {
+      "well_calibrated": {
+        "input": {
+          "predictions": [
+            {
+              "confidence": 0.1,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.15,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.25,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.75,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.85,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.9,
+              "actualOutcome": true
+            }
+          ],
+          "numBins": 10
+        },
+        "expected": {
+          "ece": 0.1667,
+          "mce": 0.25,
+          "bins": [
+            {
+              "binLower": 0,
+              "binUpper": 0.1,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.1,
+              "binUpper": 0.2,
+              "avgConfidence": 0.125,
+              "avgOutcome": 0,
+              "count": 2,
+              "gap": 0.125
+            },
+            {
+              "binLower": 0.2,
+              "binUpper": 0.3,
+              "avgConfidence": 0.25,
+              "avgOutcome": 0,
+              "count": 1,
+              "gap": 0.25
+            },
+            {
+              "binLower": 0.3,
+              "binUpper": 0.4,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.4,
+              "binUpper": 0.5,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.5,
+              "binUpper": 0.6,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.6,
+              "binUpper": 0.7,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.7,
+              "binUpper": 0.8,
+              "avgConfidence": 0.75,
+              "avgOutcome": 1,
+              "count": 1,
+              "gap": 0.25
+            },
+            {
+              "binLower": 0.8,
+              "binUpper": 0.9,
+              "avgConfidence": 0.85,
+              "avgOutcome": 1,
+              "count": 1,
+              "gap": 0.15
+            },
+            {
+              "binLower": 0.9,
+              "binUpper": 1,
+              "avgConfidence": 0.9,
+              "avgOutcome": 1,
+              "count": 1,
+              "gap": 0.1
+            }
+          ],
+          "accuracy": 1,
+          "avgConfidence": 0.5,
+          "n": 6,
+          "interpretation": "poorly_calibrated"
+        }
+      },
+      "overconfident": {
+        "input": {
+          "predictions": [
+            {
+              "confidence": 0.9,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.9,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.85,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.8,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.75,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.7,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.65,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.6,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.4,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.3,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.2,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.1,
+              "actualOutcome": false
+            }
+          ],
+          "numBins": 10
+        },
+        "expected": {
+          "ece": 0.3458,
+          "mce": 0.75,
+          "bins": [
+            {
+              "binLower": 0,
+              "binUpper": 0.1,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.1,
+              "binUpper": 0.2,
+              "avgConfidence": 0.1,
+              "avgOutcome": 0,
+              "count": 1,
+              "gap": 0.1
+            },
+            {
+              "binLower": 0.2,
+              "binUpper": 0.3,
+              "avgConfidence": 0.25,
+              "avgOutcome": 0.5,
+              "count": 2,
+              "gap": 0.25
+            },
+            {
+              "binLower": 0.3,
+              "binUpper": 0.4,
+              "avgConfidence": 0,
+              "avgOutcome": 0,
+              "count": 0,
+              "gap": 0
+            },
+            {
+              "binLower": 0.4,
+              "binUpper": 0.5,
+              "avgConfidence": 0.4,
+              "avgOutcome": 0,
+              "count": 1,
+              "gap": 0.4
+            },
+            {
+              "binLower": 0.5,
+              "binUpper": 0.6,
+              "avgConfidence": 0.6,
+              "avgOutcome": 0,
+              "count": 1,
+              "gap": 0.6
+            },
+            {
+              "binLower": 0.6,
+              "binUpper": 0.7,
+              "avgConfidence": 0.675,
+              "avgOutcome": 0.5,
+              "count": 2,
+              "gap": 0.175
+            },
+            {
+              "binLower": 0.7,
+              "binUpper": 0.8,
+              "avgConfidence": 0.75,
+              "avgOutcome": 0,
+              "count": 1,
+              "gap": 0.75
+            },
+            {
+              "binLower": 0.8,
+              "binUpper": 0.9,
+              "avgConfidence": 0.825,
+              "avgOutcome": 0.5,
+              "count": 2,
+              "gap": 0.325
+            },
+            {
+              "binLower": 0.9,
+              "binUpper": 1,
+              "avgConfidence": 0.9,
+              "avgOutcome": 0.5,
+              "count": 2,
+              "gap": 0.4
+            }
+          ],
+          "accuracy": 0.5,
+          "avgConfidence": 0.5958,
+          "n": 12,
+          "interpretation": "poorly_calibrated"
+        }
+      },
+      "empty": {
+        "input": {
+          "predictions": [],
+          "numBins": 10
+        },
+        "expected": {
+          "ece": 0,
+          "mce": 0,
+          "bins": [],
+          "accuracy": 0,
+          "avgConfidence": 0,
+          "n": 0,
+          "interpretation": "well_calibrated"
+        }
+      }
+    },
+    "platt_scaling": {
+      "fit_12": {
+        "input": {
+          "predictions": [
+            {
+              "confidence": 0.9,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.9,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.85,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.8,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.75,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.7,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.65,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.6,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.4,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.3,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.2,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.1,
+              "actualOutcome": false
+            }
+          ],
+          "learningRate": 0.01,
+          "maxIterations": 500
+        },
+        "expected": {
+          "parameters": {
+            "a": -0.9075,
+            "b": -0.0933
+          },
+          "eceBefore": 0.3458,
+          "eceAfter": 0.0368,
+          "improved": true
+        }
+      },
+      "apply_samples": {
+        "input": {
+          "samples": [
+            0.2,
+            0.5,
+            0.85
+          ],
+          "params": {
+            "a": -0.9075,
+            "b": -0.0933
+          }
+        },
+        "expected": [
+          0.4317,
+          0.3665,
+          0.2964
+        ]
+      },
+      "too_few": {
+        "input": {
+          "predictions": [
+            {
+              "confidence": 0.8,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.4,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.6,
+              "actualOutcome": true
+            }
+          ],
+          "learningRate": 0.01,
+          "maxIterations": 500
+        },
+        "expected": {
+          "parameters": {
+            "a": -1,
+            "b": 0
+          },
+          "eceBefore": 0,
+          "eceAfter": 0,
+          "improved": false
+        }
+      }
+    },
+    "brier_decomposition": {
+      "fit_12": {
+        "input": {
+          "predictions": [
+            {
+              "confidence": 0.9,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.9,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.85,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.8,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.75,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.7,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.65,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.6,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.4,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.3,
+              "actualOutcome": false
+            },
+            {
+              "confidence": 0.2,
+              "actualOutcome": true
+            },
+            {
+              "confidence": 0.1,
+              "actualOutcome": false
+            }
+          ],
+          "numBins": 10
+        },
+        "expected": {
+          "brierScore": 0.3348,
+          "reliability": 0.1508,
+          "resolution": 0.0556,
+          "uncertainty": 0.2222
+        }
+      },
+      "empty": {
+        "input": {
+          "predictions": [],
+          "numBins": 10
+        },
+        "expected": {
+          "brierScore": 0,
+          "reliability": 0,
+          "resolution": 0,
+          "uncertainty": 0
+        }
+      }
+    }
+  }
+}

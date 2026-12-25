@@ -213,6 +213,33 @@
     review: ["Review file", "One web page you send to a colleague, an expert or a decision-maker, asking for their view on some hypotheses.", "It holds only the hypotheses you chose, their quotes and the text they are based on; private items are never in it. The person opens it in any browser, without an account and without internet, says whether each hypothesis holds up, comments, may add own hypotheses, and saves an answer file for you. You import it under 5 Challenge & Team; each answer waits until you accept or reject it."],
     challenge: ["AI challenge", "An AI plays the critic of one hypothesis: the strongest objection, other explanations, and which result would settle the question.", "It is AI synthesis, not evidence. Code removes citations of findings that are not linked to the hypothesis. Write your answer next to each challenge; unanswered challenges stay on the list of open points in 6 Decide."],
     decision: ["Decision record", "What you decided, which hypotheses it rests on, why, and what would make you revisit it.", "The app keeps the status of every hypothesis at the moment of the decision. When a hypothesis it rests on changes later (for example from supported to contested), 6 Decide marks the decision for review."],
+    mcda: ["Weighted comparison (MCDA)", "A transparent way to compare options across multiple criteria (monetary and non-monetary) using fixed weights.", "Multi-Criteria Decision Analysis (Nutzwertanalyse). It computes both a Weighted Sum score (0–100) and a TOPSIS closeness score, flags dominated options on the Pareto frontier, and shows how much a weight would need to shift before the winner changes."],
+    topsis: ["TOPSIS", "Ranks options by how close they are to the best possible score and how far from the worst.", "Technique for Order Preference by Similarity to Ideal Solution (Hwang & Yoon, 1981). A value near 1.0 means the option sits close to the ideal across weighted criteria; near 0.0 means close to the worst."],
+    pareto: ["Pareto frontier", "The options where no other option is better on every criterion at the same time.", "If option A beats option B on every criterion (or ties on some and beats on at least one), B is dominated and sits off the Pareto frontier. Picking among frontier options always involves an explicit trade-off."],
+    sensitivity: ["Tipping-point sensitivity", "How much a single criterion weight must change before another option takes rank 1.", "If a small change (under 20%) flips the winner, the ranking is marked critical/fragile. Large changes (over 50%) mean the recommendation is stable."],
+    "criteria-lock": ["Criteria lock", "Freezes criteria and weights with a timestamp and SHA-256 fingerprint before scoring.", "Prevents quiet post-hoc weight adjustments to force a preferred outcome. Once locked, any change to names, weights or directions requires a written reason that stays visible in the weight-change history."],
+    cba: ["Cost-benefit analysis (CBA)", "Evaluates monetary costs and benefits separately from non-monetary criteria, with source checks on every figure.", "Kosten-Nutzen-Rechnung (KNR). Every line item carries low / base / high bounds and a source status (verified quote, attributed estimate, or unverified). Non-monetary criteria stay in MCDA instead of being forced into fake currency values."],
+    npv: ["Net present value (NPV)", "Total discounted benefits minus total discounted costs over the chosen time horizon.", "A positive NPV means benefits outweigh costs after accounting for time value of money (discount rate). The range worst–best pairs high costs with low benefits against low costs with high benefits."],
+    irr: ["Internal rate of return (IRR)", "The annual discount rate at which NPV becomes zero.", "Shows the project's effective annual return rate. Undefined when all cashflows share the same sign or never cross zero in the tested range."],
+    tco: ["Total cost of ownership (TCO)", "All one-time and recurring costs over the horizon, discounted to present value.", "Includes upfront investment, operating expenses, maintenance, and exit costs — not just the purchase price."],
+    tornado: ["Tornado sensitivity", "Ranks which single cost or benefit item swings NPV the most between its low and high bound.", "Bars are sorted largest swing first so decision-makers see immediately which three assumptions need the strongest evidence."],
+    montecarlo: ["Monte-Carlo simulation", "Runs thousands of deterministic-seed scenarios across every item's low / base / high triangle bounds.", "Reports P10 (downside), P50 (median), P90 (upside), and the share of runs with positive NPV. Always reproducible because the seed is stored."],
+    bjr: ["Business Judgment Rule (BJR)", "Legal safe-harbour requiring boards to prove a careful, conflict-free decision process.", "Under Austrian (§ 84 Abs. 1a AktG / § 25 Abs. 1a GmbHG) and German (§ 93 Abs. 1 S. 2 AktG) law, directors carry the burden of proof in liability disputes. This checklist supports structured documentation — it is not legal advice."],
+    dissent: ["Dissenting opinion", "A recorded, tamper-evident objection preserved inside the decision snapshot.", "Under § 84 Abs. 2 AktG, recording a dissenting opinion protects members who object. Each entry gets a SHA-256 hash; overriding it requires an explicit written override reason without erasing the objection."],
+    "decision-debt": ["Decision debt", "Tracks open or deferred decisions with an owner, deadline, and estimated weekly delay cost.", "Prevents uncomfortable decisions from being quietly shelved. Every deferral requires a written reason preserved permanently in the deferral log."],
+    "eu-ai-act": ["EU AI Act Art. 50 provenance", "Mandatory transparency metadata distinguishing verified human evidence from AI synthesis.", "In force since 2026-08-02. Every Board Dossier logs the processing place, models used, code-verified quote count, and human oversight statement."],
+    lens: ["Domain lens", "Switches the 6 workflow labels between Research, Business, and Personal.", "Your files, deterministic checks, and privacy rules stay identical across all lenses — only the vocabulary adapts to your audience."],
+    "game-theory": ["Game theory", "Mathematical models for strategic decisions where outcomes depend on multiple parties' choices.", "Includes Nash/Kalai-Smorodinsky bargaining, BATNA/ZOPA, Prisoner's Dilemma, Stag Hunt, Chicken, Repeated Games, Shapley, Adjusted Winner, and Knaster. Uses pure deterministic code synced with Peacethinking via shared fixtures."],
+    "principal-agent": ["Principal-agent problem", "When a decision-maker or department has different incentives than the organization as a whole.", "Flags stakeholders whose preferred option differs from the organization's top choice, and highlights veto-holders who could block implementation."],
+    "optimal-stopping": ["Optimal stopping (37% rule)", "Deciding when to stop searching sequential candidates and commit to the next best option.", "Explores the first k* candidates to set a benchmark (exact harmonic rule approaching N/e ≈ 36.8%), then picks the first later candidate that strictly beats that benchmark."],
+    "minimax-regret": ["Minimax regret (Savage)", "Choosing the option with the smallest worst-case missed opportunity when state probabilities are unknown.", "Compares every option against the best outcome in each future state (deep uncertainty), alongside Wald Maximin, Laplace, and Hurwicz."],
+    zopa: ["ZOPA (Zone of Possible Agreement)", "The overlap between every party's acceptable range in a negotiation.", "If no overlap exists, a deal cannot close until at least one party adjusts its expectations or expands the package."],
+    batna: ["BATNA (Best Alternative to Negotiated Agreement)", "Each party's strongest outside option if talks fail.", "A rational party accepts a proposal only when its payoff meets or beats its BATNA."],
+    shapley: ["Shapley value", "Each participant's fair share based on average marginal contribution across all coalitions.", "Exact over all permutations for up to 5 participants and deterministic Monte Carlo above 5, matching Peacethinking bit-for-bit."],
+    condorcet: ["Condorcet winner", "An option that beats every other option in a head-to-head majority vote.", "If preferences form a cycle (A beats B, B beats C, C beats A), no Condorcet winner exists and committee votes can depend on agenda order."],
+    irv: ["Instant runoff voting (IRV)", "Ranked-choice voting that eliminates the lowest first-choice option round by round.", "Claimthinking runs IRV alongside Condorcet pairwise checks to flag when the elimination order changes the winner."],
+    "brier-score": ["Brier score", "Measures forecast accuracy from 0 (perfect) to 1 (worst) by averaging squared probability errors.", "Decomposes into Reliability (calibration error, lower is better), Resolution (discrimination, higher is better), and Uncertainty (base rate)."],
+    calibration: ["Forecast calibration", "Tracks whether events predicted at 80% actually happen about 80% of the time.", "Logs open predictions and resolved outcomes with Brier score, Expected Calibration Error (ECE), and Platt scaling synced with Peacethinking."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -1363,11 +1390,20 @@
       badge.className = "badge badge-violet";
       badge.textContent = "Merged project";
       badge.title = `Combines ${srcNames}. The original projects are never changed.`;
+    } else if (active.lens === "business") {
+      badge.className = "badge badge-info";
+      badge.textContent = `Business · ${active.hypothesis_count ?? (ws.hypotheses || []).length} options · ${active.paper_count ?? (ws.papers || []).length} docs`;
+      badge.title = "Business / Board lens: same verification engine, board-ready vocabulary.";
+    } else if (active.lens === "personal") {
+      badge.className = "badge badge-info";
+      badge.textContent = `Personal · ${active.hypothesis_count ?? (ws.hypotheses || []).length} options · ${active.paper_count ?? (ws.papers || []).length} docs`;
+      badge.title = "Personal lens: simplified vocabulary for private decisions.";
     } else {
       badge.className = "badge badge-info";
       badge.textContent = `${active.hypothesis_count ?? (ws.hypotheses || []).length} hypotheses · ${active.paper_count ?? (ws.papers || []).length} documents`;
       badge.title = "A separate project: nothing leaks to or from other projects.";
     }
+    applyActiveLens(active.lens || "research");
 
     if (!state.isSnapshot) {
       const st = ws.ollama_status || state.ollamaStatus;
@@ -1631,6 +1667,29 @@
     }
   }
 
+    const LENS_LABELS = {
+      research: { dms: "Collect & Read", ach: "Hypotheses", constellation: "Evidence Map", linter: "Check", radar: "Challenge & Team", decide: "Decide" },
+      business: { dms: "Documents & Data", ach: "Options & Goals", constellation: "Impact & Proof Map", linter: "Fact & Model Check", radar: "Objections & Board", decide: "Decision & Record" },
+      personal: { dms: "Info & Documents", ach: "My Options", constellation: "Overview", linter: "Sanity Check", radar: "Counterarguments", decide: "Decision" },
+    };
+    function applyActiveLens(lens) {
+      const labels = LENS_LABELS[lens] || LENS_LABELS.research;
+      document.querySelectorAll("#topbarWorkflow .nav-tab[data-view]").forEach((btn) => {
+        const view = btn.dataset.view;
+        const text = labels[view];
+        if (!text) return;
+        const step = btn.querySelector(".nav-step");
+        const pill = btn.querySelector(".nav-pill");
+        const nodes = Array.from(btn.childNodes);
+        const textNode = nodes.find((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+        if (textNode) {
+          textNode.textContent = pill ? `${text} ` : text;
+        } else if (step && step.nextSibling) {
+          btn.insertBefore(document.createTextNode(text), step.nextSibling);
+        }
+      });
+    }
+
   function openNewSpaceModal() {
     if (state.isSnapshot) {
       showToast("Creating projects needs the app installed on your computer. This online demo is read-only.", "info");
@@ -1671,6 +1730,29 @@
         <label class="field"><span>Goal <span class="muted">(optional)</span></span>
           <input type="text" id="newSpaceDesc" placeholder="e.g., Find out what causes the dips in S-42" />
         </label>
+        <div id="lensTemplateBox" class="form-stack">
+          <label class="field"><span><span class="term" data-term="lens">Domain lens</span></span>
+            <select id="newSpaceLens">
+              <option value="research">Research (hypotheses &amp; papers)</option>
+              <option value="business">Business / Board (options, CBA, BJR)</option>
+              <option value="personal">Personal (private everyday decisions)</option>
+            </select>
+          </label>
+          <label class="field"><span>Starter template</span>
+            <select id="newSpaceTemplate">
+              <option value="blank">Blank project</option>
+              <option value="scientific_hypothesis">Scientific hypothesis test</option>
+              <option value="investment_bjr">Investment &amp; Make-or-Buy (BJR AT/DE)</option>
+              <option value="procurement_bvergg">Vendor selection &amp; procurement (BVergG 2026)</option>
+              <option value="strategy_org">Strategy, location or org decision</option>
+              <option value="personal_decision">Complex personal decision</option>
+            </select>
+          </label>
+          <details class="learn-more">
+            <summary>What is the difference?</summary>
+            <p class="muted">Lenses only change the labels of the 6 steps — quote verification, privacy rules, and math engines stay identical. Business templates pre-create editable MCDA, CBA, and open-decision records marked private (TLP:RED).</p>
+          </details>
+        </div>
         <div id="bridgeConfigBox" class="hidden form-stack">
           <fieldset class="field"><legend>Which projects should be merged? They stay unchanged.</legend>
             <div class="chip-select-wrap">${projChecks}</div>
@@ -1695,11 +1777,25 @@
     const spaceForm = $("modalBody").querySelector("#createSpaceForm");
     const kindSel = spaceForm.querySelector("#newSpaceKind");
     const bridgeBox = spaceForm.querySelector("#bridgeConfigBox");
+    const lensBox = spaceForm.querySelector("#lensTemplateBox");
+    const lensSel = spaceForm.querySelector("#newSpaceLens");
+    const tmplSel = spaceForm.querySelector("#newSpaceTemplate");
+    const TMPL_LENS = {
+      blank: null, scientific_hypothesis: "research", investment_bjr: "business",
+      procurement_bvergg: "business", strategy_org: "business", personal_decision: "personal",
+    };
     const syncKind = () => {
       const isBridge = kindSel.value === "bridge";
       bridgeBox.classList.toggle("hidden", !isBridge);
+      if (lensBox) lensBox.classList.toggle("hidden", isBridge);
     };
     kindSel.addEventListener("change", syncKind);
+    if (tmplSel && lensSel) {
+      tmplSel.addEventListener("change", () => {
+        const auto = TMPL_LENS[tmplSel.value];
+        if (auto) lensSel.value = auto;
+      });
+    }
     syncKind();
 
     spaceForm.addEventListener("submit", async (e) => {
@@ -1709,6 +1805,8 @@
       const description = spaceForm.querySelector("#newSpaceDesc").value.trim();
       const source_projects = Array.from(spaceForm.querySelectorAll("input[name='bridgeSrc']:checked")).map((c) => c.value);
       const share_mode = spaceForm.querySelector("#newSpaceShareMode").value;
+      const lens = lensSel ? lensSel.value : "research";
+      const template = tmplSel ? tmplSel.value : "blank";
       try {
         const res = await apiPost("/api/spaces", {
           name,
@@ -1716,6 +1814,8 @@
           description,
           source_projects,
           share_mode,
+          lens,
+          template,
           researcher: $("activeUserInput").value.trim() || "researcher",
         });
         state.activeSpaceId = res.space.id;
@@ -2858,6 +2958,20 @@
       requestAnimationFrame(markScroll);
       if ($("homeComparisonNote")) {
         $("homeComparisonNote").textContent = `${usp.available_count ?? 0} available today · ${usp.next_release_count ?? 0} planned for the next release. Built live from docs/FEATURES.md: a row marked "Next:" switches to available as soon as its features are finished. Other tools' columns are our own assessment of their usual setup.`;
+      }
+    }
+
+    const ptCmp = ps.peacethinking_comparison || { columns: [], rows: [] };
+    if ($("homePeacethinkingTable") && ptCmp.rows && ptCmp.rows.length) {
+      $("homePeacethinkingTable").innerHTML = `
+        <thead><tr><th scope="col">Dimension</th><th scope="col">Claimthinking</th><th scope="col">Peacethinking</th></tr></thead>
+        <tbody>${ptCmp.rows.map((r) => `<tr>
+          <td><strong>${esc(r.dimension)}</strong></td>
+          <td>${esc(r.claimthinking)}</td>
+          <td>${esc(r.peacethinking)}</td>
+        </tr>`).join("")}</tbody>`;
+      if ($("homePeacethinkingNote")) {
+        $("homePeacethinkingNote").textContent = "Read live from docs/CLAIMTHINKING_VS_PEACETHINKING.md. The reciprocal comparison spec for peacethinking.ai lives in the same document.";
       }
     }
 
@@ -4573,6 +4687,18 @@
     });
     (state.workspace.claims || []).filter((c) => !c.verified && c.status !== "rejected" && ((c.supports || []).length || (c.contradicts || []).length))
       .forEach((c) => out.push({ hid: (c.supports || [])[0] || (c.contradicts || [])[0], text: `quote ${c.id} is not verified word for word` }));
+    cbaList().forEach((c) => {
+      ((c.analysis && c.analysis.findings) || [])
+        .filter((f) => f.code === "CBA-UNVERIFIED-CLAIM-REF" || f.code === "CBA-MAJORITY-UNSOURCED")
+        .forEach((f) => out.push({ hid: c.id, text: f.message }));
+    });
+    const gov = govOf();
+    (gov.dissents || []).filter((d) => d.status === "open").forEach((d) => {
+      out.push({ hid: d.id, text: `open dissenting opinion by ${d.author}: ${d.summary}` });
+    });
+    (gov.debt || []).filter((d) => d.is_overdue).forEach((d) => {
+      out.push({ hid: d.id, text: `overdue decision (${d.days_overdue} d): ${d.question}` });
+    });
     return out;
   }
   function changedSince(d) {
@@ -4609,6 +4735,335 @@
           ${d.next_steps ? `<p><strong>Next steps:</strong> ${esc(d.next_steps)}</p>` : ""}${d.revisit_if ? `<p><strong>Revisit if:</strong> ${esc(d.revisit_if)}</p>` : ""}</details>
       </div>`;
     }).join("") : `<p class="muted">No decision recorded yet.</p>`;
+    renderDecideMcda();
+    renderDecideCba();
+    renderDecideGovernance();
+    renderDecideGameTheory();
+    renderDecideVoteCal();
+  }
+
+  // ------------------------------------------------------------------ CT-B104 MCDA
+  let activeMcdaId = "";
+  let mcdaPreview = null; // { matrixId, overrides, analysis }
+
+  function mcdaList() {
+    return (state.workspace && Array.isArray(state.workspace.mcda)) ? state.workspace.mcda : [];
+  }
+  function activeMcda() {
+    const list = mcdaList();
+    if (!list.length) return null;
+    const found = list.find((m) => m.id === activeMcdaId);
+    if (found) return found;
+    activeMcdaId = list[0].id;
+    return list[0];
+  }
+  function renderDecideMcda() {
+    const body = $("decideMcdaBody");
+    const selWrap = $("decideMcdaSelector");
+    const badge = $("mcdaStatusBadge");
+    const newBtn = $("mcdaNewBtn");
+    if (!body || !badge) return;
+    if (state.isSnapshot) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "Local only";
+      if (newBtn) newBtn.classList.add("hidden");
+      if (selWrap) selWrap.classList.add("hidden");
+      body.innerHTML = `<p class="muted">Weighted comparisons are kept only in the app on your own computer.</p>`;
+      return;
+    }
+    if (newBtn) newBtn.classList.remove("hidden");
+    const list = mcdaList();
+    if (!list.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      if (selWrap) { selWrap.classList.add("hidden"); selWrap.innerHTML = ""; }
+      body.innerHTML = `<p class="muted">Weigh options with a <span class="term" data-term="criteria-lock">criteria lock</span> and <span class="term" data-term="sensitivity">sensitivity</span>.</p>`;
+      return;
+    }
+    const m = activeMcda();
+    const analysis = (mcdaPreview && mcdaPreview.matrixId === m.id) ? mcdaPreview.analysis : m.analysis;
+    const isPreview = Boolean(mcdaPreview && mcdaPreview.matrixId === m.id);
+    const lock = m.criteria_lock || {};
+    const overall = (analysis && analysis.sensitivity && analysis.sensitivity.overall_stability) || "robust";
+    badge.className = m.post_lock_changes
+      ? "badge badge-warn"
+      : (overall === "fragile" ? "badge badge-warn" : "badge badge-success");
+    badge.textContent = m.post_lock_changes
+      ? `Weights edited after lock (${(m.weight_history || []).length})`
+      : `${lock.locked ? "Locked" : "Unlocked"} · ${overall}`;
+
+    if (list.length > 1 && selWrap) {
+      selWrap.classList.remove("hidden");
+      selWrap.innerHTML = `<label class="toolbar-field"><span class="muted">Comparison:</span><select id="mcdaSelect">${list.map((x) => `<option value="${esc(x.id)}"${x.id === m.id ? " selected" : ""}>${esc(x.id)} · ${esc(x.title)}</option>`).join("")}</select></label>`;
+      selWrap.querySelector("#mcdaSelect").addEventListener("change", (ev) => {
+        activeMcdaId = ev.target.value;
+        mcdaPreview = null;
+        renderDecideMcda();
+      });
+    } else if (selWrap) {
+      selWrap.classList.add("hidden");
+      selWrap.innerHTML = "";
+    }
+
+    const optLabel = new Map((m.options || []).map((o) => [o.id, o]));
+    const wsMap = new Map(((analysis && analysis.weighted_sum && analysis.weighted_sum.ranking) || []).map((r) => [r.option_id, r]));
+    const frontier = new Set((analysis && analysis.pareto && analysis.pareto.frontier_option_ids) || []);
+    const topsisRows = (analysis && analysis.topsis && analysis.topsis.ranking) || [];
+    const sensRows = (analysis && analysis.sensitivity && analysis.sensitivity.criterion_sensitivities) || [];
+    const hist = m.weight_history || [];
+
+    const lockText = lock.locked
+      ? `<span class="badge badge-success">Criteria locked · ${esc(String(lock.locked_at || "").slice(0, 10))}</span>`
+      : `<span class="badge badge-muted">Criteria unlocked</span>`;
+    const histBadge = m.post_lock_changes
+      ? ` <span class="badge badge-warn">Changed after lock (${hist.length})</span>`
+      : "";
+
+    body.innerHTML = `
+      <div class="mcda-meta-row">
+        <div>
+          <strong>${esc(m.title)}</strong>${m.question ? ` <span class="muted">— ${esc(m.question)}</span>` : ""}
+          <div style="margin-top:4px;">${lockText}${histBadge} ${m.tlp === "TLP:RED" ? `<span class="badge badge-muted">Private</span>` : ""}</div>
+        </div>
+        <div class="mcda-actions">
+          ${!lock.locked ? `<button type="button" class="btn btn-secondary btn-sm" id="mcdaLockBtn">Lock criteria &amp; weights</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="mcdaEditBtn">Edit scores &amp; weights…</button>
+        </div>
+      </div>
+      ${isPreview ? `<div class="decide-alert">Preview only — saved weights are not changed. <button type="button" class="btn btn-ghost btn-sm" id="mcdaResetPreviewBtn">Reset to saved weights</button></div>` : ""}
+      <div class="table-scroll">
+        <table class="decide-table">
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th>Weighted score</th>
+              <th><span class="term" data-term="topsis">TOPSIS</span></th>
+              <th><span class="term" data-term="pareto">Pareto</span></th>
+              <th>Rank</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${topsisRows.map((r) => {
+              const o = optLabel.get(r.option_id) || { label: r.option_id, hypothesis_id: "" };
+              const w = wsMap.get(r.option_id);
+              const onFrontier = frontier.has(r.option_id);
+              return `<tr>
+                <td>${o.hypothesis_id ? `<button type="button" class="chip-link" data-hyp-card="${esc(o.hypothesis_id)}">${esc(o.hypothesis_id)}</button> ` : ""}<strong>${esc(o.label)}</strong></td>
+                <td>${w ? `${w.weighted_score.toFixed(1)} / 100` : "–"}</td>
+                <td>${r.closeness_coefficient.toFixed(3)}</td>
+                <td>${onFrontier ? `<span class="badge badge-success">Optimal</span>` : `<span class="badge badge-muted">Dominated</span>`}</td>
+                <td>${r.is_winner ? `<strong>#${r.rank}</strong>` : `#${r.rank}`}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+      <details class="learn-more">
+        <summary><span class="term" data-term="sensitivity">Tipping-point sensitivity</span> &amp; what-if sliders (${esc(overall)})</summary>
+        <p class="muted">Shows how much each criterion weight must change before rank #1 flips. Move a slider to preview the effect without altering saved weights.</p>
+        <div class="mcda-slider-list">
+          ${(m.criteria || []).map((c) => {
+            const s = sensRows.find((x) => x.criterion_id === c.id) || {};
+            const curVal = (isPreview && mcdaPreview.overrides[c.id] !== undefined) ? mcdaPreview.overrides[c.id] : c.weight;
+            const maxSlider = Math.max(1, Math.ceil(c.weight * 3 * 10) / 10);
+            const tipText = s.tipping_pct !== null && s.tipping_pct !== undefined
+              ? `${s.tipping_pct >= 0 ? "+" : ""}${s.tipping_pct}% → ${esc(s.new_winner_id || "")}`
+              : "No flip in range";
+            const stabCls = s.stability === "critical" ? "badge-warn" : (s.stability === "sensitive" ? "badge-info" : "badge-muted");
+            return `<div class="mcda-slider-row">
+              <div><strong>${esc(c.name)}</strong> <span class="muted">(${c.is_benefit ? "higher better" : "lower better"})</span></div>
+              <input type="range" min="0" max="${maxSlider}" step="0.05" value="${curVal}" data-mcda-slider="${esc(c.id)}" aria-label="Simulate weight for ${esc(c.name)}" />
+              <div><span class="mono" data-mcda-val="${esc(c.id)}">${Number(curVal).toFixed(2)}</span> · <span class="badge ${stabCls}">${esc(tipText)}</span></div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="mcda-preview-note">Preview only — saved weights are not changed. <button type="button" class="btn btn-secondary btn-sm" id="mcdaApplySimBtn">Preview these weights</button></div>
+      </details>
+      ${hist.length ? `<details class="learn-more">
+        <summary>Weight change log (${hist.length} edit${hist.length === 1 ? "" : "s"} after lock)</summary>
+        ${hist.slice().reverse().map((h) => `<div class="mcda-history-item">
+          <div class="muted">${fmtDate(h.changed_at)} · ${esc(h.changed_by)}</div>
+          <div><strong>Reason:</strong> ${esc(h.reason)}</div>
+          <ul>${(h.changes || []).map((ch) => `<li>${esc(ch.criterion_id)} · ${esc(ch.field)}: ${esc(String(ch.before ?? "none"))} → ${esc(String(ch.after ?? "none"))}</li>`).join("")}</ul>
+        </div>`).join("")}
+      </details>` : ""}
+    `;
+
+    const lockBtn = body.querySelector("#mcdaLockBtn");
+    if (lockBtn) lockBtn.addEventListener("click", () => lockActiveMcda(lockBtn, m.id));
+    const editBtn = body.querySelector("#mcdaEditBtn");
+    if (editBtn) editBtn.addEventListener("click", () => openMcdaEditorDialog(m));
+    const resetBtn = body.querySelector("#mcdaResetPreviewBtn");
+    if (resetBtn) resetBtn.addEventListener("click", () => { mcdaPreview = null; renderDecideMcda(); });
+    const simBtn = body.querySelector("#mcdaApplySimBtn");
+    if (simBtn) simBtn.addEventListener("click", () => runMcdaSimulation(simBtn, m.id));
+    body.querySelectorAll("[data-mcda-slider]").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const lbl = body.querySelector(`[data-mcda-val="${inp.dataset.mcdaSlider}"]`);
+        if (lbl) lbl.textContent = Number(inp.value).toFixed(2);
+      });
+    });
+  }
+
+  async function lockActiveMcda(btn, matrixId) {
+    await runBusy(btn, "Locking…", async () => {
+      try {
+        const res = await apiPost("/api/mcda/lock", { space_id: spaceId(), id: matrixId, researcher: me() });
+        state.workspace = res.workspace;
+        mcdaPreview = null;
+        renderDecideMcda();
+        showToast("Criteria and weights are now locked with a SHA-256 fingerprint.", "success");
+      } catch (err) { showToast(err.message, "error"); }
+    });
+  }
+
+  async function runMcdaSimulation(btn, matrixId) {
+    const overrides = {};
+    $("decideMcdaBody").querySelectorAll("[data-mcda-slider]").forEach((inp) => {
+      overrides[inp.dataset.mcdaSlider] = Number(inp.value);
+    });
+    await runBusy(btn, "Calculating…", async () => {
+      try {
+        const res = await apiPost("/api/mcda/simulate", { space_id: spaceId(), id: matrixId, weight_overrides: overrides });
+        mcdaPreview = { matrixId, overrides, analysis: res.analysis };
+        renderDecideMcda();
+      } catch (err) { showToast(err.message, "error"); }
+    });
+  }
+
+  function openMcdaEditorDialog(existing = null) {
+    if (state.isSnapshot) {
+      showToast("Weighted comparisons run only in the app on your own computer.", "info");
+      return;
+    }
+    const hyps = (state.workspace && state.workspace.hypotheses) || [];
+    const options = existing
+      ? (existing.options || []).map((o) => ({ ...o }))
+      : (hyps.length
+        ? hyps.slice(0, 5).map((h) => ({ id: h.id, label: h.title, hypothesis_id: h.id }))
+        : [{ id: "opt-a", label: "Option A", hypothesis_id: "" }, { id: "opt-b", label: "Option B", hypothesis_id: "" }]);
+    const criteria = existing
+      ? (existing.criteria || []).map((c) => ({ ...c }))
+      : [
+        { id: "impact", name: "Impact", weight: 0.6, is_benefit: true },
+        { id: "cost", name: "Cost / effort", weight: 0.4, is_benefit: false },
+      ];
+    const scoreMap = new Map();
+    if (existing) (existing.cells || []).forEach((c) => scoreMap.set(`${c.option_id}::${c.criterion_id}`, c.score));
+    const locked = Boolean(existing && existing.criteria_lock && existing.criteria_lock.locked);
+
+    openModal(existing ? `Edit ${existing.id}` : "New weighted comparison", `
+      <form id="mcdaForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" value="${esc(existing ? existing.title : "")}" placeholder="e.g., ERP vendor comparison" /></label>
+        <label class="field"><span>Question <span class="muted">(optional)</span></span><input type="text" name="question" maxlength="500" value="${esc(existing ? existing.question : "")}" placeholder="e.g., Which option best balances cost and reliability?" /></label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            ${["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"].map((lvl) => `<option value="${lvl}"${((existing && existing.tlp) || "TLP:RED") === lvl ? " selected" : ""}>${lvl}</option>`).join("")}
+          </select>
+        </label>
+        <div class="field">
+          <span>Options</span>
+          <div id="mcdaOptionsWrap" class="mcda-editor-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcdaAddOptBtn">+ Add option</button>
+        </div>
+        <div class="field">
+          <span>Criteria &amp; weights</span>
+          <div id="mcdaCriteriaWrap" class="mcda-editor-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcdaAddCritBtn">+ Add criterion</button>
+        </div>
+        <div class="field">
+          <span>Scores</span>
+          <div id="mcdaScoresWrap" class="table-scroll"></div>
+        </div>
+        ${locked ? `<label class="field"><span>Reason for changing locked criteria <span class="muted">(required if names, weights or directions change)</span></span><textarea name="change_reason" rows="2" maxlength="2000" placeholder="e.g., Board increased compliance weight after audit review"></textarea></label>` : ""}
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-mcda-cancel>Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save changes" : "Create comparison"}</button>
+        </div>
+      </form>`, true, "");
+
+    const form = $("modalBody").querySelector("#mcdaForm");
+    const optWrap = form.querySelector("#mcdaOptionsWrap");
+    const critWrap = form.querySelector("#mcdaCriteriaWrap");
+    const scoreWrap = form.querySelector("#mcdaScoresWrap");
+
+    function snapshotScores() {
+      scoreWrap.querySelectorAll("[data-sc-key]").forEach((inp) => {
+        scoreMap.set(inp.dataset.scKey, Number(inp.value || 0));
+      });
+    }
+    function renderEditorRows() {
+      optWrap.innerHTML = options.map((o, idx) => `<div class="mcda-row-inline mcda-opt-row">
+        <input type="text" data-opt-id="${idx}" value="${esc(o.id)}" placeholder="ID" aria-label="Option ${idx + 1} ID" />
+        <input type="text" data-opt-label="${idx}" value="${esc(o.label)}" placeholder="Option name" aria-label="Option ${idx + 1} name" />
+        <button type="button" class="btn btn-ghost btn-sm" data-opt-del="${idx}" aria-label="Remove option ${idx + 1}">Remove</button>
+      </div>`).join("");
+      critWrap.innerHTML = criteria.map((c, idx) => `<div class="mcda-row-inline mcda-crit-row">
+        <input type="text" data-crit-name="${idx}" value="${esc(c.name)}" placeholder="Criterion" aria-label="Criterion ${idx + 1} name" />
+        <input type="number" step="0.05" min="0" data-crit-weight="${idx}" value="${c.weight}" aria-label="Criterion ${idx + 1} weight" />
+        <select data-crit-dir="${idx}" aria-label="Criterion ${idx + 1} direction">
+          <option value="benefit"${c.is_benefit ? " selected" : ""}>Higher is better</option>
+          <option value="cost"${!c.is_benefit ? " selected" : ""}>Lower is better</option>
+        </select>
+        <button type="button" class="btn btn-ghost btn-sm" data-crit-del="${idx}" aria-label="Remove criterion ${idx + 1}">Remove</button>
+      </div>`).join("");
+      scoreWrap.innerHTML = `<table class="mcda-score-table">
+        <thead><tr><th>Option</th>${criteria.map((c) => `<th>${esc(c.name || c.id)}</th>`).join("")}</tr></thead>
+        <tbody>${options.map((o) => `<tr><td><strong>${esc(o.label || o.id)}</strong></td>${criteria.map((c) => {
+          const key = `${o.id}::${c.id}`;
+          const val = scoreMap.has(key) ? scoreMap.get(key) : 0;
+          return `<td><input type="number" step="any" data-sc-key="${esc(key)}" value="${val}" aria-label="${esc(o.label || o.id)} on ${esc(c.name || c.id)}" /></td>`;
+        }).join("")}</tr>`).join("")}</tbody></table>`;
+
+      optWrap.querySelectorAll("[data-opt-id]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.optId)].id = el.value.trim(); renderEditorRows(); }));
+      optWrap.querySelectorAll("[data-opt-label]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.optLabel)].label = el.value.trim(); renderEditorRows(); }));
+      optWrap.querySelectorAll("[data-opt-del]").forEach((el) => el.addEventListener("click", () => { if (options.length > 1) { snapshotScores(); options.splice(Number(el.dataset.optDel), 1); renderEditorRows(); } }));
+      critWrap.querySelectorAll("[data-crit-name]").forEach((el) => el.addEventListener("change", () => { criteria[Number(el.dataset.critName)].name = el.value.trim(); renderEditorRows(); }));
+      critWrap.querySelectorAll("[data-crit-weight]").forEach((el) => el.addEventListener("change", () => { criteria[Number(el.dataset.critWeight)].weight = Number(el.value || 0); }));
+      critWrap.querySelectorAll("[data-crit-dir]").forEach((el) => el.addEventListener("change", () => { criteria[Number(el.dataset.critDir)].is_benefit = el.value === "benefit"; }));
+      critWrap.querySelectorAll("[data-crit-del]").forEach((el) => el.addEventListener("click", () => { if (criteria.length > 1) { snapshotScores(); criteria.splice(Number(el.dataset.critDel), 1); renderEditorRows(); } }));
+    }
+    renderEditorRows();
+    form.querySelector("#mcdaAddOptBtn").addEventListener("click", () => {
+      snapshotScores();
+      options.push({ id: `opt-${options.length + 1}`, label: `Option ${options.length + 1}`, hypothesis_id: "" });
+      renderEditorRows();
+    });
+    form.querySelector("#mcdaAddCritBtn").addEventListener("click", () => {
+      snapshotScores();
+      criteria.push({ id: `crit-${criteria.length + 1}`, name: `Criterion ${criteria.length + 1}`, weight: 0.25, is_benefit: true });
+      renderEditorRows();
+    });
+    form.querySelector("[data-mcda-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      snapshotScores();
+      const fd = new FormData(form);
+      const cells = [];
+      options.forEach((o) => criteria.forEach((c) => cells.push({ option_id: o.id, criterion_id: c.id, score: Number(scoreMap.get(`${o.id}::${c.id}`) || 0) })));
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/mcda/save", {
+            space_id: spaceId(),
+            researcher: me(),
+            id: existing ? existing.id : "",
+            title: fd.get("title"),
+            question: fd.get("question"),
+            tlp: fd.get("tlp"),
+            options,
+            criteria,
+            cells,
+            change_reason: fd.get("change_reason") || "",
+          });
+          state.workspace = res.workspace;
+          activeMcdaId = res.matrix.id;
+          mcdaPreview = null;
+          closeModal();
+          renderDecideMcda();
+          showToast(`Saved ${res.matrix.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
   }
   function openDecisionDialog() {
     if (state.isSnapshot) { showToast("Decisions are recorded in the app on your own computer; this online demo is read-only.", "info"); return; }
@@ -4623,6 +5078,8 @@
         <label class="field"><span>Open risks <span class="muted">(optional)</span></span><textarea name="risks" rows="2" maxlength="4000"></textarea></label>
         <label class="field"><span>Next steps <span class="muted">(optional)</span></span><textarea name="next" rows="2" maxlength="4000"></textarea></label>
         <label class="field"><span>Revisit if <span class="muted">(optional)</span></span><input type="text" name="revisit" maxlength="1000" placeholder="e.g., H-002 becomes contested, or by 1 June" /></label>
+        <label class="pick-row"><input type="checkbox" name="coi_declared" value="1" /><span>I declare that no extraneous personal interests affect this decision (BJR)</span></label>
+        <label class="field"><span>Conflict-of-interest note <span class="muted">(optional)</span></span><input type="text" name="coi_note" maxlength="1000" placeholder="e.g., No board member holds shares in any bidder" /></label>
         <div class="form-actions"><button type="button" class="btn btn-ghost" data-dec-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save the decision</button></div>
       </form>`, false, "form");
     const form = $("modalBody").querySelector("#decisionForm");
@@ -4633,7 +5090,8 @@
       await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
         try {
           const res = await apiPost("/api/reviews/decision", { space_id: spaceId(), researcher: me(), question: fd.get("question"), decision: fd.get("decision"),
-            rests_on: fd.getAll("rests"), rationale: fd.get("rationale"), open_risks: fd.get("risks"), next_steps: fd.get("next"), revisit_if: fd.get("revisit") });
+            rests_on: fd.getAll("rests"), rationale: fd.get("rationale"), open_risks: fd.get("risks"), next_steps: fd.get("next"), revisit_if: fd.get("revisit"),
+            conflict_of_interest_declared: Boolean(fd.get("coi_declared")), conflict_of_interest_note: fd.get("coi_note") || "" });
           state.workspace = res.workspace;
           closeModal();
           renderAll();
@@ -4664,6 +5122,35 @@
       f.challenges.slice(0, 1).forEach((c) => (c.points || []).forEach((p) => L.push(`- ${h.id}, AI (${c.model}) · ${POINT_TEXT[p.kind] || p.kind}: ${p.text}`)));
     });
     L.push("", "## Still open", "", ...decideOpenPoints(rows).map((o) => `- ${o.hid}: ${o.text}`), "");
+    const mcda = mcdaList();
+    if (mcda.length) {
+      L.push("## Weighted comparison (MCDA)", "");
+      mcda.forEach((m) => {
+        const lock = m.criteria_lock || {};
+        const sens = (m.analysis && m.analysis.sensitivity) || {};
+        L.push(`### ${m.id} · ${m.title}`, "");
+        L.push(`Criteria lock: ${lock.locked ? `locked (${lock.locked_at}, SHA-256 ${String(lock.criteria_sha256 || "").slice(0, 12)}…)` : "unlocked"} · Stability: ${sens.overall_stability || "unknown"}`);
+        if ((m.weight_history || []).length) L.push(`Post-lock weight edits: ${m.weight_history.length}`);
+        ((m.analysis && m.analysis.topsis && m.analysis.topsis.ranking) || []).forEach((r) => {
+          L.push(`- #${r.rank} ${r.option_id}: TOPSIS ${r.closeness_coefficient.toFixed(3)}`);
+        });
+        L.push("");
+      });
+    }
+    const cbas = cbaList();
+    if (cbas.length) {
+      L.push("## Cost-benefit analysis (CBA)", "");
+      cbas.forEach((c) => {
+        const an = c.analysis || {};
+        L.push(`### ${c.id} · ${c.title} (${an.currency}, ${an.horizon_years} yrs, discount ${(Number(an.discount_rate || 0) * 100).toFixed(1)}%)`, "");
+        (an.options || []).forEach((o) => {
+          const s = o.scenarios || {};
+          L.push(`- **${o.label}**: TCO ${s.base.pv_cost} · Base NPV ${s.base.npv} (worst–best ${s.worst.npv} to ${s.best.npv}) · P(NPV>0) ${o.monte_carlo.prob_positive_npv}% · Verified quotes ${o.evidence.verified_share_pct}%`);
+        });
+        (an.findings || []).forEach((f) => L.push(`  - [${f.severity}] ${f.code}: ${f.message}`));
+        L.push("");
+      });
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([L.join("\n")], { type: "text/markdown" }));
     a.download = `decision-brief-${spaceId()}.md`;
@@ -4682,6 +5169,1041 @@
     $("challengeRunBtn").addEventListener("click", (e) => runChallenge($("challengeHypSelect").value, e.currentTarget));
     $("decideRecordBtn").addEventListener("click", openDecisionDialog);
     $("decideDownloadBtn").addEventListener("click", downloadDecisionBrief);
+    if ($("mcdaNewBtn")) $("mcdaNewBtn").addEventListener("click", () => openMcdaEditorDialog(null));
+    if ($("cbaNewBtn")) $("cbaNewBtn").addEventListener("click", () => openCbaEditorDialog(null));
+    if ($("govDissentBtn")) $("govDissentBtn").addEventListener("click", () => openDissentDialog());
+    if ($("govDebtBtn")) $("govDebtBtn").addEventListener("click", () => openDebtDialog(null));
+    if ($("govDossierBtn")) $("govDossierBtn").addEventListener("click", () => downloadBoardDossier());
+    if ($("gameQuickBtn")) $("gameQuickBtn").addEventListener("click", () => openGameQuickDialog());
+    if ($("gameNewBtn")) $("gameNewBtn").addEventListener("click", () => openGameEditorDialog());
+    if ($("voteNewBtn")) $("voteNewBtn").addEventListener("click", () => openVoteEditorDialog());
+    if ($("calNewBtn")) $("calNewBtn").addEventListener("click", () => openForecastDialog());
+  }
+
+  // ------------------------------------------------------------------ CT-B106 / CT-B107 Governance
+  function govOf() {
+    return (state.workspace && state.workspace.governance) || { local_only: true, debt: [], dissents: [], bjr: null, ai_provenance: null };
+  }
+  function renderDecideGovernance() {
+    const body = $("decideGovBody");
+    const badge = $("govStatusBadge");
+    if (!body || !badge) return;
+    const hideBtns = (hide) => {
+      ["govDissentBtn", "govDebtBtn", "govDossierBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    };
+    const gov = govOf();
+    if (state.isSnapshot || gov.local_only) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "Local only";
+      hideBtns(true);
+      body.innerHTML = `<p class="muted">Board governance and decision debt are kept only in the app on your own computer.</p>`;
+      return;
+    }
+    hideBtns(false);
+    const bjr = gov.bjr || { passed_count: 0, total_checks: 7, ready: false, errors: 0, warnings: 0, checks: [], info_notes: [], disclaimer: "" };
+    const debt = gov.debt || [];
+    const dissents = gov.dissents || [];
+    const aiProv = gov.ai_provenance || {};
+
+    badge.className = bjr.errors ? "badge badge-danger" : (bjr.warnings ? "badge badge-warn" : "badge badge-success");
+    badge.textContent = `BJR ${bjr.passed_count}/${bjr.total_checks}`;
+
+    body.innerHTML = `
+      <p class="muted" style="margin:0;">${bjr.ready ? "No blocking BJR gaps." : `${bjr.errors} blocking gap${bjr.errors === 1 ? "" : "s"} before decision.`} ${esc(bjr.disclaimer || "")}</p>
+      <details class="learn-more">
+        <summary>BJR checklist (${bjr.passed_count}/${bjr.total_checks}) &amp; <span class="term" data-term="eu-ai-act">EU AI Act Art. 50</span> provenance</summary>
+        <div class="table-scroll"><table class="gov-check-table">
+          <thead><tr><th>Rule</th><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+          <tbody>${(bjr.checks || []).map((c) => `<tr>
+            <td><code>${esc(c.code)}</code></td><td>${esc(c.label)}</td>
+            <td><span class="badge ${c.passed ? "badge-success" : (c.severity === "error" ? "badge-danger" : "badge-warn")}">${c.passed ? "Pass" : esc(c.severity)}</span></td>
+            <td>${esc(c.detail)}</td></tr>`).join("")}</tbody>
+        </table></div>
+        ${(bjr.info_notes || []).map((n) => `<div class="decide-alert"><strong>${esc(n.code)}:</strong> ${esc(n.message)}</div>`).join("")}
+        <p class="muted"><strong>EU AI Act Art. 50:</strong> ${esc(aiProv.processing_place || "local")} · ${aiProv.verified_quote_count || 0}/${aiProv.total_quote_count || 0} quotes verified by code · models: ${esc((aiProv.models_used || []).join(", ") || "none")}.</p>
+      </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="dissent">Dissenting opinions</span> (${dissents.length})</summary>
+        ${dissents.length ? `<div class="gov-list">${dissents.map((d) => `<div class="gov-item">
+          <div class="gov-item-head">
+            <div><strong>${esc(d.id)}</strong> · ${esc(d.author)}${d.role ? ` (${esc(d.role)})` : ""} — ${esc(d.summary)}</div>
+            <div class="mcda-actions">
+              <span class="badge ${d.integrity_ok ? "badge-success" : "badge-danger"}">${d.integrity_ok ? "SHA-256 OK" : "Hash mismatch"}</span>
+              <span class="badge ${d.status === "open" ? "badge-warn" : (d.status === "overridden" ? "badge-danger" : "badge-success")}">${esc(d.status)}</span>
+              ${d.status === "open" ? `<button type="button" class="btn btn-secondary btn-sm" data-dis-resolve="${esc(d.id)}">Resolve…</button>` : ""}
+            </div>
+          </div>
+          ${d.rationale ? `<div class="muted">${esc(d.rationale)}</div>` : ""}
+          ${d.resolution && d.resolution.action ? `<div class="decide-alert"><strong>${esc(d.resolution.action)}</strong> by ${esc(d.resolution.decided_by)}: ${esc(d.resolution.override_reason || "(no reason)")}</div>` : ""}
+        </div>`).join("")}</div>` : `<p class="muted">No dissenting opinions recorded yet.</p>`}
+      </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="decision-debt">Open decisions &amp; delay cost</span> (${debt.length})</summary>
+        ${debt.length ? `<div class="gov-list">${debt.map((d) => `<div class="gov-item">
+          <div class="gov-item-head">
+            <div><strong>${esc(d.id)}</strong> · ${esc(d.question)} <span class="muted">(${esc(d.owner)} · due ${esc(d.due_date)})</span></div>
+            <div class="mcda-actions">
+              ${d.is_overdue ? `<span class="badge badge-danger">${d.days_overdue}d overdue · ${fmtMoney(d.estimated_delay_cost, d.currency)}</span>` : `<span class="badge badge-muted">${esc(d.status)}</span>`}
+              ${d.status !== "decided" ? `<button type="button" class="btn btn-secondary btn-sm" data-debt-defer="${esc(d.id)}">Defer…</button>` : ""}
+            </div>
+          </div>
+          ${(d.deferral_history || []).length ? `<div class="muted">Deferred ${d.deferral_count}×: ${d.deferral_history.map((h) => `${esc(h.previous_due_date)} → ${esc(h.new_due_date)} (${esc(h.reason)})`).join("; ")}</div>` : ""}
+        </div>`).join("")}</div>` : `<p class="muted">No open decisions tracked yet.</p>`}
+      </details>
+    `;
+    body.querySelectorAll("[data-dis-resolve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = dissents.find((x) => x.id === btn.dataset.disResolve);
+        if (d) openResolveDissentDialog(d);
+      });
+    });
+    body.querySelectorAll("[data-debt-defer]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = debt.find((x) => x.id === btn.dataset.debtDefer);
+        if (d) openDeferDialog(d);
+      });
+    });
+  }
+  function openDissentDialog() {
+    if (state.isSnapshot) return;
+    openModal("Record dissenting opinion", `
+      <form id="dissentForm" class="form-stack">
+        <label class="field"><span>Summary</span><input type="text" name="summary" required maxlength="300" placeholder="e.g., Security audit risk not addressed" /></label>
+        <label class="field"><span>Author</span><input type="text" name="author" required maxlength="120" value="${esc(me())}" /></label>
+        <label class="field"><span>Role <span class="muted">(optional)</span></span><input type="text" name="role" maxlength="120" placeholder="e.g., Head of Engineering" /></label>
+        <label class="field"><span>Target ID <span class="muted">(optional, e.g. H-001 or MCDA-001)</span></span><input type="text" name="target_id" maxlength="64" /></label>
+        <label class="field"><span>Evidence / Claim IDs <span class="muted">(optional, comma-separated)</span></span><input type="text" name="claim_ids" maxlength="200" placeholder="e.g., C-001, C-004" /></label>
+        <label class="field"><span>Rationale</span><textarea name="rationale" rows="3" maxlength="3000"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Record objection</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#dissentForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Recording…", async () => {
+        try {
+          const res = await apiPost("/api/governance/dissent/add", {
+            space_id: spaceId(), researcher: me(),
+            summary: fd.get("summary"), author: fd.get("author"), role: fd.get("role"),
+            target_id: fd.get("target_id"), claim_ids: fd.get("claim_ids"), rationale: fd.get("rationale"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Recorded ${res.dissent.id} with SHA-256 fingerprint.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openResolveDissentDialog(d) {
+    openModal(`Resolve ${d.id}`, `
+      <form id="resolveDissentForm" class="form-stack">
+        <p class="muted">${esc(d.author)}: ${esc(d.summary)}</p>
+        <label class="field"><span>Resolution</span>
+          <select name="action">
+            <option value="addressed">Addressed (mitigated)</option>
+            <option value="overridden">Overridden (requires written reason)</option>
+          </select>
+        </label>
+        <label class="field"><span>Reason / override justification</span><textarea name="override_reason" rows="3" maxlength="3000" placeholder="Required when overriding a documented objection"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save resolution</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#resolveDissentForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/governance/dissent/resolve", {
+            space_id: spaceId(), researcher: me(), id: d.id,
+            action: fd.get("action"), override_reason: fd.get("override_reason"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Updated ${d.id}. Original objection hash remains intact.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openDebtDialog(existing = null) {
+    if (state.isSnapshot) return;
+    const defDue = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    openModal(existing ? `Edit ${existing.id}` : "Track open decision", `
+      <form id="debtForm" class="form-stack">
+        <label class="field"><span>Open decision question</span><input type="text" name="question" required maxlength="300" value="${esc(existing ? existing.question : "")}" placeholder="e.g., Approve 2027 supplier switch?" /></label>
+        <label class="field"><span>Owner</span><input type="text" name="owner" required maxlength="120" value="${esc(existing ? existing.owner : me())}" /></label>
+        <label class="field"><span>Due date</span><input type="date" name="due_date" required value="${esc(existing ? existing.due_date : defDue)}" /></label>
+        <label class="field"><span>Estimated weekly delay cost (EUR)</span><input type="number" name="weekly_delay_cost" min="0" step="any" value="${existing ? existing.weekly_delay_cost : 0}" /></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#debtForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/governance/debt/save", {
+            space_id: spaceId(), researcher: me(), id: existing ? existing.id : "",
+            question: fd.get("question"), owner: fd.get("owner"), due_date: fd.get("due_date"),
+            weekly_delay_cost: Number(fd.get("weekly_delay_cost") || 0),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Tracking ${res.debt.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openDeferDialog(d) {
+    openModal(`Defer ${d.id}`, `
+      <form id="deferForm" class="form-stack">
+        <p class="muted">${esc(d.question)} (currently due ${esc(d.due_date)})</p>
+        <label class="field"><span>New due date</span><input type="date" name="new_due_date" required value="${esc(d.due_date)}" /></label>
+        <label class="field"><span>Reason for deferring</span><textarea name="reason" rows="3" required maxlength="3000" placeholder="Required — stored permanently in the deferral log"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gov-cancel>Cancel</button><button type="submit" class="btn btn-primary">Record deferral</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#deferForm");
+    form.querySelector("[data-gov-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/governance/debt/defer", {
+            space_id: spaceId(), researcher: me(), id: d.id,
+            new_due_date: fd.get("new_due_date"), reason: fd.get("reason"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Deferred ${d.id} with recorded reason.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function downloadBoardDossier() {
+    if (state.isSnapshot) { showToast("Board dossiers are generated locally on your computer.", "info"); return; }
+    window.location.href = `/api/governance/dossier?space=${encodeURIComponent(spaceId())}`;
+    showToast("Downloading Board Decision Dossier (HTML + SHA-256). Check classification before sharing.", "info");
+  }
+
+  // ------------------------------------------------------------------ CT-B108 Game Theory & Strategic Models
+  function gameAnalyses() {
+    return (state.workspace && Array.isArray(state.workspace.game_theory)) ? state.workspace.game_theory : [];
+  }
+  function renderDecideGameTheory() {
+    const body = $("decideGameBody");
+    const badge = $("gameStatusBadge");
+    if (!body || !badge) return;
+    const hideBtns = (hide) => {
+      ["gameQuickBtn", "gameNewBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    };
+    const items = gameAnalyses();
+    hideBtns(Boolean(state.isSnapshot));
+    if (!items.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      body.innerHTML = `<p class="muted" style="margin:0;">${state.isSnapshot ? "No public strategic checks in this snapshot." : "No strategic checks saved yet."}</p>`;
+      return;
+    }
+    const highRisk = items.filter((g) => g.evaluation && g.evaluation.implementation_risk === "high").length;
+    badge.className = highRisk ? "badge badge-danger" : "badge badge-success";
+    badge.textContent = `${items.length} saved`;
+    body.innerHTML = items.map((g) => {
+      const ev = g.evaluation || {};
+      let summary = "";
+      if (g.kind === "principal_agent" && !ev.error) {
+        const divCount = (ev.divergent_agents || []).length;
+        const vetoCount = (ev.veto_risks || []).length;
+        summary = `Org top choice: <strong>${esc(ev.best_org_option_name || "")}</strong> · Risk: <span class="badge ${ev.implementation_risk === "high" ? "badge-danger" : (ev.implementation_risk === "medium" ? "badge-warn" : "badge-success")}">${esc(ev.implementation_risk || "low")}</span> · ${divCount} divergent, ${vetoCount} veto risk(s).`;
+      } else if (g.kind === "optimal_stopping" && !ev.error) {
+        summary = `Explore first <strong>${ev.explore_count}/${ev.total_candidates}</strong> (${Math.round((ev.explore_ratio || 0) * 100)}%) · Success odds: ${Math.round((ev.success_probability || 0) * 100)}%.`;
+      } else if (g.kind === "deep_uncertainty" && !ev.error) {
+        const w = ev.winners || {};
+        summary = `Wald Maximin: <strong>${esc(w.wald_maximin || "-")}</strong> · Minimax Regret: <strong>${esc(w.savage_minimax_regret || "-")}</strong> · Hurwicz: <strong>${esc(w.hurwicz || "-")}</strong>.`;
+      } else if (ev.error) {
+        summary = `<span class="badge badge-danger">${esc(ev.error)}</span>`;
+      } else {
+        summary = `Model: <code>${esc(g.kind)}</code>`;
+      }
+      const findingsHtml = (ev.findings || []).map((f) =>
+        `<div class="decide-alert"><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`
+      ).join("");
+      const deleteBtn = state.isSnapshot ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-gt-del="${esc(g.id)}">Delete</button>`;
+      return `<details class="learn-more">
+        <summary><strong>${esc(g.id)}</strong> · ${esc(g.title)} <span class="badge badge-muted">${esc(g.tlp || "TLP:RED")}</span></summary>
+        <p>${summary}</p>
+        ${g.notes ? `<p class="muted">${esc(g.notes)}</p>` : ""}
+        ${findingsHtml}
+        ${deleteBtn ? `<div class="form-actions">${deleteBtn}</div>` : ""}
+      </details>`;
+    }).join("");
+    body.querySelectorAll("[data-gt-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.gtDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/gametheory/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+  }
+  function openGameEditorDialog() {
+    if (state.isSnapshot) return;
+    openModal("New principal-agent check", `
+      <form id="gamePaForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" placeholder="e.g., Supplier switch — incentive &amp; veto check" /></label>
+        <label class="field"><span>Option A name</span><input type="text" name="opt_a" required value="Option A" /></label>
+        <label class="field"><span>Option B name</span><input type="text" name="opt_b" required value="Option B" /></label>
+        <label class="field"><span>Stakeholders (one per line: Name | Principal? yes/no | Veto? yes/no | Payoff A | Payoff B | Status quo)</span>
+          <textarea name="rows" rows="4" required>Executive Board | yes | no | 8 | 3 | 0
+Department Lead | no | yes | -1 | 6 | 1
+Controlling | yes | no | 5 | 4 | 0</textarea>
+        </label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <label class="field"><span>Notes <span class="muted">(optional mitigation plan)</span></span><textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-gt-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save strategic check</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#gamePaForm");
+    form.querySelector("[data-gt-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const optA = String(fd.get("opt_a") || "Option A").trim();
+      const optB = String(fd.get("opt_b") || "Option B").trim();
+      const stakeholders = [];
+      const payoffs = {};
+      String(fd.get("rows") || "").split("\n").map((l) => l.trim()).filter(Boolean).forEach((line, idx) => {
+        const parts = line.split("|").map((p) => p.trim());
+        const sid = `s${idx + 1}`;
+        stakeholders.push({
+          id: sid,
+          name: parts[0] || `Stakeholder ${idx + 1}`,
+          is_principal: (parts[1] || "").toLowerCase().startsWith("y"),
+          has_veto: (parts[2] || "").toLowerCase().startsWith("y"),
+          status_quo_payoff: Number(parts[5] || 0),
+        });
+        payoffs[sid] = { opt_a: Number(parts[3] || 0), opt_b: Number(parts[4] || 0) };
+      });
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/gametheory/save", {
+            space_id: spaceId(), researcher: me(),
+            title: fd.get("title"), kind: "principal_agent", tlp: fd.get("tlp"), notes: fd.get("notes"),
+            params: { options: [{ id: "opt_a", name: optA }, { id: "opt_b", name: optB }], stakeholders, payoffs },
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.analysis.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openGameQuickDialog() {
+    if (state.isSnapshot) return;
+    openModal("Optimal stopping & deep uncertainty", `
+      <form id="gameQuickForm" class="form-stack">
+        <label class="field"><span>Calculator</span>
+          <select name="kind" id="gameQuickKind">
+            <option value="optimal_stopping">Optimal stopping (37% / exact harmonic rule)</option>
+            <option value="deep_uncertainty">Deep uncertainty (Wald Maximin &amp; Savage Minimax Regret)</option>
+          </select>
+        </label>
+        <div id="gameQuickStopFields">
+          <label class="field"><span>Total candidates (N)</span><input type="number" name="total_candidates" min="1" max="10000" value="12" /></label>
+          <label class="field"><span>Already reviewed</span><input type="number" name="explored_so_far" min="0" max="10000" value="2" /></label>
+          <label class="field"><span>Best score seen so far <span class="muted">(optional)</span></span><input type="number" name="best_observed_score" step="any" placeholder="e.g., 7.5" /></label>
+        </div>
+        <div id="gameQuickUncFields" class="hidden">
+          <label class="field"><span>Future states (comma-separated)</span><input type="text" name="states" value="Boom, Base, Recession" /></label>
+          <label class="field"><span>Options (one per line: Name | state payoffs comma-separated)</span>
+            <textarea name="opt_rows" rows="3">Expand | 100, 40, -30
+Pilot | 55, 35, 5
+Hold | 10, 10, 10</textarea>
+          </label>
+          <label class="field"><span>Hurwicz optimism (0 = pessimistic, 1 = optimistic)</span><input type="number" name="hurwicz_alpha" min="0" max="1" step="0.1" value="0.5" /></label>
+        </div>
+        <div id="gameQuickResult" class="muted"></div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-gt-cancel>Close</button>
+          <button type="button" class="btn btn-secondary" id="gameQuickSaveBtn">Save to project</button>
+          <button type="submit" class="btn btn-primary">Calculate</button>
+        </div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#gameQuickForm");
+    const kindSel = form.querySelector("#gameQuickKind");
+    const stopBox = form.querySelector("#gameQuickStopFields");
+    const uncBox = form.querySelector("#gameQuickUncFields");
+    const outBox = form.querySelector("#gameQuickResult");
+    kindSel.addEventListener("change", () => {
+      const isStop = kindSel.value === "optimal_stopping";
+      stopBox.classList.toggle("hidden", !isStop);
+      uncBox.classList.toggle("hidden", isStop);
+      outBox.innerHTML = "";
+    });
+    const buildPayload = () => {
+      const fd = new FormData(form);
+      const kind = String(fd.get("kind"));
+      if (kind === "optimal_stopping") {
+        const bestRaw = String(fd.get("best_observed_score") || "").trim();
+        return {
+          kind,
+          title: `Optimal stopping (N=${fd.get("total_candidates")})`,
+          params: {
+            total_candidates: Number(fd.get("total_candidates") || 1),
+            explored_so_far: Number(fd.get("explored_so_far") || 0),
+            best_observed_score: bestRaw === "" ? null : Number(bestRaw),
+          },
+        };
+      }
+      const states = String(fd.get("states") || "").split(",").map((s) => s.trim()).filter(Boolean).map((name, i) => ({ id: `st_${i + 1}`, name }));
+      const options = [];
+      const payoffs = {};
+      String(fd.get("opt_rows") || "").split("\n").map((l) => l.trim()).filter(Boolean).forEach((line, i) => {
+        const [name, valsRaw] = line.split("|").map((p) => p.trim());
+        const oid = name || `opt_${i + 1}`;
+        options.push({ id: oid, name: oid });
+        const vals = String(valsRaw || "").split(",").map((v) => Number(v.trim() || 0));
+        payoffs[oid] = {};
+        states.forEach((st, j) => { payoffs[oid][st.id] = Number.isFinite(vals[j]) ? vals[j] : 0; });
+      });
+      return {
+        kind,
+        title: "Deep uncertainty comparison",
+        params: { options, states, payoffs, hurwicz_alpha: Number(fd.get("hurwicz_alpha") || 0.5) },
+      };
+    };
+    form.querySelector("[data-gt-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const payload = buildPayload();
+      await runBusy(form.querySelector("button[type=submit]"), "Calculating…", async () => {
+        try {
+          const res = await apiPost("/api/gametheory/evaluate", { space_id: spaceId(), kind: payload.kind, params: payload.params });
+          const r = res.evaluation || {};
+          if (payload.kind === "optimal_stopping") {
+            outBox.innerHTML = `<div class="decide-alert"><strong>Explore first ${r.explore_count} of ${r.total_candidates}</strong> (${Math.round((r.explore_ratio || 0) * 100)}%, success odds ${Math.round((r.success_probability || 0) * 100)}%).<br/>${esc(r.recommendation || "")}</div>`;
+          } else {
+            const w = r.winners || {};
+            outBox.innerHTML = `<div class="decide-alert"><strong>Wald Maximin:</strong> ${esc(w.wald_maximin || "-")} · <strong>Savage Minimax Regret:</strong> ${esc(w.savage_minimax_regret || "-")} · <strong>Laplace:</strong> ${esc(w.laplace || "-")} · <strong>Hurwicz:</strong> ${esc(w.hurwicz || "-")}</div>`;
+          }
+        } catch (err) { outBox.textContent = err.message; }
+      });
+    });
+    form.querySelector("#gameQuickSaveBtn").addEventListener("click", async (ev) => {
+      const payload = buildPayload();
+      await runBusy(ev.currentTarget, "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/gametheory/save", { space_id: spaceId(), researcher: me(), tlp: "TLP:RED", ...payload });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.analysis.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ CT-B109 Committee Voting & Forecast Calibration
+  function votesList() {
+    return (state.workspace && Array.isArray(state.workspace.voting)) ? state.workspace.voting : [];
+  }
+  function calibrationData() {
+    return (state.workspace && state.workspace.calibration) || { forecasts: [], open_count: 0, resolved_count: 0, brier: null, ece: null, platt: null };
+  }
+  function renderDecideVoteCal() {
+    const body = $("decideVoteCalBody");
+    const badge = $("voteCalStatusBadge");
+    if (!body || !badge) return;
+    const hideBtns = (hide) => {
+      ["voteNewBtn", "calNewBtn"].forEach((id) => {
+        const el = $(id);
+        if (el) el.classList.toggle("hidden", hide);
+      });
+    };
+    hideBtns(Boolean(state.isSnapshot));
+    const votes = votesList();
+    const cal = calibrationData();
+    const forecasts = cal.forecasts || [];
+    if (!votes.length && !forecasts.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      body.innerHTML = `<p class="muted" style="margin:0;">${state.isSnapshot ? "No public votes or forecasts in this snapshot." : "No committee votes or forecasts recorded yet."}</p>`;
+      return;
+    }
+    const alerts = votes.reduce((n, v) => n + ((v.evaluation && v.evaluation.findings) ? v.evaluation.findings.length : 0), 0);
+    badge.className = alerts ? "badge badge-warn" : "badge badge-success";
+    badge.textContent = `${votes.length} vote${votes.length === 1 ? "" : "s"} · ${forecasts.length} forecast${forecasts.length === 1 ? "" : "s"}`;
+
+    const votesHtml = votes.length ? votes.map((v) => {
+      const ev = v.evaluation || {};
+      const findings = (ev.findings || []).map((f) => `<div class="decide-alert"><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`).join("");
+      const delBtn = state.isSnapshot ? "" : `<div class="form-actions"><button type="button" class="btn btn-ghost btn-sm" data-vote-del="${esc(v.id)}">Delete</button></div>`;
+      const condNote = v.method === "ranked"
+        ? ` · <span class="term" data-term="condorcet">Condorcet</span>: <strong>${esc(ev.condorcet_winner || "cycle / none")}</strong>`
+        : "";
+      return `<div class="gov-item">
+        <div class="gov-item-head">
+          <div><strong>${esc(v.id)}</strong> · ${esc(v.title)} <span class="badge badge-muted">${esc(v.method)}</span> <span class="badge badge-muted">${esc(v.tlp || "TLP:RED")}</span></div>
+          <div>Winner: <strong>${esc(ev.winner || "-")}</strong>${condNote}</div>
+        </div>
+        ${v.notes ? `<div class="muted">${esc(v.notes)}</div>` : ""}
+        ${findings}
+        ${delBtn}
+      </div>`;
+    }).join("") : `<p class="muted">No committee votes recorded yet.</p>`;
+
+    const brier = cal.brier || { brierScore: 0, reliability: 0, resolution: 0, uncertainty: 0 };
+    const ece = cal.ece || { ece: 0, n: 0, interpretation: "well_calibrated" };
+    const calSummary = cal.resolved_count
+      ? `<p class="muted"><span class="term" data-term="brier-score">Brier</span>: <strong>${brier.brierScore}</strong> · ECE: <strong>${ece.ece}</strong> (${esc(ece.interpretation.replace(/_/g, " "))}) · ${cal.resolved_count} resolved, ${cal.open_count} open.</p>`
+      : `<p class="muted">${cal.open_count} open forecast${cal.open_count === 1 ? "" : "s"}; resolve predictions to compute Brier score and ECE.</p>`;
+    const fcHtml = forecasts.length ? forecasts.map((f) => {
+      const pct = Math.round((Number(f.probability) || 0) * 100);
+      const statusBadge = f.status === "resolved"
+        ? `<span class="badge ${f.actual_outcome ? "badge-success" : "badge-danger"}">Outcome: ${f.actual_outcome ? "Yes" : "No"}</span>`
+        : `<span class="badge badge-warn">Open</span>`;
+      const actions = state.isSnapshot ? "" : `
+        ${f.status !== "resolved" ? `<button type="button" class="btn btn-secondary btn-sm" data-cal-resolve="${esc(f.id)}">Resolve…</button>` : ""}
+        <button type="button" class="btn btn-ghost btn-sm" data-cal-del="${esc(f.id)}">Delete</button>`;
+      return `<div class="gov-item">
+        <div class="gov-item-head">
+          <div><strong>${esc(f.id)}</strong> · ${esc(f.statement)} <span class="badge badge-muted">${pct}%</span></div>
+          <div class="mcda-actions">${statusBadge}${actions}</div>
+        </div>
+        ${f.due_date ? `<div class="muted">Due ${esc(f.due_date)}${f.target_id ? ` · ${esc(f.target_id)}` : ""}</div>` : ""}
+        ${f.resolution_note ? `<div class="muted">${esc(f.resolution_note)}</div>` : ""}
+      </div>`;
+    }).join("") : `<p class="muted">No forecasts tracked yet.</p>`;
+
+    body.innerHTML = `
+      <details class="learn-more">
+        <summary>Committee votes (${votes.length}) · <span class="term" data-term="irv">IRV</span>, <span class="term" data-term="condorcet">Condorcet</span>, approval &amp; weighted</summary>
+        <div class="gov-list">${votesHtml}</div>
+      </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="brier-score">Forecast calibration</span> (${forecasts.length})</summary>
+        ${calSummary}
+        <div class="gov-list">${fcHtml}</div>
+      </details>
+    `;
+    body.querySelectorAll("[data-vote-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.voteDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/voting/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+    body.querySelectorAll("[data-cal-resolve]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const f = forecasts.find((x) => x.id === btn.dataset.calResolve);
+        if (f) openResolveForecastDialog(f);
+      });
+    });
+    body.querySelectorAll("[data-cal-del]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.calDel;
+        await runBusy(btn, "Deleting…", async () => {
+          try {
+            const res = await apiPost("/api/calibration/delete", { space_id: spaceId(), id });
+            state.workspace = res.workspace;
+            renderDecideView();
+            showToast(`Deleted ${id}.`, "info");
+          } catch (err) { showToast(err.message, "error"); }
+        });
+      });
+    });
+  }
+  function openVoteEditorDialog() {
+    if (state.isSnapshot) return;
+    openModal("New committee vote", `
+      <form id="voteForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" placeholder="e.g., Board selection for Q1 supplier" /></label>
+        <label class="field"><span>Method</span>
+          <select name="method" id="voteMethodSel">
+            <option value="ranked">Ranked (IRV + Condorcet cycle check)</option>
+            <option value="approval">Approval (pick any acceptable options)</option>
+            <option value="weighted">Weighted (distribute 100 points)</option>
+          </select>
+        </label>
+        <label class="field"><span>Options (comma-separated)</span><input type="text" name="options" required value="Option A, Option B, Option C" /></label>
+        <label class="field"><span id="voteBallotsLabel">Ballots (one per line: Voter | Option A > Option B > Option C)</span>
+          <textarea name="ballots" rows="4" required>Member 1 | Option A > Option B > Option C
+Member 2 | Option B > Option A > Option C
+Member 3 | Option C > Option B > Option A</textarea>
+        </label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-vc-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save vote</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#voteForm");
+    const methodSel = form.querySelector("#voteMethodSel");
+    const labelEl = form.querySelector("#voteBallotsLabel");
+    methodSel.addEventListener("change", () => {
+      if (methodSel.value === "ranked") labelEl.textContent = "Ballots (one per line: Voter | Option A > Option B > Option C)";
+      else if (methodSel.value === "approval") labelEl.textContent = "Ballots (one per line: Voter | Option A, Option B)";
+      else labelEl.textContent = "Ballots (one per line: Voter | Option A=50, Option B=30, Option C=20)";
+    });
+    form.querySelector("[data-vc-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const method = String(fd.get("method"));
+      const optionIds = String(fd.get("options") || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const lines = String(fd.get("ballots") || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const ballots = lines.map((line, i) => {
+        const [voterRaw, specRaw] = line.split("|").map((p) => p.trim());
+        const participantId = voterRaw || `Member ${i + 1}`;
+        const spec = specRaw || "";
+        if (method === "ranked") {
+          return { participantId, rankings: spec.split(">").map((o) => o.trim()).filter(Boolean).map((optionId, idx) => ({ optionId, rank: idx + 1 })) };
+        }
+        if (method === "approval") {
+          return { participantId, approvedOptionIds: spec.split(",").map((o) => o.trim()).filter(Boolean) };
+        }
+        return {
+          participantId,
+          allocations: spec.split(",").map((p) => p.trim()).filter(Boolean).map((pair) => {
+            const [optionId, pts] = pair.split("=").map((x) => x.trim());
+            return { optionId, points: Number(pts || 0) };
+          }),
+        };
+      });
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/voting/save", {
+            space_id: spaceId(), researcher: me(), title: fd.get("title"),
+            method, option_ids: optionIds, point_budget: 100, ballots, tlp: fd.get("tlp"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.vote.id}. Winner: ${res.vote.evaluation.winner || "-"}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openForecastDialog() {
+    if (state.isSnapshot) return;
+    const defDue = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    openModal("Track a forecast", `
+      <form id="calForm" class="form-stack">
+        <label class="field"><span>Testable forecast statement</span><input type="text" name="statement" required maxlength="400" placeholder="e.g., Phase 1 launches on or before June 30" /></label>
+        <label class="field"><span>Estimated probability (%)</span><input type="number" name="probability_pct" min="0" max="100" step="1" required value="70" /></label>
+        <label class="field"><span>Due date</span><input type="date" name="due_date" value="${esc(defDue)}" /></label>
+        <label class="field"><span>Linked record ID <span class="muted">(optional, e.g. D-001 or CBA-001)</span></span><input type="text" name="target_id" maxlength="64" /></label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            <option value="TLP:RED">TLP:RED (private, local only)</option>
+            <option value="TLP:AMBER">TLP:AMBER (team/lab)</option>
+            <option value="TLP:CLEAR">TLP:CLEAR (public/demo)</option>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-vc-cancel>Cancel</button><button type="submit" class="btn btn-primary">Save forecast</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#calForm");
+    form.querySelector("[data-vc-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/calibration/save", {
+            space_id: spaceId(), researcher: me(),
+            statement: fd.get("statement"),
+            probability: Number(fd.get("probability_pct") || 0) / 100,
+            due_date: fd.get("due_date"),
+            target_id: fd.get("target_id"),
+            tlp: fd.get("tlp"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Tracking ${res.forecast.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openResolveForecastDialog(f) {
+    openModal(`Resolve ${f.id}`, `
+      <form id="calResolveForm" class="form-stack">
+        <p class="muted">${esc(f.statement)} (predicted ${Math.round((Number(f.probability) || 0) * 100)}%)</p>
+        <label class="field"><span>Actual outcome</span>
+          <select name="actual_outcome">
+            <option value="true">Yes — occurred</option>
+            <option value="false">No — did not occur</option>
+          </select>
+        </label>
+        <label class="field"><span>Resolution note <span class="muted">(optional)</span></span><textarea name="note" rows="2" maxlength="2000"></textarea></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-vc-cancel>Cancel</button><button type="submit" class="btn btn-primary">Record outcome</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#calResolveForm");
+    form.querySelector("[data-vc-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/calibration/resolve", {
+            space_id: spaceId(), researcher: me(), id: f.id,
+            actual_outcome: String(fd.get("actual_outcome")) === "true",
+            note: fd.get("note"),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          showToast(`Resolved ${f.id}. Brier score updated.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ CT-B105 CBA / KNR
+  let activeCbaId = "";
+
+  function cbaList() {
+    return (state.workspace && Array.isArray(state.workspace.cba)) ? state.workspace.cba : [];
+  }
+  function activeCba() {
+    const list = cbaList();
+    if (!list.length) return null;
+    const found = list.find((c) => c.id === activeCbaId);
+    if (found) return found;
+    activeCbaId = list[0].id;
+    return list[0];
+  }
+  function fmtMoney(val, currency) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "–";
+    return `${Number(val).toLocaleString("en-US", { maximumFractionDigits: 0 })} ${currency || "EUR"}`;
+  }
+  function renderDecideCba() {
+    const body = $("decideCbaBody");
+    const selWrap = $("decideCbaSelector");
+    const badge = $("cbaStatusBadge");
+    const newBtn = $("cbaNewBtn");
+    if (!body || !badge) return;
+    if (state.isSnapshot) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "Local only";
+      if (newBtn) newBtn.classList.add("hidden");
+      if (selWrap) selWrap.classList.add("hidden");
+      body.innerHTML = `<p class="muted">Cost-benefit analyses are kept only in the app on your own computer.</p>`;
+      return;
+    }
+    if (newBtn) newBtn.classList.remove("hidden");
+    const list = cbaList();
+    if (!list.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      if (selWrap) { selWrap.classList.add("hidden"); selWrap.innerHTML = ""; }
+      body.innerHTML = `<p class="muted">Monetary <span class="term" data-term="npv">NPV</span>, <span class="term" data-term="tco">TCO</span> and <span class="term" data-term="irr">IRR</span> with source checks.</p>`;
+      return;
+    }
+    const c = activeCba();
+    const an = c.analysis || {};
+    const cur = an.currency || c.currency || "EUR";
+    const opts = an.options || [];
+    const findings = an.findings || [];
+    const errCount = findings.filter((f) => f.severity === "error").length;
+    const warnCount = findings.filter((f) => f.severity === "warning").length;
+    badge.className = errCount ? "badge badge-danger" : (warnCount ? "badge badge-warn" : "badge badge-success");
+    badge.textContent = errCount
+      ? `${errCount} source error${errCount === 1 ? "" : "s"}`
+      : (warnCount ? `${warnCount} warning${warnCount === 1 ? "" : "s"}` : `${cur} · ${an.horizon_years}y`);
+
+    if (list.length > 1 && selWrap) {
+      selWrap.classList.remove("hidden");
+      selWrap.innerHTML = `<label class="toolbar-field"><span class="muted">Analysis:</span><select id="cbaSelect">${list.map((x) => `<option value="${esc(x.id)}"${x.id === c.id ? " selected" : ""}>${esc(x.id)} · ${esc(x.title)}</option>`).join("")}</select></label>`;
+      selWrap.querySelector("#cbaSelect").addEventListener("change", (ev) => { activeCbaId = ev.target.value; renderDecideCba(); });
+    } else if (selWrap) {
+      selWrap.classList.add("hidden");
+      selWrap.innerHTML = "";
+    }
+
+    const alerts = findings.filter((f) => f.severity === "error" || f.severity === "warning");
+    const evLabel = {
+      verified_quote: ["badge-success", "Verified quote"],
+      claim_linked_unchecked: ["badge-info", "Claim linked"],
+      attributed_estimate: ["badge-muted", "Attributed estimate"],
+      unverified: ["badge-warn", "Unverified"],
+      broken_claim_ref: ["badge-danger", "Broken quote ref"],
+    };
+    const topOpt = opts.find((o) => o.id === an.winner_option_id) || opts[0];
+    const maxSwing = topOpt && topOpt.tornado && topOpt.tornado.length ? topOpt.tornado[0].swing : 0;
+    const nonMonRows = an.monetary_vs_non_monetary || [];
+
+    body.innerHTML = `
+      <div class="mcda-meta-row">
+        <div>
+          <strong>${esc(c.title)}</strong>${c.question ? ` <span class="muted">— ${esc(c.question)}</span>` : ""}
+          <div class="muted">${an.horizon_years} yrs · discount ${(Number(an.discount_rate || 0) * 100).toFixed(1)}% · seed ${esc(String(c.mc_seed ?? 42))} ${c.tlp === "TLP:RED" ? `<span class="badge badge-muted">Private</span>` : ""}</div>
+        </div>
+        <div class="mcda-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="cbaEditBtn">Edit figures &amp; sources…</button>
+        </div>
+      </div>
+      ${alerts.length ? `<div class="decide-alert">${alerts.map((f) => `<div><strong>${esc(f.code)}:</strong> ${esc(f.message)}</div>`).join("")}</div>` : ""}
+      <div class="table-scroll">
+        <table class="decide-table">
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th><span class="term" data-term="tco">TCO (PV)</span></th>
+              <th><span class="term" data-term="npv">Base NPV</span></th>
+              <th>Worst – Best NPV</th>
+              <th><span class="term" data-term="irr">IRR</span></th>
+              <th>Payback</th>
+              <th>P(NPV &gt; 0)</th>
+              <th>Verified quotes</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${opts.map((o) => {
+              const s = o.scenarios || {};
+              const base = s.base || {};
+              const worst = s.worst || {};
+              const best = s.best || {};
+              const mc = o.monte_carlo || {};
+              const vShare = (o.evidence && o.evidence.verified_share_pct) ?? 0;
+              const vCls = vShare >= 50 ? "badge-success" : "badge-warn";
+              return `<tr>
+                <td>${o.hypothesis_id ? `<button type="button" class="chip-link" data-hyp-card="${esc(o.hypothesis_id)}">${esc(o.hypothesis_id)}</button> ` : ""}<strong>${esc(o.label)}</strong></td>
+                <td>${fmtMoney(base.pv_cost, cur)}</td>
+                <td><strong>${fmtMoney(base.npv, cur)}</strong></td>
+                <td>${fmtMoney(worst.npv, cur)} – ${fmtMoney(best.npv, cur)}</td>
+                <td>${base.irr !== null && base.irr !== undefined ? `${(base.irr * 100).toFixed(1)}%` : "–"}</td>
+                <td>${base.payback_years !== null && base.payback_years !== undefined ? `${base.payback_years} y` : "–"}</td>
+                <td>${mc.prob_positive_npv !== undefined ? `${mc.prob_positive_npv}%` : "–"}</td>
+                <td><span class="badge ${vCls}">${vShare}%</span></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+      ${topOpt ? `<details class="learn-more">
+        <summary><span class="term" data-term="tornado">Tornado sensitivity</span> &amp; <span class="term" data-term="montecarlo">Monte-Carlo</span> (${esc(topOpt.label)})</summary>
+        <div class="cba-mc-grid">
+          <div class="cba-mc-stat"><strong>P10:</strong> ${fmtMoney(topOpt.monte_carlo.p10_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>P50 (median):</strong> ${fmtMoney(topOpt.monte_carlo.p50_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>P90:</strong> ${fmtMoney(topOpt.monte_carlo.p90_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>Mean:</strong> ${fmtMoney(topOpt.monte_carlo.mean_npv, cur)}</div>
+          <div class="cba-mc-stat"><strong>Runs:</strong> ${topOpt.monte_carlo.iterations} (seed ${topOpt.monte_carlo.seed})</div>
+        </div>
+        ${(topOpt.tornado || []).length ? `<div class="cba-tornado-list">${topOpt.tornado.slice(0, 6).map((t) => {
+          const pct = maxSwing > 0 ? Math.max(4, Math.round((t.swing / maxSwing) * 100)) : 4;
+          return `<div class="cba-tornado-row">
+            <div><strong>${esc(t.label)}</strong> <span class="muted">(${esc(t.direction)})</span></div>
+            <div class="cba-bar-track"><div class="cba-bar-fill" style="width:${pct}%"></div></div>
+            <div>± ${fmtMoney(t.swing / 2, cur)}</div>
+          </div>`;
+        }).join("")}</div>` : `<p class="muted">Set low &lt; high on at least one item to see sensitivity swings.</p>`}
+      </details>` : ""}
+      <details class="learn-more">
+        <summary>Line items &amp; source status</summary>
+        ${opts.map((o) => `<div style="margin-top:8px;"><strong>${esc(o.label)}</strong>
+          <div class="table-scroll"><table class="decide-table">
+            <thead><tr><th>Item</th><th>Type</th><th>Years</th><th>Low / Base / High</th><th>Source status</th></tr></thead>
+            <tbody>${(o.items || []).map((it) => {
+              const [cls, txt] = evLabel[it.evidence_status] || ["badge-muted", it.evidence_status];
+              const yrs = it.recurrence === "one_time" ? `Y${it.start_year}` : `Y${it.start_year}–Y${it.end_year}`;
+              const refText = (it.claim_ids || []).length ? ` (${it.claim_ids.map(esc).join(", ")})` : (it.source_author ? ` (${esc(it.source_author)})` : "");
+              return `<tr><td>${esc(it.label)}</td><td>${esc(it.direction)}</td><td>${yrs}</td><td>${fmtMoney(it.low, cur)} / <strong>${fmtMoney(it.base, cur)}</strong> / ${fmtMoney(it.high, cur)}</td><td><span class="badge ${cls}">${esc(txt)}</span>${refText}</td></tr>`;
+            }).join("")}</tbody>
+          </table></div></div>`).join("")}
+      </details>
+      ${((c.non_monetary && (c.non_monetary.linked_mcda_id || c.non_monetary.notes)) || nonMonRows.some((r) => r.mcda_score !== null)) ? `<details class="learn-more">
+        <summary>Monetary vs. non-monetary comparison${an.linked_mcda_title ? ` (${esc(an.linked_mcda_title)})` : ""}</summary>
+        ${c.non_monetary && c.non_monetary.notes ? `<p class="muted">${esc(c.non_monetary.notes)}</p>` : ""}
+        <div class="table-scroll"><table class="decide-table">
+          <thead><tr><th>Option</th><th>Base NPV</th><th>MCDA score</th><th>Pareto</th></tr></thead>
+          <tbody>${nonMonRows.map((r) => `<tr><td><strong>${esc(r.label)}</strong></td><td>${fmtMoney(r.base_npv, cur)}</td><td>${r.mcda_score !== null ? `${Number(r.mcda_score).toFixed(1)} / 100` : "–"}</td><td>${r.pareto_optimal === true ? `<span class="badge badge-success">Optimal</span>` : (r.pareto_optimal === false ? `<span class="badge badge-muted">Dominated</span>` : "–")}</td></tr>`).join("")}</tbody>
+        </table></div>
+      </details>` : ""}
+    `;
+    const editBtn = body.querySelector("#cbaEditBtn");
+    if (editBtn) editBtn.addEventListener("click", () => openCbaEditorDialog(c));
+  }
+
+  function openCbaEditorDialog(existing = null) {
+    if (state.isSnapshot) {
+      showToast("Cost-benefit analyses run only in the app on your own computer.", "info");
+      return;
+    }
+    const mcdaOpts = mcdaList();
+    const options = existing
+      ? (existing.options || []).map((o) => ({ ...o, items: (o.items || []).map((it) => ({ ...it })) }))
+      : [{
+        id: "opt-a",
+        label: "Option A",
+        hypothesis_id: "",
+        items: [
+          { id: "capex", label: "Setup cost", direction: "cost", recurrence: "one_time", start_year: 0, end_year: 0, low: 50000, base: 60000, high: 80000, claim_ids: [], source_author: "", source_note: "" },
+          { id: "saving", label: "Annual benefit", direction: "benefit", recurrence: "annual", start_year: 1, end_year: 5, low: 20000, base: 30000, high: 40000, claim_ids: [], source_author: "", source_note: "" },
+        ],
+      }];
+    const linkedMcda = (existing && existing.non_monetary && existing.non_monetary.linked_mcda_id) || "";
+    const nonMonNotes = (existing && existing.non_monetary && existing.non_monetary.notes) || "";
+
+    openModal(existing ? `Edit ${existing.id}` : "New cost-benefit analysis", `
+      <form id="cbaForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" value="${esc(existing ? existing.title : "")}" placeholder="e.g., Automation investment 2027" /></label>
+        <label class="field"><span>Question <span class="muted">(optional)</span></span><input type="text" name="question" maxlength="500" value="${esc(existing ? existing.question : "")}" placeholder="e.g., Does the investment pay back within 5 years?" /></label>
+        <div class="mcda-row-inline" style="grid-template-columns:1fr 1fr 1fr 1fr;">
+          <label class="field"><span>Currency</span><input type="text" name="currency" maxlength="8" value="${esc((existing && existing.currency) || "EUR")}" /></label>
+          <label class="field"><span>Horizon (yrs)</span><input type="number" name="horizon_years" min="1" max="30" value="${(existing && existing.horizon_years) || 5}" /></label>
+          <label class="field"><span>Discount rate</span><input type="number" name="discount_rate" step="0.01" min="0" max="1" value="${(existing && existing.discount_rate) ?? 0.08}" /></label>
+          <label class="field"><span>Privacy level</span>
+            <select name="tlp">${["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"].map((lvl) => `<option value="${lvl}"${((existing && existing.tlp) || "TLP:RED") === lvl ? " selected" : ""}>${lvl}</option>`).join("")}</select>
+          </label>
+        </div>
+        <div class="field">
+          <span>Options &amp; monetary items <span class="muted">(low / base / high, comma-separated claim IDs or source)</span></span>
+          <div id="cbaOptionsWrap" class="mcda-editor-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="cbaAddOptBtn">+ Add option</button>
+        </div>
+        <label class="field"><span>Linked MCDA (non-monetary criteria)</span>
+          <select name="linked_mcda_id">
+            <option value="">None</option>
+            ${mcdaOpts.map((m) => `<option value="${esc(m.id)}"${linkedMcda === m.id ? " selected" : ""}>${esc(m.id)} · ${esc(m.title)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="field"><span>Non-monetary notes <span class="muted">(optional)</span></span><textarea name="non_monetary_notes" rows="2" maxlength="2000" placeholder="e.g., Strategic resilience, compliance, staff retention">${esc(nonMonNotes)}</textarea></label>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-cba-cancel>Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save changes" : "Create analysis"}</button>
+        </div>
+      </form>`, true, "");
+
+    const form = $("modalBody").querySelector("#cbaForm");
+    const optWrap = form.querySelector("#cbaOptionsWrap");
+    function renderOpts() {
+      optWrap.innerHTML = options.map((o, oi) => `<div class="card">
+        <div class="mcda-row-inline mcda-opt-row">
+          <input type="text" data-co-id="${oi}" value="${esc(o.id)}" placeholder="Option ID" aria-label="Option ${oi + 1} ID" />
+          <input type="text" data-co-label="${oi}" value="${esc(o.label)}" placeholder="Option name" aria-label="Option ${oi + 1} name" />
+          <button type="button" class="btn btn-ghost btn-sm" data-co-del="${oi}">Remove</button>
+        </div>
+        <div class="mcda-editor-grid" style="margin-top:8px;">
+          ${(o.items || []).map((it, ii) => `<div class="cba-item-row">
+            <input type="text" data-ci-label="${oi}:${ii}" value="${esc(it.label)}" placeholder="Label" aria-label="Item label" />
+            <select data-ci-dir="${oi}:${ii}" aria-label="Direction"><option value="cost"${it.direction === "cost" ? " selected" : ""}>Cost</option><option value="benefit"${it.direction === "benefit" ? " selected" : ""}>Benefit</option></select>
+            <select data-ci-rec="${oi}:${ii}" aria-label="Recurrence"><option value="one_time"${it.recurrence === "one_time" ? " selected" : ""}>One-time</option><option value="annual"${it.recurrence === "annual" ? " selected" : ""}>Annual</option></select>
+            <input type="number" step="any" min="0" data-ci-low="${oi}:${ii}" value="${it.low}" placeholder="Low" aria-label="Low value" />
+            <input type="number" step="any" min="0" data-ci-base="${oi}:${ii}" value="${it.base}" placeholder="Base" aria-label="Base value" />
+            <input type="number" step="any" min="0" data-ci-high="${oi}:${ii}" value="${it.high}" placeholder="High" aria-label="High value" />
+            <input type="text" data-ci-src="${oi}:${ii}" value="${esc((it.claim_ids || []).length ? it.claim_ids.join(", ") : (it.source_author || ""))}" placeholder="C-001 or source" aria-label="Claim ID or source" />
+            <button type="button" class="btn btn-ghost btn-sm" data-ci-del="${oi}:${ii}" aria-label="Remove item">✕</button>
+          </div>`).join("")}
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-ci-add="${oi}" style="margin-top:6px;">+ Add item</button>
+      </div>`).join("");
+
+      const parseKey = (el, attr) => el.getAttribute(attr).split(":").map(Number);
+      optWrap.querySelectorAll("[data-co-id]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.coId)].id = el.value.trim(); }));
+      optWrap.querySelectorAll("[data-co-label]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.coLabel)].label = el.value.trim(); }));
+      optWrap.querySelectorAll("[data-co-del]").forEach((el) => el.addEventListener("click", () => { if (options.length > 1) { options.splice(Number(el.dataset.coDel), 1); renderOpts(); } }));
+      optWrap.querySelectorAll("[data-ci-add]").forEach((el) => el.addEventListener("click", () => {
+        const oi = Number(el.dataset.ciAdd);
+        options[oi].items.push({ id: `item-${options[oi].items.length + 1}`, label: "New item", direction: "cost", recurrence: "annual", start_year: 1, end_year: Number(form.horizon_years.value || 5), low: 0, base: 0, high: 0, claim_ids: [], source_author: "", source_note: "" });
+        renderOpts();
+      }));
+      optWrap.querySelectorAll("[data-ci-del]").forEach((el) => el.addEventListener("click", () => {
+        const [oi, ii] = parseKey(el, "data-ci-del");
+        if (options[oi].items.length > 1) { options[oi].items.splice(ii, 1); renderOpts(); }
+      }));
+      optWrap.querySelectorAll("[data-ci-label]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-label"); options[oi].items[ii].label = el.value.trim(); }));
+      optWrap.querySelectorAll("[data-ci-dir]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-dir"); options[oi].items[ii].direction = el.value; }));
+      optWrap.querySelectorAll("[data-ci-rec]").forEach((el) => el.addEventListener("change", () => {
+        const [oi, ii] = parseKey(el, "data-ci-rec");
+        options[oi].items[ii].recurrence = el.value;
+        options[oi].items[ii].start_year = el.value === "one_time" ? 0 : 1;
+        options[oi].items[ii].end_year = el.value === "one_time" ? 0 : Number(form.horizon_years.value || 5);
+      }));
+      optWrap.querySelectorAll("[data-ci-low]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-low"); options[oi].items[ii].low = Number(el.value || 0); }));
+      optWrap.querySelectorAll("[data-ci-base]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-base"); options[oi].items[ii].base = Number(el.value || 0); }));
+      optWrap.querySelectorAll("[data-ci-high]").forEach((el) => el.addEventListener("change", () => { const [oi, ii] = parseKey(el, "data-ci-high"); options[oi].items[ii].high = Number(el.value || 0); }));
+      optWrap.querySelectorAll("[data-ci-src]").forEach((el) => el.addEventListener("change", () => {
+        const [oi, ii] = parseKey(el, "data-ci-src");
+        const val = el.value.trim();
+        if (/^C-\d+/i.test(val)) {
+          options[oi].items[ii].claim_ids = val.split(",").map((s) => s.trim()).filter(Boolean);
+          options[oi].items[ii].source_author = "";
+        } else {
+          options[oi].items[ii].claim_ids = [];
+          options[oi].items[ii].source_author = val;
+        }
+      }));
+    }
+    renderOpts();
+    form.querySelector("#cbaAddOptBtn").addEventListener("click", () => {
+      options.push({
+        id: `opt-${options.length + 1}`,
+        label: `Option ${options.length + 1}`,
+        hypothesis_id: "",
+        items: [{ id: "cost-1", label: "Setup cost", direction: "cost", recurrence: "one_time", start_year: 0, end_year: 0, low: 0, base: 0, high: 0, claim_ids: [], source_author: "", source_note: "" }],
+      });
+      renderOpts();
+    });
+    form.querySelector("[data-cba-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/cba/save", {
+            space_id: spaceId(),
+            researcher: me(),
+            id: existing ? existing.id : "",
+            title: fd.get("title"),
+            question: fd.get("question"),
+            currency: fd.get("currency"),
+            horizon_years: Number(fd.get("horizon_years") || 5),
+            discount_rate: Number(fd.get("discount_rate") ?? 0.08),
+            tlp: fd.get("tlp"),
+            options,
+            non_monetary: { linked_mcda_id: fd.get("linked_mcda_id") || "", notes: fd.get("non_monetary_notes") || "" },
+          });
+          state.workspace = res.workspace;
+          activeCbaId = res.cba.id;
+          closeModal();
+          renderDecideView();
+          showToast(`Saved ${res.cba.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
   }
 
   function openHypothesisCard(hid, versionIdx = null) {

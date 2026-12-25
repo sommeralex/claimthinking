@@ -1,0 +1,1106 @@
+{
+  "schema": "ecosystem-math-gametheory-v1",
+  "source": "peacethinking.ai/app/lib/math/{gameTheory,fairness,fairDivision}.ts",
+  "generated_at": "2026-12-25",
+  "vectors": {
+    "nash_bargaining": {
+      "symmetric": {
+        "input": {
+          "players": [
+            {
+              "playerId": "A",
+              "slope": 1,
+              "intercept": 0,
+              "disagreementPoint": 2,
+              "idealPoint": 10
+            },
+            {
+              "playerId": "B",
+              "slope": -0.8,
+              "intercept": 10,
+              "disagreementPoint": 3,
+              "idealPoint": 10
+            }
+          ],
+          "feasibleOutcomes": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            8,
+            10
+          ]
+        },
+        "expected": {
+          "outcome": 5,
+          "nashProduct": 9,
+          "playerPayoffs": [
+            {
+              "playerId": "A",
+              "payoff": 5,
+              "gainOverDisagreement": 3
+            },
+            {
+              "playerId": "B",
+              "payoff": 6,
+              "gainOverDisagreement": 3
+            }
+          ],
+          "paretoOptimal": true
+        }
+      },
+      "asymmetric": {
+        "input": {
+          "players": [
+            {
+              "playerId": "A",
+              "slope": 1,
+              "intercept": 0,
+              "disagreementPoint": 2,
+              "idealPoint": 10
+            },
+            {
+              "playerId": "B",
+              "slope": -0.8,
+              "intercept": 10,
+              "disagreementPoint": 3,
+              "idealPoint": 10
+            }
+          ],
+          "feasibleOutcomes": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            8,
+            10
+          ],
+          "bargainingPowers": [
+            2,
+            1
+          ]
+        },
+        "expected": {
+          "outcome": 6,
+          "nashProduct": 35.2,
+          "playerPayoffs": [
+            {
+              "playerId": "A",
+              "payoff": 6,
+              "gainOverDisagreement": 4
+            },
+            {
+              "playerId": "B",
+              "payoff": 5.2,
+              "gainOverDisagreement": 2.2
+            }
+          ],
+          "paretoOptimal": true
+        }
+      },
+      "infeasible": {
+        "input": {
+          "players": [
+            {
+              "playerId": "A",
+              "slope": 1,
+              "intercept": 0,
+              "disagreementPoint": 20,
+              "idealPoint": 30
+            },
+            {
+              "playerId": "B",
+              "slope": -1,
+              "intercept": 10,
+              "disagreementPoint": 20,
+              "idealPoint": 30
+            }
+          ],
+          "feasibleOutcomes": [
+            2,
+            5,
+            8
+          ]
+        },
+        "expected": {
+          "outcome": 2,
+          "nashProduct": 0,
+          "playerPayoffs": [
+            {
+              "playerId": "A",
+              "payoff": 2,
+              "gainOverDisagreement": -18
+            },
+            {
+              "playerId": "B",
+              "payoff": 8,
+              "gainOverDisagreement": -12
+            }
+          ],
+          "paretoOptimal": false
+        }
+      }
+    },
+    "kalai_smorodinsky": {
+      "basic": {
+        "input": {
+          "players": [
+            {
+              "playerId": "A",
+              "slope": 1,
+              "intercept": 0,
+              "disagreementPoint": 2,
+              "idealPoint": 10
+            },
+            {
+              "playerId": "B",
+              "slope": -0.8,
+              "intercept": 10,
+              "disagreementPoint": 3,
+              "idealPoint": 10
+            }
+          ],
+          "feasibleOutcomes": [
+            0,
+            2,
+            4,
+            5,
+            6,
+            8,
+            10
+          ]
+        },
+        "expected": {
+          "outcome": 5,
+          "proportionalityRatio": 0.8749,
+          "playerPayoffs": [
+            {
+              "playerId": "A",
+              "payoff": 5,
+              "idealPayoff": 10,
+              "proportionalGain": 0.375
+            },
+            {
+              "playerId": "B",
+              "payoff": 6,
+              "idealPayoff": 10,
+              "proportionalGain": 0.4286
+            }
+          ]
+        }
+      }
+    },
+    "batna": {
+      "input": [
+        {
+          "playerId": "Buyer",
+          "batnaValue": 80,
+          "proposalValue": 95
+        },
+        {
+          "playerId": "Seller",
+          "batnaValue": 70,
+          "proposalValue": 70
+        },
+        {
+          "playerId": "Partner",
+          "batnaValue": 60,
+          "proposalValue": 45
+        }
+      ],
+      "expected": [
+        {
+          "playerId": "Buyer",
+          "batnaValue": 80,
+          "proposalValue": 95,
+          "shouldAccept": true,
+          "surplus": 15
+        },
+        {
+          "playerId": "Seller",
+          "batnaValue": 70,
+          "proposalValue": 70,
+          "shouldAccept": true,
+          "surplus": 0
+        },
+        {
+          "playerId": "Partner",
+          "batnaValue": 60,
+          "proposalValue": 45,
+          "shouldAccept": false,
+          "surplus": -15
+        }
+      ]
+    },
+    "zopa": {
+      "overlap": {
+        "input": [
+          {
+            "playerId": "A",
+            "min": 100,
+            "max": 180
+          },
+          {
+            "playerId": "B",
+            "min": 130,
+            "max": 210
+          },
+          {
+            "playerId": "C",
+            "min": 120,
+            "max": 160
+          }
+        ],
+        "expected": {
+          "exists": true,
+          "zopaRange": [
+            130,
+            160
+          ],
+          "zopaSize": 30,
+          "midpoint": 145,
+          "playerRanges": [
+            {
+              "playerId": "A",
+              "min": 100,
+              "max": 180
+            },
+            {
+              "playerId": "B",
+              "min": 130,
+              "max": 210
+            },
+            {
+              "playerId": "C",
+              "min": 120,
+              "max": 160
+            }
+          ]
+        }
+      },
+      "none": {
+        "input": [
+          {
+            "playerId": "A",
+            "min": 10,
+            "max": 40
+          },
+          {
+            "playerId": "B",
+            "min": 50,
+            "max": 90
+          }
+        ],
+        "expected": {
+          "exists": false,
+          "zopaRange": null,
+          "zopaSize": 0,
+          "midpoint": null,
+          "playerRanges": [
+            {
+              "playerId": "A",
+              "min": 10,
+              "max": 40
+            },
+            {
+              "playerId": "B",
+              "min": 50,
+              "max": 90
+            }
+          ]
+        }
+      }
+    },
+    "prisoners_dilemma": {
+      "classic": {
+        "input": {
+          "players": [
+            "Firm A",
+            "Firm B"
+          ],
+          "strategies": [
+            "Cooperate",
+            "Defect"
+          ],
+          "payoffs": {
+            "cc": [
+              3,
+              3
+            ],
+            "cd": [
+              0,
+              5
+            ],
+            "dc": [
+              5,
+              0
+            ],
+            "dd": [
+              1,
+              1
+            ]
+          }
+        },
+        "expected": {
+          "nashEquilibria": [
+            {
+              "row": "Defect",
+              "col": "Defect",
+              "payoffs": [
+                1,
+                1
+              ]
+            }
+          ],
+          "paretoOptimal": [
+            {
+              "row": "Cooperate",
+              "col": "Cooperate",
+              "payoffs": [
+                3,
+                3
+              ]
+            },
+            {
+              "row": "Cooperate",
+              "col": "Defect",
+              "payoffs": [
+                0,
+                5
+              ]
+            },
+            {
+              "row": "Defect",
+              "col": "Cooperate",
+              "payoffs": [
+                5,
+                0
+              ]
+            }
+          ],
+          "cooperationTrap": true,
+          "temptationSurplus": [
+            2,
+            -3
+          ],
+          "trustDeficit": [
+            3,
+            -2
+          ],
+          "classification": "prisoners-dilemma"
+        }
+      },
+      "harmony": {
+        "input": {
+          "players": [
+            "Team A",
+            "Team B"
+          ],
+          "strategies": [
+            "Share",
+            "Withhold"
+          ],
+          "payoffs": {
+            "cc": [
+              5,
+              5
+            ],
+            "cd": [
+              2,
+              3
+            ],
+            "dc": [
+              3,
+              2
+            ],
+            "dd": [
+              1,
+              1
+            ]
+          }
+        },
+        "expected": {
+          "nashEquilibria": [
+            {
+              "row": "Share",
+              "col": "Share",
+              "payoffs": [
+                5,
+                5
+              ]
+            }
+          ],
+          "paretoOptimal": [
+            {
+              "row": "Share",
+              "col": "Share",
+              "payoffs": [
+                5,
+                5
+              ]
+            }
+          ],
+          "cooperationTrap": false,
+          "temptationSurplus": [
+            -2,
+            -3
+          ],
+          "trustDeficit": [
+            3,
+            2
+          ],
+          "classification": "harmony"
+        }
+      }
+    },
+    "stag_hunt": {
+      "input": {
+        "players": [
+          "Unit A",
+          "Unit B"
+        ],
+        "strategies": [
+          "Joint Platform",
+          "Solo Tool"
+        ],
+        "payoffs": {
+          "cc": [
+            10,
+            10
+          ],
+          "cd": [
+            0,
+            7
+          ],
+          "dc": [
+            7,
+            0
+          ],
+          "dd": [
+            5,
+            5
+          ]
+        }
+      },
+      "expected": {
+        "riskDominant": {
+          "strategy": "Solo Tool",
+          "payoff": [
+            5,
+            5
+          ]
+        },
+        "payoffDominant": {
+          "strategy": "Joint Platform",
+          "payoff": [
+            10,
+            10
+          ]
+        },
+        "coordinationGap": 5,
+        "trustThreshold": 0.625
+      }
+    },
+    "chicken_game": {
+      "input": {
+        "players": [
+          "Board",
+          "Vendor"
+        ],
+        "strategies": [
+          "Yield",
+          "Escalate"
+        ],
+        "payoffs": {
+          "cc": [
+            3,
+            3
+          ],
+          "cd": [
+            1,
+            5
+          ],
+          "dc": [
+            5,
+            1
+          ],
+          "dd": [
+            -10,
+            -4
+          ]
+        }
+      },
+      "expected": {
+        "mixedNash": [
+          0,
+          0.1176
+        ],
+        "escalationPremium": -13,
+        "vulnerablePlayer": "Board",
+        "recommendation": "asymmetric-yield"
+      }
+    },
+    "repeated_game": {
+      "sustainable": {
+        "input": {
+          "game": {
+            "players": [
+              "Firm A",
+              "Firm B"
+            ],
+            "strategies": [
+              "Cooperate",
+              "Defect"
+            ],
+            "payoffs": {
+              "cc": [
+                3,
+                3
+              ],
+              "cd": [
+                0,
+                5
+              ],
+              "dc": [
+                5,
+                0
+              ],
+              "dd": [
+                1,
+                1
+              ]
+            }
+          },
+          "discountFactor": 0.8
+        },
+        "expected": {
+          "cooperationSustainable": true,
+          "minDiscountFactor": 0.5,
+          "optimalStrategy": "tit-for-tat",
+          "expectedPayoff": 3,
+          "folkTheoremRange": [
+            1,
+            3
+          ]
+        }
+      },
+      "unsustainable": {
+        "input": {
+          "game": {
+            "players": [
+              "Firm A",
+              "Firm B"
+            ],
+            "strategies": [
+              "Cooperate",
+              "Defect"
+            ],
+            "payoffs": {
+              "cc": [
+                3,
+                3
+              ],
+              "cd": [
+                0,
+                5
+              ],
+              "dc": [
+                5,
+                0
+              ],
+              "dd": [
+                1,
+                1
+              ]
+            }
+          },
+          "discountFactor": 0.2
+        },
+        "expected": {
+          "cooperationSustainable": false,
+          "minDiscountFactor": 0.5,
+          "optimalStrategy": "grim-trigger",
+          "expectedPayoff": 1,
+          "folkTheoremRange": [
+            1,
+            3
+          ]
+        }
+      }
+    },
+    "gini": {
+      "equal": {
+        "input": {
+          "labels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "values": [
+            10,
+            10,
+            10
+          ]
+        },
+        "expected": {
+          "gini": 0,
+          "interpretation": "equal",
+          "mean": 10,
+          "n": 3
+        }
+      },
+      "unequal": {
+        "input": {
+          "labels": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "values": [
+            0,
+            10,
+            20,
+            70
+          ]
+        },
+        "expected": {
+          "gini": 0.55,
+          "interpretation": "high_inequality",
+          "mean": 25,
+          "n": 4
+        }
+      },
+      "negative": {
+        "input": {
+          "labels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "values": [
+            -5,
+            0,
+            10
+          ]
+        },
+        "expected": {
+          "gini": 0.5,
+          "interpretation": "high_inequality",
+          "mean": 1.6667,
+          "n": 3
+        }
+      }
+    },
+    "maximin": {
+      "input": [
+        {
+          "optionId": "O1",
+          "participantScores": [
+            {
+              "participantId": "P1",
+              "score": 8
+            },
+            {
+              "participantId": "P2",
+              "score": 2
+            },
+            {
+              "participantId": "P3",
+              "score": 9
+            }
+          ]
+        },
+        {
+          "optionId": "O2",
+          "participantScores": [
+            {
+              "participantId": "P1",
+              "score": 5
+            },
+            {
+              "participantId": "P2",
+              "score": 5.5
+            },
+            {
+              "participantId": "P3",
+              "score": 6
+            }
+          ]
+        },
+        {
+          "optionId": "O3",
+          "participantScores": [
+            {
+              "participantId": "P1",
+              "score": 4
+            },
+            {
+              "participantId": "P2",
+              "score": 7
+            },
+            {
+              "participantId": "P3",
+              "score": 7
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "maximinOptionId": "O2",
+        "maximinFloor": 5,
+        "ranking": [
+          {
+            "optionId": "O2",
+            "minScore": 5,
+            "minScoreParticipantId": "P1"
+          },
+          {
+            "optionId": "O3",
+            "minScore": 4,
+            "minScoreParticipantId": "P1"
+          },
+          {
+            "optionId": "O1",
+            "minScore": 2,
+            "minScoreParticipantId": "P2"
+          }
+        ]
+      }
+    },
+    "envy_freeness": {
+      "free": {
+        "input": [
+          {
+            "participantId": "P1",
+            "valuations": [
+              {
+                "allocationOwnerId": "P1",
+                "value": 60
+              },
+              {
+                "allocationOwnerId": "P2",
+                "value": 40
+              }
+            ]
+          },
+          {
+            "participantId": "P2",
+            "valuations": [
+              {
+                "allocationOwnerId": "P1",
+                "value": 35
+              },
+              {
+                "allocationOwnerId": "P2",
+                "value": 65
+              }
+            ]
+          }
+        ],
+        "expected": {
+          "isEnvyFree": true,
+          "envyCount": 0,
+          "envyPairs": [],
+          "maxEnvy": 0
+        }
+      },
+      "present": {
+        "input": [
+          {
+            "participantId": "P1",
+            "valuations": [
+              {
+                "allocationOwnerId": "P1",
+                "value": 30
+              },
+              {
+                "allocationOwnerId": "P2",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "participantId": "P2",
+            "valuations": [
+              {
+                "allocationOwnerId": "P1",
+                "value": 40
+              },
+              {
+                "allocationOwnerId": "P2",
+                "value": 60
+              }
+            ]
+          }
+        ],
+        "expected": {
+          "isEnvyFree": false,
+          "envyCount": 1,
+          "envyPairs": [
+            {
+              "envierParticipantId": "P1",
+              "enviedParticipantId": "P2",
+              "envyMagnitude": 40
+            }
+          ],
+          "maxEnvy": 40
+        }
+      }
+    },
+    "shapley_values": {
+      "exact_3": {
+        "input": {
+          "participantIds": [
+            "A",
+            "B",
+            "C"
+          ],
+          "table": {
+            "A": 2,
+            "B": 1,
+            "C": 3,
+            "A,B": 6,
+            "A,C": 7,
+            "B,C": 5,
+            "A,B,C": 12
+          }
+        },
+        "expected": {
+          "values": [
+            {
+              "participantId": "A",
+              "shapleyValue": 4.5,
+              "normalizedShare": 0.375
+            },
+            {
+              "participantId": "C",
+              "shapleyValue": 4.5,
+              "normalizedShare": 0.375
+            },
+            {
+              "participantId": "B",
+              "shapleyValue": 3,
+              "normalizedShare": 0.25
+            }
+          ],
+          "grandCoalitionValue": 12
+        }
+      },
+      "mc_6": {
+        "input": {
+          "participantIds": [
+            "P1",
+            "P2",
+            "P3",
+            "P4",
+            "P5",
+            "P6"
+          ],
+          "weights": {
+            "P1": 4,
+            "P2": 3,
+            "P3": 2,
+            "P4": 2,
+            "P5": 1,
+            "P6": 1
+          },
+          "numSamples": 200
+        },
+        "expected": {
+          "values": [
+            {
+              "participantId": "P1",
+              "shapleyValue": 36.185,
+              "normalizedShare": 0.3202
+            },
+            {
+              "participantId": "P2",
+              "shapleyValue": 24.56,
+              "normalizedShare": 0.2173
+            },
+            {
+              "participantId": "P4",
+              "shapleyValue": 22.545,
+              "normalizedShare": 0.1995
+            },
+            {
+              "participantId": "P3",
+              "shapleyValue": 13.66,
+              "normalizedShare": 0.1209
+            },
+            {
+              "participantId": "P6",
+              "shapleyValue": 8.05,
+              "normalizedShare": 0.0712
+            },
+            {
+              "participantId": "P5",
+              "shapleyValue": 8,
+              "normalizedShare": 0.0708
+            }
+          ],
+          "grandCoalitionValue": 113
+        }
+      }
+    },
+    "adjusted_winner": {
+      "input": [
+        {
+          "issueId": "budget",
+          "pointsA": 40,
+          "pointsB": 15
+        },
+        {
+          "issueId": "timeline",
+          "pointsA": 25,
+          "pointsB": 35
+        },
+        {
+          "issueId": "ip_rights",
+          "pointsA": 20,
+          "pointsB": 30
+        },
+        {
+          "issueId": "governance",
+          "pointsA": 15,
+          "pointsB": 20
+        }
+      ],
+      "expected": {
+        "allocations": [
+          {
+            "issueId": "budget",
+            "owner": "A",
+            "shareA": 1
+          },
+          {
+            "issueId": "timeline",
+            "owner": "split",
+            "shareA": 0.166667
+          },
+          {
+            "issueId": "ip_rights",
+            "owner": "B",
+            "shareA": 0
+          },
+          {
+            "issueId": "governance",
+            "owner": "A",
+            "shareA": 1
+          }
+        ],
+        "finalPointsA": 59.166667,
+        "finalPointsB": 59.166667,
+        "splitIssueId": "timeline",
+        "isEnvyFree": true
+      }
+    },
+    "knaster_sealed_bids": {
+      "input": [
+        {
+          "participantId": "A",
+          "itemValuations": [
+            {
+              "itemId": "patent",
+              "value": 120
+            },
+            {
+              "itemId": "lab",
+              "value": 80
+            },
+            {
+              "itemId": "brand",
+              "value": 40
+            }
+          ]
+        },
+        {
+          "participantId": "B",
+          "itemValuations": [
+            {
+              "itemId": "patent",
+              "value": 90
+            },
+            {
+              "itemId": "lab",
+              "value": 110
+            },
+            {
+              "itemId": "brand",
+              "value": 70
+            }
+          ]
+        },
+        {
+          "participantId": "C",
+          "itemValuations": [
+            {
+              "itemId": "patent",
+              "value": 70
+            },
+            {
+              "itemId": "lab",
+              "value": 90
+            },
+            {
+              "itemId": "brand",
+              "value": 100
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "itemAssignments": [
+          {
+            "itemId": "patent",
+            "winnerParticipantId": "A",
+            "winningBid": 120
+          },
+          {
+            "itemId": "lab",
+            "winnerParticipantId": "B",
+            "winningBid": 110
+          },
+          {
+            "itemId": "brand",
+            "winnerParticipantId": "C",
+            "winningBid": 100
+          }
+        ],
+        "participants": [
+          {
+            "participantId": "A",
+            "fairShare": 80,
+            "itemsWon": [
+              "patent"
+            ],
+            "netMoney": -15.555556,
+            "totalValueReceived": 104.444444
+          },
+          {
+            "participantId": "B",
+            "fairShare": 90,
+            "itemsWon": [
+              "lab"
+            ],
+            "netMoney": 4.444444,
+            "totalValueReceived": 114.444444
+          },
+          {
+            "participantId": "C",
+            "fairShare": 86.666667,
+            "itemsWon": [
+              "brand"
+            ],
+            "netMoney": 11.111111,
+            "totalValueReceived": 111.111111
+          }
+        ],
+        "surplus": 73.333333
+      }
+    }
+  }
+}

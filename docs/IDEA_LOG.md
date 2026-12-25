@@ -1310,6 +1310,36 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Rational Decision Method Catalog, Peacethinking Superset Boundary, Hybrid Playbooks & Dual Comparison Tables
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B108`, `CT-B116`, `CT-B117`, `CT-B118`, `decision-methods`, `peacethinking`, `comparison`, `game-theory`
+- **User Prompt / Core Idea:** Proceed with Phase 2 (`CT-B108`) and answer three questions: (1) whether Claimthinking's decision-method toolkit is truly complete across simple (e.g., Optimal Stopping) and complex tools, (2) how the catalog maps to Peacethinking and how optimal method recommendations should work (automated vs. configurable workflow pinning like Peacethinking's Dialog-Workflow Editor), and (3) add a competitor comparison table covering Voyager/Mistral/decision tools plus a dedicated Claimthinking vs. Peacethinking table (and prepare the reciprocal comparison for Peacethinking).
+- **Synthesis & Architectural Implications:**
+  - **Superset boundary confirmed:** Peacethinking (`toolkit-registry.ts`, 119 methods across 14 categories) stays the **superset** covering rational + 84 psychological/emotional/conflict methods. Claimthinking intentionally stays strictly **rational, mathematical, game-theoretic, epistemic-proof, and corporate-governance** (no psychological profiling, keeping it safe for corporate boards and works councils).
+  - **Complete 3-tier catalog audit:** Identified genuine gaps beyond MCDA/CBA/BJR and grouped them into Tier 1 (1-Way/2-Way Door, Satisficing/KO, 10-10-10/WRAP, Optimal Stopping), Tier 2 (Decision Trees & `EVPI`/`EVSI`, Deep Uncertainty, Reference-Class Forecasting), and Tier 3 (Game Theory, Principal-Agent, Fair Division, Social Choice, Econometrics/DAG, Real Options, Portfolio Optimization). Shipped Optimal Stopping (exact harmonic `k* = r - 1` / ~37% rule), Deep Uncertainty (Wald Maximin, Savage Minimax Regret, Laplace, Hurwicz), Principal-Agent & Veto Matrix, and all 14 Peacethinking game-theory/fairness/fair-division algorithms with bit-exact parity inside `CT-B108`. Tracked remaining gaps as `CT-B116..CT-B118`.
+  - **Bit-exact JS/Python parity lesson:** JavaScript `fairness.ts:pseudoRandom` retains `* 0x45d9f3b` in IEEE-754 float64 before `>>`/`^` applies `ToInt32`; replicating that exact float64-then-int32 sequence matched Monte Carlo Shapley (`n=6`, 200 samples) bit-for-bit.
+  - **Hybrid method recommendation (`CT-B118`):** Reject purely score-based auto-pickers (Peacethinking's A9 audit showed fixed `0.75` thresholds suppressed 41 methods). Combine Layer 1 deterministic fact-based risk triggers with Layer 2 configurable Decision Playbooks (admin-pinned mandatory gates per template, inspired by Peacethinking's Dialog-Workflow Editor).
+  - **Dual comparison tables + cross-repo restraint:** Added `OpenAI Voyager`, `Mistral Discovery / Vibe`, `Cloverpop / 1000minds`, and `Sherpany / Brainloop` plus a `Rational decisions & board governance` group to `docs/FEATURES.md §7` (live Home table), added a dedicated `Claimthinking vs. Peacethinking` table parsed live from `docs/CLAIMTHINKING_VS_PEACETHINKING.md`, and staged a ready EN/DE reciprocal spec in that same doc without editing sibling repo `peacethinking.ai` before owner approval.
+- **Status / Linked Files:** `verified` (`CT-B108`) / `planned` (`CT-B116..CT-B118`) · [`game_theory.py`](../src/claimthinking/decision_models/game_theory.py), [`game_theory_store.py`](../src/claimthinking/decision_models/game_theory_store.py), [`gametheory_shared_v1.json`](../tests/fixtures/gametheory_shared_v1.json), [`DECISION_METHOD_CATALOG.md`](DECISION_METHOD_CATALOG.md), [`CLAIMTHINKING_VS_PEACETHINKING.md`](CLAIMTHINKING_VS_PEACETHINKING.md).
+
+---
+
+## 2026-12-25 — Reciprocal Peacethinking Comparison Table & CT-B109 Committee Voting / Forecast Calibration
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B109`, `social-choice`, `calibration`, `brier-score`, `peacethinking`, `cross-repo`
+- **User Prompt / Core Idea:** Execute Option A: land the reciprocal *Peacethinking vs. Claimthinking* comparison table in `peacethinking.ai` on an isolated branch, and implement `CT-B109` (Condorcet, IRV, Approval, Weighted committee voting + Brier-score/ECE/Platt forecast calibration) in Claimthinking.
+- **Synthesis & Architectural Implications:**
+  - **Cross-repo reciprocity:** Added `PeacethinkingVsClaimthinkingComparison.tsx` below `NaiveVsResolutionComparison` in `peacethinking.ai` (`feat/claimthinking-comparison-table`, commit `f367388e8`) with 66 matching EN/DE keys in `messages/{en,de}/PlatformDepth.json`, keeping `peacethinking.ai/main` untouched.
+  - **Bit-exact parity:** All 9 vector groups from `peacethinking.ai/app/lib/math/{socialChoice,calibration}.ts` matched bit-for-bit on the first run via `tests/fixtures/social_choice_calibration_shared_v1.json`.
+  - **Governance diagnostics:** Ranked committee votes automatically run both IRV and Condorcet pairwise comparison to flag `VOTE-CONDORCET-CYCLE` (cyclical majority preferences) and `VOTE-METHOD-DIVERGENCE` (elimination order flipping the winner). Forecasts track probability vs. outcome with `TLP:RED` default and Brier/ECE/Platt recalibration.
+- **Status / Linked Files:** `verified` (`CT-B109`) · [`social_choice.py`](../src/claimthinking/decision_models/social_choice.py), [`social_choice_store.py`](../src/claimthinking/decision_models/social_choice_store.py), [`social_choice_calibration_shared_v1.json`](../tests/fixtures/social_choice_calibration_shared_v1.json), [`test_social_choice.py`](../tests/test_social_choice.py).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
@@ -1574,3 +1604,81 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   4. CT-B40: try the AI wording of *Open questions* with a live local model, and the number of useful questions on a real library.
   5. The browser checks wait fixed times (`sleep`) at many places. On 2026-12-24 different parts failed from run to run while other programs kept the computer at a load of about 50 on 14 cores. Wait for the expected state instead of a time; until then run them on a quiet computer.
   6. The narrative on Home is due for its refresh (AGENTS.md §5.6): 57 commits since the anchor in `FEATURES.md`, the limit is 20.
+
+
+---
+
+## 2026-12-25 — Positioning vs. Voyager / Discovery and expanding into rational DACH Decision Intelligence (CT-B103..CT-B115)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `strategy`, `positioning`, `decision-intelligence`, `dach`, `bjr`, `bvergg`, `peacethinking`, `game-theory`, `mcda`, `mistral-discovery`, `openai-voyager`
+- **User Prompt / Core Idea:** Evaluate Claimthinking's justification against "Mistral Voyager"-style tools, carve out a real scientific niche, and explicitly include complex rational business and personal decisions — specifically addressing decisions swept under the rug, self-interested executive opacity, and staff weakening — analyzed from four lenses (psychologist, game theorist, strategic power politician, executive board). Reuse rational Peacethinking modules where appropriate, allow bidirectional case migration between Claimthinking and Peacethinking, and target Austria / DACH / EU first.
+- **Synthesis / Architectural Implication:**
+  - **Frontier landscape clarification:** No AI tool named "Mistral Voyager" exists (tanker ship). The Dec 2026 announcements are **OpenAI Voyager** (2026-12-21, invite-only gated preview of GPT-Ada) and **Mistral Discovery** (2026-12-22, open-science Bell-Labs-style unit releasing open benchmarks and locally runnable Mistral 5 Flash/Nano), alongside **Mistral Vibe** (rebranded *Le Chat* assistant/agent workspace). Simply running local AI is no longer a moat; Claimthinking's durable layer is deterministic quote/number verification, falsification-first ACH, and per-item TLP governance *above* interchangeable models.
+  - **Ecosystem split (Claimthinking vs. Peacethinking):** Commercially Claimthinking is the rational, non-threatening entry product; architecturally it is an intersection, not a strict subset. Pure math/decision engines already built in `peacethinking.ai/app/lib/math/` (`mcda`, `gameTheory`, `socialChoice`, `fairness`, `fairDivision`, `bayesian`, `calibration`, `timeSeries`, `survival`) and `app/lib/financial-model/` will be ported via **shared language-neutral JSON test fixtures** (no blind copy-paste drift). Emotional/manipulation modules stay strictly in Peacethinking. Cases move both ways via a TLP-guarded `ct-pt-case-v1` schema (`CT-B111`).
+  - **Anti-politics & DACH buying triggers:** Four-role analysis yields concrete mechanism-design features: timestamped **criteria/weight lock** (anti-HiPPO), **Decision Debt timer** + mandatory deferral/`override_reason` (anti-"under-the-rug"), tamper-evident **Dissenting Opinions** (§ 84 Abs. 2 AktG), **Stakeholder Payoff/Veto Matrix**, and **Brier-score calibration**. Commercial wedges in Austria/DACH/EU: BJR documentation support (AT § 84 Abs. 1a AktG / § 25 Abs. 1a GmbHG; DE § 93 AktG), EU AI Act Art. 50 provenance (enforced since 2026-08-02), Austrian BVergG 2026 best-bidder traceability (effective 2026-03-01), and works-council-friendly local/on-prem execution.
+  - **One design, three lenses:** Instead of splitting into separate apps, projects get a Domain Lens (`research` | `business` | `personal`) over the existing 6-step workflow and `UI_GUIDELINES.md`, paired with a future DE (AT/DE/CH) / EN UI language pack (`CT-B113`).
+  - **Rejected:** Building a separate business app; copying Peacethinking TypeScript code without shared JSON fixtures; positioning Claimthinking as "anti-boss software" (fails corporate adoption — position as BJR shield upwards and evidence filter downwards); claiming legal compliance instead of documentation support.
+- **Status / Linked Files:** `planned` — [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md), [`POSITIONING_AND_INTEGRATIONS.md`](POSITIONING_AND_INTEGRATIONS.md) (§2a, §2b, §3), `CT-B103..CT-B115` in [`FEATURES.md`](FEATURES.md) §6.
+- **Next step:** Execute Phase 1 incrementally (`CT-B103` lenses & Austrian BJR demo, `CT-B104` MCDA + lock + sensitivity, `CT-B105` evidence-linked CBA/KNR, `CT-B106` BJR decision dossier, `CT-B107` Decision Debt tracker).
+
+---
+
+## 2026-12-25 — Shared-fixture MCDA engine and tamper-evident criteria lock (CT-B104)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `mcda`, `topsis`, `pareto`, `sensitivity`, `criteria-lock`, `shared-fixtures`, `peacethinking`, `decision-intelligence`
+- **User Prompt / Core Idea:** Proceed step by step with Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md), starting with `CT-B104`.
+- **Synthesis / Architectural Implication:**
+  - **Bit-exact cross-repo parity via JSON fixtures:** Generated `tests/fixtures/mcda_shared_v1.json` directly from `peacethinking.ai/app/lib/math/mcda.ts` (7 canonical cases across TOPSIS, Pareto, sensitivity grid, and ELECTRE concordance/discordance) and matched JS `Math.round(x * 1000) / 1000` (`math.floor(x * 1000 + 0.5) / 1000`) in pure stdlib Python. No Peacethinking files were edited.
+  - **Anti-manipulation by design:** Once locked, `mcda_store.py` hashes canonical criterion IDs, names, weights, and directions (SHA-256). Updating option scores stays frictionless while locked, whereas changing any criterion or weight requires a non-empty `change_reason` and appends a permanent diff to `weight_history`.
+  - **What-if previews never mutate disk:** `/api/mcda/simulate` evaluates temporary weights read-only so researchers and executives can probe tipping points without silently drifting saved weights.
+  - **Privacy & MCP isolation:** Stored under `<space>/reviews/mcda/MCDA-001.md`; missing/invalid TLP defaults to `TLP:RED`, static exports return `[]`, and restricted MCP views never read `reviews/`.
+  - **Screenshot note:** On the static demo `audit-decide.png`, the bottom-right floating `Ask AI demo` pill overlaps the `Local only` badge of the new MCDA card header (same class of floating-button overlap as `CT-B51`). Left as a tracked gap rather than expanding scope outside `CT-B104`.
+- **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/{__init__.py,mcda.py,mcda_store.py}`, `tests/fixtures/mcda_shared_v1.json`, `tests/test_mcda.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`.
+
+---
+
+## 2026-12-25 — Evidence-linked Cost-Benefit Analysis (CBA / KNR) with Tornado & Monte-Carlo (CT-B105)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `cba`, `knr`, `npv`, `irr`, `tco`, `tornado`, `monte-carlo`, `evidence`, `decision-intelligence`
+- **User Prompt / Core Idea:** Continue Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md) with `CT-B105`.
+- **Synthesis / Architectural Implication:**
+  - **Strict separation of money vs. non-monetary value:** Monetary cashflows (TCO, NPV, BCR, IRR, payback, `[low, base, high]` bounds) stay in `cba.py`; non-monetary criteria stay in MCDA (`mcda.py`). When linked, both sit side-by-side in a 2D Pareto table without inventing fake euro values for compliance or resilience.
+  - **Real quote check caught a model-field nuance:** `claim.verification` is a `QuoteVerificationResult` object (`.status == VerificationStatus.VERIFIED`), not the enum itself. Caught immediately by testing against `examples/exoplanet_vault`.
+  - **Reproducible uncertainty:** Triangular Monte-Carlo stores its `mc_seed` so boards and auditors get identical P10/P50/P90/prob-positive figures on every reload.
+  - **Word-budget discipline:** Adding two cards to `6 Decide` pushed above-the-fold words to 167 (> 150) on `check_ui-home`. Tightening both empty-state prompts restored `20 of 20` passing browser parts.
+- **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/{cba.py,cba_store.py,__init__.py}`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`, `tests/test_cba.py`.
+
+---
+
+## 2026-12-25 — BJR documentation linter, tamper-evident dissenting opinions & Decision Debt (CT-B106, CT-B107)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `bjr`, `governance`, `dissenting-opinions`, `decision-debt`, `eu-ai-act`, `sha256`, `austria`, `dach`
+- **User Prompt / Core Idea:** Continue Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md) by implementing `CT-B106` and `CT-B107`.
+- **Synthesis / Architectural Implication:**
+  - **Immutable objections, accountable overrides:** Dissenting opinions receive a canonical `objection_sha256` at creation. Overriding them never alters the original objection text or hash and fails with HTTP 400 unless a non-empty `override_reason` is recorded.
+  - **Making delay visible, not impossible:** Open decisions (`DEBT-xxx`) track owner, due date, and weekly delay cost. Deferring is allowed only with a recorded reason appended permanently to `deferral_history`.
+  - **Zero-network, print-ready dossier:** `GET /api/governance/dossier` returns a standalone HTML5 snapshot under `default-src 'none'; style-src 'unsafe-inline';` with `X-Claimthinking-Dossier-SHA256`, keeping verified evidence strictly separated from AI synthesis, recording EU AI Act Art. 50 provenance, and carrying an explicit non-legal-advice disclaimer.
+  - **Parallel browser-check note:** Running `run_all.mjs` alongside the full Python suite caused one known CPU-load timing flake in `check_ui-questions`; running `check_ui.mjs --part questions` on its own passed with zero errors.
+- **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/governance.py`, `src/claimthinking/reviews.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`, `tests/test_governance.py`.
+
+---
+
+## 2026-12-25 — Domain Lenses, 5 templates & fictional Austrian BJR demo space complete Phase 1 (CT-B103)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `lenses`, `templates`, `business`, `bjr`, `austria`, `demo-vault`, `phase-1-complete`
+- **User Prompt / Core Idea:** Complete Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md) with `CT-B103`.
+- **Synthesis / Architectural Implication:**
+  - **One engine, three lenses:** Rather than splitting research and business into separate apps, every project carries `lens` (`research` | `business` | `personal`) in `space.json`, relabelling the 6 workflow steps while keeping quote verification, math engines, and TLP privacy identical.
+  - **Authentic fictional BJR demo:** `examples/exoplanet_vault/spaces/austria-bjr-erp` was seeded through the real Python engines (`save_mcda_matrix`, `lock_mcda_criteria`, `save_cba_analysis`, `record_dissent`, `resolve_dissent`, `save_decision_debt`, `record_decision`) so every SHA-256 hash and quote check is genuine: 4/4 quotes verified, linter 0 issues, `MCDA-001` locked, `CBA-001` 100% verified quote share, `DIS-001` integrity OK, and **7/7 BJR checks ready**.
+  - **Full verification without CPU contention:** Running the Python suite (`415 OK`) and `verify-ui` (`20/20 passed`) sequentially eliminated the parallel timing flake seen earlier in `check_ui-questions`.
+- **Status / Linked Files:** `verified` — `src/claimthinking/{spaces.py,server.py}`, `src/claimthinking/viz/ui/app.js`, `examples/exoplanet_vault/spaces/austria-bjr-erp/`, `tests/{demo_vault.py,test_lenses_and_bjr_demo.py}`. **Phase 1 (`CT-B103..CT-B107`) complete.**

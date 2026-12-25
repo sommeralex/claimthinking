@@ -299,6 +299,46 @@ def parse_usp_matrix(features_path: Path) -> Dict[str, Any]:
     }
 
 
+def parse_peacethinking_comparison(doc_path: Path) -> Dict[str, Any]:
+    """Read the dedicated Claimthinking vs. Peacethinking table for the Home page."""
+    empty: Dict[str, Any] = {"columns": [], "rows": [], "source": "docs/CLAIMTHINKING_VS_PEACETHINKING.md"}
+    if not doc_path.exists():
+        return empty
+    lines = doc_path.read_text(encoding="utf-8").splitlines()
+    try:
+        start = next(
+            i for i, ln in enumerate(lines)
+            if ln.lstrip().startswith("##") and "Comparison Table (Claimthinking Home)" in ln
+        )
+    except StopIteration:
+        return empty
+    table: List[List[str]] = []
+    for ln in lines[start + 1:]:
+        if ln.lstrip().startswith("##"):
+            break
+        if ln.strip().startswith("|"):
+            table.append([c.strip() for c in ln.strip().strip("|").split("|")])
+    if len(table) < 3:
+        return empty
+    columns = table[0]
+    rows: List[Dict[str, str]] = []
+    for cells in table[2:]:
+        if len(cells) != len(columns) or len(cells) < 3:
+            continue
+        rows.append(
+            {
+                "dimension": re.sub(r"[*_`]", "", cells[0]),
+                "claimthinking": cells[1],
+                "peacethinking": cells[2],
+            }
+        )
+    return {
+        "columns": columns,
+        "rows": rows,
+        "source": "docs/CLAIMTHINKING_VS_PEACETHINKING.md",
+    }
+
+
 def get_competitive_usp_matrix(features_path: Optional[Path] = None) -> Dict[str, Any]:
     """Comparison of Claimthinking with research tools, read from docs/FEATURES.md."""
     if features_path is None:
@@ -566,6 +606,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
             },
             "home_sync_status": parse_home_sync_status(Path("/nonexistent"), Path("/nonexistent")),
             "usp_comparison": get_competitive_usp_matrix(),
+            "peacethinking_comparison": parse_peacethinking_comparison(Path("/nonexistent")),
             "ideas": [],
             "git": {"available": False, "branches": [], "commits": []},
         }
@@ -611,6 +652,7 @@ def get_project_status_payload(vault_dir: Path) -> Dict[str, Any]:
         "updated_guide_pdf": updated_guide_pdf,
         "home_sync_status": parse_home_sync_status(features_path, root),
         "usp_comparison": get_competitive_usp_matrix(features_path),
+        "peacethinking_comparison": parse_peacethinking_comparison(root / "docs" / "CLAIMTHINKING_VS_PEACETHINKING.md"),
         "ideas": parse_idea_log_headings(root / "docs" / "IDEA_LOG.md"),
         "git": get_git_progress(root),
     }

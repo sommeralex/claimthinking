@@ -49,6 +49,11 @@ class TestProjectStatusAndUIConsistency(unittest.TestCase):
         self.assertEqual(ps["features"][0]["id"], "CT-001")
         self.assertEqual(ps["home_sync_status"]["threshold"], 20)
         self.assertIn("Claimthinking", ps["usp_comparison"]["columns"])
+        for col in ("OpenAI Voyager", "Mistral Discovery / Vibe", "Cloverpop / 1000minds", "Sherpany / Brainloop"):
+            self.assertIn(col, ps["usp_comparison"]["columns"])
+        self.assertGreaterEqual(len(ps["peacethinking_comparison"]["rows"]), 8)
+        self.assertIn("Claimthinking", ps["peacethinking_comparison"]["columns"])
+        self.assertIn("Peacethinking", ps["peacethinking_comparison"]["columns"])
         self.assertGreaterEqual(len(ps["usp_comparison"]["rows"]), 6)
         self.assertTrue(all(r.get("feature_detail") for r in ps["usp_comparison"]["rows"]))
         self.assertFalse(any("None" in r.get("values", []) for r in ps["usp_comparison"]["rows"]))
