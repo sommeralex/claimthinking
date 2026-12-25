@@ -126,7 +126,7 @@ class DemoPdfTests(unittest.TestCase):
     def test_every_paragraph_is_in_the_pdf_text_layer_on_its_page(self):
         try:
             from claimthinking.dms import extract_pdf_pages
-            from claimthinking.verifier import normalize_for_quote_match as norm
+            from claimthinking.utils import normalize_for_quote_match as norm
             pages = extract_pdf_pages(self.pdf_path)
         except RuntimeError as exc:  # pypdf not installed
             self.skipTest(str(exc))

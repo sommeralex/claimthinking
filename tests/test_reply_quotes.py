@@ -32,6 +32,7 @@ def small_vault() -> ResearchVault:
             (1, "We saw a dip of 10.8 percent in every night.\n\nThe light-\ncurve stays flat out-\nside the dip."),
             (2, "The spectra neither confirm nor rule out a planet. A non-planetary cause is possible. It lasts 3 hours."),
             (3, ""),
+            (4, "The dip—caused by dust near the star—is short."),
         ),
         "kim2025": paper("kim2025", "Light Centre Shifts Measured", (6, "The light centre moves by 1.8 mas during the dip.")),
     }
@@ -88,6 +89,7 @@ class ReplyQuotesTest(unittest.TestCase):
             "Dips of a Fictional Star, p. 2:\n\n- \"neither confirm nor rule out a planet\"",
             '| "neither confirm nor rule out a planet" | wendt2024 p.2 |',
             'C-001: "The light centre moves by 1.8 mas"',
+            '"caused by dust near the star" [wendt2024 p.4]',
             'It is "neither confirm nor rule out a planet".',
         ):
             with self.subTest(reply=reply):

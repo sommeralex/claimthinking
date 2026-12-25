@@ -17,7 +17,7 @@ from .models import (
     QuoteVerificationResult,
     VerificationStatus,
 )
-from .utils import normalize_for_quote_match
+from .quote_match import find_passage, readable
 
 
 def verify_quote_against_paper(
@@ -32,7 +32,7 @@ def verify_quote_against_paper(
     page citations, and computes best fuzzy similarity if tampered or paraphrased.
     """
     key = citation_key or (paper.id if paper else "")
-    norm_quote = normalize_for_quote_match(quote)
+    norm_quote = readable(quote)
     if not norm_quote:
         return QuoteVerificationResult(
             status=VerificationStatus.UNVERIFIED,
@@ -55,13 +55,13 @@ def verify_quote_against_paper(
     if cited_page is not None:
         page_obj = next((p for p in paper.pages if p.page == cited_page), None)
         if page_obj is not None:
-            hit = _find_exact_span(norm_quote, page_obj)
+            hit = _find_exact_span(quote, page_obj)
             if hit is not None:
                 return hit(key, cited_page, quote)
 
     # 2. Scan all pages (either no page given, or cited page number was off)
     for page_obj in paper.pages:
-        hit = _find_exact_span(norm_quote, page_obj)
+        hit = _find_exact_span(quote, page_obj)
         if hit is not None:
             res = hit(key, cited_page, quote)
             if cited_page is not None and page_obj.page != cited_page:
@@ -77,7 +77,7 @@ def verify_quote_against_paper(
     best_page: Optional[int] = None
     best_excerpt = ""
     for page_obj in paper.pages:
-        norm_page = normalize_for_quote_match(page_obj.text)
+        norm_page = readable(page_obj.text)
         sim, excerpt = _best_window_similarity(norm_quote, norm_page)
         if sim > best_sim:
             best_sim = sim
@@ -99,15 +99,13 @@ def verify_quote_against_paper(
     )
 
 
-def _find_exact_span(norm_quote: str, page_obj: PageText):
-    norm_page = normalize_for_quote_match(page_obj.text)
-    idx = norm_page.find(norm_quote)
-    if idx == -1:
+def _find_exact_span(quote: str, page_obj: PageText):
+    span = find_passage(quote, page_obj.text)
+    if span is None:
         return None
-
-    start_ctx = max(0, idx - 80)
-    end_ctx = min(len(norm_page), idx + len(norm_quote) + 80)
-    excerpt = norm_page[start_ctx:end_ctx]
+    start, end = span
+    norm_page = readable(page_obj.text)
+    excerpt = norm_page[max(0, start - 80) : end + 80]
 
     def builder(key: str, cited_page: Optional[int], raw_quote: str) -> QuoteVerificationResult:
         return QuoteVerificationResult(
@@ -116,8 +114,8 @@ def _find_exact_span(norm_quote: str, page_obj: PageText):
             page=cited_page if cited_page is not None else page_obj.page,
             quote=raw_quote,
             matched_page=page_obj.page,
-            char_start=idx,
-            char_end=idx + len(norm_quote),
+            char_start=start,
+            char_end=end,
             similarity=1.0,
             context_excerpt=excerpt,
             reason=f"Exact verbatim match verified on page {page_obj.page}.",

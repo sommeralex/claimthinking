@@ -30,7 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .graph import ResearchVault
 from .models import PaperDocument
-from .utils import normalize_for_quote_match
+from .quote_match import comparable, exact_words, readable
 
 MIN_WORDS = 3
 MIN_WORDS_SINGLE_MARKS = 4  # 'single marks' are mostly apostrophes and terms
@@ -304,47 +304,30 @@ def _cited_by(p: _Passage, citations: List[_Citation], passages: List[_Passage],
 # ---------------------------------------------------------------- comparing with the pages
 
 
-_SAME_MARKS = str.maketrans(
-    {"‐": "-", "‑": "-", "‒": "-", "−": "-", "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl",
-     '"': "'", "«": "'", "»": "'", "‚": "'", "*": None}  # fmt: skip
-)
+def _readable(text: str) -> str:
+    """Without the marks of a quote block over several lines and of bold or italic text."""
+    return readable(re.sub(r"\n[ \t]*>[ \t]?", "\n", text)).replace("*", "")
 
 
 def _clean(text: str) -> str:
-    text = _readable(text).translate(_SAME_MARKS)
-    # "light-\ncurve" may be "lightcurve" or "light-curve", so hyphens between letters do not count.
-    return re.sub(r"(?<=[^\W\d_])-\s?(?=[^\W\d_])", "", text)
-
-
-def _readable(text: str) -> str:
-    text = re.sub(r"\n[ \t]*>[ \t]?", "\n", text)  # a quote block that runs over several lines
-    return normalize_for_quote_match(re.sub(r"(?<=\w)-[ \t]*\n\s*", "-", text))
-
-
-def _exact(part: str) -> str:
-    """Pattern for exactly these words: "8 percent" is not in "0.8 percent", "planet" not in "non-planet"."""
-    head = part[0]
-    first = f"[{re.escape(head.lower())}{re.escape(head.upper())}]" if len(head.upper()) == len(head.lower()) == 1 and head.isalpha() else re.escape(head)
-    left = r"(?<!\w)(?<!\w-)" + (r"(?<!\d[.,])(?<![-+±<>≤≥~≈])" if head.isdigit() else "")
-    right = r"(?!\w)(?!-\w)" + (r"(?![.,]\d)" if part[-1].isdigit() else "")
-    return left + first + re.escape(part[1:]) + right
+    return comparable(_readable(text))
 
 
 class _Quote:
     """What to look for: the whole passage, or its parts when the answer shows a gap."""
 
     def __init__(self, text: str) -> None:
-        readable = _readable(text).replace("*", "")
-        self.words = _WORD.findall(_clean(readable))
+        shown = _readable(text)
+        self.words = _WORD.findall(_clean(shown))
         self.ways: List[List[str]] = []
-        whole = self._trim(readable)
+        whole = self._trim(shown)
         if whole:
             self.ways.append([whole])
-        parts = [x for x in (self._trim(x) for x in _GAP.split(readable)) if x]
+        parts = [x for x in (self._trim(x) for x in _GAP.split(shown)) if x]
         if parts and parts != [whole] and all(len(_WORD.findall(x)) >= 2 for x in parts):
             self.ways.append(parts)
-        self._patterns = [[re.compile(_exact(_clean(x))) for x in way] for way in self.ways]
-        self.rare = [w.lower() for w in sorted(set(re.findall(r"[^\W_]+", readable)), key=len, reverse=True)[:3]]
+        self._patterns = [[re.compile(exact_words(_clean(x), first_letter_free=True)) for x in way] for way in self.ways]
+        self.rare = [w.lower() for w in sorted(set(re.findall(r"[^\W_]+", shown)), key=len, reverse=True)[:3]]
 
     @staticmethod
     def _trim(text: str) -> str:
@@ -413,7 +396,7 @@ class _Pages:
             if pages and page.page not in pages:
                 continue
             for para in re.split(r"\n\s*\n", page.text or ""):
-                sentences = re.split(r"(?<=[.!?])\s+(?=[^a-zà-ÿ\s])", normalize_for_quote_match(para))
+                sentences = re.split(r"(?<=[.!?])\s+(?=[^a-zà-ÿ\s])", readable(para))
                 for size in (1, 2):
                     for k in range(len(sentences) - size + 1):
                         text = " ".join(sentences[k : k + size])
