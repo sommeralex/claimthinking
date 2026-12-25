@@ -130,9 +130,26 @@
 2. **Every question comes with proposals (owner, 2026-12-06):** Never ask an open question alone. Give two or three concrete options, mark the recommended one and say why, so the owner can answer with one word.
 3. **No boilerplate promises:** Do not add slogans or standing phrases to the product. A principle goes into public text only when it is a real, checked strength (a USP), and then with the check that proves it.
 4. **Web pages through the owner's browser (owner, 2026-12-06):** When you need to read a web page, use the owner's own Chrome with their profile (e.g., the `chrome-browser` skill or Claude in Chrome), not a plain HTTP fetch: many sites (LinkedIn returned HTTP 999) block automated requests. Because that browser is signed in as the owner, read only: do not sign in, post, send, accept, buy or change settings; open only the pages the task needs; never type private (`TLP:RED`/`TLP:AMBER`) content into a site; do not scrape in bulk (it can get the owner's account restricted). If the browser is not available, say so instead of switching to another way of fetching.
-5. **One Task per Session, Handover in the Repository (owner, 2026-12-25):** The owner works on a subscription with usage limits; long sessions use them up and lose details when they are compacted.
-   - One session does one task. When it is done, or when the owner opens a new topic, say so and propose a new session instead of carrying on in a long one.
-   - The state lives in the repository, not in the chat: before a session ends, commit the work and update `docs/FEATURES.md` (open gaps) and `docs/IDEA_LOG.md` (decisions), then sign off (§5.8).
-   - Hand over with a prompt of at most 1,500 characters: branch and worktree, what was checked and how, the next step, open points, and what the owner has and has not approved. Point to files instead of repeating them. Where the tool can suggest a session with a start button, use that.
-   - Compact only in the middle of a task, at a clean state, and name what must be kept.
-   - Keep long output out of the chat: write logs to the scratchpad and read only the lines needed. Start sub-agents only under §2.6; each one uses the same limits.
+5. **Session economy (owner, 2026-12-25):** The shared core below applies. In this project:
+   - Status files are `docs/FEATURES.md` (open gaps) and `docs/IDEA_LOG.md` (decisions); update them, then sign off (§5.8).
+   - Logs go to the session's scratchpad. Sub-agents only under §2.6.
+
+---
+
+<!-- BEGIN:abc-shared-rules session-economy -->
+<!-- Generated. Source: abcthinking repository, shared/agent-rules/session-economy.md. Do not edit here. -->
+
+## Session economy (shared core)
+
+Applies to every model and tool. Long sessions use up the owner's usage limits and lose details when they are compacted. Project rules add to this core; where they are stricter, they win.
+
+1. **One session, one task.** When the task is done, or the owner opens a new topic, say so and propose a new session instead of carrying on. Follow-up questions and corrections belong to the running task.
+2. **The state lives in the repository, not in the chat.** Before a session ends, update the project's status files and commit your own work where the project rules allow it; otherwise name what is uncommitted.
+3. **Hand over in at most 1,500 characters:** branch and worktree, what was checked and how, the next step, open points, and what the owner has and has not approved. Point to files instead of repeating them. If the tool can suggest a session with a start button, use that.
+4. **Work in packages.** In long runs, each package ends in a state the next session can pick up, with a two-line status in the chat. Compact only in the middle of a task, at such a state, and name what must be kept.
+5. **Read and print sparingly.** Search first, then read only the section you need. Cap command output, or write it to a file and read the relevant lines. Run expensive checks once per package, not after every small change.
+6. **Sub-agents use the same limits.** Start them only as the project rules allow; if those say nothing, ask first with a one-line estimate. The same goes for large batch runs.
+7. **Watch the meter.** If the tool shows context or usage, check it before a large step and hand over before it runs out. Otherwise never claim to know the remaining quota.
+8. **Load detail on demand.** Rule files name the trigger and the prohibitions; the detail is in the linked file. Read that file before you start work it covers, and keep new rules just as short.
+
+<!-- END:abc-shared-rules session-economy -->
