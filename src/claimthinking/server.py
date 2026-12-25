@@ -91,6 +91,7 @@ from .uploads import (
 from .linter import export_shacl_shapes_ttl, lint_vault
 from .methods import build_method_map
 from .open_questions import find_open_questions, set_aside as set_question_aside
+from .i18n import get_all_ui_packs
 from .models import PageText, TLPLevel, VerificationStatus
 from .project_status import find_repo_root, get_project_status_payload
 from .radar import evaluate_potential_radar
@@ -592,6 +593,8 @@ def _assemble_workspace_payload(
         # CT-B111: bidirectional case migration audit log (Claimthinking <-> Peacethinking, ct-pt-case-v1).
         "migrations": migrations_list,
         "project_templates": PROJECT_TEMPLATES,
+        # CT-B113: English + German (AT/DE/CH) UI packs embedded for offline switching.
+        "i18n": get_all_ui_packs(),
         "project_status": get_project_status_payload(vault_dir),
     }
 
@@ -1426,6 +1429,10 @@ def make_handler(vault_dir: Path):
                 self._send_json(200, {"tasks": list_inbox_tasks(vault_dir)})
                 return
 
+            if path == "/api/i18n":
+                self._send_json(200, {"packs": get_all_ui_packs()})
+                return
+
             if path == "/api/project":
                 self._send_json(200, get_project_status_payload(vault_dir))
                 return
@@ -1467,6 +1474,7 @@ def make_handler(vault_dir: Path):
             if path == "/api/governance/dossier":
                 space_id = (qs.get("space") or ["default"])[0]
                 decision_id = (qs.get("decision") or [""])[0]
+                dossier_lang = (qs.get("lang") or ["en"])[0]
                 try:
                     vault, space_meta, space_dir = load_space_vault(vault_dir, space_id)
                 except KeyError:
@@ -1490,6 +1498,7 @@ def make_handler(vault_dir: Path):
                     decision_id=decision_id,
                     vault_dir=vault_dir,
                     space_id=space_id,
+                    lang=dossier_lang,
                 )
                 fname = f"board-dossier-{re.sub(r'[^a-zA-Z0-9_-]', '-', space_id)}.html"
                 self._send_bytes(
