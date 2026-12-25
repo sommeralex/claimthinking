@@ -19,7 +19,7 @@
 | Process Guidance | Deterministic fact-based triggers + planned Decision Playbooks | Interactive Dialog-Workflow Editor (state-machine driven) |
 | Privacy & Offline Mode | Local-first (TLP:RED default, Ollama/MLX, plain Markdown + Git) | Cloud/self-hosted platform; integrates with local privacy boundaries |
 | Typical Starting User | Researchers, CFOs, executives, auditors, public procurement | Mediators, HR/Ombuds offices, conflict managers, negotiation teams |
-| Case Migration | Exports deadlocked cases via `ct-pt-case-v1` (planned `CT-B111`) with TLP guard | Returns negotiated options to Claimthinking for rational verification |
+| Case Migration | Exports deadlocked cases via `ct-pt-case-v1` (built `CT-B111`) with TLP guard & pseudonymization | Returns negotiated options to Claimthinking for rational verification |
 
 ---
 

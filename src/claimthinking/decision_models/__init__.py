@@ -6,6 +6,16 @@ from Peacethinking (`peacethinking.ai/app/lib/math/`) are verified against share
 language-neutral JSON fixtures under `tests/fixtures/`.
 """
 
+from .case_migration import (
+    CASE_SCHEMA,
+    MigrationError,
+    MigrationPrivacyError,
+    compute_bundle_sha256,
+    export_case_bundle,
+    import_case_bundle,
+    load_migrations,
+    verify_bundle_integrity,
+)
 from .cba import (
     classify_item_evidence,
     compute_cba,
@@ -122,11 +132,14 @@ from .triage_playbooks import (
 
 __all__ = [
     "BJR_DISCLAIMER",
+    "CASE_SCHEMA",
     "CBAInputError",
     "CalibrationInputError",
     "GameTheoryInputError",
     "GovernanceInputError",
     "MCDAInputError",
+    "MigrationError",
+    "MigrationPrivacyError",
     "PLAYBOOK_PRESETS",
     "PlaybookInputError",
     "RATIONAL_METHODS",
@@ -143,6 +156,7 @@ __all__ = [
     "classify_item_evidence",
     "compute_adjusted_winner",
     "compute_brier_decomposition",
+    "compute_bundle_sha256",
     "compute_cba",
     "compute_concordance",
     "compute_deep_uncertainty",
@@ -184,12 +198,15 @@ __all__ = [
     "explain_pareto",
     "explain_sensitivity",
     "explain_topsis",
+    "export_case_bundle",
     "fit_platt_scaling",
+    "import_case_bundle",
     "load_calibration_payload",
     "load_cba_analyses",
     "load_game_analyses",
     "load_governance_payload",
     "load_mcda_matrices",
+    "load_migrations",
     "load_playbook_config",
     "load_triages",
     "load_votes",
@@ -213,5 +230,6 @@ __all__ = [
     "tally_weighted",
     "validate_ranked_ballot",
     "validate_weighted_ballot",
+    "verify_bundle_integrity",
     "verify_dissent_integrity",
 ]

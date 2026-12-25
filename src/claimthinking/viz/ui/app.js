@@ -243,6 +243,7 @@
     "decision-playbook": ["Decision playbook", "Combines pinned mandatory workflow gates with automatic fact-based method suggestions.", "Inspired by Peacethinking's workflow editor: templates pin minimum compliance gates (e.g., KO -> MCDA lock -> quote proof -> BJR), while 9 transparent rules suggest extra tools whenever concrete risk signals appear."],
     "two-way-door": ["1-Way vs. 2-Way Door", "Distinguishes reversible low-stakes decisions from costly irreversible commitments.", "2-Way Doors should be decided quickly with light framing (10-10-10 / WRAP); 1-Way Doors trigger full MCDA, CBA, veto checks, and governance dossiers."],
     "ko-criteria": ["KO criteria (Satisficing)", "Mandatory pass/fail requirements that eliminate unsuitable options before weighted scoring.", "Keeps procurement and vendor shortlists clean by removing non-compliant options early instead of letting low price offset a broken legal requirement."],
+    "case-migration": ["Case migration (ct-pt-case-v1)", "Open JSON format to move a decision case between Claimthinking and Peacethinking.", "Exports verified quotes, criteria, stakeholder roles, and objections under TLP privacy checks (with optional pseudonymization). Imports mediated options back as untested TLP:RED hypotheses."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -5960,7 +5961,18 @@ Member 3 | Option C > Option B > Option A</textarea>
         <summary>Saved <span class="term" data-term="two-way-door">triage</span>, <span class="term" data-term="ko-criteria">KO</span> &amp; WRAP checks (${triages.length})</summary>
         <div class="gov-list">${triHtml}</div>
       </details>
+      <details class="learn-more">
+        <summary><span class="term" data-term="case-migration">Peacethinking handoff</span> (ct-pt-case-v1 · ${(state.workspace && Array.isArray(state.workspace.migrations)) ? state.workspace.migrations.length : 0})</summary>
+        <p class="muted">Export verified quotes, options, stakeholders, and objections to Peacethinking (TLP-guarded, optional pseudonymization) — or import mediated options back for rational verification.</p>
+        ${state.isSnapshot ? "" : `<div class="form-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-mig-export>Export to Peacethinking…</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-mig-import>Import from Peacethinking…</button>
+        </div>`}
+        ${((state.workspace && state.workspace.migrations) || []).length ? `<div class="gov-list">${state.workspace.migrations.map((m) => `<div class="gov-item"><div class="gov-item-head"><div><strong>${esc(m.id)}</strong> · ${esc(m.direction)} <span class="badge badge-muted">${esc(m.tlp || "TLP:RED")}</span></div><div class="muted mono">${esc(String(m.content_sha256 || "").slice(0, 12))}…</div></div></div>`).join("")}</div>` : ""}
+      </details>
     `;
+    body.querySelectorAll("[data-mig-export]").forEach((btn) => btn.addEventListener("click", () => openMigrationExportDialog()));
+    body.querySelectorAll("[data-mig-import]").forEach((btn) => btn.addEventListener("click", () => openMigrationImportDialog()));
     body.querySelectorAll("[data-tri-del]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const id = btn.dataset.triDel;
@@ -6132,6 +6144,110 @@ Option C | no, no</textarea>
           closeModal();
           renderDecideView();
           showToast(`Saved playbook (${pinnedGates.length} pinned gates).`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openMigrationExportDialog() {
+    if (state.isSnapshot) return;
+    openModal("Export case to Peacethinking (ct-pt-case-v1)", `
+      <form id="migExportForm" class="form-stack">
+        <label class="field"><span>Destination</span>
+          <select name="destination_kind" id="migDestSel">
+            <option value="local_file">Download local JSON file (recommended)</option>
+            <option value="local_peacethinking">Local Peacethinking instance (loopback only)</option>
+            <option value="external_peacethinking">External Peacethinking service</option>
+          </select>
+        </label>
+        <label class="field hidden" id="migUrlField"><span>Destination URL</span><input type="text" name="destination_url" placeholder="http://127.0.0.1:3000" /></label>
+        <label class="checkbox-inline hidden" id="migLocalConfField"><input type="checkbox" name="local_compute_confirmed" /> <span>Local instance confirmed all compute stays on this computer (CT-B82)</span></label>
+        <label class="checkbox-inline"><input type="checkbox" name="pseudonymize" checked /> <span>Pseudonymize stakeholder &amp; dissent names</span></label>
+        <label class="checkbox-inline"><input type="checkbox" name="include_private" id="migIncPriv" /> <span>Include TLP:AMBER / TLP:RED items</span></label>
+        <div id="migConsentBox" class="hidden form-stack">
+          <label class="field"><span>Approved by (recorded consent for external export)</span><input type="text" name="approved_by" value="${esc(me())}" /></label>
+          <label class="checkbox-inline"><input type="checkbox" name="terms_shown" /> <span>I reviewed the destination operator, storage &amp; training terms (CT-B84)</span></label>
+        </div>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-mig-cancel>Cancel</button><button type="submit" class="btn btn-primary">Export JSON bundle</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#migExportForm");
+    const destSel = form.querySelector("#migDestSel");
+    const incPriv = form.querySelector("#migIncPriv");
+    const sync = () => {
+      form.querySelector("#migUrlField").classList.toggle("hidden", destSel.value === "local_file");
+      form.querySelector("#migLocalConfField").classList.toggle("hidden", destSel.value !== "local_peacethinking");
+      form.querySelector("#migConsentBox").classList.toggle("hidden", !(destSel.value === "external_peacethinking" && incPriv.checked));
+    };
+    destSel.addEventListener("change", sync);
+    incPriv.addEventListener("change", sync);
+    sync();
+    form.querySelector("[data-mig-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      const dest = String(fd.get("destination_kind"));
+      const inc = Boolean(fd.get("include_private"));
+      const consent = (dest === "external_peacethinking" && inc) ? {
+        approved_by: fd.get("approved_by"),
+        destination_label: fd.get("destination_url") || "peacethinking.ai",
+        terms_shown: Boolean(fd.get("terms_shown")),
+        allow_tlp: "TLP:RED",
+      } : null;
+      await runBusy(form.querySelector("button[type=submit]"), "Exporting…", async () => {
+        try {
+          const res = await apiPost("/api/migration/export", {
+            space_id: spaceId(), researcher: me(),
+            destination_kind: dest,
+            destination_url: fd.get("destination_url"),
+            local_compute_confirmed: Boolean(fd.get("local_compute_confirmed")),
+            include_private: inc,
+            pseudonymize: Boolean(fd.get("pseudonymize")),
+            consent,
+          });
+          state.workspace = res.workspace;
+          const blob = new Blob([JSON.stringify(res.bundle, null, 2)], { type: "application/json" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `${res.bundle.case_meta.case_id}-ct-pt-case-v1.json`;
+          document.body.appendChild(a); a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+          closeModal();
+          renderDecideView();
+          showToast(`Exported ${res.migration.id} (${res.bundle.case_meta.omitted_private_count} private omitted).`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
+  }
+  function openMigrationImportDialog() {
+    if (state.isSnapshot) return;
+    openModal("Import case from Peacethinking (ct-pt-case-v1)", `
+      <form id="migImportForm" class="form-stack">
+        <label class="field"><span>Paste ct-pt-case-v1 JSON</span>
+          <textarea name="bundle_json" rows="7" required placeholder='{"schema":"ct-pt-case-v1","case_meta":{"title":"..."},"options":[{"title":"Option A"}]}'></textarea>
+        </label>
+        <label class="checkbox-inline"><input type="checkbox" name="create_mcda_draft" checked /> <span>Seed draft MCDA matrix when criteria are included</span></label>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" data-mig-cancel>Cancel</button><button type="submit" class="btn btn-primary">Import as untested (TLP:RED)</button></div>
+      </form>`, false, "form");
+    const form = $("modalBody").querySelector("#migImportForm");
+    form.querySelector("[data-mig-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(form);
+      let parsed;
+      try { parsed = JSON.parse(String(fd.get("bundle_json") || "")); }
+      catch (e) { showToast("Invalid JSON — please check the pasted bundle.", "error"); return; }
+      await runBusy(form.querySelector("button[type=submit]"), "Importing…", async () => {
+        try {
+          const res = await apiPost("/api/migration/import", {
+            space_id: spaceId(), researcher: me(),
+            bundle: parsed,
+            default_tlp: "TLP:RED",
+            create_mcda_draft: Boolean(fd.get("create_mcda_draft")),
+          });
+          state.workspace = res.workspace;
+          closeModal();
+          renderDecideView();
+          const ids = ((res.imported || {}).imported_hypotheses || []).map((h) => h.id).join(", ");
+          showToast(`Imported ${ids || "case"} as untested TLP:RED.`, "success");
         } catch (err) { showToast(err.message, "error"); }
       });
     });
