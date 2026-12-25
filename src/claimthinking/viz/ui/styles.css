@@ -1718,6 +1718,15 @@ details.scrolly-nerdy-toggle > summary {
   background: var(--bg-sunken);
 }
 .copilot-source-note .btn { display: block; margin-top: 8px; }
+.copilot-source-note ul { margin: var(--space-2) 0; padding-left: 18px; display: grid; gap: var(--space-2); }
+.copilot-source-note .link-btn { min-height: 24px; }
+/* Quotes in an answer (CT-B120): line style, mark and words differ, not only the colour. */
+.reply-quote { overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+.reply-quote.is-verified { text-decoration-color: var(--good); }
+.reply-quote.is-unverified { text-decoration-color: var(--bad); text-decoration-style: wavy; }
+.reply-quote.is-project { text-decoration-color: var(--muted); text-decoration-style: dotted; }
+.reply-page-words { font-family: var(--serif); }
+.copilot-msg .badge { white-space: normal; vertical-align: baseline; }
 .doc-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .doc-page-gap { color: var(--muted); padding: 0 2px; }
 .doc-page-jump { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-2); color: var(--ink-2); }

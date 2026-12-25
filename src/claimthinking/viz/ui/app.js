@@ -200,6 +200,7 @@
     bridge: ["Merged project (Bridge)", "A new project that combines two or more projects without changing them.", "Like a branch in version control: you can read the source projects' documents and hypotheses, add new hypotheses and ask questions, while the originals stay untouched. Private items can be filtered out so the merged project can be shared."],
     digest: ["Document summary (digest)", "A short summary, key points and a map of which pages cover which topics.", "Created automatically for each document. It helps the AI and the deep search find the right pages in large libraries. It is a summary, not evidence: always check the source page."],
     assistant: ["AI Assistant", "A chat that knows your project: documents, hypotheses and checks.", "By default it runs on a free local model (Ollama) on your computer. Your conversation is saved per project and survives page reloads. When a question is too hard for the local model, use 'Continue in a frontier model'."],
+    quotecheck: ["Quote check in AI answers", "Code compares every passage in quotation marks with the page the answer names.", "Word for word means: the page holds exactly these words. Only line breaks, the first letter and punctuation at the end may differ. A gap shown as … is accepted if all parts stand on the page in this order. One or two words count as a term and are mostly not checked. The check does not say whether the AI's conclusion is right."],
     context: ["Context window", "How much text the AI model can consider at once.", "Measured in tokens (about 4 characters each). Every question re-sends the project overview and the chat so far. When the chat gets too long, older messages are summarized automatically so nothing important is lost."],
     "ai-synthesis": ["AI synthesis", "An idea or interpretation suggested by an AI model.", "You can compare it with verified evidence and decide whether to test it as a hypothesis."],
     sha256: ["Fingerprint (SHA-256)", "A code calculated from a file or model that identifies the exact version.", "A change to the file gives a different fingerprint. The source fingerprint helps others check they are using the same archived file."],
@@ -11790,6 +11791,10 @@ Option C | no, no</textarea>
   });
 
   /* ---------------- Frontier hand-off ---------------- */
+  function unconfirmedQuotes(m) {
+    const bad = ((m.quoteCheck && m.quoteCheck.quotes) || []).filter((q) => q.status === "unverified");
+    return bad.length ? `\n[Checked by code: these quotes are not confirmed by the cited page: ${bad.map((q) => q.text).join("; ")}]` : "";
+  }
   function openFrontierHandoff() {
     const msgs = (state.copilotMessages || []).filter((m) => m.text);
     if (!msgs.length) {
@@ -11798,7 +11803,7 @@ Option C | no, no</textarea>
     }
     const priv = countPrivateItems(state.workspace || {});
     const sp = (state.workspace && state.workspace.active_space && state.workspace.active_space.name) || "my project";
-    const transcript = msgs.slice(-12).map((m) => `${m.role === "user" ? "Me" : m.sourceSearch && m.sourceSearch.status === "failed" ? "Local model (answered without my documents, the search failed)" : "Local model"}: ${m.text.replace(/\n\n\[Time:[^\]]*\]$/, "")}`).join("\n\n");
+    const transcript = msgs.slice(-12).map((m) => `${m.role === "user" ? "Me" : m.sourceSearch && m.sourceSearch.status === "failed" ? "Local model (answered without my documents, the search failed)" : "Local model"}: ${m.text.replace(/\n\n\[Time:[^\]]*\]$/, "")}${unconfirmedQuotes(m)}`).join("\n\n");
     const prompt = `I am working on a research project ("${sp}"). A local AI model helped me so far, but I need deeper reasoning.\n\nPlease: (1) check the local model's answers for errors, (2) answer my last question more thoroughly, (3) say clearly what you are unsure about. Do not invent quotes or citations; ask me for the source text instead.\n\nConversation so far:\n\n${transcript}`;
     openModal("Continue in a frontier model", `
       <p class="muted" style="margin-top:0;">This copies your recent chat as a ready-to-paste prompt for Claude, ChatGPT, Gemini or similar. Nothing is sent automatically.</p>
@@ -11850,6 +11855,7 @@ Option C | no, no</textarea>
         timing: m.timing,
         context_window: m.context_window,
         sourceSearch: m.source_search,
+        quoteCheck: m.quote_check,
       }));
     } else {
       state.activeSessionId = null;
@@ -11914,6 +11920,7 @@ Option C | no, no</textarea>
       timing: m.timing,
       context_window: m.context_window,
       sourceSearch: m.source_search,
+      quoteCheck: m.quote_check,
     }));
     renderCopilotMessages();
     renderCopilotContextMeter(sess.last_context_metrics || null);
@@ -12032,13 +12039,62 @@ Option C | no, no</textarea>
     return `<div class="copilot-source-note is-failed" role="status"><strong>Your documents were not searched for this answer.</strong> ${esc(ss.reason || "")} They may still say something about your question.${retry}</div>`;
   }
 
+  /* Quotes in an answer, checked by code against the pages (CT-B120, reply_quotes.py). The words
+     come from the language pack directly: nothing inside the chat is reworded afterwards. */
+  function quoteWords(key, values = {}) {
+    const packs = (state.workspace && state.workspace.i18n) || {};
+    const text = ((activeUiPack() || {}).reply_quotes || {})[key] || ((packs.en || {}).reply_quotes || {})[key] || "";
+    return text.replace(/\{(\w+)\}/g, (_all, name) => String(values[name] ?? ""));
+  }
+  function quoteTag(q) {
+    const at = { page: q.page, source: q.source };
+    if (q.status === "project") return `<span class="badge badge-muted">${esc(quoteWords("tag_project"))}</span>`;
+    if (q.status === "verified") {
+      const key = q.elided ? "tag_verified_gaps" : q.cited_source ? "tag_verified" : "tag_verified_source";
+      return `<button type="button" class="badge badge-success badge-btn" ${quoteOpenAttrs(q)}>✓ ${esc(quoteWords(key, at))}</button>`;
+    }
+    return `<span class="badge badge-danger">✗ ${esc(quoteWords(`tag_${q.reason}`))}</span>`;
+  }
+  const quoteOpenAttrs = (q) =>
+    `data-quote-open="${esc(q.source)}" data-quote-page="${esc(q.page)}" data-quote-text="${esc(q.page_text || "")}" title="${esc(quoteWords("open_title"))}"`;
+  const isModelReply = (m) => m.role !== "user" && (!m.source || /^(ollama|ai):/.test(String(m.source)));
+  function replyWithQuotes(m) {
+    const quotes = (m.quoteCheck && m.quoteCheck.quotes) || [];
+    let html = "", pos = 0;
+    quotes.forEach((q) => {
+      if (m.text.slice(q.start, q.end) !== q.text) return; // named in the notice above the answer anyway
+      html += `${esc(m.text.slice(pos, q.start))}<span class="reply-quote is-${esc(q.status)}" data-verbatim>${esc(q.text)}</span> ${quoteTag(q)}`;
+      pos = q.end;
+    });
+    return html + esc(m.text.slice(pos));
+  }
+  function quoteCheckNote(m) {
+    if (!isModelReply(m)) return "";
+    const how = `<button type="button" class="link-btn" data-term="quotecheck">${esc(quoteWords("how"))}</button>`;
+    const check = m.quoteCheck;
+    if (!check || check.failed) {
+      if (!check && !/["“„«][^"“”„«»\n]*\s[^"“”„«»\n]*\s[^"“”„«»\n]*["”“»]/.test(m.text)) return ""; // no quote of three words or more
+      return `<div class="copilot-source-note is-failed" role="status">${esc(quoteWords(check ? "failed" : "unchecked"))}</div>`;
+    }
+    const total = check.verified + check.unverified;
+    if (!total) return "";
+    if (!check.unverified) return `<p class="copilot-source-note muted">${esc(quoteWords(total === 1 ? "one_right" : "none_wrong", { n: total }))} ${how}</p>`;
+    const items = check.quotes.filter((q) => q.status === "unverified").map((q) => {
+      const source = q.source || q.cited_source || (q.ref === "question" ? "" : q.ref) || "";
+      const why = quoteWords(`why_${q.reason}`, { source: q.reason === "project_text" ? q.ref : source, page: q.page });
+      const open = q.source ? ` <button type="button" class="link-btn" ${quoteOpenAttrs(q)}>${esc(quoteWords("open_page", { page: q.page }))}</button>` : "";
+      return `<li><span class="reply-quote is-unverified" data-verbatim>${esc(q.text)}</span><br />${esc(why)}${q.reason === "altered" ? ` <q class="reply-page-words" data-verbatim>${esc(q.page_text)}</q>` : ""}${open}</li>`;
+    }).join("");
+    return `<div class="copilot-source-note is-failed" role="status"><strong>${esc(quoteWords(total === 1 ? "one_wrong" : "some_wrong", { n: check.unverified, total }))}</strong><ul>${items}</ul>${how}</div>`;
+  }
+
   function renderCopilotMessages() {
     const msgs = state.copilotMessages || [];
     $("copilotMessagesBox").innerHTML = msgs.length
       ? msgs.map((m, i) => {
           const offline = m.role !== "user" && m.source && !/^(ollama|ai):/.test(String(m.source));
           const who = m.role === "user" ? "You" : offline ? "Offline summary (no AI model reached)" : "Claimthinking AI";
-          return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${sourceSearchNote(msgs, i)}${esc(m.text)}</div>`;
+          return `<div class="copilot-msg ${m.role === "user" ? "user" : "assistant"}${offline ? " is-offline" : ""}"><strong>${who}:</strong>\n${quoteCheckNote(m)}${sourceSearchNote(msgs, i)}${replyWithQuotes(m)}</div>`;
         }).join("")
       : `<div class="muted" style="font-size:13px;padding:6px;">Start asking about hypotheses, papers, PDFs, consequences, or code — your multi-turn session persists automatically across page reloads.</div>`;
     const box = $("copilotMessagesBox");
@@ -12048,10 +12104,17 @@ Option C | no, no</textarea>
     if (note) box.scrollTop += note.parentElement.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }
 
-  function appendCopilotMessage(role, text, source, sourceSearch) {
-    state.copilotMessages.push({ role, text, source: source || "", sourceSearch });
+  function appendCopilotMessage(role, text, source, sourceSearch, quoteCheck) {
+    state.copilotMessages.push({ role, text, source: source || "", sourceSearch, quoteCheck });
     renderCopilotMessages();
   }
+
+  document.addEventListener("click", (e) => {
+    const open = e.target.closest("[data-quote-open]");
+    if (open) openDocumentReaderModal(open.dataset.quoteOpen, Number(open.dataset.quotePage) || 1, open.dataset.quoteText);
+    // The language button's own handler has run by now: the words for checked quotes follow it.
+    if (e.target.closest("[data-lang-choice]")) renderCopilotMessages();
+  });
 
   document.addEventListener("click", (e) => {
     const again = e.target.closest("[data-ask-again]");
@@ -12118,7 +12181,7 @@ Option C | no, no</textarea>
         state.workspace.copilot_sessions = res.sessions;
         state.copilotSessions = res.sessions;
       }
-      appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "", res.source_search);
+      appendCopilotMessage("assistant", `${res.reply}${timingNote}`, res.source || "", res.source_search, res.quote_check);
       if (res.refused && res.refused.code !== "privacy_refused") showAiError({ message: res.refused.error, code: res.refused.code, level: res.refused.level });
       renderCopilotSessionBar();
       renderCopilotContextMeter(res.context_window || null);

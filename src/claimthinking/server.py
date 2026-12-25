@@ -129,6 +129,7 @@ from . import places
 from .place_http import PlaceFailed, list_models
 from .privacy import NO_PROJECT_CONTENT, ModelCallRefused, check_place, is_local_endpoint, strictest_tlp
 from .processing_place import data_path
+from .reply_quotes import check_reply_quotes
 from .thematic import build_thematic_links, load_thematic_links, propose_claims_with_local_ollama
 from .corpus import (
     MEANING_SECONDS_WHILE_WAITING,
@@ -3185,6 +3186,16 @@ def make_handler(vault_dir: Path):
                         + f"\n\nRouting guidance: {awareness['edge_vs_local_vs_frontier_advice']}"
                     )
 
+                # A model writes quotation marks around words that no page holds, so code checks each
+                # quote (AGENTS.md §2.2). A failing check must not cost the researcher the answer.
+                quote_check: Optional[Dict[str, Any]] = None
+                if source_mode != "deterministic_offline_advisor":
+                    try:
+                        quote_check = check_reply_quotes(reply_text, vault, question=message)
+                    except Exception:
+                        traceback.print_exc()
+                        quote_check = {"failed": True, "quotes": [], "verified": 0, "unverified": 0}
+
                 context_window = build_context_window_metrics(
                     system_text=awareness["system_instruction"],
                     workspace_context_text=full_context,
@@ -3215,6 +3226,7 @@ def make_handler(vault_dir: Path):
                     compaction=compaction,
                     source_search=source_search,
                     tlp=sent_level.value,
+                    quote_check=quote_check,
                 )
 
                 researcher = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
@@ -3236,6 +3248,7 @@ def make_handler(vault_dir: Path):
                         "reply": reply_text,
                         "refused": refused,
                         "source_search": source_search,
+                        "quote_check": quote_check,
                         "session": updated_session,
                         "sessions": list_sessions(space_dir, space_id=space_meta["id"]),
                         "context_window": context_window,

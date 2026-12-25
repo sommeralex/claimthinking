@@ -9,8 +9,24 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { connectToChrome, serverFromArgs } from "./own_server.mjs";
 
-const { base: BASE, out: OUT, only, part } = await serverFromArgs("design_audit.mjs", { demo: true, parts: ["light-views", "light-dialogs", "dark-views", "dark-dialogs", "phone"] });
+const { base: BASE, vault: VAULT, out: OUT, only, part } = await serverFromArgs("design_audit.mjs", { demo: true, parts: ["light-views", "light-dialogs", "dark-views", "dark-dialogs", "phone"] });
 mkdirSync(OUT, { recursive: true });
+if (VAULT) { // a saved chat with one quote of each kind (CT-B120), so that the drawer is measured with them
+  const quotes = [
+    { text: '"The light centre speaks for a planet"', status: "unverified", reason: "altered", source: "s42_campaign2026", page: 12, page_text: "The equal depth in four filters and the still light centre speak for a planet and against a blend." },
+    { text: '"The flat baseline speaks against starspots"', status: "verified", source: "s42_campaign2026", page: 12, cited_source: "s42_campaign2026", page_text: "The flat baseline speaks against starspots", elided: false },
+    { text: '"Planet or background blend"', status: "project", ref: "H-001" },
+  ];
+  const content = `The report says ${quotes.map((q) => q.text).join(" and ")}.`;
+  quotes.forEach((q) => { q.start = content.indexOf(q.text); q.end = q.start + q.text.length; });
+  const older = 'An older answer: "never compared with any page".';
+  mkdirSync(join(VAULT, ".claimthinking", "sessions"), { recursive: true });
+  writeFileSync(join(VAULT, ".claimthinking", "sessions", "audit-quotes.json"), JSON.stringify({
+    id: "audit-quotes", space_id: "default", title: "Quotes", updated_at: "2099-01-01T00:00:00+00:00",
+    messages: [{ role: "user", content: "What does the report say?" }, { role: "assistant", source: "ollama:example", content: older },
+      { role: "user", content: "And now?" }, { role: "assistant", source: "ollama:example", content, quote_check: { quotes, verified: 1, unverified: 1 } }],
+  }));
+}
 
 function findChrome() {
   if (process.env.CHROME && existsSync(process.env.CHROME)) return process.env.CHROME;
@@ -374,7 +390,11 @@ for (const theme of ["light", "dark"].filter((t) => part(`${t}-views`) || part(`
     if (!routed) findings.push({ rule: "snapshot-ai", el: "Ask AI", where: `${theme}/settings`, detail: "Ask AI must open Settings with the local setup guide" });
     if (theme === "light") await shot("audit-snapshot-ai-setup");
   } else {
+    if (VAULT && !(await evaluate(`document.querySelectorAll("#copilotMessagesBox .reply-quote").length >= 4 && document.querySelectorAll("#copilotMessagesBox .is-failed").length === 2`))) {
+      findings.push({ rule: "reply-quotes", el: "Ask AI", where: `${theme}/assistant`, detail: "the saved chat must show its marked quotes and the older answer its notice" });
+    }
     await run("#copilotDrawer", `${theme}/assistant`);
+    await shot(`audit-${theme}-assistant-quotes`);
     await evaluate(`document.getElementById("copilotCloseBtn").click()`);
   }
   const dialogs = [
