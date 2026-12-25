@@ -1354,6 +1354,20 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Bidirectional Case Migration `ct-pt-case-v1` (`CT-B111`)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B111`, `case-migration`, `peacethinking`, `tlp`, `pseudonymization`, `ct-pt-case-v1`
+- **User Prompt / Core Idea:** After merging `CT-B116` & `CT-B118` into local `main`, continue with `CT-B111`: bidirectional case migration between Claimthinking and Peacethinking enforcing `CT-B82` (local confirmation), `CT-B84` (explicit recorded consent), and optional pseudonymization.
+- **Synthesis & Architectural Implications:**
+  - **Strict privacy + verification contract:** By default, exports omit `TLP:RED`/`TLP:AMBER` items and unverified quotes. `local_peacethinking` demands both loopback URL and `local_compute_confirmed=True` (`CT-B82`); external export of private items returns HTTP `403` without recorded consent (`approved_by`, `destination_label`, `terms_shown`, `allow_tlp`).
+  - **Safe return path:** Imported bundles verify canonical `content_sha256` (rejecting tampering with HTTP `400`), create `untested` `TLP:RED` hypotheses (`H-xxx.md`), never fabricate quotes, and optionally seed a draft MCDA matrix.
+  - **Caught & fixed:** Missing regex capturing group in `_MIG_ID_RE` (`MIG-(\d{3,})`) surfaced during the second audit log write in `test_case_migration.py`.
+- **Status / Linked Files:** `verified` (`CT-B111`) · [`case_migration.py`](../src/claimthinking/decision_models/case_migration.py), [`test_case_migration.py`](../tests/test_case_migration.py), [`CLAIMTHINKING_VS_PEACETHINKING.md`](CLAIMTHINKING_VS_PEACETHINKING.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*

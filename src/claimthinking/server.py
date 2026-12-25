@@ -113,6 +113,7 @@ from .synthesis import SynthesisInputError, decide as decide_proposal, load_prop
 from . import mcp_access
 from . import reviews as review_loop
 from .decision_models import (
+    case_migration,
     cba_store,
     game_theory,
     game_theory_store,
@@ -510,6 +511,7 @@ def _assemble_workspace_payload(
     )
     triage_list = triage_playbooks.load_triages(space_dir, for_export=is_export or exclude_tlp_red)
     playbook_cfg = triage_playbooks.load_playbook_config(space_dir, for_export=is_export or exclude_tlp_red)
+    migrations_list = case_migration.load_migrations(space_dir, for_export=is_export or exclude_tlp_red)
     playbook_data = triage_playbooks.evaluate_decision_playbook(
         vault,
         lens=str(active_space.get("lens") or "research"),
@@ -587,6 +589,8 @@ def _assemble_workspace_payload(
         # CT-B116/CT-B118: Tier-1 triage (1-Way/2-Way Door, KO, WRAP) & hybrid Decision Playbooks.
         "triage": triage_list,
         "playbook": playbook_data,
+        # CT-B111: bidirectional case migration audit log (Claimthinking <-> Peacethinking, ct-pt-case-v1).
+        "migrations": migrations_list,
         "project_templates": PROJECT_TEMPLATES,
         "project_status": get_project_status_payload(vault_dir),
     }
@@ -1839,6 +1843,78 @@ def make_handler(vault_dir: Path):
             except ValueError as exc:
                 self._send_json(400, {"code": "bad_input", "error": str(exc)})
 
+        def _handle_migration_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B111 bidirectional case migration endpoints (`ct-pt-case-v1`)."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            vault, active_space, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/migration/export":
+                    mcda_list = mcda_store.load_mcda_matrices(space_dir, for_export=False)
+                    cba_list = cba_store.load_cba_analyses(space_dir, vault=vault, mcda_matrices=mcda_list, for_export=False)
+                    gt_list = game_theory_store.load_game_analyses(space_dir, for_export=False)
+                    vote_list = social_choice_store.load_votes(space_dir, for_export=False)
+                    triage_list = triage_playbooks.load_triages(space_dir, for_export=False)
+                    reviews_data = review_loop.load_reviews(space_dir, vault, for_export=False)
+                    gov = governance.load_governance_payload(
+                        space_dir,
+                        vault=vault,
+                        reviews_data=reviews_data,
+                        mcda_list=mcda_list,
+                        cba_list=cba_list,
+                        vault_dir=vault_dir,
+                        space_id=space_id,
+                        for_export=False,
+                    )
+                    bundle, log_rec = case_migration.export_case_bundle(
+                        space_dir,
+                        vault,
+                        space_id=space_id,
+                        title=str(body.get("title") or active_space.get("name") or space_id),
+                        lens=str(active_space.get("lens") or "research"),
+                        destination_kind=str(body.get("destination_kind") or "local_file"),
+                        destination_url=str(body.get("destination_url") or ""),
+                        local_compute_confirmed=bool(body.get("local_compute_confirmed")),
+                        include_private=bool(body.get("include_private")),
+                        pseudonymize=bool(body.get("pseudonymize")),
+                        consent=body.get("consent") if isinstance(body.get("consent"), dict) else None,
+                        researcher=user,
+                        mcda_list=mcda_list,
+                        cba_list=cba_list,
+                        game_theory_list=gt_list,
+                        voting_list=vote_list,
+                        triage_list=triage_list,
+                        governance_data=gov,
+                    )
+                    self._send_json(
+                        200,
+                        {"bundle": bundle, "migration": log_rec, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                if path == "/api/migration/import":
+                    bundle_obj = body.get("bundle")
+                    if not isinstance(bundle_obj, dict):
+                        raise case_migration.MigrationError("Provide a valid ct-pt-case-v1 JSON object in 'bundle'.")
+                    imported, log_rec = case_migration.import_case_bundle(
+                        space_dir,
+                        bundle_obj,
+                        researcher=user,
+                        default_tlp=str(body.get("default_tlp") or "TLP:RED"),
+                        create_mcda_draft=bool(body.get("create_mcda_draft", True)),
+                    )
+                    self._send_json(
+                        200,
+                        {"imported": imported, "migration": log_rec, "workspace": build_workspace_payload(vault_dir, space_id=space_id)},
+                    )
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except case_migration.MigrationPrivacyError as exc:
+                self._send_json(403, {"code": "tlp_blocked", "error": str(exc)})
+            except case_migration.MigrationError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except ValueError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+
         def _handle_governance_post(self, path: str, body: Dict[str, Any]) -> None:
             """Handle CT-B106/CT-B107 governance endpoints (Decision Debt & Dissenting Opinions)."""
             space_id = str(body.get("space_id") or "default")
@@ -2287,6 +2363,10 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/playbook/"):
                 self._handle_playbook_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/migration/"):
+                self._handle_migration_post(parsed.path, body)
                 return
 
             if parsed.path.startswith("/api/governance/"):
