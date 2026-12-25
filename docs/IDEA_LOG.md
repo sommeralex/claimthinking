@@ -1638,3 +1638,17 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Zero-network, print-ready dossier:** `GET /api/governance/dossier` returns a standalone HTML5 snapshot under `default-src 'none'; style-src 'unsafe-inline';` with `X-Claimthinking-Dossier-SHA256`, keeping verified evidence strictly separated from AI synthesis, recording EU AI Act Art. 50 provenance, and carrying an explicit non-legal-advice disclaimer.
   - **Parallel browser-check note:** Running `run_all.mjs` alongside the full Python suite caused one known CPU-load timing flake in `check_ui-questions`; running `check_ui.mjs --part questions` on its own passed with zero errors.
 - **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/governance.py`, `src/claimthinking/reviews.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`, `tests/test_governance.py`.
+
+---
+
+## 2026-12-25 — Domain Lenses, 5 templates & fictional Austrian BJR demo space complete Phase 1 (CT-B103)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `lenses`, `templates`, `business`, `bjr`, `austria`, `demo-vault`, `phase-1-complete`
+- **User Prompt / Core Idea:** Complete Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md) with `CT-B103`.
+- **Synthesis / Architectural Implication:**
+  - **One engine, three lenses:** Rather than splitting research and business into separate apps, every project carries `lens` (`research` | `business` | `personal`) in `space.json`, relabelling the 6 workflow steps while keeping quote verification, math engines, and TLP privacy identical.
+  - **Authentic fictional BJR demo:** `examples/exoplanet_vault/spaces/austria-bjr-erp` was seeded through the real Python engines (`save_mcda_matrix`, `lock_mcda_criteria`, `save_cba_analysis`, `record_dissent`, `resolve_dissent`, `save_decision_debt`, `record_decision`) so every SHA-256 hash and quote check is genuine: 4/4 quotes verified, linter 0 issues, `MCDA-001` locked, `CBA-001` 100% verified quote share, `DIS-001` integrity OK, and **7/7 BJR checks ready**.
+  - **Full verification without CPU contention:** Running the Python suite (`415 OK`) and `verify-ui` (`20/20 passed`) sequentially eliminated the parallel timing flake seen earlier in `check_ui-questions`.
+- **Status / Linked Files:** `verified` — `src/claimthinking/{spaces.py,server.py}`, `src/claimthinking/viz/ui/app.js`, `examples/exoplanet_vault/spaces/austria-bjr-erp/`, `tests/{demo_vault.py,test_lenses_and_bjr_demo.py}`. **Phase 1 (`CT-B103..CT-B107`) complete.**

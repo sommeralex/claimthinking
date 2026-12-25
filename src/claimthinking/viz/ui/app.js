@@ -228,6 +228,7 @@
     dissent: ["Dissenting opinion", "A recorded, tamper-evident objection preserved inside the decision snapshot.", "Under § 84 Abs. 2 AktG, recording a dissenting opinion protects members who object. Each entry gets a SHA-256 hash; overriding it requires an explicit written override reason without erasing the objection."],
     "decision-debt": ["Decision debt", "Tracks open or deferred decisions with an owner, deadline, and estimated weekly delay cost.", "Prevents uncomfortable decisions from being quietly shelved. Every deferral requires a written reason preserved permanently in the deferral log."],
     "eu-ai-act": ["EU AI Act Art. 50 provenance", "Mandatory transparency metadata distinguishing verified human evidence from AI synthesis.", "In force since 2026-08-02. Every Board Dossier logs the processing place, models used, code-verified quote count, and human oversight statement."],
+    lens: ["Domain lens", "Switches the 6 workflow labels between Research, Business, and Personal.", "Your files, deterministic checks, and privacy rules stay identical across all lenses — only the vocabulary adapts to your audience."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -1378,11 +1379,20 @@
       badge.className = "badge badge-violet";
       badge.textContent = "Merged project";
       badge.title = `Combines ${srcNames}. The original projects are never changed.`;
+    } else if (active.lens === "business") {
+      badge.className = "badge badge-info";
+      badge.textContent = `Business · ${active.hypothesis_count ?? (ws.hypotheses || []).length} options · ${active.paper_count ?? (ws.papers || []).length} docs`;
+      badge.title = "Business / Board lens: same verification engine, board-ready vocabulary.";
+    } else if (active.lens === "personal") {
+      badge.className = "badge badge-info";
+      badge.textContent = `Personal · ${active.hypothesis_count ?? (ws.hypotheses || []).length} options · ${active.paper_count ?? (ws.papers || []).length} docs`;
+      badge.title = "Personal lens: simplified vocabulary for private decisions.";
     } else {
       badge.className = "badge badge-info";
       badge.textContent = `${active.hypothesis_count ?? (ws.hypotheses || []).length} hypotheses · ${active.paper_count ?? (ws.papers || []).length} documents`;
       badge.title = "A separate project: nothing leaks to or from other projects.";
     }
+    applyActiveLens(active.lens || "research");
 
     if (!state.isSnapshot) {
       const st = ws.ollama_status || state.ollamaStatus;
@@ -1646,6 +1656,29 @@
     }
   }
 
+    const LENS_LABELS = {
+      research: { dms: "Collect & Read", ach: "Hypotheses", constellation: "Evidence Map", linter: "Check", radar: "Challenge & Team", decide: "Decide" },
+      business: { dms: "Documents & Data", ach: "Options & Goals", constellation: "Impact & Proof Map", linter: "Fact & Model Check", radar: "Objections & Board", decide: "Decision & Record" },
+      personal: { dms: "Info & Documents", ach: "My Options", constellation: "Overview", linter: "Sanity Check", radar: "Counterarguments", decide: "Decision" },
+    };
+    function applyActiveLens(lens) {
+      const labels = LENS_LABELS[lens] || LENS_LABELS.research;
+      document.querySelectorAll("#topbarWorkflow .nav-tab[data-view]").forEach((btn) => {
+        const view = btn.dataset.view;
+        const text = labels[view];
+        if (!text) return;
+        const step = btn.querySelector(".nav-step");
+        const pill = btn.querySelector(".nav-pill");
+        const nodes = Array.from(btn.childNodes);
+        const textNode = nodes.find((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+        if (textNode) {
+          textNode.textContent = pill ? `${text} ` : text;
+        } else if (step && step.nextSibling) {
+          btn.insertBefore(document.createTextNode(text), step.nextSibling);
+        }
+      });
+    }
+
   function openNewSpaceModal() {
     if (state.isSnapshot) {
       showToast("Creating projects needs the app installed on your computer. This online demo is read-only.", "info");
@@ -1686,6 +1719,29 @@
         <label class="field"><span>Goal <span class="muted">(optional)</span></span>
           <input type="text" id="newSpaceDesc" placeholder="e.g., Find out what causes the dips in S-42" />
         </label>
+        <div id="lensTemplateBox" class="form-stack">
+          <label class="field"><span><span class="term" data-term="lens">Domain lens</span></span>
+            <select id="newSpaceLens">
+              <option value="research">Research (hypotheses &amp; papers)</option>
+              <option value="business">Business / Board (options, CBA, BJR)</option>
+              <option value="personal">Personal (private everyday decisions)</option>
+            </select>
+          </label>
+          <label class="field"><span>Starter template</span>
+            <select id="newSpaceTemplate">
+              <option value="blank">Blank project</option>
+              <option value="scientific_hypothesis">Scientific hypothesis test</option>
+              <option value="investment_bjr">Investment &amp; Make-or-Buy (BJR AT/DE)</option>
+              <option value="procurement_bvergg">Vendor selection &amp; procurement (BVergG 2026)</option>
+              <option value="strategy_org">Strategy, location or org decision</option>
+              <option value="personal_decision">Complex personal decision</option>
+            </select>
+          </label>
+          <details class="learn-more">
+            <summary>What is the difference?</summary>
+            <p class="muted">Lenses only change the labels of the 6 steps — quote verification, privacy rules, and math engines stay identical. Business templates pre-create editable MCDA, CBA, and open-decision records marked private (TLP:RED).</p>
+          </details>
+        </div>
         <div id="bridgeConfigBox" class="hidden form-stack">
           <fieldset class="field"><legend>Which projects should be merged? They stay unchanged.</legend>
             <div class="chip-select-wrap">${projChecks}</div>
@@ -1710,11 +1766,25 @@
     const spaceForm = $("modalBody").querySelector("#createSpaceForm");
     const kindSel = spaceForm.querySelector("#newSpaceKind");
     const bridgeBox = spaceForm.querySelector("#bridgeConfigBox");
+    const lensBox = spaceForm.querySelector("#lensTemplateBox");
+    const lensSel = spaceForm.querySelector("#newSpaceLens");
+    const tmplSel = spaceForm.querySelector("#newSpaceTemplate");
+    const TMPL_LENS = {
+      blank: null, scientific_hypothesis: "research", investment_bjr: "business",
+      procurement_bvergg: "business", strategy_org: "business", personal_decision: "personal",
+    };
     const syncKind = () => {
       const isBridge = kindSel.value === "bridge";
       bridgeBox.classList.toggle("hidden", !isBridge);
+      if (lensBox) lensBox.classList.toggle("hidden", isBridge);
     };
     kindSel.addEventListener("change", syncKind);
+    if (tmplSel && lensSel) {
+      tmplSel.addEventListener("change", () => {
+        const auto = TMPL_LENS[tmplSel.value];
+        if (auto) lensSel.value = auto;
+      });
+    }
     syncKind();
 
     spaceForm.addEventListener("submit", async (e) => {
@@ -1724,6 +1794,8 @@
       const description = spaceForm.querySelector("#newSpaceDesc").value.trim();
       const source_projects = Array.from(spaceForm.querySelectorAll("input[name='bridgeSrc']:checked")).map((c) => c.value);
       const share_mode = spaceForm.querySelector("#newSpaceShareMode").value;
+      const lens = lensSel ? lensSel.value : "research";
+      const template = tmplSel ? tmplSel.value : "blank";
       try {
         const res = await apiPost("/api/spaces", {
           name,
@@ -1731,6 +1803,8 @@
           description,
           source_projects,
           share_mode,
+          lens,
+          template,
           researcher: $("activeUserInput").value.trim() || "researcher",
         });
         state.activeSpaceId = res.space.id;

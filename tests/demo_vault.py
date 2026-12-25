@@ -27,6 +27,10 @@ KNOWN_DEMO_PAPERS = {
     "demofreight_aiplan2025.md",
     "demofreight_review2026.md",
     "demofreight_survey2026.md",
+    # Third demo project (CT-B103): fictional Austrian BJR board decision.
+    "alpenwerk_rfp2026.md",
+    "alpenwerk_tco2026.md",
+    "alpenwerk_audit2026.md",
 }
 _KNOWN_STEMS = {Path(n).stem for n in KNOWN_DEMO_PAPERS}
 

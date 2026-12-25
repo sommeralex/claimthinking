@@ -107,7 +107,7 @@ from .sessions import (
     eligible_history,
     select_history_within_budget,
 )
-from .spaces import create_space, list_spaces, load_space_vault, resolve_space_dir
+from .spaces import PROJECT_TEMPLATES, create_space, list_spaces, load_space_vault, resolve_space_dir, set_space_lens
 from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
@@ -553,6 +553,7 @@ def _assemble_workspace_payload(
         "cba": cba_list,
         # CT-B106/CT-B107: BJR linter, dissenting opinions, Decision Debt, EU AI Act Art. 50 provenance.
         "governance": governance_data,
+        "project_templates": PROJECT_TEMPLATES,
         "project_status": get_project_status_payload(vault_dir),
     }
 
@@ -1971,6 +1972,7 @@ def make_handler(vault_dir: Path):
 
             if parsed.path == "/api/spaces":
                 try:
+                    user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
                     sp = create_space(
                         vault_dir,
                         name=str(body.get("name") or "").strip(),
@@ -1979,8 +1981,10 @@ def make_handler(vault_dir: Path):
                         source_projects=body.get("source_projects") or [],
                         share_mode=str(body.get("share_mode") or "shareable_clear"),
                         space_id=body.get("id"),
+                        lens=str(body.get("lens") or "research"),
+                        template=str(body.get("template") or "blank"),
+                        researcher=user,
                     )
-                    user = str(body.get("researcher") or self.headers.get("X-Claimthinking-User") or "")
                     record_agent_event(
                         vault_dir=vault_dir,
                         researcher=user,
@@ -2071,6 +2075,17 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/governance/"):
                 self._handle_governance_post(parsed.path, body)
+                return
+
+            if parsed.path == "/api/spaces/lens":
+                sid = str(body.get("space_id") or "default")
+                try:
+                    updated = set_space_lens(vault_dir, sid, str(body.get("lens") or ""))
+                    self._send_json(200, {"space": updated, "workspace": build_workspace_payload(vault_dir, space_id=sid)})
+                except KeyError as exc:
+                    self._send_json(404, {"error": str(exc).strip("'\"")})
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
                 return
 
             if parsed.path == "/api/synthesis/propose":
