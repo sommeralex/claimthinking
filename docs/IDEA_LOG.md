@@ -1592,3 +1592,19 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
   - **Rejected:** Building a separate business app; copying Peacethinking TypeScript code without shared JSON fixtures; positioning Claimthinking as "anti-boss software" (fails corporate adoption — position as BJR shield upwards and evidence filter downwards); claiming legal compliance instead of documentation support.
 - **Status / Linked Files:** `planned` — [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md), [`POSITIONING_AND_INTEGRATIONS.md`](POSITIONING_AND_INTEGRATIONS.md) (§2a, §2b, §3), `CT-B103..CT-B115` in [`FEATURES.md`](FEATURES.md) §6.
 - **Next step:** Execute Phase 1 incrementally (`CT-B103` lenses & Austrian BJR demo, `CT-B104` MCDA + lock + sensitivity, `CT-B105` evidence-linked CBA/KNR, `CT-B106` BJR decision dossier, `CT-B107` Decision Debt tracker).
+
+---
+
+## 2026-12-25 — Shared-fixture MCDA engine and tamper-evident criteria lock (CT-B104)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `mcda`, `topsis`, `pareto`, `sensitivity`, `criteria-lock`, `shared-fixtures`, `peacethinking`, `decision-intelligence`
+- **User Prompt / Core Idea:** Proceed step by step with Phase 1 of [`DECISION_INTELLIGENCE_PLAN.md`](DECISION_INTELLIGENCE_PLAN.md), starting with `CT-B104`.
+- **Synthesis / Architectural Implication:**
+  - **Bit-exact cross-repo parity via JSON fixtures:** Generated `tests/fixtures/mcda_shared_v1.json` directly from `peacethinking.ai/app/lib/math/mcda.ts` (7 canonical cases across TOPSIS, Pareto, sensitivity grid, and ELECTRE concordance/discordance) and matched JS `Math.round(x * 1000) / 1000` (`math.floor(x * 1000 + 0.5) / 1000`) in pure stdlib Python. No Peacethinking files were edited.
+  - **Anti-manipulation by design:** Once locked, `mcda_store.py` hashes canonical criterion IDs, names, weights, and directions (SHA-256). Updating option scores stays frictionless while locked, whereas changing any criterion or weight requires a non-empty `change_reason` and appends a permanent diff to `weight_history`.
+  - **What-if previews never mutate disk:** `/api/mcda/simulate` evaluates temporary weights read-only so researchers and executives can probe tipping points without silently drifting saved weights.
+  - **Privacy & MCP isolation:** Stored under `<space>/reviews/mcda/MCDA-001.md`; missing/invalid TLP defaults to `TLP:RED`, static exports return `[]`, and restricted MCP views never read `reviews/`.
+  - **Screenshot note:** On the static demo `audit-decide.png`, the bottom-right floating `Ask AI demo` pill overlaps the `Local only` badge of the new MCDA card header (same class of floating-button overlap as `CT-B51`). Left as a tracked gap rather than expanding scope outside `CT-B104`.
+- **Status / Linked Files:** `verified` — `src/claimthinking/decision_models/{__init__.py,mcda.py,mcda_store.py}`, `tests/fixtures/mcda_shared_v1.json`, `tests/test_mcda.py`, `src/claimthinking/server.py`, `src/claimthinking/viz/ui/{index.html,app.js,styles.css}`.

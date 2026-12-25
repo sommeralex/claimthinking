@@ -1,0 +1,949 @@
+{
+  "schema": "ecosystem-math-mcda-v1",
+  "source": "peacethinking.ai/app/lib/math/mcda.ts",
+  "cases": [
+    {
+      "name": "empty_matrix",
+      "input": {
+        "optionIds": [],
+        "criteria": [],
+        "cells": []
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [],
+          "winner": null
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [],
+          "dominatedOptionIds": [],
+          "dominanceRelations": []
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": null,
+          "criterionSensitivities": [],
+          "overallStability": "robust"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [],
+          "kernel": [],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    },
+    {
+      "name": "single_option",
+      "input": {
+        "optionIds": [
+          "OnlyOne"
+        ],
+        "criteria": [
+          {
+            "id": "c1",
+            "name": "C1",
+            "weight": 1
+          }
+        ],
+        "cells": [
+          {
+            "optionId": "OnlyOne",
+            "criterionId": "c1",
+            "avgScore": 5
+          }
+        ]
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [
+            {
+              "optionId": "OnlyOne",
+              "closenessCoefficient": 0,
+              "distanceToBest": 0,
+              "distanceToWorst": 0,
+              "rank": 1,
+              "isWinner": true
+            }
+          ],
+          "winner": "OnlyOne"
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [
+            "OnlyOne"
+          ],
+          "dominatedOptionIds": [],
+          "dominanceRelations": []
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": "OnlyOne",
+          "criterionSensitivities": [
+            {
+              "criterionId": "c1",
+              "criterionName": "C1",
+              "currentWeight": 1,
+              "criticalWeightDelta": null,
+              "stability": "stable"
+            }
+          ],
+          "overallStability": "robust"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [],
+          "kernel": [
+            "OnlyOne"
+          ],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    },
+    {
+      "name": "simple_cost_quality",
+      "input": {
+        "optionIds": [
+          "A",
+          "B",
+          "C"
+        ],
+        "criteria": [
+          {
+            "id": "cost",
+            "name": "Cost",
+            "weight": 0.5,
+            "isBenefit": false
+          },
+          {
+            "id": "quality",
+            "name": "Quality",
+            "weight": 0.5,
+            "isBenefit": true
+          }
+        ],
+        "cells": [
+          {
+            "optionId": "A",
+            "criterionId": "cost",
+            "avgScore": 3
+          },
+          {
+            "optionId": "A",
+            "criterionId": "quality",
+            "avgScore": 8
+          },
+          {
+            "optionId": "B",
+            "criterionId": "cost",
+            "avgScore": 5
+          },
+          {
+            "optionId": "B",
+            "criterionId": "quality",
+            "avgScore": 6
+          },
+          {
+            "optionId": "C",
+            "criterionId": "cost",
+            "avgScore": 7
+          },
+          {
+            "optionId": "C",
+            "criterionId": "quality",
+            "avgScore": 9
+          }
+        ]
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [
+            {
+              "optionId": "A",
+              "closenessCoefficient": 0.862,
+              "distanceToBest": 0.037,
+              "distanceToWorst": 0.232,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "B",
+              "closenessCoefficient": 0.412,
+              "distanceToBest": 0.156,
+              "distanceToWorst": 0.11,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "C",
+              "closenessCoefficient": 0.337,
+              "distanceToBest": 0.22,
+              "distanceToWorst": 0.111,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "winner": "A"
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [
+            "A",
+            "C"
+          ],
+          "dominatedOptionIds": [
+            "B"
+          ],
+          "dominanceRelations": [
+            {
+              "dominatedId": "B",
+              "dominatedBy": [
+                "A"
+              ]
+            }
+          ]
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": "A",
+          "criterionSensitivities": [
+            {
+              "criterionId": "cost",
+              "criterionName": "Cost",
+              "currentWeight": 0.5,
+              "criticalWeightDelta": -0.4,
+              "stability": "stable"
+            },
+            {
+              "criterionId": "quality",
+              "criterionName": "Quality",
+              "currentWeight": 0.5,
+              "criticalWeightDelta": null,
+              "stability": "stable"
+            }
+          ],
+          "overallStability": "robust"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [
+            {
+              "option1Id": "A",
+              "option2Id": "B",
+              "concordanceIndex": 1,
+              "discordanceIndex": 0,
+              "outranks": true
+            },
+            {
+              "option1Id": "A",
+              "option2Id": "C",
+              "concordanceIndex": 0.5,
+              "discordanceIndex": 0.333,
+              "outranks": false
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "A",
+              "concordanceIndex": 0,
+              "discordanceIndex": 0.667,
+              "outranks": false
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "C",
+              "concordanceIndex": 0.5,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "C",
+              "option2Id": "A",
+              "concordanceIndex": 0.5,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "C",
+              "option2Id": "B",
+              "concordanceIndex": 0.5,
+              "discordanceIndex": 0.5,
+              "outranks": false
+            }
+          ],
+          "kernel": [
+            "A",
+            "C"
+          ],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    },
+    {
+      "name": "dominated_option",
+      "input": {
+        "optionIds": [
+          "A",
+          "B",
+          "C"
+        ],
+        "criteria": [
+          {
+            "id": "speed",
+            "name": "Speed",
+            "weight": 1,
+            "isBenefit": true
+          },
+          {
+            "id": "reliability",
+            "name": "Reliability",
+            "weight": 1,
+            "isBenefit": true
+          }
+        ],
+        "cells": [
+          {
+            "optionId": "A",
+            "criterionId": "speed",
+            "avgScore": 8
+          },
+          {
+            "optionId": "A",
+            "criterionId": "reliability",
+            "avgScore": 7
+          },
+          {
+            "optionId": "B",
+            "criterionId": "speed",
+            "avgScore": 5
+          },
+          {
+            "optionId": "B",
+            "criterionId": "reliability",
+            "avgScore": 4
+          },
+          {
+            "optionId": "C",
+            "criterionId": "speed",
+            "avgScore": 6
+          },
+          {
+            "optionId": "C",
+            "criterionId": "reliability",
+            "avgScore": 9
+          }
+        ]
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [
+            {
+              "optionId": "C",
+              "closenessCoefficient": 0.703,
+              "distanceToBest": 0.089,
+              "distanceToWorst": 0.212,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "A",
+              "closenessCoefficient": 0.688,
+              "distanceToBest": 0.083,
+              "distanceToWorst": 0.183,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "B",
+              "closenessCoefficient": 0,
+              "distanceToBest": 0.247,
+              "distanceToWorst": 0,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "winner": "C"
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [
+            "A",
+            "C"
+          ],
+          "dominatedOptionIds": [
+            "B"
+          ],
+          "dominanceRelations": [
+            {
+              "dominatedId": "B",
+              "dominatedBy": [
+                "A",
+                "C"
+              ]
+            }
+          ]
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": "C",
+          "criterionSensitivities": [
+            {
+              "criterionId": "speed",
+              "criterionName": "Speed",
+              "currentWeight": 1,
+              "criticalWeightDelta": 0.1,
+              "stability": "critical"
+            },
+            {
+              "criterionId": "reliability",
+              "criterionName": "Reliability",
+              "currentWeight": 1,
+              "criticalWeightDelta": -0.1,
+              "stability": "critical"
+            }
+          ],
+          "overallStability": "fragile"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [
+            {
+              "option1Id": "A",
+              "option2Id": "B",
+              "concordanceIndex": 1,
+              "discordanceIndex": 0,
+              "outranks": true
+            },
+            {
+              "option1Id": "A",
+              "option2Id": "C",
+              "concordanceIndex": 0.5,
+              "discordanceIndex": 0.4,
+              "outranks": false
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "A",
+              "concordanceIndex": 0,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "C",
+              "concordanceIndex": 0,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "C",
+              "option2Id": "A",
+              "concordanceIndex": 0.5,
+              "discordanceIndex": 0.667,
+              "outranks": false
+            },
+            {
+              "option1Id": "C",
+              "option2Id": "B",
+              "concordanceIndex": 1,
+              "discordanceIndex": 0,
+              "outranks": true
+            }
+          ],
+          "kernel": [
+            "A",
+            "C"
+          ],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    },
+    {
+      "name": "sensitive_cost_vs_quality",
+      "input": {
+        "optionIds": [
+          "A",
+          "B",
+          "C"
+        ],
+        "criteria": [
+          {
+            "id": "cost",
+            "name": "Cost",
+            "weight": 0.6,
+            "isBenefit": false
+          },
+          {
+            "id": "quality",
+            "name": "Quality",
+            "weight": 0.4,
+            "isBenefit": true
+          }
+        ],
+        "cells": [
+          {
+            "optionId": "A",
+            "criterionId": "cost",
+            "avgScore": 2
+          },
+          {
+            "optionId": "A",
+            "criterionId": "quality",
+            "avgScore": 4
+          },
+          {
+            "optionId": "B",
+            "criterionId": "cost",
+            "avgScore": 5
+          },
+          {
+            "optionId": "B",
+            "criterionId": "quality",
+            "avgScore": 7
+          },
+          {
+            "optionId": "C",
+            "criterionId": "cost",
+            "avgScore": 8
+          },
+          {
+            "optionId": "C",
+            "criterionId": "quality",
+            "avgScore": 10
+          }
+        ]
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [
+            {
+              "optionId": "A",
+              "closenessCoefficient": 0.666,
+              "distanceToBest": 0.187,
+              "distanceToWorst": 0.373,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "B",
+              "closenessCoefficient": 0.5,
+              "distanceToBest": 0.209,
+              "distanceToWorst": 0.209,
+              "rank": 2,
+              "isWinner": false
+            },
+            {
+              "optionId": "C",
+              "closenessCoefficient": 0.334,
+              "distanceToBest": 0.373,
+              "distanceToWorst": 0.187,
+              "rank": 3,
+              "isWinner": false
+            }
+          ],
+          "winner": "A"
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [
+            "A",
+            "B",
+            "C"
+          ],
+          "dominatedOptionIds": [],
+          "dominanceRelations": []
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": "A",
+          "criterionSensitivities": [
+            {
+              "criterionId": "cost",
+              "criterionName": "Cost",
+              "currentWeight": 0.6,
+              "criticalWeightDelta": -0.36,
+              "stability": "stable"
+            },
+            {
+              "criterionId": "quality",
+              "criterionName": "Quality",
+              "currentWeight": 0.4,
+              "criticalWeightDelta": 0.44,
+              "stability": "stable"
+            }
+          ],
+          "overallStability": "robust"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [
+            {
+              "option1Id": "A",
+              "option2Id": "B",
+              "concordanceIndex": 0.6,
+              "discordanceIndex": 0.5,
+              "outranks": false
+            },
+            {
+              "option1Id": "A",
+              "option2Id": "C",
+              "concordanceIndex": 0.6,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "A",
+              "concordanceIndex": 0.4,
+              "discordanceIndex": 0.5,
+              "outranks": false
+            },
+            {
+              "option1Id": "B",
+              "option2Id": "C",
+              "concordanceIndex": 0.6,
+              "discordanceIndex": 0.5,
+              "outranks": false
+            },
+            {
+              "option1Id": "C",
+              "option2Id": "A",
+              "concordanceIndex": 0.4,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "C",
+              "option2Id": "B",
+              "concordanceIndex": 0.4,
+              "discordanceIndex": 0.5,
+              "outranks": false
+            }
+          ],
+          "kernel": [
+            "A",
+            "B",
+            "C"
+          ],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    },
+    {
+      "name": "all_pareto_frontier",
+      "input": {
+        "optionIds": [
+          "X",
+          "Y",
+          "Z"
+        ],
+        "criteria": [
+          {
+            "id": "c1",
+            "name": "C1",
+            "weight": 1
+          },
+          {
+            "id": "c2",
+            "name": "C2",
+            "weight": 1
+          },
+          {
+            "id": "c3",
+            "name": "C3",
+            "weight": 1
+          }
+        ],
+        "cells": [
+          {
+            "optionId": "X",
+            "criterionId": "c1",
+            "avgScore": 10
+          },
+          {
+            "optionId": "X",
+            "criterionId": "c2",
+            "avgScore": 1
+          },
+          {
+            "optionId": "X",
+            "criterionId": "c3",
+            "avgScore": 1
+          },
+          {
+            "optionId": "Y",
+            "criterionId": "c1",
+            "avgScore": 1
+          },
+          {
+            "optionId": "Y",
+            "criterionId": "c2",
+            "avgScore": 10
+          },
+          {
+            "optionId": "Y",
+            "criterionId": "c3",
+            "avgScore": 1
+          },
+          {
+            "optionId": "Z",
+            "criterionId": "c1",
+            "avgScore": 1
+          },
+          {
+            "optionId": "Z",
+            "criterionId": "c2",
+            "avgScore": 1
+          },
+          {
+            "optionId": "Z",
+            "criterionId": "c3",
+            "avgScore": 10
+          }
+        ]
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [
+            {
+              "optionId": "X",
+              "closenessCoefficient": 0.414,
+              "distanceToBest": 0.42,
+              "distanceToWorst": 0.297,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "Y",
+              "closenessCoefficient": 0.414,
+              "distanceToBest": 0.42,
+              "distanceToWorst": 0.297,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "Z",
+              "closenessCoefficient": 0.414,
+              "distanceToBest": 0.42,
+              "distanceToWorst": 0.297,
+              "rank": 1,
+              "isWinner": true
+            }
+          ],
+          "winner": "X"
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [
+            "X",
+            "Y",
+            "Z"
+          ],
+          "dominatedOptionIds": [],
+          "dominanceRelations": []
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": "X",
+          "criterionSensitivities": [
+            {
+              "criterionId": "c1",
+              "criterionName": "C1",
+              "currentWeight": 1,
+              "criticalWeightDelta": -0.1,
+              "stability": "critical"
+            },
+            {
+              "criterionId": "c2",
+              "criterionName": "C2",
+              "currentWeight": 1,
+              "criticalWeightDelta": 0.1,
+              "stability": "critical"
+            },
+            {
+              "criterionId": "c3",
+              "criterionName": "C3",
+              "currentWeight": 1,
+              "criticalWeightDelta": 0.1,
+              "stability": "critical"
+            }
+          ],
+          "overallStability": "fragile"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [
+            {
+              "option1Id": "X",
+              "option2Id": "Y",
+              "concordanceIndex": 0.667,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "X",
+              "option2Id": "Z",
+              "concordanceIndex": 0.667,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "Y",
+              "option2Id": "X",
+              "concordanceIndex": 0.667,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "Y",
+              "option2Id": "Z",
+              "concordanceIndex": 0.667,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "Z",
+              "option2Id": "X",
+              "concordanceIndex": 0.667,
+              "discordanceIndex": 1,
+              "outranks": false
+            },
+            {
+              "option1Id": "Z",
+              "option2Id": "Y",
+              "concordanceIndex": 0.667,
+              "discordanceIndex": 1,
+              "outranks": false
+            }
+          ],
+          "kernel": [
+            "X",
+            "Y",
+            "Z"
+          ],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    },
+    {
+      "name": "cost_only_dominance",
+      "input": {
+        "optionIds": [
+          "Cheap",
+          "Expensive"
+        ],
+        "criteria": [
+          {
+            "id": "cost",
+            "name": "Cost",
+            "weight": 1,
+            "isBenefit": false
+          }
+        ],
+        "cells": [
+          {
+            "optionId": "Cheap",
+            "criterionId": "cost",
+            "avgScore": 2
+          },
+          {
+            "optionId": "Expensive",
+            "criterionId": "cost",
+            "avgScore": 8
+          }
+        ]
+      },
+      "expected": {
+        "topsis": {
+          "method": "topsis",
+          "ranking": [
+            {
+              "optionId": "Cheap",
+              "closenessCoefficient": 1,
+              "distanceToBest": 0,
+              "distanceToWorst": 0.728,
+              "rank": 1,
+              "isWinner": true
+            },
+            {
+              "optionId": "Expensive",
+              "closenessCoefficient": 0,
+              "distanceToBest": 0.728,
+              "distanceToWorst": 0,
+              "rank": 2,
+              "isWinner": false
+            }
+          ],
+          "winner": "Cheap"
+        },
+        "pareto": {
+          "method": "pareto",
+          "frontierOptionIds": [
+            "Cheap"
+          ],
+          "dominatedOptionIds": [
+            "Expensive"
+          ],
+          "dominanceRelations": [
+            {
+              "dominatedId": "Expensive",
+              "dominatedBy": [
+                "Cheap"
+              ]
+            }
+          ]
+        },
+        "sensitivity": {
+          "method": "sensitivity",
+          "currentWinnerId": "Cheap",
+          "criterionSensitivities": [
+            {
+              "criterionId": "cost",
+              "criterionName": "Cost",
+              "currentWeight": 1,
+              "criticalWeightDelta": null,
+              "stability": "stable"
+            }
+          ],
+          "overallStability": "robust"
+        },
+        "concordance": {
+          "method": "concordance",
+          "pairs": [
+            {
+              "option1Id": "Cheap",
+              "option2Id": "Expensive",
+              "concordanceIndex": 1,
+              "discordanceIndex": 0,
+              "outranks": true
+            },
+            {
+              "option1Id": "Expensive",
+              "option2Id": "Cheap",
+              "concordanceIndex": 0,
+              "discordanceIndex": 1,
+              "outranks": false
+            }
+          ],
+          "kernel": [
+            "Cheap"
+          ],
+          "concordanceThreshold": 0.65,
+          "discordanceThreshold": 0.35
+        }
+      }
+    }
+  ]
+}

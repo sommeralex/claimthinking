@@ -213,6 +213,11 @@
     review: ["Review file", "One web page you send to a colleague, an expert or a decision-maker, asking for their view on some hypotheses.", "It holds only the hypotheses you chose, their quotes and the text they are based on; private items are never in it. The person opens it in any browser, without an account and without internet, says whether each hypothesis holds up, comments, may add own hypotheses, and saves an answer file for you. You import it under 5 Challenge & Team; each answer waits until you accept or reject it."],
     challenge: ["AI challenge", "An AI plays the critic of one hypothesis: the strongest objection, other explanations, and which result would settle the question.", "It is AI synthesis, not evidence. Code removes citations of findings that are not linked to the hypothesis. Write your answer next to each challenge; unanswered challenges stay on the list of open points in 6 Decide."],
     decision: ["Decision record", "What you decided, which hypotheses it rests on, why, and what would make you revisit it.", "The app keeps the status of every hypothesis at the moment of the decision. When a hypothesis it rests on changes later (for example from supported to contested), 6 Decide marks the decision for review."],
+    mcda: ["Weighted comparison (MCDA)", "A transparent way to compare options across multiple criteria (monetary and non-monetary) using fixed weights.", "Multi-Criteria Decision Analysis (Nutzwertanalyse). It computes both a Weighted Sum score (0–100) and a TOPSIS closeness score, flags dominated options on the Pareto frontier, and shows how much a weight would need to shift before the winner changes."],
+    topsis: ["TOPSIS", "Ranks options by how close they are to the best possible score and how far from the worst.", "Technique for Order Preference by Similarity to Ideal Solution (Hwang & Yoon, 1981). A value near 1.0 means the option sits close to the ideal across weighted criteria; near 0.0 means close to the worst."],
+    pareto: ["Pareto frontier", "The options where no other option is better on every criterion at the same time.", "If option A beats option B on every criterion (or ties on some and beats on at least one), B is dominated and sits off the Pareto frontier. Picking among frontier options always involves an explicit trade-off."],
+    sensitivity: ["Tipping-point sensitivity", "How much a single criterion weight must change before another option takes rank 1.", "If a small change (under 20%) flips the winner, the ranking is marked critical/fragile. Large changes (over 50%) mean the recommendation is stable."],
+    "criteria-lock": ["Criteria lock", "Freezes criteria and weights with a timestamp and SHA-256 fingerprint before scoring.", "Prevents quiet post-hoc weight adjustments to force a preferred outcome. Once locked, any change to names, weights or directions requires a written reason that stays visible in the weight-change history."],
     document: ["Document", "A file you added: a paper, a book chapter, a Word file, your own text or an image.", "On the Evidence Map a document is drawn as a page with a folded corner. The short tag on the page (PDF, DOCX, MD, TXT, IMG …) names its file type. Click it to see its summary and the hypotheses it is used for; click it again to open it in the reader."],
     docformat: ["File type", "What kind of file a document came from: PDF, Word, Markdown, plain text, LaTeX, BibTeX or image.", "Shown as a short tag on each document on the Evidence Map, the list and the reader. Only PDFs have real pages. Word and LaTeX files are split into sections at their headings, so places are given as section numbers, never as invented page numbers. Images have no text: you work with them through notes."],
     bibtex: ["BibTeX file (.bib)", "A list of references, as exported by Zotero, JabRef, Mendeley or Overleaf.", "It contains titles, authors, years and often abstracts, but never the full paper. Each entry becomes a document with one page holding the abstract. To read and quote the paper, add its PDF afterwards (+ Add PDF in the document list)."],
@@ -4609,6 +4614,331 @@
           ${d.next_steps ? `<p><strong>Next steps:</strong> ${esc(d.next_steps)}</p>` : ""}${d.revisit_if ? `<p><strong>Revisit if:</strong> ${esc(d.revisit_if)}</p>` : ""}</details>
       </div>`;
     }).join("") : `<p class="muted">No decision recorded yet.</p>`;
+    renderDecideMcda();
+  }
+
+  // ------------------------------------------------------------------ CT-B104 MCDA
+  let activeMcdaId = "";
+  let mcdaPreview = null; // { matrixId, overrides, analysis }
+
+  function mcdaList() {
+    return (state.workspace && Array.isArray(state.workspace.mcda)) ? state.workspace.mcda : [];
+  }
+  function activeMcda() {
+    const list = mcdaList();
+    if (!list.length) return null;
+    const found = list.find((m) => m.id === activeMcdaId);
+    if (found) return found;
+    activeMcdaId = list[0].id;
+    return list[0];
+  }
+  function renderDecideMcda() {
+    const body = $("decideMcdaBody");
+    const selWrap = $("decideMcdaSelector");
+    const badge = $("mcdaStatusBadge");
+    const newBtn = $("mcdaNewBtn");
+    if (!body || !badge) return;
+    if (state.isSnapshot) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "Local only";
+      if (newBtn) newBtn.classList.add("hidden");
+      if (selWrap) selWrap.classList.add("hidden");
+      body.innerHTML = `<p class="muted">Weighted comparisons are kept only in the app on your own computer.</p>`;
+      return;
+    }
+    if (newBtn) newBtn.classList.remove("hidden");
+    const list = mcdaList();
+    if (!list.length) {
+      badge.className = "badge badge-muted";
+      badge.textContent = "None yet";
+      if (selWrap) { selWrap.classList.add("hidden"); selWrap.innerHTML = ""; }
+      body.innerHTML = `<p class="muted">Compare options across monetary and non-monetary criteria, freeze weights before scoring with a <span class="term" data-term="criteria-lock">criteria lock</span>, and inspect <span class="term" data-term="sensitivity">tipping-point sensitivity</span>.</p>`;
+      return;
+    }
+    const m = activeMcda();
+    const analysis = (mcdaPreview && mcdaPreview.matrixId === m.id) ? mcdaPreview.analysis : m.analysis;
+    const isPreview = Boolean(mcdaPreview && mcdaPreview.matrixId === m.id);
+    const lock = m.criteria_lock || {};
+    const overall = (analysis && analysis.sensitivity && analysis.sensitivity.overall_stability) || "robust";
+    badge.className = m.post_lock_changes
+      ? "badge badge-warn"
+      : (overall === "fragile" ? "badge badge-warn" : "badge badge-success");
+    badge.textContent = m.post_lock_changes
+      ? `Weights edited after lock (${(m.weight_history || []).length})`
+      : `${lock.locked ? "Locked" : "Unlocked"} · ${overall}`;
+
+    if (list.length > 1 && selWrap) {
+      selWrap.classList.remove("hidden");
+      selWrap.innerHTML = `<label class="toolbar-field"><span class="muted">Comparison:</span><select id="mcdaSelect">${list.map((x) => `<option value="${esc(x.id)}"${x.id === m.id ? " selected" : ""}>${esc(x.id)} · ${esc(x.title)}</option>`).join("")}</select></label>`;
+      selWrap.querySelector("#mcdaSelect").addEventListener("change", (ev) => {
+        activeMcdaId = ev.target.value;
+        mcdaPreview = null;
+        renderDecideMcda();
+      });
+    } else if (selWrap) {
+      selWrap.classList.add("hidden");
+      selWrap.innerHTML = "";
+    }
+
+    const optLabel = new Map((m.options || []).map((o) => [o.id, o]));
+    const wsMap = new Map(((analysis && analysis.weighted_sum && analysis.weighted_sum.ranking) || []).map((r) => [r.option_id, r]));
+    const frontier = new Set((analysis && analysis.pareto && analysis.pareto.frontier_option_ids) || []);
+    const topsisRows = (analysis && analysis.topsis && analysis.topsis.ranking) || [];
+    const sensRows = (analysis && analysis.sensitivity && analysis.sensitivity.criterion_sensitivities) || [];
+    const hist = m.weight_history || [];
+
+    const lockText = lock.locked
+      ? `<span class="badge badge-success">Criteria locked · ${esc(String(lock.locked_at || "").slice(0, 10))}</span>`
+      : `<span class="badge badge-muted">Criteria unlocked</span>`;
+    const histBadge = m.post_lock_changes
+      ? ` <span class="badge badge-warn">Changed after lock (${hist.length})</span>`
+      : "";
+
+    body.innerHTML = `
+      <div class="mcda-meta-row">
+        <div>
+          <strong>${esc(m.title)}</strong>${m.question ? ` <span class="muted">— ${esc(m.question)}</span>` : ""}
+          <div style="margin-top:4px;">${lockText}${histBadge} ${m.tlp === "TLP:RED" ? `<span class="badge badge-muted">Private</span>` : ""}</div>
+        </div>
+        <div class="mcda-actions">
+          ${!lock.locked ? `<button type="button" class="btn btn-secondary btn-sm" id="mcdaLockBtn">Lock criteria &amp; weights</button>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" id="mcdaEditBtn">Edit scores &amp; weights…</button>
+        </div>
+      </div>
+      ${isPreview ? `<div class="decide-alert">Preview only — saved weights are not changed. <button type="button" class="btn btn-ghost btn-sm" id="mcdaResetPreviewBtn">Reset to saved weights</button></div>` : ""}
+      <div class="table-scroll">
+        <table class="decide-table">
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th>Weighted score</th>
+              <th><span class="term" data-term="topsis">TOPSIS</span></th>
+              <th><span class="term" data-term="pareto">Pareto</span></th>
+              <th>Rank</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${topsisRows.map((r) => {
+              const o = optLabel.get(r.option_id) || { label: r.option_id, hypothesis_id: "" };
+              const w = wsMap.get(r.option_id);
+              const onFrontier = frontier.has(r.option_id);
+              return `<tr>
+                <td>${o.hypothesis_id ? `<button type="button" class="chip-link" data-hyp-card="${esc(o.hypothesis_id)}">${esc(o.hypothesis_id)}</button> ` : ""}<strong>${esc(o.label)}</strong></td>
+                <td>${w ? `${w.weighted_score.toFixed(1)} / 100` : "–"}</td>
+                <td>${r.closeness_coefficient.toFixed(3)}</td>
+                <td>${onFrontier ? `<span class="badge badge-success">Optimal</span>` : `<span class="badge badge-muted">Dominated</span>`}</td>
+                <td>${r.is_winner ? `<strong>#${r.rank}</strong>` : `#${r.rank}`}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+      <details class="learn-more">
+        <summary><span class="term" data-term="sensitivity">Tipping-point sensitivity</span> &amp; what-if sliders (${esc(overall)})</summary>
+        <p class="muted">Shows how much each criterion weight must change before rank #1 flips. Move a slider to preview the effect without altering saved weights.</p>
+        <div class="mcda-slider-list">
+          ${(m.criteria || []).map((c) => {
+            const s = sensRows.find((x) => x.criterion_id === c.id) || {};
+            const curVal = (isPreview && mcdaPreview.overrides[c.id] !== undefined) ? mcdaPreview.overrides[c.id] : c.weight;
+            const maxSlider = Math.max(1, Math.ceil(c.weight * 3 * 10) / 10);
+            const tipText = s.tipping_pct !== null && s.tipping_pct !== undefined
+              ? `${s.tipping_pct >= 0 ? "+" : ""}${s.tipping_pct}% → ${esc(s.new_winner_id || "")}`
+              : "No flip in range";
+            const stabCls = s.stability === "critical" ? "badge-warn" : (s.stability === "sensitive" ? "badge-info" : "badge-muted");
+            return `<div class="mcda-slider-row">
+              <div><strong>${esc(c.name)}</strong> <span class="muted">(${c.is_benefit ? "higher better" : "lower better"})</span></div>
+              <input type="range" min="0" max="${maxSlider}" step="0.05" value="${curVal}" data-mcda-slider="${esc(c.id)}" aria-label="Simulate weight for ${esc(c.name)}" />
+              <div><span class="mono" data-mcda-val="${esc(c.id)}">${Number(curVal).toFixed(2)}</span> · <span class="badge ${stabCls}">${esc(tipText)}</span></div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="mcda-preview-note">Preview only — saved weights are not changed. <button type="button" class="btn btn-secondary btn-sm" id="mcdaApplySimBtn">Preview these weights</button></div>
+      </details>
+      ${hist.length ? `<details class="learn-more">
+        <summary>Weight change log (${hist.length} edit${hist.length === 1 ? "" : "s"} after lock)</summary>
+        ${hist.slice().reverse().map((h) => `<div class="mcda-history-item">
+          <div class="muted">${fmtDate(h.changed_at)} · ${esc(h.changed_by)}</div>
+          <div><strong>Reason:</strong> ${esc(h.reason)}</div>
+          <ul>${(h.changes || []).map((ch) => `<li>${esc(ch.criterion_id)} · ${esc(ch.field)}: ${esc(String(ch.before ?? "none"))} → ${esc(String(ch.after ?? "none"))}</li>`).join("")}</ul>
+        </div>`).join("")}
+      </details>` : ""}
+    `;
+
+    const lockBtn = body.querySelector("#mcdaLockBtn");
+    if (lockBtn) lockBtn.addEventListener("click", () => lockActiveMcda(lockBtn, m.id));
+    const editBtn = body.querySelector("#mcdaEditBtn");
+    if (editBtn) editBtn.addEventListener("click", () => openMcdaEditorDialog(m));
+    const resetBtn = body.querySelector("#mcdaResetPreviewBtn");
+    if (resetBtn) resetBtn.addEventListener("click", () => { mcdaPreview = null; renderDecideMcda(); });
+    const simBtn = body.querySelector("#mcdaApplySimBtn");
+    if (simBtn) simBtn.addEventListener("click", () => runMcdaSimulation(simBtn, m.id));
+    body.querySelectorAll("[data-mcda-slider]").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const lbl = body.querySelector(`[data-mcda-val="${inp.dataset.mcdaSlider}"]`);
+        if (lbl) lbl.textContent = Number(inp.value).toFixed(2);
+      });
+    });
+  }
+
+  async function lockActiveMcda(btn, matrixId) {
+    await runBusy(btn, "Locking…", async () => {
+      try {
+        const res = await apiPost("/api/mcda/lock", { space_id: spaceId(), id: matrixId, researcher: me() });
+        state.workspace = res.workspace;
+        mcdaPreview = null;
+        renderDecideMcda();
+        showToast("Criteria and weights are now locked with a SHA-256 fingerprint.", "success");
+      } catch (err) { showToast(err.message, "error"); }
+    });
+  }
+
+  async function runMcdaSimulation(btn, matrixId) {
+    const overrides = {};
+    $("decideMcdaBody").querySelectorAll("[data-mcda-slider]").forEach((inp) => {
+      overrides[inp.dataset.mcdaSlider] = Number(inp.value);
+    });
+    await runBusy(btn, "Calculating…", async () => {
+      try {
+        const res = await apiPost("/api/mcda/simulate", { space_id: spaceId(), id: matrixId, weight_overrides: overrides });
+        mcdaPreview = { matrixId, overrides, analysis: res.analysis };
+        renderDecideMcda();
+      } catch (err) { showToast(err.message, "error"); }
+    });
+  }
+
+  function openMcdaEditorDialog(existing = null) {
+    if (state.isSnapshot) {
+      showToast("Weighted comparisons run only in the app on your own computer.", "info");
+      return;
+    }
+    const hyps = (state.workspace && state.workspace.hypotheses) || [];
+    const options = existing
+      ? (existing.options || []).map((o) => ({ ...o }))
+      : (hyps.length
+        ? hyps.slice(0, 5).map((h) => ({ id: h.id, label: h.title, hypothesis_id: h.id }))
+        : [{ id: "opt-a", label: "Option A", hypothesis_id: "" }, { id: "opt-b", label: "Option B", hypothesis_id: "" }]);
+    const criteria = existing
+      ? (existing.criteria || []).map((c) => ({ ...c }))
+      : [
+        { id: "impact", name: "Impact", weight: 0.6, is_benefit: true },
+        { id: "cost", name: "Cost / effort", weight: 0.4, is_benefit: false },
+      ];
+    const scoreMap = new Map();
+    if (existing) (existing.cells || []).forEach((c) => scoreMap.set(`${c.option_id}::${c.criterion_id}`, c.score));
+    const locked = Boolean(existing && existing.criteria_lock && existing.criteria_lock.locked);
+
+    openModal(existing ? `Edit ${existing.id}` : "New weighted comparison", `
+      <form id="mcdaForm" class="form-stack">
+        <label class="field"><span>Title</span><input type="text" name="title" required maxlength="200" value="${esc(existing ? existing.title : "")}" placeholder="e.g., ERP vendor comparison" /></label>
+        <label class="field"><span>Question <span class="muted">(optional)</span></span><input type="text" name="question" maxlength="500" value="${esc(existing ? existing.question : "")}" placeholder="e.g., Which option best balances cost and reliability?" /></label>
+        <label class="field"><span>Privacy level</span>
+          <select name="tlp">
+            ${["TLP:RED", "TLP:AMBER", "TLP:GREEN", "TLP:CLEAR"].map((lvl) => `<option value="${lvl}"${((existing && existing.tlp) || "TLP:RED") === lvl ? " selected" : ""}>${lvl}</option>`).join("")}
+          </select>
+        </label>
+        <div class="field">
+          <span>Options</span>
+          <div id="mcdaOptionsWrap" class="mcda-editor-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcdaAddOptBtn">+ Add option</button>
+        </div>
+        <div class="field">
+          <span>Criteria &amp; weights</span>
+          <div id="mcdaCriteriaWrap" class="mcda-editor-grid"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcdaAddCritBtn">+ Add criterion</button>
+        </div>
+        <div class="field">
+          <span>Scores</span>
+          <div id="mcdaScoresWrap" class="table-scroll"></div>
+        </div>
+        ${locked ? `<label class="field"><span>Reason for changing locked criteria <span class="muted">(required if names, weights or directions change)</span></span><textarea name="change_reason" rows="2" maxlength="2000" placeholder="e.g., Board increased compliance weight after audit review"></textarea></label>` : ""}
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" data-mcda-cancel>Cancel</button>
+          <button type="submit" class="btn btn-primary">${existing ? "Save changes" : "Create comparison"}</button>
+        </div>
+      </form>`, true, "");
+
+    const form = $("modalBody").querySelector("#mcdaForm");
+    const optWrap = form.querySelector("#mcdaOptionsWrap");
+    const critWrap = form.querySelector("#mcdaCriteriaWrap");
+    const scoreWrap = form.querySelector("#mcdaScoresWrap");
+
+    function snapshotScores() {
+      scoreWrap.querySelectorAll("[data-sc-key]").forEach((inp) => {
+        scoreMap.set(inp.dataset.scKey, Number(inp.value || 0));
+      });
+    }
+    function renderEditorRows() {
+      optWrap.innerHTML = options.map((o, idx) => `<div class="mcda-row-inline mcda-opt-row">
+        <input type="text" data-opt-id="${idx}" value="${esc(o.id)}" placeholder="ID" aria-label="Option ${idx + 1} ID" />
+        <input type="text" data-opt-label="${idx}" value="${esc(o.label)}" placeholder="Option name" aria-label="Option ${idx + 1} name" />
+        <button type="button" class="btn btn-ghost btn-sm" data-opt-del="${idx}" aria-label="Remove option ${idx + 1}">Remove</button>
+      </div>`).join("");
+      critWrap.innerHTML = criteria.map((c, idx) => `<div class="mcda-row-inline mcda-crit-row">
+        <input type="text" data-crit-name="${idx}" value="${esc(c.name)}" placeholder="Criterion" aria-label="Criterion ${idx + 1} name" />
+        <input type="number" step="0.05" min="0" data-crit-weight="${idx}" value="${c.weight}" aria-label="Criterion ${idx + 1} weight" />
+        <select data-crit-dir="${idx}" aria-label="Criterion ${idx + 1} direction">
+          <option value="benefit"${c.is_benefit ? " selected" : ""}>Higher is better</option>
+          <option value="cost"${!c.is_benefit ? " selected" : ""}>Lower is better</option>
+        </select>
+        <button type="button" class="btn btn-ghost btn-sm" data-crit-del="${idx}" aria-label="Remove criterion ${idx + 1}">Remove</button>
+      </div>`).join("");
+      scoreWrap.innerHTML = `<table class="mcda-score-table">
+        <thead><tr><th>Option</th>${criteria.map((c) => `<th>${esc(c.name || c.id)}</th>`).join("")}</tr></thead>
+        <tbody>${options.map((o) => `<tr><td><strong>${esc(o.label || o.id)}</strong></td>${criteria.map((c) => {
+          const key = `${o.id}::${c.id}`;
+          const val = scoreMap.has(key) ? scoreMap.get(key) : 0;
+          return `<td><input type="number" step="any" data-sc-key="${esc(key)}" value="${val}" aria-label="${esc(o.label || o.id)} on ${esc(c.name || c.id)}" /></td>`;
+        }).join("")}</tr>`).join("")}</tbody></table>`;
+
+      optWrap.querySelectorAll("[data-opt-id]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.optId)].id = el.value.trim(); renderEditorRows(); }));
+      optWrap.querySelectorAll("[data-opt-label]").forEach((el) => el.addEventListener("change", () => { options[Number(el.dataset.optLabel)].label = el.value.trim(); renderEditorRows(); }));
+      optWrap.querySelectorAll("[data-opt-del]").forEach((el) => el.addEventListener("click", () => { if (options.length > 1) { snapshotScores(); options.splice(Number(el.dataset.optDel), 1); renderEditorRows(); } }));
+      critWrap.querySelectorAll("[data-crit-name]").forEach((el) => el.addEventListener("change", () => { criteria[Number(el.dataset.critName)].name = el.value.trim(); renderEditorRows(); }));
+      critWrap.querySelectorAll("[data-crit-weight]").forEach((el) => el.addEventListener("change", () => { criteria[Number(el.dataset.critWeight)].weight = Number(el.value || 0); }));
+      critWrap.querySelectorAll("[data-crit-dir]").forEach((el) => el.addEventListener("change", () => { criteria[Number(el.dataset.critDir)].is_benefit = el.value === "benefit"; }));
+      critWrap.querySelectorAll("[data-crit-del]").forEach((el) => el.addEventListener("click", () => { if (criteria.length > 1) { snapshotScores(); criteria.splice(Number(el.dataset.critDel), 1); renderEditorRows(); } }));
+    }
+    renderEditorRows();
+    form.querySelector("#mcdaAddOptBtn").addEventListener("click", () => {
+      snapshotScores();
+      options.push({ id: `opt-${options.length + 1}`, label: `Option ${options.length + 1}`, hypothesis_id: "" });
+      renderEditorRows();
+    });
+    form.querySelector("#mcdaAddCritBtn").addEventListener("click", () => {
+      snapshotScores();
+      criteria.push({ id: `crit-${criteria.length + 1}`, name: `Criterion ${criteria.length + 1}`, weight: 0.25, is_benefit: true });
+      renderEditorRows();
+    });
+    form.querySelector("[data-mcda-cancel]").addEventListener("click", closeModal);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      snapshotScores();
+      const fd = new FormData(form);
+      const cells = [];
+      options.forEach((o) => criteria.forEach((c) => cells.push({ option_id: o.id, criterion_id: c.id, score: Number(scoreMap.get(`${o.id}::${c.id}`) || 0) })));
+      await runBusy(form.querySelector("button[type=submit]"), "Saving…", async () => {
+        try {
+          const res = await apiPost("/api/mcda/save", {
+            space_id: spaceId(),
+            researcher: me(),
+            id: existing ? existing.id : "",
+            title: fd.get("title"),
+            question: fd.get("question"),
+            tlp: fd.get("tlp"),
+            options,
+            criteria,
+            cells,
+            change_reason: fd.get("change_reason") || "",
+          });
+          state.workspace = res.workspace;
+          activeMcdaId = res.matrix.id;
+          mcdaPreview = null;
+          closeModal();
+          renderDecideMcda();
+          showToast(`Saved ${res.matrix.id}.`, "success");
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
   }
   function openDecisionDialog() {
     if (state.isSnapshot) { showToast("Decisions are recorded in the app on your own computer; this online demo is read-only.", "info"); return; }
@@ -4664,6 +4994,21 @@
       f.challenges.slice(0, 1).forEach((c) => (c.points || []).forEach((p) => L.push(`- ${h.id}, AI (${c.model}) · ${POINT_TEXT[p.kind] || p.kind}: ${p.text}`)));
     });
     L.push("", "## Still open", "", ...decideOpenPoints(rows).map((o) => `- ${o.hid}: ${o.text}`), "");
+    const mcda = mcdaList();
+    if (mcda.length) {
+      L.push("## Weighted comparison (MCDA)", "");
+      mcda.forEach((m) => {
+        const lock = m.criteria_lock || {};
+        const sens = (m.analysis && m.analysis.sensitivity) || {};
+        L.push(`### ${m.id} · ${m.title}`, "");
+        L.push(`Criteria lock: ${lock.locked ? `locked (${lock.locked_at}, SHA-256 ${String(lock.criteria_sha256 || "").slice(0, 12)}…)` : "unlocked"} · Stability: ${sens.overall_stability || "unknown"}`);
+        if ((m.weight_history || []).length) L.push(`Post-lock weight edits: ${m.weight_history.length}`);
+        ((m.analysis && m.analysis.topsis && m.analysis.topsis.ranking) || []).forEach((r) => {
+          L.push(`- #${r.rank} ${r.option_id}: TOPSIS ${r.closeness_coefficient.toFixed(3)}`);
+        });
+        L.push("");
+      });
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([L.join("\n")], { type: "text/markdown" }));
     a.download = `decision-brief-${spaceId()}.md`;
@@ -4682,6 +5027,7 @@
     $("challengeRunBtn").addEventListener("click", (e) => runChallenge($("challengeHypSelect").value, e.currentTarget));
     $("decideRecordBtn").addEventListener("click", openDecisionDialog);
     $("decideDownloadBtn").addEventListener("click", downloadDecisionBrief);
+    if ($("mcdaNewBtn")) $("mcdaNewBtn").addEventListener("click", () => openMcdaEditorDialog(null));
   }
 
   function openHypothesisCard(hid, versionIdx = null) {

@@ -1158,6 +1158,17 @@ python3 -m venv .venv &amp;&amp; .venv/bin/pip install --upgrade pip &amp;&amp; 
             <div id="decideHistory" class="review-list"></div>
           </div>
         </div>
+        <div class="card mt-md" id="decideMcdaCard">
+          <div class="card-header">
+            <h3>Weighted comparison (<span class="term" data-term="mcda">MCDA</span>)</h3>
+            <div class="toolbar-group">
+              <span class="badge badge-muted" id="mcdaStatusBadge"></span>
+              <button type="button" class="btn btn-secondary btn-sm" id="mcdaNewBtn">New weighted comparison…</button>
+            </div>
+          </div>
+          <div id="decideMcdaSelector" class="mcda-toolbar hidden"></div>
+          <div id="decideMcdaBody"></div>
+        </div>
       </section>
 
       <section class="view" id="view-project">

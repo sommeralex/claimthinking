@@ -112,6 +112,7 @@ from .stores import get_store_capabilities
 from .synthesis import SynthesisInputError, decide as decide_proposal, load_proposals, propose as propose_hypotheses
 from . import mcp_access
 from . import reviews as review_loop
+from .decision_models import mcda_store
 from .ai_providers import CUT_OFF_NOTE, DEFAULT_LOCAL_MODEL, ModelCallFailed, ask_model, model_chat
 from . import places
 from .place_http import PlaceFailed, list_models
@@ -528,6 +529,8 @@ def _assemble_workspace_payload(
         # CT-B99: AI challenges, review invitations and answers, decisions. Exports carry only AI
         # challenges of shared hypotheses; reviewer names, comments and decisions stay local.
         "reviews": review_loop.load_reviews(space_dir, vault, for_export=is_export or exclude_tlp_red),
+        # CT-B104: weighted comparisons (MCDA) with criteria lock and sensitivity; kept local on export.
+        "mcda": mcda_store.load_mcda_matrices(space_dir, for_export=is_export or exclude_tlp_red),
         "project_status": get_project_status_payload(vault_dir),
     }
 
@@ -1504,6 +1507,47 @@ def make_handler(vault_dir: Path):
             out["workspace"] = build_workspace_payload(vault_dir, space_id=space_id)
             self._send_json(200, out)
 
+        def _handle_mcda_post(self, path: str, body: Dict[str, Any]) -> None:
+            """Handle CT-B104 weighted comparison (MCDA) endpoints."""
+            space_id = str(body.get("space_id") or "default")
+            user = str(body.get("researcher") or "")
+            vault, _, space_dir = load_space_vault(vault_dir, space_id)
+            try:
+                if path == "/api/mcda/save":
+                    saved = mcda_store.save_mcda_matrix(space_dir, body, researcher=user, vault=vault)
+                    self._send_json(200, {"matrix": saved, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/mcda/lock":
+                    locked = mcda_store.lock_mcda_criteria(
+                        space_dir,
+                        str(body.get("id") or body.get("matrix_id") or ""),
+                        researcher=user,
+                        note=str(body.get("note") or ""),
+                    )
+                    self._send_json(200, {"matrix": locked, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                if path == "/api/mcda/simulate":
+                    matrix_id = str(body.get("id") or body.get("matrix_id") or "")
+                    analysis = mcda_store.simulate_mcda(
+                        space_dir,
+                        matrix_id,
+                        weight_overrides=body.get("weight_overrides") if isinstance(body.get("weight_overrides"), dict) else {},
+                    )
+                    self._send_json(200, {"matrix_id": matrix_id, "analysis": analysis})
+                    return
+                if path == "/api/mcda/delete":
+                    matrix_id = str(body.get("id") or body.get("matrix_id") or "")
+                    mcda_store.delete_mcda_matrix(space_dir, matrix_id)
+                    self._send_json(200, {"deleted": matrix_id, "workspace": build_workspace_payload(vault_dir, space_id=space_id)})
+                    return
+                self._send_json(404, {"error": f"Not found: {path}"})
+            except mcda_store.MCDAInputError as exc:
+                self._send_json(400, {"code": "bad_input", "error": str(exc)})
+            except KeyError as exc:
+                self._send_json(404, {"error": str(exc).strip("'\"")})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+
         def _handle_post(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
             length = int(self.headers.get("Content-Length") or 0)
@@ -1874,6 +1918,10 @@ def make_handler(vault_dir: Path):
 
             if parsed.path.startswith("/api/reviews/"):
                 self._handle_review_post(parsed.path, body)
+                return
+
+            if parsed.path.startswith("/api/mcda/"):
+                self._handle_mcda_post(parsed.path, body)
                 return
 
             if parsed.path == "/api/synthesis/propose":
