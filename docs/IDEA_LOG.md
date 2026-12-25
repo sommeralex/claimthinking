@@ -1340,6 +1340,20 @@ Lower LEFT, centered at x=16%, y=78%, an exquisite small open book with layered 
 
 ---
 
+## 2026-12-25 — Tier-1 Decision Triage & Hybrid Decision Playbooks (`CT-B116`, `CT-B118`)
+
+- **Date:** 2026-12-25
+- **Active Model:** Gemini Neon
+- **Topic / Tags:** `CT-B116`, `CT-B118`, `triage`, `ko-criteria`, `wrap`, `playbooks`, `workflow`
+- **User Prompt / Core Idea:** Continue after merging Phase 0–2 (`a51f2c5`) by implementing the highest-impact remaining UX gap: fast Tier-1 triage (1-Way/2-Way Door, KO criteria, 10-10-10/WRAP) and hybrid Decision Playbooks (deterministic fact triggers + configurable pinned gates).
+- **Synthesis & Architectural Implications:**
+  - **Right-sized process:** `evaluate_door_triage` routes `two_way` + `low` stakes straight to lightweight framing (`skip_heavy_models: true`), while `one_way` + `high` stakes escalates to Tier 3 (`ko_satisficing`, `mcda_lock`, `cba_knr`, `principal_agent`, `bjr_governance`).
+  - **Nested lock key catch:** Testing against the live Austrian BJR demo (`austria-bjr-erp`) caught that `mcda_store.py` stores lock state under `criteria_lock.locked` rather than top-level `locked`; fixed both gate status and `TRIG-UNLOCKED-MCDA`, giving `6/6` pinned gates done locally (`3/6` on static export where MCDA/CBA/governance stay hidden).
+  - **No black-box scoring:** All 9 Layer-1 triggers inspect concrete vault/model state (`TRIG-2WAY-FAST`, `TRIG-1WAY-GATE`, `TRIG-NARROW-FRAME`, `TRIG-KO-FILTER`, `TRIG-UNLOCKED-MCDA`, `TRIG-UNVERIFIED-CBA`, `TRIG-HIGH-VETO-RISK`, `TRIG-VOTE-PARADOX`, `TRIG-NO-FORECAST`).
+- **Status / Linked Files:** `verified` (`CT-B116`, `CT-B118`) · [`triage_playbooks.py`](../src/claimthinking/decision_models/triage_playbooks.py), [`test_triage_playbooks.py`](../tests/test_triage_playbooks.py), [`DECISION_METHOD_CATALOG.md`](DECISION_METHOD_CATALOG.md).
+
+---
+
 ## Open Questions for Next Review
 
 1. **Project Name Confirmation:** Confirm keeping **`Claimthinking`** as the project/package name (matching `sommeralex/claimthinking.git`) while integrating `Quotethinking` as an optional discourse/quote verification connector alongside `Peacethinking`. *(Recommended: Keep `Claimthinking`, because `Quotethinking` already exists in its own repository and Claimthinking describes the epistemic layer of claims, citations, and falsifiable hypotheses.)*
